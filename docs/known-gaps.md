@@ -9,21 +9,26 @@ described with the trades or passages it affects; where a choice is needed,
 it waits for the project owner. How the model did in the experiments, and
 what was not measured, is in `docs/project-report.md`.
 
-## What you will meet (the assistant, at the end of the round, 2026-11-27)
+## What you will meet (the assistant, after the small fixes of 2026-11-28)
 
 A summary only, the most costly first: money recorded wrong with nothing
 to say so, then wrong but marked or asked, then not done until it is said
 another way, then words that are not right. Each item's detail stays in
-the section it points to. Where the round stands against its lines, with
-the default model `qwen2.5:7b` (`evals/RESULTS.md`, "2026-11-27: eight
-models on the same rulers"): the final set 22 of 22 trades whole with no
-field wrong and unsaid, the share set 16 of 18 with none sent wrong, the
-change set 14 of 17 and the spoken changes 4 of 4 with none done wrong;
-on the exam said the owner's way, hidden halves, totals only, the tidy
-tier met both its lines, but the tier as said had 2 trades with a wrong
-figure and no mark, where the line is none, and the tier a little tidier
-saved 63.6% of 11 with no cell changed, under its line of 80%. None of the
-eight models measured met that last line.
+the section it points to. Where it stands against its lines, with the
+default model `qwen2.5:7b` (`evals/RESULTS.md`, "2026-11-28: measures
+keep a hidden half to its totals" and "2026-11-28: the hidden halves at
+the end of the small fixes, `qwen2.5:7b`, totals only"): the final set 22
+of 22 trades whole with no field wrong and unsaid, the share set 16 of 18
+with none sent wrong, the change set 14 of 17 and the spoken changes 4 of
+4 with none done wrong. On the exam said the owner's way, hidden halves,
+totals only, measured at `5b48c62` on 2026-11-28: the tidy tier met both
+its lines (no wrong figure unmarked; 100.0% of 8 saved with no cell
+changed), and so did the tier a little tidier (none; 90.9% of 11, where
+the line is 80%; on 2026-11-27 it was 63.6%, under the line); the tier as
+said had 2 trades with a wrong figure and no mark, where the line is
+none, as on 2026-11-27, and it was left so. The sentences were not looked
+at, so why the tier a little tidier changed has not been checked. None of
+the eight models measured on 2026-11-27 met the line of 80% then.
 
 - **A wrong figure can still reach a card with no mark of its own.** The
   2 trades just named are of this kind (hidden halves, totals only). The
@@ -58,15 +63,11 @@ eight models measured met that last line.
   sent as two trades, and a name the model copied short ("小微软" as
   "微软") is matched to the share the shorter name means ("A share's
   Chinese name is matched by a table and by answers kept").
-- **A price said with no money, beside a total with one, is replaced by
-  one worked out, and the price said is lost.** "……买了0.1个BTC，一个65000，
-  一共6000 USDT，手续费5 USDT" (invented): the model copies "一个65000" whole into
-  the price, the program cannot read a number from it, and works the
-  price out as the total ÷ the quantity, 60000. That cell is marked
-  "worked out by the program", but the 65000 said appears nowhere, and
-  no reminder line names it. It was so before this round as well ("A
-  price said with no money, beside a total with one, can give way to the
-  total").
+- **A price written "30万一个" reads two ways and is left empty.** It may
+  be 300000 each or 301000 pieces, so the price is not taken: the reminder
+  lists "30万一", and the price is worked out from the total when there is
+  one, else left empty ("A price written \"30万一个\" reads two ways and is
+  left empty").
 - **A time said in another zone that the program knows is written in the
   ledger's zone, marked, not converted.** "按北京时间算，2026年11月20号下午3点……"
   (by Beijing time) is sent as 2026-11-20 15:00 Budapest time, its time
@@ -101,14 +102,21 @@ eight models measured met that last line.
   share's own currency, a guess.** Once the last KO trade was paid in
   euros, "一股70美金" for KO is taken as KO's own currency in the ledger
   (US dollars), marked assumed, the reason naming the last trade's EUR,
-  and the reply says it is a guess, though it also says "no currency was
-  said". Only when the ledger names the asset's own currency and it is
+  and the reply says it is a guess. Only when the ledger names the asset's own currency and it is
   USDT or the US dollar ("\"美金\" for the share price follows the asset's
   last trade, then its own currency").
-- **"没有手续费" leaves the fee empty, not 0.** The card goes with the fee
-  and its money empty, named in the reply, and the ledger will not save it
-  until they are filled in on its page ("Small things seen on a running
-  ledger page").
+- **"没有手续费" is taken as a fee of 0 when it ends what was said.** The
+  fee is 0 in the money the trade is paid in, both cells marked assumed
+  with the words quoted, seen on the ledger's page before Save. It is
+  taken in two ways: when the model copies the words into that trade's
+  fee, whatever was said before them (a "no fee" said of a transfer too);
+  and, when the model leaves the fee empty, from the last clause alone,
+  not a question, and only when the clause right before it ends with one
+  of the trade's own figures. Otherwise the fee goes empty, named in the
+  reply, to be filled in on the ledger's page. The Record page still asks
+  for the fee ("\"No fee\" is still left empty in some ways of saying it",
+  "A \"no fee\" said of a transfer can still make the trade's fee 0" and
+  "The Record page still asks for the fee").
 - **A share's Chinese name is asked about once, then matched by the
   answer kept.** "微软", "可口可乐" get "which asset was it?" once; the code
   answered is kept in `asset-names.json` in the data folder, apart for the
@@ -123,10 +131,6 @@ eight models measured met that last line.
   A ledger that takes cards (the demo ledger, and the real one now) asks
   no fee, so this is not met there ("Vague words for money: what the rule
   does not cover").
-- **Changing a fee "to 2美元" is refused; "2 USD" works.** On a trade whose
-  fee is in USD, "把11月6号那笔MSFT的手续费改成2美元" got "'美元' is not USD"
-  and changed nothing, though "美元" is taken as USD when a trade is
-  recorded ("Small things seen on a running ledger page").
 - **The owner's long euro sentences are asked twice before a card.** On
   the practice halves, four of five were first asked buy or sell, then
   which asset; a sentence with the code and "买了" goes through at once
@@ -143,19 +147,27 @@ eight models measured met that last line.
   if all else is as said, but `qwen2.5:7b` never added one in any run, so
   that way has not been met with a real model ("A date the model put this
   year to is let through; any other date not copied is said").
-- **Some words on the page are not right.** None of these sends a wrong
-  figure: the cells a card was sent without are named by the ledger's
-  field names ("fee, feeAssetId") and its Fee line reads "none none"; "Took
-  "微软" as MSFT (MSFT)" says the code twice; the reminder of numbers no
-  trade used lists the "一" of "一个", "一共" and "一股"; a reason says
-  "6500.0 USDT" for a total said with no decimals; a cost held is shown
-  with every decimal (351.42325119992 USD); a deletion saved reads "saved
-  in your ledger, as trade ..."; a change is shown twice, as lines and as
-  a table; and "How this was done" for a cash question says "which it
-  cannot look up" although it was looked up. On the ledger's own page, a
-  card changed in the pending list and then saved is described in its
-  "已保存" line as it was proposed, not as saved
-  (`docs/walkthrough-with-the-ledger-page.md`).
+- **Some words on the page are still not right.** None of these sends a
+  wrong figure. Of the nine listed here on 2026-11-27, seven were put
+  right on 2026-11-28 and not seen on the walk of that day; two were put
+  right only in part. The reminder of numbers no trade used no longer lists the
+  "一" of "一共" or of "一股" or "一个" right beside the trade's price, but
+  still lists others ("一股是69.75美金", "再买一个65000"; "Some \"一\" are
+  still listed"). A card's empty cells are named in plain words now ("the
+  fee and the fee's money"), but the demo ledger's own refusal to save
+  such a card still names the ledger's fields: "This trade cannot be
+  saved yet: fill in fee, feeAssetId first." (seen on the Assistant page
+  with the demo ledger's buttons, or with `scripts/try_assistant.py
+  --save`; those are the demo ledger's words, as the ledger would say
+  them). Besides: a name that differs from the share's code only in letter
+  case or spaces is said beside it ("A name that differs from the code
+  only in letter case or spaces is said beside it"); the model's own words
+  may give a cost with every decimal ("The model's own words may give a
+  cost with every decimal"); and the Record page's table shows a price
+  without its money ("The Record page's table shows a price without its
+  money"). On the ledger's own page, the "已保存" line of a card changed
+  in the pending list and then saved was not seen again as proposed with
+  the ledger at `dev@154e126` (`docs/walkthrough-with-the-ledger-page.md`).
 - **With a cloud plug, what is said and looked up leaves this machine.**
   Each passage and answer, everything said on the Assistant page, what the
   assistant looks up in the ledger to answer it (holdings, trades, cash
@@ -166,14 +178,15 @@ eight models measured met that last line.
 - **The real ledger has been walked, not measured.** On 2026-11-27 the
   Assistant page was walked against a running ledger page with an invented
   ledger, 21 sentences, from typing to Save, with no figure saved wrong and
-  unmarked; every measure still uses the demo ledger or the exam's book
+  unmarked, and again on 2026-11-28 after the small fixes, the same 21
+  sentences, again with none saved wrong and unmarked; every measure still uses the demo ledger or the exam's book
   (`docs/walkthrough-with-the-ledger-page.md`). The demo ledger voids a
   pending proposal that saving another one has spoiled, where the real
   ledger keeps it until it is saved ("Saving one proposal in the demo
   ledger voids others; the ledger keeps them").
 - **On Windows, the checks run from Git Bash; a Mac has not run this
-  round's changes.** Every change of 2026-11-27 was made and checked on
-  Windows 11; the seconds a sentence takes on a Mac are not measured
+  round's changes.** Every change of 2026-11-27 and 2026-11-28 was made
+  and checked on Windows 11; the seconds a sentence takes on a Mac are not measured
   (README, "Setting up from scratch"; `docs/choosing-a-model.md`).
 
 ## Time zone database versions
@@ -707,10 +720,12 @@ changed.
   change or delete, or nothing) for at least 95% of new sentences is
   judged on the exam said the owner's way, whose hidden halves nobody
   looked at while writing the prompts: the first tool was right on 35 of
-  35 enabled recording sentences there, once, and the line is reported,
-  not held (`evals/RESULTS.md`, "At the end" and "The hidden halves, three
-  tiers, at the end of the round"). The nineteen sentences of the first
-  step were seen while the prompt was written; they are not that test.
+  35 enabled recording sentences there on 2026-11-26, and on 34 of 35 on
+  2026-11-28, measured at `5b48c62`; the line is reported, not held
+  (`evals/RESULTS.md`, "At the end", "The hidden halves, three tiers, at
+  the end of the round" and "2026-11-28: the hidden halves at the end of
+  the small fixes, `qwen2.5:7b`, totals only"). The nineteen sentences of
+  the first step were seen while the prompt was written; they are not that test.
 - **The model fills the recording tool with arguments it does not take.**
   Measured on the nineteen sentences, the model asks for the right tool
   first every time, but on every trade it records it also hands over the
@@ -727,6 +742,24 @@ changed.
   for a code the ledger has. A time is never taken in another language:
   the user writes "this year" and the model fills "今年", which is a wrong
   step.
+
+## The hidden halves
+
+- **What is not guarded.** Since 2026-11-28 a run of a hidden half keeps
+  its totals alone (`evals/run_file.py`). Before that, a run of a hidden
+  half wrote every sentence into its results file. Such files stay in
+  `evals/tool_results/` and in the public repository's history, and are
+  not taken out: counted on 2026-11-28 by their names and dates, without
+  opening them, 39 files named "hidden" or "locked" were written before
+  that day, among them 27 of the exam said the owner's way and 2 of the
+  names set named "-locked", which hold every sentence. Nothing stops a
+  hidden half from being run with a cloud plug, which sends its sentences
+  to the service (as on 2026-11-27, see "The assistant: what is not there
+  yet"): the measures take the plug the settings choose. Whether to allow
+  only the local plug for it is the owner's call. When a run of a hidden
+  half fails, only the kind of error is kept, so its cause can be looked
+  for only on a practice half or a stand-in set; and the log's `at` less
+  the results file's `started_at` says roughly how far a stopped run got.
 
 ## The real ledger's plug (68B2, 2026-11-25)
 
@@ -827,8 +860,6 @@ the ledger gave them (decided on 2026-11-26). What is still not there:
   wrote a profit of USDT as "美元" or "USD" (measured 2026-11-26: "未实现利润为
   6919.59984044美元", "unrealized profit of 1170.41008219 USD"); the table
   under the reply names USDT, which is the right money. Not mended here.
-- **`Route.CASH` keeps its words.** Its value still reads "which it cannot
-  look up"; it is kept as it was, since pages and records hold it.
 
 What follows is how a question about cash is caught, as before:
 
@@ -1026,11 +1057,14 @@ price said in the asset's own money (`flows/paid_apart.py`,
 - **USDT and the US dollar are never set against each other.** Dollars
   paid for a coin priced in USDT, or USDT for a share priced in dollars,
   go on as before (asked which money, or the three amounts in doubt).
-- **"一" of "一股" is said as a number not used.** "……买了2股 KO，一股69.5美元，……"
-  (the euro sentence for a demo) is sent as it should be, but the reply
-  ends with a reminder that a number of what was said was not used and a
-  trade may be missing: "一". It is the "one" of "one share", not a trade
-  left out. Not mended here.
+- **A "一" not right beside the price is still said as a number not
+  used.** Since 2026-11-28 the "一" of "一股", "一个" or "每股" right beside
+  the trade's price that was read, and the "一" of "一共", are not listed:
+  the euro sentence for a demo ("……买了2股 KO，一股69.5美元，……") ends with
+  no reminder line. Any other "一" still is: "……买了2股KO，一股是69.75美金"
+  (invented) ends with a reminder that a number of what was said was not
+  used and a trade may be missing, "一", which is the "one" of "one share"
+  ("Some \"一\" are still listed").
 - **One price a trade.** "一股64欧元，也就是69.5美元" keeps only the number
   the model put in the price cell: the dollars, or, with the euros there,
   the user is asked the price in dollars. The other number is not looked
@@ -1101,8 +1135,11 @@ price said in the asset's own money (`flows/paid_apart.py`,
   the US dollar cash. Its fee in euros then marks the fee's money suspicious
   ("the fee is in EUR, but this trade is recorded as paid in USD"), and the
   reply says so; nothing is changed or asked. With no fee in euros ("128欧元
-  （约139美元）" and no FX fee), there is no mark at all: at most a reminder
-  that a number of what was said was not used (128). The same was seen with
+  （约139美元）" and no FX fee), there is no mark at all, only the reminder
+  that numbers of what was said were not used: when the model copies
+  "128欧元（约139美元）" whole into the total and the program cannot read
+  it, it lists 128 and 139; when it copies 139 alone, 128; when it copies
+  128 alone, 139. The same was seen with
   the share price said with "每股" (each share) instead of "一股":
   "2026年11月20号15点30分在IBKR花了128欧元买了2股 KO，每股69.5美元，换汇费0.19欧元"
   (invented) was sent, five times of five on 2026-11-26, as 2 KO at 69.5
@@ -1317,13 +1354,27 @@ price said in the asset's own money (`flows/paid_apart.py`,
   number no cell used, it could move a time, a fee or another trade's
   number into the cell, and it took that number off the reminder that a
   trade may be missing.
-- **A price said with no money, beside a total with one, can give way to
-  the total.** "……买了0.1个BTC，一个65000，一共6000 USDT，手续费5 USDT" and the same
-  with "一共花了" (invented) were each sent, once each on 2026-11-27, as
-  0.1 BTC at 60000 USDT, the price worked out as total ÷ quantity and
-  marked only "worked out by the program"; 65000 was not named in the
-  reminder line. Said "成交价65000 USDT，总共6000 USDT", all three figures
-  went as said and were marked suspicious, five times of five.
+- **A price written "30万一个" reads two ways and is left empty.**
+  "30万一个" is 300000 each or 301000 pieces, and "十一个" 10 each or 11
+  pieces. In the price cell such words are not taken: their number is
+  listed in the reminder ("30万一"), and the price is left empty, or worked
+  out from the total when there is one ("……买了0.1个BTC，30万一个，一共30000
+  USDT" (invented) gives 300000, marked "worked out by the program"). The
+  other cells (quantity, total, fee), and an answer to a question of the
+  Record page, still read "30万一个" as 301000. Why: the program does not
+  pick one reading for the user (2026-11-28).
+- **A number written right before "一" is not cut.** In "65000一共6500
+  USDT" and "70一股" the number reader takes "65000一" and "70一" as one
+  number it cannot read, so the price the model copied (65000, 70) is
+  taken for a number cut short: the reminder lists "65000一" or "70一", and
+  the price is worked out from the total when there is one (0.1 BTC for
+  6500 USDT gives 65000, marked "worked out by the program"), else left
+  empty.
+- **Some "一" are still listed.** A "一" with a word between it and the
+  price ("一股是69.75美金"), one that may be another trade's quantity
+  ("再买一个65000", "卖了一个65000"), and the "一" of words such as "一些"
+  are listed as numbers no trade used. Why: listing one too many is safer
+  than leaving out a real number (2026-11-28).
 - **Buy or sell the model filled in itself is sent unmarked.** When the
   words say neither buy nor sell ("今天上午10点0.1个ETH，成交价2700 USDT，
   手续费0", invented), the model sometimes fills in buy, and the card is
@@ -1425,8 +1476,13 @@ price said in the asset's own money (`flows/paid_apart.py`,
   - a price said with no word for money at all ("价格2400") is asked about
     as before when the ledger prices in two moneys; the last trade is not
     used for it;
-  - changing and deleting a trade, and asking the ledger, do not use the
-    lists of words for money: there "U" and "刀" are not read as a money;
+  - changing a trade reads the same words as recording since 2026-11-28
+    ("美元" is USD, "U" is USDT); a vague word beside a new value takes
+    the money the part is in now when that is USDT or the US dollar, said
+    in a line of the reply, and is not taken for what a money is in (the
+    money used, the fee's money), where USDT or USD is asked for; deleting
+    a trade reads no money; a question about cash reads the same words,
+    "buck" and "bucks" among them;
   - a guess is said in the reply, and marked assumed on the money's cells
     of the card sent to a ledger that takes cards (and in the assistant's
     record, "marks"); a ledger that takes no cards gets no mark of it;
@@ -1449,6 +1505,10 @@ price said in the asset's own money (`flows/paid_apart.py`,
     and the ledger naming the share's own money, it is sent paid in euros
     with its rate since 2026-11-26 (see "The assistant: trades paid in
     another money"); otherwise the user is asked which money it was in.
+- **The line of a guessed money does not quote the word said.** "Trade 1:
+  the money you said may mean USDT or the US dollar, …" does not say which
+  word ("美金", "刀") it was: the word is not kept once the money is
+  guessed, and keeping it would need a new field in the draft.
 - **One more question when the ledger prices in two moneys.** With USDT
   and USD both pricing trades, a price said with no money ("价格94900") is
   asked about ("Which currency was this trade priced in?") before anything
@@ -1502,11 +1562,48 @@ price said in the asset's own money (`flows/paid_apart.py`,
   as before, since the user answers it; checking the unit again against
   the answer is not built, and the Record page shows the same reminder
   before it asks.
+- **"No fee" is still left empty in some ways of saying it.** A fee said
+  to be none is taken as 0 in two ways. When the model copies the words
+  ("没有手续费", "no fee") into a trade's fee, that trade's fee is 0,
+  whatever was said before them. When the model leaves the fee empty, the
+  program reads the words itself, and takes the fee as 0 only when the
+  last clause says it, is not a question, and the clause right before it
+  ends with one of the trade's own figures (its quantity, price or
+  total), followed by nothing but a unit, a money, the asset's name, or
+  one "一股", "一个", "每股" or "each". So, when the model leaves the fee
+  empty, these are sent with the fee empty, to be filled in on the
+  ledger's page (invented): "……412.5美元一股，在IBKR买的，没有手续费" (a
+  clause between); "……412.5美元一股左右，没有手续费" (a word after the
+  figure); "……412.5美元一股 没有手续费" (a space, no comma); and, when the
+  model copies the price in number words ("两千六百 USDT"), any sentence:
+  the price is then left empty, so no figure of the trade ends the clause.
+  "手续费是零" and "好像没有手续费" are not read as "no fee" at all, copied
+  or not. A fee taken as 0 either way is always marked assumed, with the
+  words quoted, and seen on the ledger's page before Save. Why the clause
+  before must end with a figure: a "no fee" said after a transfer must not
+  be given to the trade (2026-11-28).
+- **A "no fee" said of a transfer can still make the trade's fee 0.** Two
+  ways. When the model copies "没有手续费" into the trade's fee, it is
+  taken whatever it was said of: "……价格2600 USDT，然后转到了冷钱包，没有手续费"
+  (invented) would get a fee of 0; with `qwen2.5:7b` on 2026-11-28 the fee
+  of this sentence stayed empty in three tries of three, the model not
+  copying the words there. When the model copies a transfer's figure as
+  the trade's ("……价格2600 USDT，转账金额260 USDT，没有手续费", 260 as the
+  total), the clause before ends with the trade's figure, and the fee is
+  taken as 0 too; so it went with `qwen2.5:7b` in three tries of three on
+  2026-11-28. Either way the fee is marked assumed, with the words quoted,
+  and seen on the ledger's page before Save.
+- **The Record page still asks for the fee.** "没有手续费" is read this way
+  only where the ledger takes cards with cells left empty (the Assistant
+  page, with the demo ledger or the ledger page); the Record page asks for
+  the fee as before, and "没有" as the answer is 0. Changing it would change
+  the final set's way.
 - **Every reminder is said, even one of no use.** Once a proposal is sent,
   turned down, or nothing is sent, the assistant says each reminder of
   extraction, one line each. A normal sentence can raise one: in
-  "410美元一股" the "一" is a number no trade used, so a line saying a trade
-  may be missing follows. Which kinds are said is one list
+  "一股是69.75美金" (a word between the "一" and the price) or "再买一个65000"
+  the "一" is a number no trade used, so a line saying a trade may be
+  missing follows. Which kinds are said is one list
   (`SPOKEN_REMINDERS` in `flows/record_words.py`); taking a kind off it
   stops it. In English, when the time was asked for and answered
   ("15:00"), the numbers of the time left in the first words ("15", "00")
@@ -1517,6 +1614,15 @@ price said in the asset's own money (`flows/paid_apart.py`,
 - **The Record page still prices every trade in USDT.** Only the assistant
   takes its assets and its money from the ledger's list; the Record page,
   the book and the export keep the built-in coins and USDT.
+- **The Record page's table shows a price without its money.** A trade
+  priced in another coin ("昨天买了2个ETH，0.0062 BTC 一个", invented) shows
+  0.0062 in the Price column, with no money beside it; the status in the
+  same row says it is priced in something other than USDT. Left for the
+  redesign of the pages.
+- **A name that differs from the code only in letter case or spaces is
+  said beside it.** A ledger whose name for MSFT is "msft" gets "MSFT
+  (msft)" in the reply and the reason of a mark; only a name exactly the
+  code is left out ("MSFT", not "MSFT (MSFT)"), as decided on 2026-11-28.
 - **Two sentences about shares are not done.** The assistant judges and
   extracts what the user said with its own prompt versions (`screen-2`,
   `first-3`), written so that a share bought with dollars is read as a
@@ -1674,10 +1780,21 @@ price said in the asset's own money (`flows/paid_apart.py`,
   halves, three tiers"). The exam counted a draft cell wrong and unmarked
   apart, and found none at the baseline.
 - **A fee said to be none is often not copied.** "没有手续费" and
-  "都没有手续费" are left out by the model on four practice sentences;
-  the program asked for the fee before cards, and now sends the fee
-  empty, to be filled in on the ledger's page. A sentence with no "买" before the
-  amounts ("在OKX，…个SOL，花了…U") is asked whether it was a buy or a sell.
+  "都没有手续费" are often left out by the model, as on four practice
+  sentences. When the model copies them, the fee is 0 at once; when it
+  does not, since 2026-11-28 the program reads them from the last clause
+  itself and fills in 0 (see "\"No fee\" is still left empty in some ways
+  of saying it"); a fee filled in so is always marked assumed, the words
+  quoted. Three of the four practice sentences end in a way the program
+  takes ("……一股是69.75美金，没有手续费。", "……一股240.21美金；……一股239.71美金。
+  都没有手续费。"). The one said the owner's way, R100-09
+  ("……然后一股当时呢是432.05美金。我相当于是买了0.2314547。然后没有手续费。"),
+  is left empty when the quantity sent is worked out by the program from
+  100 USD ÷ 432.05 rather than the 0.2314547 said right before, since the
+  clause before then does not end with the trade's own figure; it is 0
+  when the quantity sent is that 0.2314547. A sentence with no "买" before
+  the amounts ("在OKX，…个SOL，花了…U") is asked whether it was a buy or a
+  sell.
 - **A payment in euros is measured on the practice halves only.** Against
   the exam book, which has no euro, a share bought with euros is not sent,
   and the reply says the ledger has no currency EUR. Since 2026-11-26 the
@@ -1832,10 +1949,15 @@ price said in the asset's own money (`flows/paid_apart.py`,
 - **A time of day with no half of the day is not taken.** "10月2号9:25" is
   read with a caution (no morning or afternoon was said), and a time read
   with a caution is not put into a trade; "10月2号上午9:25" or "21:25" is.
-- **"U", "刀" and "美元" are not taken for USDT beside a new value.** A unit
-  counts only when it is the ledger's own code, name or another name the
-  coin table gives that asset. Whether these words name USDT is not
-  settled, so "手续费改成0.3U" changes nothing on a fee taken in USDT.
+- **After a change, the next sentence's model does not see which cells
+  changed.** Since 2026-11-28 the reply to a change or a deletion says one
+  sentence and how the trade was found; the trade before and after is in
+  the page's table only, and the table is not handed back to the model. A
+  second change said in the same chat leans on that sentence alone.
+  Measured on 2026-11-28 at `5b48c62` with `qwen2.5:7b` and the demo
+  ledger: "把9月25号那笔ADA的平台改成Binance", then "再把这一笔的备注改成 test"
+  (invented), found the same trade and changed the note alone 5 times of
+  5, and so did "再把9月25号那笔的备注改成 test" as the second.
 - **A unit the model leaves out is not seen.** The program reads the new
   value the model copied. When the user wrote "0.4U" and the model copies
   "0.4", the unit is gone before the program reads it, and the number is
@@ -1848,6 +1970,11 @@ price said in the asset's own money (`flows/paid_apart.py`,
 
 ## The assistant: asking the ledger
 
+- **The model's own words may give a cost with every decimal.** The table
+  under a reply rounds a holding's cost and its gain or loss as the
+  ledger's page does (351.42 USD), but the model is handed every decimal
+  (`assistant/results.py`), so a sentence of the model's shown beside the
+  table may say 351.42325119992.
 - **What it cannot answer.** Only four kinds of question are answered: the
   trades, the sums of a stretch of time, what is held now, and the assets.
   The ledger does not hand over, and the program does not work out, how
@@ -1998,15 +2125,10 @@ What reaching the ledger page from the Assistant page does not do yet:
   be there, or that its result can no longer be looked up, and asks the
   user to look at the ledger. What is missing is that one look by the
   program; the user is never told a proposal was not saved.
-- **Small things seen on a running ledger page.** The walk of 2026-11-27
-  (`docs/walkthrough-with-the-ledger-page.md`, "Seen in this program, not
-  changed") found no figure saved wrong and unmarked, but wrote down these:
-  "没有手续费" leaves the fee empty rather than 0; changing a fee "to 2 美元"
-  on a trade whose fee is in USD is refused as "'美元' is not USD"; a card
-  with empty cells names them by the ledger's field names ("fee,
-  feeAssetId") and shows its Fee as "none none"; "MSFT (MSFT)" says the code
-  twice; the reply for "美金" read as USD says "no currency was said"; the
-  reminder about unused numbers lists the "一" of "一个" and "一共".
+- **Small things seen on a running ledger page.** What the walk of
+  2026-11-27 wrote down in this program was mended on 2026-11-28 and not
+  seen on the walk of that day; what is left, and what was seen in the
+  ledger, is in `docs/walkthrough-with-the-ledger-page.md`.
 - **A ledger page left in the background overnight was not tried.** The
   ledger warns that the browser may pause a background tab, which drops
   the connection; the block then says the page disconnected. Whether a
@@ -2126,3 +2248,24 @@ What reaching the ledger page from the Assistant page does not do yet:
 - **The record says how a proposal stood when it was sent, not after.**
   Each entry keeps the proposals sent as waiting; whether one was later
   saved or rejected is the ledger's to say.
+
+## Code not yet tidied
+
+- **Kept twice or more.** None of these changes a figure sent; each is a
+  second place to change when the first one changes.
+  - Dropping the zeros at a number's end is written in several places
+    beside `core/arithmetic.without_ending_zeros`:
+    `core/validation._written_plainly`, the last lines of `core/ledger_rate._converted` and of
+    `core/numbers._scaled`, and `core/marks._plain`, which is not quite the
+    same (it keeps the zeros after a point: 1.0860 stays 1.0860, where the
+    others give 1.086).
+  - The multiple of a price far from the market price is written in the
+    reply with `format(…, "f")` (`flows/record_words.py`), and in the
+    mark's reason with `core/marks._plain`.
+  - `evals/name_run.py` and `evals/name_table_run.py` each have their own
+    `_counts_text`.
+  - A change reads a vague word for money twice: once to change the trade
+    (`changed_trade`), once more to say the line of the reply
+    (`flows/editing._noted`).
+  - The question about cash turns the table's codes into "one code or
+    vague" and back (`core/money_asks._money_words`).
