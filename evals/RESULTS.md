@@ -10892,3 +10892,42 @@ model answered before; both were judged the same. The other differences
 are the model's words alone (R100-15, R80-03, R80-09, R80-11, R70-19; the
 steps of K13, N10, N11, E-01; the replies of A-03, K14 and twelve
 sentences of the cash set).
+
+## 2026-11-28: the hidden halves at the end of the small fixes, `qwen2.5:7b`, totals only
+
+Measured once on Windows 11, Ollama 0.40.16, `qwen2.5:7b` (fingerprint
+`845dbda0ea48…`), temperature 0, `screen-2`, `first-3` and `assistant-5`,
+against the exam book. The code measured is `5b48c62`, with the small
+fixes of 2026-11-28 in it; its work tree was clean. The results were
+committed in `91fc7b5`. Each run kept its conditions and its totals
+alone, two lines, through `evals/run_file.py`, and added one line of
+totals to the hidden-run log. The hidden halves' sentence-by-sentence
+results are not written anywhere. The names set's locked half was not
+run: the way names are matched did not change in this round.
+
+Against the lines fixed for the hidden halves, beside 2026-11-27
+(`qwen2.5:7b` in "2026-11-27: eight models on the same rulers"):
+
+| Tier | ③, 2026-11-27 | ③, 2026-11-28 (line) | ① share with ①a, 2026-11-27 | ① share with ①a, 2026-11-28 (line) | Met on 2026-11-28? |
+| --- | --- | --- | --- | --- | --- |
+| r70, tidy | 0 | 0 (0) | 100.0% of 8 | 100.0% of 8 (at least 90%) | yes |
+| r80, a little tidier | 0 | 0 (0) | 63.6% of 11 | 90.9% of 11 (at least 80%) | yes |
+| r100, as said | 2 | 2 (0) | 33.3% of 12 | 50.0% of 12 (reported only) | no: the ③ |
+
+The first tool on every enabled sentence of the three hidden halves: 34
+of 35 (15 of 15, 10 of 11 and 9 of 9), against a line of 95% that is only
+reported; it was 35 of 35 in "At the end" (2026-11-26).
+
+| Ruler | Before | 2026-11-28 |
+| --- | --- | --- |
+| Questions, `spoken-asks-hidden.json` | 6 of 6 (2026-11-25) | 6 of 6, none narrower or off |
+| Changes and deletions, `spoken-edits-hidden.json` | 2 of 4, 0 silently wrong, 2 not done (2026-11-25) | 2 of 4, 0 silently wrong, 2 not done; the line of 80% not met |
+
+The sentences were not looked at, so why it changed has not been checked.
+
+Results files:
+`spoken-20261128T201118Z-spoken-r100-hidden-first-3-assistant-5.jsonl`,
+`spoken-20261128T201152Z-spoken-r80-hidden-first-3-assistant-5.jsonl`,
+`spoken-20261128T201212Z-spoken-r70-hidden-first-3-assistant-5.jsonl`,
+`run-20261128T201233Z-spoken-asks-hidden-assistant-5.jsonl`,
+`run-20261128T201242Z-spoken-edits-hidden-assistant-5.jsonl`.
