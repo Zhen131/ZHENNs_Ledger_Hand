@@ -6,7 +6,9 @@ gate reads the source of ``evals/*.py`` and checks four rules:
 
 1. the five measures that can run a hidden half (``KEEPERS``) never open,
    write or print anything themselves, nor so much as name a function that
-   writes (``Path.write_text`` kept under another name is caught too):
+   writes (``Path.write_text`` kept under another name is caught too),
+   nor log (no ``logging``, and no import made at run time with
+   ``__import__`` or ``importlib``, which could bring it in unseen):
    ``run_file`` does;
 2. a measure (a module with ``main``) that reaches a reader of a set that
    can be a hidden half is one of the five, however it reaches it: by
@@ -41,7 +43,9 @@ READERS = frozenset({"load_spoken_set", "load_ask_set", "load_edit_set", "load_n
 SET_MODULES = frozenset({"spoken_set", "ask_set", "edit_set", "name_set"})
 # What a measure may not call, or name, to write or print on its own.
 WRITERS = frozenset({"open", "write_text", "write_bytes", "write", "writelines", "dump"})
-PRINTERS = frozenset({"print", "open"})
+PRINTERS = frozenset({"print", "open", "__import__"})
+# Modules a measure may not import: a log may reach the screen or a file unseen.
+LOGGERS = frozenset({"logging", "importlib"})
 
 
 def _modules() -> Iterator[tuple[str, ast.Module]]:
@@ -66,13 +70,18 @@ def _called(tree: ast.Module) -> set[str]:
 
 
 def _writes(tree: ast.Module) -> set[str]:
-    """Every writer ``tree`` names: an attribute among ``WRITERS``, or ``print`` or ``open``."""
+    """Every writer ``tree`` names: an attribute among ``WRITERS``, a name among ``PRINTERS``,
+    or a module among ``LOGGERS`` imported."""
     names = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in WRITERS:
             names.add(node.attr)
         elif isinstance(node, ast.Name) and node.id in PRINTERS:
             names.add(node.id)
+        elif isinstance(node, ast.Import):
+            names |= {one.name for one in node.names if one.name.split(".")[0] in LOGGERS}
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in LOGGERS:
+            names.add(str(node.module))
     return names
 
 
