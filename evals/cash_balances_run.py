@@ -30,6 +30,8 @@ conditions, one line for each sentence with the way it went
 (``cash_run.path_of``), the reply and the verdict. The totals and a table
 are printed at the end.
 
+A hidden half's set is refused before it is read (``run_file.refuses_locked``).
+
 Exit status: 0 the run finished; 2 it could not start.
 
 Names defined here: ``CASH_BALANCES_SET``, ``Sentence``, ``load_set``,
@@ -52,6 +54,7 @@ from typing import Any, TextIO
 from evals.cash_figures import unfound
 from evals.cash_run import path_of
 from evals.run import Backend, cloud_conditions, local_backend
+from evals.run_file import refuses_locked
 from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 from ledger_hand.core.cash_words import held_names
 from ledger_hand.core.ledger_table import names_of
@@ -300,7 +303,10 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     parser.add_argument("--model", default=None)
     parser.add_argument("--set", default=str(CASH_BALANCES_SET), help="the set to run")
     parser.add_argument("--group", choices=_GROUPS, default=None)
-    return _run(parser.parse_args(arguments), out)
+    options = parser.parse_args(arguments)
+    if refuses_locked(Path(options.set), out):
+        return 2
+    return _run(options, out)
 
 
 if __name__ == "__main__":

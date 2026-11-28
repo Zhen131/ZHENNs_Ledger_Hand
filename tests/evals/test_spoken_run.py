@@ -648,7 +648,9 @@ def test_a_hidden_file_prints_no_sentence_identifier_or_piece(
             for piece in cell.said
         )
     ]
-    assert leaked == []
+    # Only the count: pytest would print the identifiers of a list it was shown.
+    leaks = len(leaked)
+    assert leaks == 0, f"{leaks} sentences leaked"
 
 
 def test_a_silent_trade_of_a_reply_with_a_passage_reminder_is_counted_apart(

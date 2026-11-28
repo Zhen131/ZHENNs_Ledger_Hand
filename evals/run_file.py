@@ -5,25 +5,51 @@ Five measures can run a hidden half: ``spoken_run``, ``ask_run``,
 run through this module and nowhere else:
 
 - whether the set is a hidden half (``is_locked``): judged once, where the
-  measure starts, from the top of the set file alone, before the set is
-  read; the answer is handed down, never judged again further in;
-- the results file's name (``results_name``);
+  measure starts, before the set is read; the answer is handed down,
+  never judged again further in;
+- the results file's name (``results_name``): a hidden half's always
+  holds "hidden";
 - the results file itself (``ResultsFile``): the conditions line first, one
-  line a sentence, the ``end`` line once, and for a hidden half the run's
-  line in the hidden-run log (``hidden_runs``);
+  line a sentence for a practice half, the ``end`` line once, and for a
+  hidden half the run's line in the hidden-run log (``hidden_runs``);
 - what is printed (``show``): the lines every run prints, then the rows of
   each sentence for a practice half, or the totals for a hidden one;
-- what a failure leaves (``keep``): a settings or model error met while
-  starting prints ``cannot start: …`` and exits 2; any other error is
-  raised as it comes.
+- what a failure leaves (``keep``).
 
-The results folder and the top of the repository are read when a function
-is called, never when it is defined, so a test that points a measure's
-own ``TOOL_RESULTS_DIR`` or ``REPO_ROOT`` elsewhere is obeyed.
+Since 2026-11-28 a hidden half keeps its totals alone: its results file
+holds two lines, the conditions and the ``end`` line with the counts, and
+nothing of any sentence reaches the file or the screen. The owner asked
+that only the totals be kept from then on: the hidden half is an exam no
+one has seen, and its sentence by sentence results, once in the public
+repository, would let anyone tune the program to it.
+
+What a failure leaves, for a hidden half: an error before the first line
+is written (the set read, the settings read) prints ``cannot start:``
+and the error's kind alone (``cannot start: ValueError``), writes no file
+and adds no line, and exits 2. An error, or Ctrl+C, once the first line is
+written and before the ``end`` line writes the end line as
+``{"record": "end", "stopped": "<kind>"}``, adds the log's line with the
+same, prints one line naming the kind, and exits 3; once the end line is
+written, it prints that line and exits 3, and the file keeps its two
+lines. The error's words and where it was raised are never printed, since
+they may hold a sentence or its identifier; nor is how far the run got. A
+practice half's failure is as it always was: a settings or model error
+met while starting prints ``cannot start:`` and the error's words and
+exits 2, and any other error is raised as it comes, with every sentence
+written before it left in the file.
+
+One thing the totals cannot hide: the log's ``at`` less the file's
+``started_at`` says how long a stopped run went, and so roughly how many
+sentences it got through.
+
+Three other measures take a set file but never run a hidden half
+(``stock_run``, ``cash_run``, ``cash_balances_run``); each asks
+``refuses_locked`` before it reads the set, and a hidden one is refused.
 
 Names defined here: ``REPO_ROOT``, ``TOOL_RESULTS_DIR``, ``sha256``,
-``is_locked``, ``results_name``, ``named``, ``HiddenLine``,
-``ResultsFile``, ``Keeping``, ``keep``, ``show`` and ``hidden_totals``.
+``is_locked``, ``refuses_locked``, ``results_name``, ``named``,
+``HiddenLine``, ``ResultsFile``, ``Keeping``, ``keep``, ``show`` and
+``hidden_totals``.
 """
 
 from __future__ import annotations
@@ -49,10 +75,14 @@ __all__ = [
     "is_locked",
     "keep",
     "named",
+    "refuses_locked",
     "results_name",
     "sha256",
     "show",
 ]
+
+# The words that mark a set file's own name as a hidden half's.
+_LOCKED_WORDS = ("hidden", "locked")
 
 
 def sha256(data: bytes) -> str:
@@ -65,29 +95,65 @@ def is_locked(set_file: Path, *, half: str | None = None) -> bool:
 
     The two names measures hand the half chosen on the command line
     (``half``), since their one set file holds both halves: ``locked`` is
-    the hidden one. Every other measure hands its set file, and only the
-    ``half`` named at the top of the file is read: ``"hidden"`` is the
-    hidden half. A file that cannot be read is left to the reading of
-    the set, which says what is wrong.
+    the hidden one. Every other measure hands its set file, which is
+    locked when either says so: the file's own name, in any case, holds
+    "hidden" or "locked" (``spoken-r70-hidden.json``), or the ``half``
+    named at its top is ``"hidden"``. Only the name is looked at, never
+    the folders above it, and only the top of the file is read, never a
+    sentence. A file whose top cannot be read is taken as locked.
+
+    Why either: before 2026-11-28 the measures went by the top alone,
+    while the results file's name went by the set file's; when the two
+    disagree, locking too much loses nothing, and too little shows a
+    hidden half. Why not the folders: a test's own folder may be named
+    after the test, "hidden" and all.
     """
     if half is not None:
         return half == "locked"
+    name = set_file.name.lower()
+    if any(word in name for word in _LOCKED_WORDS):
+        return True
     try:
         top = json.loads(set_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return True
+    return not isinstance(top, dict) or top.get("half") == "hidden"
+
+
+def refuses_locked(set_file: Path, out: TextIO) -> bool:
+    """Whether a measure that never runs a hidden half must refuse ``set_file``, saying so.
+
+    A measure taking any set file but not keeping its run through this
+    module calls this before it reads the set; ``True`` means it prints
+    the one line here and exits 2, the set unread.
+    """
+    if not is_locked(set_file):
         return False
-    return isinstance(top, dict) and top.get("half") == "hidden"
+    print("cannot start: this measure does not run a hidden half", file=out)
+    return True
 
 
 def results_name(
-    prefix: str, started: datetime, parts: Sequence[str], *, half: str | None = None
+    prefix: str,
+    started: datetime,
+    parts: Sequence[str],
+    *,
+    half: str | None = None,
+    locked: bool,
 ) -> str:
     """The results file's name: the prefix, when the run began, the parts and the half, if any.
 
-    Example: ``results_name("run", 2026-11-28 12:00 UTC, ["spoken-asks-practice",
-    "assistant-5"])`` is ``run-20261128T120000Z-spoken-asks-practice-assistant-5.jsonl``.
+    A locked run's name always holds "hidden", so the hidden-run log's own
+    check finds it: its half is written "hidden", and a name with no half
+    and no "hidden" in its parts ends with it.
+
+    Example: ``results_name("run", 2026-11-28 12:00 UTC, ["stock_names",
+    "asset-pick-1", "direct"], half="locked", locked=True)`` is
+    ``run-20261128T120000Z-stock_names-asset-pick-1-direct-hidden.jsonl``.
     """
     words = [prefix, started.strftime("%Y%m%dT%H%M%SZ"), *parts]
+    if locked and (half is not None or "hidden" not in "-".join(words)):
+        half = "hidden"
     if half is not None:
         words.append(half)
     return "-".join(words) + ".jsonl"
@@ -114,9 +180,11 @@ class HiddenLine:
 class ResultsFile:
     """One run's results file: the conditions line, each sentence, the end line once.
 
-    ``locked`` is the answer ``is_locked`` gave where the measure started.
-    ``hidden`` names the hidden-run line a hidden half adds once its end
-    line is written; a file handed none adds no line.
+    ``locked`` is the answer ``is_locked`` gave where the measure started:
+    a locked file is never handed a sentence's line, so it holds the
+    conditions and the end line alone. ``hidden`` names the hidden-run
+    line a hidden half adds once its end line is written; a file handed
+    none adds no line.
     """
 
     path: Path
@@ -132,7 +200,9 @@ class ResultsFile:
         )
 
     def add(self, line: Mapping[str, object]) -> None:
-        """Add one sentence's line."""
+        """Add one sentence's line; a locked file keeps nothing of it."""
+        if self.locked:
+            return
         self._append(line)
 
     def end(self, end: Mapping[str, object], totals: Mapping[str, object]) -> None:
@@ -150,6 +220,11 @@ class ResultsFile:
                 prompt=self.hidden.prompt,
             )
 
+    def stop(self, kind: str) -> None:
+        """End a run that failed with an error of ``kind``: that kind alone, in file and log."""
+        stopped = {"stopped": kind}
+        self.end({"record": "end", **stopped}, stopped)
+
     def _append(self, line: Mapping[str, object]) -> None:
         with self.path.open("a", encoding="utf-8", newline="\n") as out:
             out.write(json.dumps(line, ensure_ascii=False) + "\n")
@@ -160,7 +235,7 @@ class _CannotStartError(Exception):
     """An error met while a measure started, of a kind it answers with ``cannot start``."""
 
     def __init__(self, error: BaseException) -> None:
-        super().__init__(str(error))
+        super().__init__(type(error).__name__)
         self.error = error
 
 
@@ -179,7 +254,7 @@ class Keeping:
         except errors as error:
             raise _CannotStartError(error) from error
 
-    def open(self, file: ResultsFile, head: Mapping[str, object]) -> ResultsFile:
+    def begin(self, file: ResultsFile, head: Mapping[str, object]) -> ResultsFile:
         """Start ``file`` with the conditions line; from now on the run has begun."""
         file.start(head)
         self.file = file
@@ -189,15 +264,42 @@ class Keeping:
 def keep(out: TextIO, *, locked: bool, measure: Callable[[Keeping], int]) -> int:
     """Run ``measure`` and give its exit status; what is left when it fails is decided here.
 
-    An error ``measure`` named as one of starting prints ``cannot start:``
-    and the error's words, and gives 2; any other error is raised.
+    For a practice half, an error ``measure`` named as one of starting
+    prints ``cannot start:`` and the error's words, and gives 2; any other
+    error is raised. For a hidden half, every error but ``SystemExit``
+    (Ctrl+C too) is caught and only its kind is kept (the module's text
+    says what is left at each point); 2 before the first line, else 3.
     """
     keeping = Keeping(locked=locked)
     try:
         return measure(keeping)
+    except SystemExit:
+        raise
     except _CannotStartError as cannot:
+        if keeping.locked:
+            return _stopped(out, keeping, type(cannot.error).__name__)
         print(f"cannot start: {cannot.error}", file=out)
         return 2
+    except BaseException as error:
+        if not keeping.locked:
+            raise
+        return _stopped(out, keeping, type(error).__name__)
+
+
+def _stopped(out: TextIO, keeping: Keeping, kind: str) -> int:
+    """What a hidden half that failed with an error of ``kind`` leaves; its exit status."""
+    file = keeping.file
+    if file is None:
+        print(f"cannot start: {kind}", file=out)
+        return 2
+    words = f"a hidden half stopped: {kind}; nothing of any sentence was kept"
+    if not file.ended:
+        try:
+            file.stop(kind)
+        except Exception as again:  # noqa: BLE001 - its words may hold a sentence too
+            words += f"; the stop could not be written: {type(again).__name__}"
+    print(words, file=out)
+    return 3
 
 
 def show(

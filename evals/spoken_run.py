@@ -41,11 +41,18 @@ and should be run again.
 
 The results go into ``evals/tool_results/``: a first line with the
 conditions, one line for each sentence, and an ``end`` line with the
-counts. A set whose file says it is the hidden half prints its counts
-alone, never a sentence, and its run is added to the hidden-run log
-(``hidden_runs``); a practice half prints one row a sentence as well.
-What the run writes, prints and leaves when it fails goes through
-``run_file``, as for every measure that can run a hidden half.
+counts; a practice half prints one row a sentence as well. A hidden
+half writes and prints its counts alone, never a sentence, and its run
+is added to the hidden-run log (``hidden_runs``). What the run writes,
+prints and leaves when it fails goes through ``run_file``, as for every
+measure that can run a hidden half.
+
+A hidden half is one whose set file says so at its top or holds
+"hidden" or "locked" in its own name (``run_file.is_locked``). Since
+2026-11-28 its results file holds the conditions and the ``end`` line
+alone, never a sentence: the owner asked that a hidden half keep its
+totals alone, since its sentence by sentence results, once in the public
+repository, would let anyone tune the program to it.
 
 The counts, the ``end`` line and the hidden-run log also hold
 ``asset_matched_wrong``: the trades whose asset the program matched by
@@ -53,7 +60,10 @@ its table of company names or by an answer remembered, as an asset that
 is not the gold one, marked or not (``matched_wrong``), printed on a line
 of its own after the counts.
 
-Exit status: 0 the run finished; 2 it could not start.
+Exit status: 0 the run finished; 2 it could not start (for a hidden
+half, only the error's kind is printed); 3 a hidden half stopped on an
+error, of which only the kind is kept, in the end line, the log and the
+one line printed.
 
 Names defined here: ``RETRY_WAIT_SECONDS``, ``MOST_NOT_MEASURED``, ``Ports``,
 ``observe``, ``say_sentence``, ``run``, ``voided``, ``finish`` and ``main``.
@@ -680,9 +690,9 @@ def _measure(keeping: Keeping, set_file: Path, model: str | None, extract: str, 
         tuning = tuning_from(load_model_settings())
     started = datetime.now(UTC)
     parts = [set_file.stem, chinese.name, assisting.DEFAULT_PROMPT.name]
-    path = TOOL_RESULTS_DIR / results_name("spoken", started, parts)
+    path = TOOL_RESULTS_DIR / results_name("spoken", started, parts, locked=keeping.locked)
     head = _conditions(backend, started, set_file, spoken, steps, chinese)
-    file = keeping.open(_results_file(path, set_file, head, locked=keeping.locked), head)
+    file = keeping.begin(_results_file(path, set_file, head, locked=keeping.locked), head)
     ports = Ports(
         model=backend.model, ledger_of=exam_ledger, steps=steps, tuning=tuning, chinese=chinese
     )

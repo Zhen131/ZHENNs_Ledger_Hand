@@ -19,6 +19,8 @@ every ``must_pass`` sentence, whether it went the same way in both.
 The results go into ``evals/tool_results/``: a first line with the
 conditions, one line for each sentence. The table is printed at the end.
 
+A hidden half's set is refused before it is read (``run_file.refuses_locked``).
+
 Exit status: 0 the run finished, or every ``must_pass`` sentence went the
 same way; 1 one did not; 2 it could not start.
 
@@ -40,6 +42,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from evals.run import cloud_conditions, local_backend
+from evals.run_file import refuses_locked
 from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 from ledger_hand.flows import assisting
 from ledger_hand.flows.conversation import AssistantChat, Said, say
@@ -193,6 +196,8 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     parser.add_argument("--set", default=str(CASH_SET), help="the set of sentences to run")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), default=None)
     options = parser.parse_args(arguments)
+    if refuses_locked(Path(options.set), out):
+        return 2
     if options.compare is None:
         return _run(options, out)
     found = compare(Path(options.compare[0]), Path(options.compare[1]))

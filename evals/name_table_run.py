@@ -37,8 +37,9 @@ counts to the results file, never a sentence; its file's name holds
 (``hidden_runs.log_hidden_run``). What the run writes, prints and leaves
 when it fails goes through ``run_file``.
 
-The results go into ``evals/tool_results/``. Exit status: 0 the run
-finished; 2 it could not start.
+The results go into ``evals/tool_results/``, each sentence's line as it
+comes. Exit status: 0 the run finished; 2 it could not start; 3 the
+locked half stopped on an error, of which only the kind is kept.
 
 Names defined here: ``RETRY_WAIT_SECONDS``, ``direct_assets``,
 ``whole_assets``, ``results_name``, ``run`` and ``main``.
@@ -286,8 +287,9 @@ def _end(lines: Sequence[dict]) -> dict[str, object]:
 def results_name(head: dict[str, object], half: Half) -> str:
     """The results file's name; the locked half's holds "hidden", as the hidden-run log wants."""
     started = datetime.fromisoformat(str(head["started_at"]))
-    part = "hidden" if half is Half.LOCKED else half.value
-    return file_name("run", started, ["stock_names", "table", str(head["way"])], half=part)
+    parts = ["stock_names", "table", str(head["way"])]
+    locked = is_locked(NAMES_SET, half=half.value)
+    return file_name("run", started, parts, half=half.value, locked=locked)
 
 
 def run(
@@ -312,16 +314,15 @@ def run(
     keeping = (
         keeping if keeping is not None else Keeping(locked=is_locked(NAMES_SET, half=half.value))
     )
+    path = folder / results_name(head, half)
+    file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
     lines: list[dict] = []
     for sentence in load_name_set().sentences:
         if sentence.half is half:
-            lines.append(_measured(sentence, measure, wait))
-    end = _end(lines)
-    path = folder / results_name(head, half)
-    file = keeping.open(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
-    if not file.locked:
-        for line in lines:
+            line = _measured(sentence, measure, wait)
+            lines.append(line)
             file.add(line)
+    end = _end(lines)
     file.end(end, {key: value for key, value in end.items() if key != "record"})
     return path, lines, end
 

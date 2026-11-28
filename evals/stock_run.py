@@ -22,6 +22,8 @@ The results go into ``evals/tool_results/``: a first line with the
 conditions, one line for each sentence, and an ``end`` line with the counts
 and the pass lines. The table is printed at the end.
 
+A hidden half's set is refused before it is read (``run_file.refuses_locked``).
+
 Exit status: 0 the run finished; 2 it could not start.
 
 Names defined here: ``outcome_of``, ``run`` and ``main``.
@@ -42,6 +44,7 @@ from typing import TextIO
 
 from evals.judged_run import CHINESE_EXTRACTS
 from evals.run import Backend, cloud_conditions, local_backend
+from evals.run_file import refuses_locked
 from evals.stock_set import (
     STOCK_SET,
     Outcome,
@@ -268,6 +271,8 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     options = parser.parse_args(arguments)
     chinese = CHINESE_EXTRACTS[options.extract] if options.extract else None
     set_file = Path(options.set).resolve()
+    if refuses_locked(set_file, out):
+        return 2
     try:
         backend = local_backend(options.model)
         steps = load_assistant_steps()

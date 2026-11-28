@@ -21,11 +21,22 @@ at the end.
 
 A set may name ``"book": "exam"`` and ``"half"`` at its top, as for
 ``ask_run``: the exam book is held and the gold answers' trades are its
-own, the line about E1 to E3 is left out, and a hidden half prints its
-totals alone and is logged. A set naming neither runs as before. What
-the run writes, prints and leaves when it fails goes through ``run_file``.
+own, the line about E1 to E3 is left out, and a hidden half writes and
+prints its totals alone, leaves out the line about E1 to E3 whatever the
+book, and is logged. A set naming neither runs as before. What the run
+writes, prints and leaves when it fails goes through ``run_file``.
 
-Exit status: 0 the run finished; 2 it could not start.
+A hidden half is one whose set file says so at its top or holds
+"hidden" or "locked" in its own name (``run_file.is_locked``). Since
+2026-11-28 its results file holds the conditions and the ``end`` line
+alone, never a sentence: the owner asked that a hidden half keep its
+totals alone, since its sentence by sentence results, once in the public
+repository, would let anyone tune the program to it.
+
+Exit status: 0 the run finished; 2 it could not start (for a hidden
+half, only the error's kind is printed); 3 a hidden half stopped on an
+error, of which only the kind is kept, in the end line, the log and the
+one line printed.
 
 Names defined here: ``outcome_of``, ``run`` and ``main``.
 """
@@ -260,7 +271,7 @@ def _measure(keeping: Keeping, set_file: Path, model: str | None, out: TextIO) -
         steps = load_assistant_steps()
     started = datetime.now(UTC)
     parts = [set_file.stem, assisting.DEFAULT_PROMPT.name]
-    path = TOOL_RESULTS_DIR / results_name("run", started, parts)
+    path = TOOL_RESULTS_DIR / results_name("run", started, parts, locked=keeping.locked)
     head = _conditions(backend, started, set_file, steps)
     hidden = HiddenLine(
         set_file=set_file,
@@ -268,7 +279,7 @@ def _measure(keeping: Keeping, set_file: Path, model: str | None, out: TextIO) -
         prompt=str(head["prompt"]),
         write=log_hidden_run,
     )
-    file = keeping.open(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
+    file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
     rows = run(backend, set_file, path, steps, file=file)
     _finish(rows, head, set_file, file, out)
     return 0
@@ -283,7 +294,7 @@ def _finish(
 ) -> None:
     """The end line, then the table; for a hidden half, the totals alone and the log's line."""
     edit_set = load_edit_set(set_file)
-    first = FIRST_THREE if edit_set.book is None else ()
+    first = () if file.locked or edit_set.book is not None else FIRST_THREE
     verdicts = {sentence.id: verdict for sentence, _, verdict, _ in rows}
     end = {
         "record": "end",

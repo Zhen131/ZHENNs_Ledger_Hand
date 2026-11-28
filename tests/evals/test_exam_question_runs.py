@@ -110,10 +110,12 @@ def test_a_hidden_half_prints_totals_alone_and_is_logged(
         for entry in _entries(set_name)
         if str(entry["id"]) in printed or str(entry["text"]) in printed
     ]
-    assert leaked == []
+    # Only the count: pytest would print the identifiers of a list it was shown.
+    leaks = len(leaked)
+    assert leaks == 0, f"{leaks} sentences leaked"
     assert "totals only" in printed
     assert (lines[0]["book"], lines[0]["half"]) == ("exam", "hidden")
-    assert len(lines) == len(_entries(set_name)) + 2
+    assert [line["record"] for line in lines] == ["run", "end"]
     (logged,) = [json.loads(line) for line in log.read_text("utf-8").splitlines()]
     assert logged["results"].endswith(".jsonl")
     assert logged["totals"]["of"] == len(_entries(set_name))

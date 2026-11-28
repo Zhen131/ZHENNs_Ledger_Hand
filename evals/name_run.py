@@ -25,13 +25,20 @@ failing twice, it is "not measured". More than one in ten not measured in
 a group voids the run, and the end line says so.
 
 ``--half`` picks the half: ``practice`` (the default) prints every
-sentence; ``locked`` prints only the counts of each group, and writes each
-sentence to the results file alone.
+sentence and writes each to the results file. ``locked`` prints only the
+counts of each group, and writes only the conditions (with the system
+prompt's version, for the log) and the counts, never a sentence; its
+file's name ends in "hidden", and the run gets its line in the hidden-run
+log. Before 2026-11-28 the locked half wrote every sentence to a file
+named "locked" and was not logged; the owner asked that a hidden half
+keep its totals alone from then on.
 
 The results go into ``evals/tool_results/``: a first line with the
-conditions, one line for each sentence, and an ``end`` line with the counts
-of each group, written, printed and left on a failure through
-``run_file``. Exit status: 0 the run finished; 2 it could not start.
+conditions, one line for each sentence of the practice half, and an
+``end`` line with the counts of each group, written, printed and left on
+a failure through ``run_file``. Exit status: 0 the run finished; 2 it
+could not start; 3 the locked half stopped on an error, of which only
+the kind is kept.
 
 Names defined here: ``PROMPTS``, ``RETRY_WAIT_SECONDS``, ``direct_assets``,
 ``whole_assets`` and ``main``.
@@ -49,6 +56,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
+from evals.hidden_runs import log_hidden_run
 from evals.name_set import (
     NAMES_SET,
     NOT_MEASURED_SHARE,
@@ -62,7 +70,16 @@ from evals.name_set import (
     load_name_set,
 )
 from evals.run import Backend, cloud_conditions, local_backend
-from evals.run_file import Keeping, ResultsFile, is_locked, keep, results_name, sha256, show
+from evals.run_file import (
+    HiddenLine,
+    Keeping,
+    ResultsFile,
+    is_locked,
+    keep,
+    results_name,
+    sha256,
+    show,
+)
 from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 from ledger_hand.core.assets import AssetTable
 from ledger_hand.core.coins import spoken_key
@@ -71,7 +88,7 @@ from ledger_hand.extraction.asset_picking import PickMiss, pick_asset, should_pi
 from ledger_hand.extraction.prompts.asset_pick import ASSET_PICK_PROMPT, AssetPickPrompt
 from ledger_hand.extraction.prompts.asset_pick2 import ASSET_PICK_PROMPT_2
 from ledger_hand.extraction.prompts.asset_pick3 import ASSET_PICK_PROMPT_3
-from ledger_hand.flows import conversation
+from ledger_hand.flows import assisting, conversation
 from ledger_hand.flows.conversation import AssistantChat, Said, say
 from ledger_hand.flows.progress import Tuning
 from ledger_hand.flows.recorded import RecordEnding
@@ -202,7 +219,14 @@ def _failed(said: Said) -> bool:
 
 
 def _conditions(
-    backend: Backend, started: datetime, prompt: AssetPickPrompt, way: str, half: Half, steps: int
+    backend: Backend,
+    started: datetime,
+    prompt: AssetPickPrompt,
+    way: str,
+    half: Half,
+    steps: int,
+    *,
+    locked: bool,
 ) -> dict[str, object]:
     names = load_name_set()
     results = TOOL_RESULTS_DIR.relative_to(REPO_ROOT).as_posix()
@@ -229,6 +253,8 @@ def _conditions(
         "now": names.now.isoformat(),
         "zone": names.zone,
         "started_at": started.isoformat(timespec="seconds"),
+        # The hidden-run log names the system prompt; only a locked run is logged.
+        **({"prompt": assisting.DEFAULT_PROMPT.name} if locked else {}),
     }
 
 
@@ -328,8 +354,16 @@ def _run(
     """Measure every sentence of ``half``, handing each line to the file; the file, lines, end."""
     started = datetime.fromisoformat(str(head["started_at"]))
     parts = ["stock_names", str(head["pick_prompt"]), str(head["way"])]
-    path = TOOL_RESULTS_DIR / results_name("run", started, parts, half=half.value)
-    file = keeping.open(ResultsFile(path, locked=keeping.locked), head)
+    path = TOOL_RESULTS_DIR / results_name(
+        "run", started, parts, half=half.value, locked=keeping.locked
+    )
+    hidden = HiddenLine(
+        set_file=NAMES_SET,
+        extraction_prompt=str(head["extraction_prompt"]),
+        prompt=assisting.DEFAULT_PROMPT.name,
+        write=log_hidden_run,
+    )
+    file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
     lines: list[dict[str, object]] = []
     for sentence in load_name_set().sentences:
         if sentence.half is not half:
@@ -383,7 +417,7 @@ def _measure_half(keeping: Keeping, options: argparse.Namespace, out: TextIO) ->
         direct=options.direct, backend=backend, prompt=prompt, steps=steps, tuning=tuning
     )
     started = datetime.now(UTC)
-    head = _conditions(backend, started, prompt, way, half, steps)
+    head = _conditions(backend, started, prompt, way, half, steps, locked=keeping.locked)
     path, lines, end = _run(head, measure, half, keeping)
     show(
         out,
