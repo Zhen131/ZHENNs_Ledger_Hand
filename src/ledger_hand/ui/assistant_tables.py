@@ -1,8 +1,13 @@
 """The tables the assistant page lays out from what the flows handed back, cell by cell.
 
 Each function turns one part of a ``conversation.Said`` into rows of text
-cells, one dictionary a row, for ``st.dataframe``; nothing is added, rounded
-or converted, and every figure is written by ``assistant_numbers.shown``.
+cells, one dictionary a row, for ``st.dataframe``; nothing is added or
+converted. Every figure is written in full (``assistant_numbers.shown``),
+except the money the ledger worked out by dividing: a holding's cost and
+unrealized gain or loss, and the realized ones of a trade or of a stretch
+of time, rounded as the ledger's own pages show money
+(``assistant_numbers.money_shown``: "351.42 USD"; 2026-11-28). The sums
+spent and received are totals said, added up, and are shown in full.
 The money a price, a total or a sum is in is always written beside it, as
 the result names it: a trade's own money, a fee's own asset, a sum's own
 money. No money is assumed.
@@ -40,7 +45,7 @@ Names defined here: ``CHANGED_MARK``, ``IN_THE_LEDGER``, ``FEES_INSIDE``, ``NO_C
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 
 from ledger_hand.assistant.lookups import Lookup, when_text
@@ -60,7 +65,7 @@ from ledger_hand.core.proposals import CheckOutcome, TradeCheck
 from ledger_hand.core.trade_card import TradeCard
 from ledger_hand.flows.cell_words import EMPTY_CELL, cell_names, with_money
 from ledger_hand.flows.record_words import MISMATCH_CODE
-from ledger_hand.ui.assistant_numbers import shown
+from ledger_hand.ui.assistant_numbers import money_shown, shown
 
 type Row = dict[str, str]
 
@@ -72,16 +77,23 @@ def _when(facts: TradeFacts) -> str:
     return when_text(facts)
 
 
-def _figure(figure: Figure | None, *, with_money: bool = True) -> str:
+def _figure(
+    figure: Figure | None,
+    *,
+    with_money: bool = True,
+    write: Callable[[Decimal], str] = money_shown,
+) -> str:
     """A figure of the ledger's: the amount and its money, or why it was not worked out.
 
-    Example: "22,239 USD"; with ``with_money`` off, "43,337.11" (a sum in a
-    row that names its money already); "not worked out: ..." or "-" for none.
+    The amount is money the ledger worked out, rounded as its pages show it
+    (``money_shown``), unless ``write`` says otherwise. Example: "351.42 USD";
+    with ``with_money`` off and written in full, "43,337.11" (a sum in a row
+    that names its money already); "not worked out: ..." or "-" for none.
     """
     if figure is None:
         return "-"
     if isinstance(figure, MoneyAmount):
-        amount = shown(figure.amount)
+        amount = write(figure.amount)
         return f"{amount} {figure.currency}" if with_money else amount
     return f"not worked out: {figure.reason}"
 
@@ -234,8 +246,9 @@ def _summary(summary: PeriodSummary) -> list[Row]:
                 "Money": totals.currency,
                 "Buys": str(totals.buy_count),
                 "Sells": str(totals.sell_count),
-                "Spent on buys": _figure(totals.spent, with_money=False),
-                "Received from sells": _figure(totals.received, with_money=False),
+                # Sums of totals said: few places already, and kept as said (2026-11-28).
+                "Spent on buys": _figure(totals.spent, with_money=False, write=shown),
+                "Received from sells": _figure(totals.received, with_money=False, write=shown),
                 "Realized": _group_realized(totals),
                 "Fees": ", ".join(f"{shown(fee.amount)} {fee.currency}" for fee in totals.fees)
                 or "-",
