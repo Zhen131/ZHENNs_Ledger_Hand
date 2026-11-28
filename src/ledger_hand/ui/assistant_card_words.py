@@ -12,8 +12,9 @@ reads the words without a page and a new look for the page keeps them:
   ("Sent to the ledger: ...") both say it from here.
 - ``status_text``: where a proposal stands on the demo ledger
   (``STATUS_WORDS``), or that the ledger could not be asked.
-- ``page_status``: where a proposal stands on the ledger page as last
-  checked (``PAGE_STATUS_WORDS``), or that it was not checked yet
+- ``page_status``: where a proposal of a card of one kind stands on the
+  ledger page as last checked (``PAGE_STATUS_WORDS``; saved, the trade
+  written, changed or deleted, by the kind), or that it was not checked yet
   (``NOT_CHECKED``), let go when the page disconnected
   (``DISCONNECTED_VOID``), or could not be asked (``PAGE_NOT_CONNECTED``).
 - ``SENT_TO_PAGE``: the line above the cards on the ledger page.
@@ -129,6 +130,15 @@ SENT_TO_PAGE = (
     "Sent to the pending list on your ledger page; each waits for you to press Save there. "
     "Press Check with the ledger to ask where they stand."
 )
+# What follows "saved in your ledger" when the ledger names the trade, by the
+# card's kind: the trade written, or the trade changed or deleted (2026-11-28).
+_SAVED_AS: Mapping[CardKind, str] = MappingProxyType(
+    {
+        Recording.RECORD: ", as trade {trade}",
+        EditKind.CHANGE: ": trade {trade} was changed",
+        EditKind.DELETE: ": trade {trade} was deleted",
+    }
+)
 NOT_CHECKED = "Status: sent, waiting for you to press Save on your ledger page (not checked yet)"
 # The ledger's code for a proposal let go because the page disconnected (68C, note 9).
 _DISCONNECTED = "ASSISTANT_DISCONNECTED"
@@ -159,8 +169,18 @@ def status_text(now: Standing) -> str:
     return f"Status: could not be asked. {reason}"
 
 
-def page_status(now: Standing | None) -> str:
-    """What a card on the ledger page says of one proposal: as last checked, or not yet."""
+def page_status(now: Standing | None, kind: CardKind) -> str:
+    """What a card of ``kind`` on the ledger page says of one proposal: as last checked, or not.
+
+    Saved, a recording names the trade it wrote ("saved in your ledger, as
+    trade t-12"); a change or a deletion names the trade it changed or
+    deleted ("saved in your ledger: trade t-03 was deleted"). Every other
+    status reads the same for each kind.
+
+    Why: the ledger names the trade deleted as the one saved, and "as trade
+    t-03" read as if a new trade had been saved (the product owner's
+    walkthrough of 2026-11-27).
+    """
     if now is None:
         return NOT_CHECKED
     state = now.state
@@ -172,7 +192,7 @@ def page_status(now: Standing | None) -> str:
         if state is not None and state.message is not None:
             said += f" ({state.message})"
         if state is not None and state.trade_id is not None:
-            said += f", as trade {state.trade_id}"
+            said += _SAVED_AS[kind].format(trade=state.trade_id)
         return said
     failure = now.failure
     if failure is not None and failure.kind is LedgerErrorKind.UNREACHABLE:

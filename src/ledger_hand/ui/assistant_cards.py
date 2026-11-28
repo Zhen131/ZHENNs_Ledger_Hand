@@ -134,7 +134,7 @@ def _page_card(card: Card) -> None:
         st.text(card_title(content, card.exchange))
         for number, proposal in enumerate(content.proposals, start=1):
             label = proposal_label(content, number, proposal)
-            st.text(label + page_status(checked.get(proposal)))
+            st.text(label + page_status(checked.get(proposal), content.kind))
         st.button(
             "Check with the ledger",
             key=check_key(card.proposal),
