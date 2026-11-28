@@ -30,8 +30,9 @@ The steps:
    a piece of the passage, and turned into a value by the core's rules. A
    row with every field empty is left out. A row the model gave twice is
    kept twice, with an issue.
-5. Every number written in the passage that no row's phrases hold is listed
-   in one issue: a trade may be missing (``numbers_left``).
+5. Every number written in the passage that no row used is listed in one
+   issue: a trade may be missing (``numbers_left``). A row uses the numbers
+   of its phrases, but none of a quantity, price or total it could not read.
 
 Every draft's original text is the whole passage, unchanged.
 

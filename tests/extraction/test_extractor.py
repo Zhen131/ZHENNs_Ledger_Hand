@@ -343,13 +343,15 @@ def test_a_number_written_twice_needs_two_trades_to_account_for_it() -> None:
     assert issues_of(both, IssueKind.NUMBERS_LEFT_OVER) == []
 
 
-def test_numbers_inside_a_copied_phrase_count_as_used_even_when_not_converted() -> None:
+def test_numbers_of_a_copied_time_count_as_used_but_not_those_of_an_unread_quantity() -> None:
     passage = "大概 9 点多买了 1,5 个 ETH"
     reply = table(row(side="buy", coin="ETH", quantity="1,5 个 ETH", time="大概 9 点多"))
 
     result = extracted(passage, reply)
 
-    assert issues_of(result, IssueKind.NUMBERS_LEFT_OVER) == []
+    assert issues_of(result, IssueKind.NUMBERS_LEFT_OVER) == [
+        Issue(kind=IssueKind.NUMBERS_LEFT_OVER, numbers=("1,5",))
+    ]
     assert result.drafts[0].quantity is None and result.drafts[0].occurred is None
 
 
@@ -370,6 +372,7 @@ def test_a_number_the_core_is_unsure_of_is_left_empty_with_its_reason() -> None:
             phrase="1,5 个 ETH",
             cause=Doubt.AMBIGUOUS_SEPARATOR,
         ),
+        Issue(kind=IssueKind.NUMBERS_LEFT_OVER, numbers=("1,5",)),
     )
 
 

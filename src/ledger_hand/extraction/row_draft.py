@@ -3,7 +3,18 @@
 ``draft_from_row`` takes a row as the model wrote it and the surroundings
 every row shares (the passage, the asset table, the current moment and
 the zone), and gives back a ``RowDraft``: the draft, its issues, and the numbers
-of the passage its phrases hold.
+of the passage it used.
+
+A number of the passage is used by a row when it stands in one of the row's
+phrases, with one exception: a quantity, price or total phrase that is not
+read as a number uses none of its numbers. Such a field is worked out from
+the other two later ("1,5 个 ETH" left empty, the quantity becomes total ÷
+price), so the numbers the user said there would otherwise vanish without a
+word; left unused, they are named in the reminder of the numbers no trade
+used. The fee is not among them: an unread fee stays empty and is named as
+empty, and "零手续费" copied into it is read as no fee when the trade is
+recorded, so naming its "零" would be a wrong reminder (decided by the
+session that hands out the work, 2026-11-28).
 
 Each copied field goes through the same steps:
 
@@ -79,6 +90,8 @@ _MISSES = {
     PieceMiss.CUTS_A_NUMBER: IssueKind.CUTS_A_NUMBER,
 }
 _NUMBER_FIELDS = (Field.QUANTITY, Field.PRICE, Field.TOTAL, Field.FEE)
+# The number fields whose numbers count as used only when the field is read.
+_USED_WHEN_READ = (Field.QUANTITY, Field.PRICE, Field.TOTAL)
 
 
 @dataclass(frozen=True)
@@ -93,7 +106,12 @@ class Surroundings:
 
 @dataclass(frozen=True)
 class RowDraft:
-    """A draft made from one row, its issues, and the passage's numbers its phrases hold."""
+    """A draft made from one row, its issues, and the passage's numbers it used.
+
+    ``numbers`` are the tidied numbers of the row's phrases, leaving out
+    those of a quantity, price or total that was not read: "1,5 个 ETH" as
+    the quantity uses no "1,5".
+    """
 
     draft: TradeDraft
     issues: tuple[Issue, ...]
@@ -145,7 +163,12 @@ def draft_from_row(row: ReplyRow, position: int, around: Surroundings) -> RowDra
         note=work.texts.get(Field.OPINION),
         raw_text=around.passage.text,
     )
-    numbers = tuple(number for piece in pieces.values() for number in piece.numbers)
+    numbers = tuple(
+        number
+        for name, piece in pieces.items()
+        if name not in _USED_WHEN_READ or amounts[name] is not None
+        for number in piece.numbers
+    )
     return RowDraft(draft, tuple(work.issues), numbers, _moneys_said(said, around.assets, allowed))
 
 
