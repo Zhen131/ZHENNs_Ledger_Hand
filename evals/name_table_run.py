@@ -285,9 +285,12 @@ def _end(lines: Sequence[dict]) -> dict[str, object]:
 
 def results_name(head: dict[str, object], half: Half) -> str:
     """The results file's name; the locked half's holds "hidden", as the hidden-run log wants."""
+    return _named_file(head, half, locked=is_locked(NAMES_SET, half=half.value))
+
+
+def _named_file(head: dict[str, object], half: Half, *, locked: bool) -> str:
     started = datetime.fromisoformat(str(head["started_at"]))
     parts = ["stock_names", "table", str(head["way"])]
-    locked = is_locked(NAMES_SET, half=half.value)
     return file_name("run", started, parts, half=half.value, locked=locked)
 
 
@@ -313,7 +316,7 @@ def run(
     keeping = (
         keeping if keeping is not None else Keeping(locked=is_locked(NAMES_SET, half=half.value))
     )
-    path = folder / results_name(head, half)
+    path = folder / _named_file(head, half, locked=keeping.locked)
     file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
     lines: list[dict] = []
     for sentence in load_name_set().sentences:

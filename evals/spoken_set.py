@@ -191,10 +191,8 @@ class SpokenSet:
     now: datetime
     zone: str
     sentences: tuple[SpokenSentence, ...]
-
-    @property
-    def hidden(self) -> bool:
-        return self.half == "hidden"
+    # The file the set was read from: ``run_file.is_locked`` judges by it.
+    source: Path
 
 
 def _cell(data: Mapping[str, object]) -> GoldCell:
@@ -290,6 +288,7 @@ def load_spoken_set(path: Path) -> SpokenSet:
         now=datetime.fromisoformat(data["now"]),
         zone=str(data["zone"]),
         sentences=sentences,
+        source=path,
     )
     if spoken.tier not in TIERS or spoken.half not in HALVES or spoken.book != "exam":
         raise ValueError("a set names its tier, its half and the exam book")

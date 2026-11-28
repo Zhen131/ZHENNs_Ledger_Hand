@@ -118,9 +118,12 @@ def is_locked(set_file: Path, *, half: str | None = None) -> bool:
     the hidden one. Every other measure hands its set file, which is
     locked when either says so: the file's own name, in any case, holds
     "hidden" or "locked" (``spoken-r70-hidden.json``), or the ``half``
-    named at its top is ``"hidden"``. Only the name is looked at, never
-    the folders above it, and only the top of the file is read, never a
-    sentence. A file whose top cannot be read is taken as locked.
+    named at its top is anything but ``"practice"`` or none at all
+    (``"hidden"``, and a misspelt ``"hiden"`` too). Only the name is
+    looked at, never the folders above it, and only the top of the file
+    is read, never a sentence. A file whose top cannot be read is taken
+    as locked. This is the one rule of what is locked: every measure, and
+    every way into one, asks it here.
 
     Why either: before 2026-11-28 the measures went by the top alone,
     while the results file's name went by the set file's; when the two
@@ -137,7 +140,10 @@ def is_locked(set_file: Path, *, half: str | None = None) -> bool:
         top = json.loads(set_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return True
-    return not isinstance(top, dict) or top.get("half") == "hidden"
+    if not isinstance(top, dict):
+        return True
+    half_named = top.get("half")
+    return not (half_named is None or half_named == "practice")
 
 
 def refuses_locked(set_file: Path, out: TextIO) -> bool:

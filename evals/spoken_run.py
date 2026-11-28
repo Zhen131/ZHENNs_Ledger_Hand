@@ -560,9 +560,9 @@ def run(
     """Say every sentence of the set, handing each sentence's line to the results file.
 
     ``file`` is the results file ``main`` opened at ``path``; called
-    without one, the set's own ``half`` says whether it is locked.
+    without one, the set's file says whether it is locked (``is_locked``).
     """
-    file = file if file is not None else ResultsFile(path, locked=spoken.hidden)
+    file = file if file is not None else ResultsFile(path, locked=is_locked(spoken.source))
     rows: list[SentenceRow] = []
     for sentence in spoken.sentences:
         began = time.monotonic()
@@ -641,10 +641,10 @@ def finish(
     """The ``end`` line, the hidden-run line for a hidden half, and the tables printed.
 
     ``file`` is the results file ``main`` opened at ``path``; called
-    without one, the set's own ``half`` says whether it is locked.
+    without one, ``set_file`` says whether it is locked (``is_locked``).
     """
     if file is None:
-        file = _results_file(path, set_file, head, locked=spoken.hidden)
+        file = _results_file(path, set_file, head, locked=is_locked(set_file))
     counts = tally(rows)
     matched = sum(row.matched_wrong for row in rows)
     counts = {**counts, "asset_matched_wrong": matched}

@@ -40,10 +40,12 @@ import evals.name_table_run as name_table_run
 import evals.run_file as run_file
 import evals.spoken_run as spoken_run
 import evals.stock_run as stock_run
+from evals.exam_book import exam_ledger
 from evals.name_set import NameSentence, load_name_set
 from evals.run import Backend
 from evals.spoken_set import load_spoken_set
 from ledger_hand.flows import conversation
+from ledger_hand.flows.progress import DEFAULT_TUNING
 from ledger_hand.ports import ChatItem, ModelParameters, ToolCall, ToolReply, ToolResult, ToolSpec
 from tests.fakes.scripted_model import ScriptedModel, scripted_record
 
@@ -410,6 +412,68 @@ def test_a_set_whose_own_name_says_hidden_or_locked_is_locked_whatever_its_top_s
     assert "| Sentence |" not in printed
     leaks = _leaks(_pieces("spoken", set_file), place, printed, capfd)
     assert leaks == 0, f"{leaks} pieces leaked"
+
+
+@pytest.mark.parametrize(
+    ("top", "expected"),
+    [
+        ({"half": "practice"}, False),
+        ({}, False),
+        ({"half": None}, False),
+        ({"half": "hidden"}, True),
+        ({"half": "hiden"}, True),
+        ({"half": "HIDDEN"}, True),
+        ({"half": "Practice"}, True),
+        ({"half": ""}, True),
+        ({"half": 1}, True),
+        ({"half": ["practice"]}, True),
+    ],
+)
+def test_a_half_at_the_top_other_than_practice_or_none_is_locked(
+    top: dict, expected: object, tmp_path: Path
+) -> None:
+    set_file = tmp_path / "fake-set.json"
+    set_file.write_text(json.dumps({"tier": "r70", **top}), encoding="utf-8")
+
+    assert run_file.is_locked(set_file) is expected
+
+
+def test_a_set_whose_half_is_misspelt_cannot_start_and_says_only_the_errors_kind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    place = _place(tmp_path)
+    set_file = _copy(place, SPOKEN / "spoken-r70-practice.json", "fake-r70.json", half="hiden")
+
+    status, printed = _measure("spoken", set_file, place, monkeypatch)
+
+    assert (status, printed) == (2, "cannot start: ValueError\n")
+    assert place.written() == [] and not place.log.exists()
+    # The set cannot be read as it is, so its pieces are taken from the practice half it copies.
+    pieces = _pieces("spoken", SPOKEN / "spoken-r70-practice.json")
+    leaks = _leaks(pieces, place, printed, capfd)
+    assert leaks == 0, f"{leaks} pieces leaked"
+
+
+def test_a_sentence_run_handed_no_results_file_asks_the_one_rule_of_what_is_locked(
+    tmp_path: Path,
+) -> None:
+    place = _place(tmp_path)
+    set_file = _copy(
+        place, SPOKEN / "spoken-r70-practice.json", "fake-spoken-r70-hidden.json", half="practice"
+    )
+    spoken = load_spoken_set(set_file)
+    results = tmp_path / "out.jsonl"
+    results.write_text("", encoding="utf-8")
+    ports = spoken_run.Ports(
+        model=_WordsOnly(),  # type: ignore[arg-type]
+        ledger_of=exam_ledger,
+        steps=6,
+        tuning=DEFAULT_TUNING,
+    )
+
+    spoken_run.run(spoken, ports, results, wait=lambda: None)
+
+    assert results.read_text(encoding="utf-8") == ""
 
 
 # --- the two names measures ----------------------------------------------------------------
