@@ -276,6 +276,8 @@ _CASH_QUESTION_S_MONEYS = {
     "美金",
     "刀",
     "美刀",
+    "buck",
+    "bucks",
 }
 
 

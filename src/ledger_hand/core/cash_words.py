@@ -73,15 +73,12 @@ class CashAsk(enum.Enum):
     WITHDRAWAL = "money taken out"
 
 
-# Two words of the table the question about cash has never caught; whether it
-# should is changed in the next commit, apart from moving the words here.
-_NOT_CAUGHT_YET = frozenset({"buck", "bucks"})
-
 # Words for a money whatever the ledger lists as cash: every word of the table
-# that names USDT or the US dollar, the vague ones too ("美金" may be either),
-# and "钱", "money", "cash".
+# that names USDT or the US dollar, the vague ones too ("美金", "bucks" may be
+# either), and "钱", "money", "cash". The same words as recording reads, so a
+# figure the model made up beside "50 bucks" is held back too (2026-11-28).
 BASE_MONEY_WORDS: tuple[str, ...] = (
-    *(word for word in words_naming(VAGUE_MONEY_CODES) if word not in _NOT_CAUGHT_YET),
+    *words_naming(VAGUE_MONEY_CODES),
     "钱",
     "money",
     "cash",
