@@ -34,7 +34,7 @@ ledger has them, and writes each to the results file. ``locked`` prints
 only the counts of each group, and writes only the conditions and the
 counts to the results file, never a sentence; its file's name holds
 "hidden", and the run gets its line in the hidden-run log
-(``hidden_runs.log_hidden_run``). What the run writes, prints and leaves
+(``run_file.HIDDEN_LOG``). What the run writes, prints and leaves
 when it fails goes through ``run_file``.
 
 The results go into ``evals/tool_results/``, each sentence's line as it
@@ -56,7 +56,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
-from evals.hidden_runs import log_hidden_run
 from evals.name_set import (
     NAMES_SET,
     NOT_MEASURED_SHARE,
@@ -397,7 +396,6 @@ def _measure_half(keeping: Keeping, options: argparse.Namespace, out: TextIO) ->
         set_file=NAMES_SET,
         extraction_prompt=str(head["extraction_prompt"]),
         prompt=str(head["prompt"]),
-        write=log_hidden_run,
     )
     path, lines, end = run(head, measure, half, keeping=keeping, hidden=hidden)
     show(

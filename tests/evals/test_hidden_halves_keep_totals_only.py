@@ -35,9 +35,9 @@ import evals.ask_run as ask_run
 import evals.cash_balances_run as cash_balances_run
 import evals.cash_run as cash_run
 import evals.edit_run as edit_run
-import evals.hidden_runs as hidden_runs
 import evals.name_run as name_run
 import evals.name_table_run as name_table_run
+import evals.run_file as run_file
 import evals.spoken_run as spoken_run
 import evals.stock_run as stock_run
 from evals.name_set import NameSentence, load_name_set
@@ -113,22 +113,12 @@ def _place(tmp_path: Path) -> _Place:
     return _Place(root, root / "evals" / "tool_results", tmp_path / "hidden-runs.log")
 
 
-def _point(
-    module: ModuleType, place: _Place, monkeypatch: pytest.MonkeyPatch, *, root: bool = True
-) -> None:
+def _point(module: ModuleType, place: _Place, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the measure's results folder, the top of the repository and the log into the test."""
-    if root:
-        monkeypatch.setattr(module, "REPO_ROOT", place.root)
-        monkeypatch.setattr(hidden_runs, "REPO_ROOT", place.root)
+    monkeypatch.setattr(module, "REPO_ROOT", place.root)
     monkeypatch.setattr(module, "TOOL_RESULTS_DIR", place.results)
-    if hasattr(module, "log_hidden_run"):
-        monkeypatch.setattr(
-            module,
-            "log_hidden_run",
-            lambda *arguments, **options: hidden_runs.log_hidden_run(
-                *arguments, log=place.log, **options
-            ),
-        )
+    monkeypatch.setattr(run_file, "REPO_ROOT", place.root)
+    monkeypatch.setattr(run_file, "HIDDEN_LOG", place.log)
 
 
 def _copy(
@@ -372,7 +362,7 @@ def test_a_hidden_half_whose_log_line_fails_keeps_its_two_lines(
         set_file,
         place,
         monkeypatch,
-        lambda: monkeypatch.setattr(spoken_run, "log_hidden_run", failing),
+        lambda: monkeypatch.setattr(run_file, "add_hidden_line", failing),
     )
 
     assert status == 3

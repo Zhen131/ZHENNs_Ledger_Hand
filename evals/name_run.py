@@ -56,7 +56,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
-from evals.hidden_runs import log_hidden_run
 from evals.name_set import (
     NAMES_SET,
     NOT_MEASURED_SHARE,
@@ -361,7 +360,6 @@ def _run(
         set_file=NAMES_SET,
         extraction_prompt=str(head["extraction_prompt"]),
         prompt=assisting.DEFAULT_PROMPT.name,
-        write=log_hidden_run,
     )
     file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
     lines: list[dict[str, object]] = []

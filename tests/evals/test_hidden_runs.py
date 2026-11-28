@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from evals.hidden_runs import HIDDEN_LOG, logged_results
+from evals.run_file import HIDDEN_LOG, logged_results
 from evals.tool_run import TOOL_RESULTS_DIR
 
 

@@ -11,7 +11,7 @@ run through this module and nowhere else:
   holds "hidden";
 - the results file itself (``ResultsFile``): the conditions line first, one
   line a sentence for a practice half, the ``end`` line once, and for a
-  hidden half the run's line in the hidden-run log (``hidden_runs``);
+  hidden half the run's line in the hidden-run log (``add_hidden_line``);
 - what is printed (``show``): the lines every run prints, then the rows of
   each sentence for a practice half, or the totals for a hidden one;
 - what a failure leaves (``keep``).
@@ -46,10 +46,24 @@ Three other measures take a set file but never run a hidden half
 (``stock_run``, ``cash_run``, ``cash_balances_run``); each asks
 ``refuses_locked`` before it reads the set, and a hidden one is refused.
 
-Names defined here: ``REPO_ROOT``, ``TOOL_RESULTS_DIR``, ``sha256``,
-``is_locked``, ``refuses_locked``, ``results_name``, ``named``,
-``HiddenLine``, ``ResultsFile``, ``Keeping``, ``keep``, ``show`` and
-``hidden_totals``.
+The hidden-run log (``HIDDEN_LOG``, ``evals/tool_results/hidden-runs.log``)
+holds one line for each run of a hidden half, only ever added to: when,
+at which commit, the set file, the extraction and system prompt
+versions, the results file, and the totals alone. Nothing in it is
+changed or taken out, so it shows how many times a hidden half was
+looked at, and with what; a test sees that every results file of a
+hidden half has its line, and every line its file (``logged_results``).
+
+The top of the repository and the log are read when a function is
+called, never when it is defined: a test that points ``REPO_ROOT`` or
+``HIDDEN_LOG`` here elsewhere is obeyed. (Until 2026-11-28 the log's
+writer fixed its file when it was defined, so pointing the log elsewhere
+still wrote into the real one.)
+
+Names defined here: ``REPO_ROOT``, ``TOOL_RESULTS_DIR``, ``HIDDEN_LOG``,
+``sha256``, ``is_locked``, ``refuses_locked``, ``results_name``,
+``named``, ``HiddenLine``, ``ResultsFile``, ``add_hidden_line``,
+``logged_results``, ``Keeping``, ``keep``, ``show`` and ``hidden_totals``.
 """
 
 from __future__ import annotations
@@ -59,27 +73,33 @@ import json
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
-from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR
+from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 
 __all__ = [
+    "HIDDEN_LOG",
     "REPO_ROOT",
     "TOOL_RESULTS_DIR",
     "HiddenLine",
     "Keeping",
     "ResultsFile",
+    "add_hidden_line",
     "hidden_totals",
     "is_locked",
     "keep",
+    "logged_results",
     "named",
     "refuses_locked",
     "results_name",
     "sha256",
     "show",
 ]
+
+# The log of every run of a hidden half; read when called, never when defined.
+HIDDEN_LOG = TOOL_RESULTS_DIR / "hidden-runs.log"
 
 # The words that mark a set file's own name as a hidden half's.
 _LOCKED_WORDS = ("hidden", "locked")
@@ -168,12 +188,51 @@ def named(book: str | None, half: str | None) -> dict[str, object]:
 
 @dataclass(frozen=True)
 class HiddenLine:
-    """What a hidden half's line in the hidden-run log names, and the function that adds it."""
+    """What a hidden half's line in the hidden-run log names, beside the results and totals."""
 
     set_file: Path
     extraction_prompt: str | None
     prompt: str
-    write: Callable[..., None]
+
+
+def add_hidden_line(
+    set_file: Path,
+    results: Path,
+    totals: Mapping[str, object],
+    *,
+    extraction_prompt: str | None,
+    prompt: str,
+    log: Path | None = None,
+) -> None:
+    """Add the line of one run of a hidden half to ``log``, ``HIDDEN_LOG`` when none is given.
+
+    The line has seven keys: ``at`` (UTC), ``commit``, ``set_file`` (from
+    the top of the repository), ``extraction_prompt``, ``prompt``,
+    ``results`` (the results file's name) and ``totals``.
+    """
+    line = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "commit": _git("rev-parse", "HEAD"),
+        "set_file": set_file.resolve().relative_to(REPO_ROOT).as_posix(),
+        "extraction_prompt": extraction_prompt,
+        "prompt": prompt,
+        "results": results.name,
+        "totals": dict(totals),
+    }
+    with (HIDDEN_LOG if log is None else log).open("a", encoding="utf-8", newline="\n") as out:
+        out.write(json.dumps(line, ensure_ascii=False) + "\n")
+
+
+def logged_results(log: Path | None = None) -> list[str]:
+    """The results file named by each line of ``log`` (``HIDDEN_LOG`` when none), in order."""
+    log = HIDDEN_LOG if log is None else log
+    if not log.exists():
+        return []
+    return [
+        str(json.loads(line)["results"])
+        for line in log.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
 
 
 @dataclass
@@ -212,7 +271,7 @@ class ResultsFile:
         self._append(end)
         self.ended = True
         if self.locked and self.hidden is not None:
-            self.hidden.write(
+            add_hidden_line(
                 self.hidden.set_file,
                 self.path,
                 dict(totals),

@@ -29,7 +29,7 @@ book (``exam_book``) in place of the invented one, and leaves out the
 pass line about Q1 to Q6, which such a set does not hold.
 ``"half": "hidden"`` writes and prints the count of each verdict alone,
 never a sentence, leaves out the pass line about Q1 to Q6 whatever the
-book, and adds the run to the hidden-run log (``hidden_runs``). A set
+book, and adds the run to the hidden-run log (``run_file.HIDDEN_LOG``). A set
 naming neither runs, writes and prints as before. What the run writes,
 prints and leaves when it fails goes through ``run_file``.
 
@@ -73,7 +73,6 @@ from evals.ask_set import (
 )
 from evals.ask_set import markdown as ask_markdown
 from evals.exam_book import exam_ledger
-from evals.hidden_runs import log_hidden_run
 from evals.run import Backend, cloud_conditions, local_backend
 from evals.run_file import (
     HiddenLine,
@@ -265,7 +264,6 @@ def _measure(keeping: Keeping, set_file: Path, model: str | None, out: TextIO) -
         set_file=set_file,
         extraction_prompt=ASSISTANT_EXTRACT_PROMPT.name,
         prompt=str(head["prompt"]),
-        write=log_hidden_run,
     )
     file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
     rows = run(backend, set_file, path, steps, file=file)

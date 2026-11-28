@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-import evals.hidden_runs as hidden_runs
+import evals.run_file as run_file
 import evals.spoken_run as spoken_run
 from evals.exam_book import EXAM_TRADES, exam_ledger
 from evals.spoken_judge import (
@@ -545,8 +545,8 @@ def test_a_hidden_half_prints_its_counts_alone_and_is_logged(
     results = tmp_path / "spoken-run-hidden.jsonl"
     results.write_text("", encoding="utf-8")
     monkeypatch.setattr(spoken_run, "REPO_ROOT", root)
-    monkeypatch.setattr(hidden_runs, "REPO_ROOT", root)
-    monkeypatch.setattr(spoken_run, "log_hidden_run", _logging_to(log))
+    monkeypatch.setattr(run_file, "REPO_ROOT", root)
+    monkeypatch.setattr(run_file, "HIDDEN_LOG", log)
     rows = spoken_run.run(spoken, ports(model(SOL, [SOL_ROW])), results, wait=lambda: None)
     out = io.StringIO()
     head = {
@@ -566,13 +566,6 @@ def test_a_hidden_half_prints_its_counts_alone_and_is_logged(
     logged = json.loads(line)
     assert logged["results"] == results.name
     assert logged["totals"]["clean"] == 1
-
-
-def _logging_to(log: Path):  # type: ignore[no-untyped-def]
-    def logging(*arguments: object, **options: object) -> None:
-        hidden_runs.log_hidden_run(*arguments, log=log, **options)  # type: ignore[arg-type]
-
-    return logging
 
 
 def test_a_practice_half_prints_one_row_a_sentence(
@@ -622,7 +615,7 @@ def test_a_hidden_file_prints_no_sentence_identifier_or_piece(
     results = tmp_path / "out.jsonl"
     results.write_text("", encoding="utf-8")
     monkeypatch.setattr(spoken_run, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(spoken_run, "log_hidden_run", _logging_to(tmp_path / "log"))
+    monkeypatch.setattr(run_file, "HIDDEN_LOG", tmp_path / "log")
     stand_in = Ports(model=_WordsOnly(), ledger_of=exam_ledger, steps=6, tuning=DEFAULT_TUNING)  # type: ignore[arg-type]
     rows = spoken_run.run(spoken, stand_in, results, wait=lambda: None)
     out = io.StringIO()

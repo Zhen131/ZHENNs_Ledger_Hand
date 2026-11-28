@@ -43,7 +43,7 @@ The results go into ``evals/tool_results/``: a first line with the
 conditions, one line for each sentence, and an ``end`` line with the
 counts; a practice half prints one row a sentence as well. A hidden
 half writes and prints its counts alone, never a sentence, and its run
-is added to the hidden-run log (``hidden_runs``). What the run writes,
+is added to the hidden-run log (``run_file.HIDDEN_LOG``). What the run writes,
 prints and leaves when it fails goes through ``run_file``, as for every
 measure that can run a hidden half.
 
@@ -85,7 +85,6 @@ from typing import TextIO
 import ledger_hand.flows.recording
 from evals.cells import issues_about
 from evals.exam_book import exam_ledger, exam_ledger_with_euro
-from evals.hidden_runs import log_hidden_run
 from evals.judged_run import CHINESE_EXTRACTS
 from evals.run import Backend, cloud_conditions, local_backend
 from evals.run_file import (
@@ -625,7 +624,6 @@ def _results_file(
         set_file=set_file,
         extraction_prompt=str(head["extraction_prompt"]),
         prompt=str(head["prompt"]),
-        write=log_hidden_run,
     )
     return ResultsFile(path, locked=locked, hidden=hidden)
 

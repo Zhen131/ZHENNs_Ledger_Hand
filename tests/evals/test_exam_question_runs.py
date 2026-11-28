@@ -19,7 +19,7 @@ import pytest
 
 import evals.ask_run as ask_run
 import evals.edit_run as edit_run
-import evals.hidden_runs as hidden_runs
+import evals.run_file as run_file
 from evals.ask_set import load_ask_set
 from evals.edit_set import Outcome, Verdict, expected_trade, judge_edit, load_edit_set
 from evals.exam_book import EXAM_TRADES
@@ -76,13 +76,8 @@ def _run(
     monkeypatch.setattr(module, "TOOL_RESULTS_DIR", results)
     monkeypatch.setattr(module, "local_backend", lambda _name: backend)
     monkeypatch.setattr(module, "load_assistant_steps", lambda: 6)
-    monkeypatch.setattr(hidden_runs, "REPO_ROOT", root)
-    monkeypatch.setattr(hidden_runs, "HIDDEN_LOG", log)
-    monkeypatch.setattr(
-        module,
-        "log_hidden_run",
-        lambda *arguments, **options: hidden_runs.log_hidden_run(*arguments, log=log, **options),
-    )
+    monkeypatch.setattr(run_file, "REPO_ROOT", root)
+    monkeypatch.setattr(run_file, "HIDDEN_LOG", log)
     out = io.StringIO()
     assert module.main(["--set", str(set_file)], out=out) == 0
     (written,) = results.glob("*.jsonl")
