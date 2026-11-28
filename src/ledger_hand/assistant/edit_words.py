@@ -203,14 +203,13 @@ def change_lines(before: LedgerTrade, after: TradeFacts | None) -> list[str]:
     return lines
 
 
-def sent_words(
-    proposal: str, conditions: Conditions, before: LedgerTrade, after: TradeFacts | None
-) -> str:
+def sent_words(proposal: str, conditions: Conditions, after: TradeFacts | None) -> str:
     """A proposal waits in the ledger until confirmed there; and what the trade was found by.
 
     Example: "I asked the ledger to delete this trade. It waits there as
     proposal-1 until you confirm it; nothing is deleted before that." then
-    "Found by:" and its lines. The trade itself is in the page's table.
+    "Found by:" and its lines. ``after`` is the trade proposed for a
+    change, ``None`` for a deletion; the trade itself is in the page's table.
 
     Why: the reply said the trade before and after line by line and the
     table under it said it again; a recording's reply never says its

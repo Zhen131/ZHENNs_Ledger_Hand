@@ -432,7 +432,7 @@ def _proposed(
     proposal = result.proposal_ids[0]
     return Edited(
         ending=EditEnding.SENT,
-        reply=edit_words.sent_words(proposal, conditions, trade, after),
+        reply=edit_words.sent_words(proposal, conditions, after),
         sent=EditSent(proposal=proposal, kind=kind, trade=trade.id),
         before=trade,
         after=after,
