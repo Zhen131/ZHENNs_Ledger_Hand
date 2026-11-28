@@ -124,8 +124,8 @@ def seen_words(seen: CashSeen, asked: CashAsk | None) -> str:
     model's own words held back). Examples: "read from the ledger, counted
     up to 2026-11-24"; "the ledger has no tool for them"; "the ledger could
     not be asked (LINK_GONE)". Read for a deposit or a withdrawal asked, the
-    balances were not laid out, and that is said; read for any other
-    question and none there, that the ledger holds no cash money. Asked
+    balances were not shown, and that is said; read for any other
+    question and none there, that the ledger holds no cash. Asked
     beside something else, only that the ledger has the tool. The page and
     the try-out script start the line their own way.
 
@@ -142,12 +142,12 @@ def seen_words(seen: CashSeen, asked: CashAsk | None) -> str:
         return f"read from the ledger, counted up to {balances.day.isoformat()}"
     if balances is not None and asked in (CashAsk.DEPOSIT, CashAsk.WITHDRAWAL):
         return (
-            "read from the ledger, not laid out: it gives each money's balance, not the "
-            "deposits or withdrawals one by one"
+            "read from the ledger but not shown: the ledger gives each money's balance, not "
+            "each deposit or withdrawal"
         )
     if balances is not None and asked is not None and not balances.balances:
         day = balances.day.isoformat()
-        return f"read from the ledger, counted up to {day}: it holds no cash money"
+        return f"read from the ledger, counted up to {day}: the ledger holds no cash"
     return "the ledger has a tool for them"
 
 

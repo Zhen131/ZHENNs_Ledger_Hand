@@ -2,7 +2,7 @@
 
 A question about cash goes the program's own way; the first line says only
 that, and the line on the ledger's cash says what came of asking it: read
-and laid out, read but not laid out for a deposit or a withdrawal asked,
+and laid out, read but not shown for a deposit or a withdrawal asked,
 read and none there, no tool, or not asked. Asked beside a table of
 holdings or of sums, or for the model's words held back, it says only that
 the ledger has the tool, empty or not. The try-out script says the same
@@ -58,8 +58,8 @@ def test_6b_a_deposit_or_withdrawal_asked_is_read_and_not_laid_out(text: str) ->
 
     assert how_lines(said, 6)[0] == WAY
     assert cash_line(said) == (
-        "Cash balances in the ledger: read from the ledger, not laid out: it gives each "
-        "money's balance, not the deposits or withdrawals one by one"
+        "Cash balances in the ledger: read from the ledger but not shown: the ledger gives "
+        "each money's balance, not each deposit or withdrawal"
     )
     assert said.reply == NO_DETAIL_WORDS
 
@@ -71,7 +71,7 @@ def test_6c_no_cash_money_at_all_is_said_to_be_none(text: str) -> None:
     assert how_lines(said, 6)[0] == WAY
     assert cash_line(said) == (
         "Cash balances in the ledger: read from the ledger, counted up to 2026-11-24: "
-        "it holds no cash money"
+        "the ledger holds no cash"
     )
     assert said.reply.splitlines()[0] == NO_CASH_ROWS
 
@@ -136,5 +136,5 @@ def test_the_script_says_no_cash_money_as_the_page_does() -> None:
     said = said_once("现金余额是多少", no_cash())
 
     assert try_assistant.cash_lines(said) == [
-        "cash balances: read from the ledger, counted up to 2026-11-24: it holds no cash money"
+        "cash balances: read from the ledger, counted up to 2026-11-24: the ledger holds no cash"
     ]
