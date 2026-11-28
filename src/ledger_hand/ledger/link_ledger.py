@@ -61,9 +61,14 @@ What it turns, and how (68B2, part 13):
   too, whatever the ledger's holdings come to hold.
 - Cash balances are the ledger's own (``get_cash_balances``, taken with
   ``{}``, added to the ledger on 2026-11-25): one row a money, as it hands
-  them back, in its order. A ledger older than that tool answers
-  ``UNKNOWN_TOOL``, which is said as ``NO_CASH_TOOL``: this ledger cannot,
-  not "it could not be asked" (decided on 2026-11-26).
+  them back, in its order. The link's list of tools is read first, each
+  time: a link older than that tool does not list it, and refuses a call as a
+  JSON-RPC error (-32602, "Tool ... not found"), not as ``UNKNOWN_TOOL``;
+  a link of that day or later beside an older ledger page answers
+  ``UNKNOWN_TOOL`` (the ledger's 76A correction). Both are said as
+  ``NO_CASH_TOOL``: this ledger cannot, not "it could not be asked"
+  (decided on 2026-11-26; the list read first since 21B, 2026-11-29). A
+  link whose list cannot be read is asked as before.
 - Exchange rates are the ledger's own (``list_exchange_rates``, added to
   the ledger on 2026-11-27, its dev 1b016ec), asked for by this program
   itself for the rate of a trade paid in another money, never by the
@@ -322,6 +327,8 @@ class _Unlisted(enum.Enum):
 
 
 _NO_RATE_TOOL_WORDS = "This ledger has no tool for exchange rates: it is older than that tool."
+_CASH_TOOL = "get_cash_balances"
+_NO_CASH_TOOL_WORDS = "This ledger has no tool for cash balances: it is older than that tool."
 _RATES_LATE = f"The ledger did not hand back its exchange rates within {RATE_SECONDS:g} seconds."
 # The fields of a row of exchange rates that are always text.
 _RATE_TEXT = (
@@ -408,16 +415,14 @@ class LinkLedger:
         return tuple(market for market in found if market is not None)
 
     def cash_balances(self) -> CashBalances:
+        if self._listed_tool(_CASH_TOOL) is None:
+            raise LedgerError(_O, NO_CASH_TOOL, _NO_CASH_TOOL_WORDS)
         try:
-            answer = self._answer("get_cash_balances", {})
+            answer = self._answer(_CASH_TOOL, {})
         except LedgerError as error:
             if error.code != "UNKNOWN_TOOL":
                 raise
-            raise LedgerError(
-                _O,
-                NO_CASH_TOOL,
-                "This ledger has no tool for cash balances: it is older than that tool.",
-            ) from error
+            raise LedgerError(_O, NO_CASH_TOOL, _NO_CASH_TOOL_WORDS) from error
         return _cash(answer)
 
     def exchange_rates(self, request: RateRequest) -> RateList:

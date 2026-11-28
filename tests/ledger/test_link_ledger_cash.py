@@ -16,6 +16,8 @@ import pytest
 
 from ledger_hand.core.ledger_records import NO_CASH_TOOL
 from ledger_hand.ledger.link_client import AnswerKind, ToolAnswer
+from ledger_hand.ledger.link_failures import LedgerLinkError, LinkFailure
+from ledger_hand.ledger.link_ledger import LinkLedger
 from ledger_hand.ports import LedgerError, LedgerErrorKind
 from tests.ledger.test_link_ledger import SAMPLES, plug, sample
 
@@ -104,3 +106,58 @@ def test_an_answer_not_as_documented_is_a_failure_never_a_figure(
         ledger.cash_balances()
 
     assert raised.value.code == "HAND_ANSWER_UNEXPECTED"
+
+
+class _ListingLink:
+    """A link that lists its tools, as the real one does; each call plays ``answers``."""
+
+    def __init__(self, names: list[str], *answers: ToolAnswer | Exception) -> None:
+        self.names = names
+        self.answers = list(answers)
+        self.asked: list[str] = []
+
+    def tools(self) -> list[dict[str, str]]:
+        self.asked.append("tools/list")
+        return [{"name": name} for name in self.names]
+
+    def call(self, name: str, arguments: object) -> ToolAnswer:
+        self.asked.append(name)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+OLD_LINK_TOOLS = ["list_assets", "list_trades", "get_positions", "propose_trade_add"]
+
+
+def test_a_link_that_does_not_list_the_tool_is_a_ledger_with_no_cash_tool_and_is_not_called() -> (
+    None
+):
+    # A link older than 2026-11-25 refuses the call as JSON-RPC -32602 ("Tool ... not found"),
+    # which link_client turns into CALL_REFUSED; the list is read first, so it is never called.
+    refused = LedgerLinkError(LinkFailure.CALL_REFUSED, "Tool get_cash_balances not found")
+    link = _ListingLink(OLD_LINK_TOOLS, refused)
+    ledger = LinkLedger(link, model_name="qwen2.5:7b", today=lambda: date(2026, 11, 25))
+
+    with pytest.raises(LedgerError) as raised:
+        ledger.cash_balances()
+
+    assert (raised.value.kind, raised.value.code) == (LedgerErrorKind.OTHER, NO_CASH_TOOL)
+    assert link.asked == ["tools/list"]
+
+
+def test_a_link_that_lists_the_tool_is_asked_each_time_and_still_takes_unknown_tool() -> None:
+    link = _ListingLink(
+        [*OLD_LINK_TOOLS, "get_cash_balances"],
+        sample("cash-balances-documented"),
+        sample("cash-balances-unknown-tool-documented"),
+    )
+    ledger = LinkLedger(link, model_name="qwen2.5:7b", today=lambda: date(2026, 11, 25))
+
+    assert len(ledger.cash_balances().balances) == 3
+    with pytest.raises(LedgerError) as raised:
+        ledger.cash_balances()
+
+    assert raised.value.code == NO_CASH_TOOL
+    assert link.asked == ["tools/list", "get_cash_balances"] * 2
