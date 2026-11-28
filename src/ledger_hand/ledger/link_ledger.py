@@ -157,6 +157,7 @@ from ledger_hand.core.proposals import (
 )
 from ledger_hand.core.trade import Side
 from ledger_hand.core.trade_card import TradeCard
+from ledger_hand.core.validation import fee_money
 from ledger_hand.ledger.link_client import AnswerKind, ToolAnswer
 from ledger_hand.ledger.link_failures import LedgerLinkError, LinkFailure
 from ledger_hand.ledger.link_tools import TOP, taken_fields
@@ -313,6 +314,13 @@ def _no_time_passes() -> float:
     return 0.0
 
 
+class _Unlisted(enum.Enum):
+    """Why the link's list of tools says nothing of a tool: it has no list, or it was not read."""
+
+    NO_LIST = "the link lists no tools here"
+    NOT_READ = "the link's list of tools could not be read now"
+
+
 _NO_RATE_TOOL_WORDS = "This ledger has no tool for exchange rates: it is older than that tool."
 _RATES_LATE = f"The ledger did not hand back its exchange rates within {RATE_SECONDS:g} seconds."
 # The fields of a row of exchange rates that are always text.
@@ -439,16 +447,29 @@ class LinkLedger:
     def _lists_rates(self) -> bool:
         """Whether the link's list of tools has the one for exchange rates; ``True`` when it
         lists none here, so that the ledger's own answer tells."""
+        return self._listed_tool(RATE_TOOL) is not None
+
+    def _listed_tool(self, name: str) -> Mapping[str, Any] | _Unlisted | None:
+        """The tool ``name`` as the link lists it; ``None`` when its list lacks it.
+
+        This method reads the link's list of tools each time it is called.
+        A link that lists no tools here (a stand-in, or a list that is not
+        a list) is ``_Unlisted.NO_LIST``; one whose list cannot be read now
+        is ``_Unlisted.NOT_READ``. Each caller says what those mean for it.
+        """
         listing = getattr(self._link, "tools", None)
         if not callable(listing):
-            return True
+            return _Unlisted.NO_LIST
         try:
             tools = listing()
         except (LedgerLinkError, OSError):
-            return True
+            return _Unlisted.NOT_READ
         if not isinstance(tools, list):
-            return True
-        return any(isinstance(tool, Mapping) and tool.get("name") == RATE_TOOL for tool in tools)
+            return _Unlisted.NO_LIST
+        return next(
+            (tool for tool in tools if isinstance(tool, Mapping) and tool.get("name") == name),
+            None,
+        )
 
     def _rate_pages(
         self, arguments: Mapping[str, Any], enough_day: date, deadline: float
@@ -560,20 +581,15 @@ class LinkLedger:
         """Whether the link's list of tools says ``propose_trade_add`` takes
         ``allowUnfinished``; ``False`` when it lists none here; ``None`` when it
         cannot be asked now."""
-        listing = getattr(self._link, "tools", None)
-        if not callable(listing):
-            return False
-        try:
-            tools = listing()
-        except (LedgerLinkError, OSError):
+        tool = self._listed_tool("propose_trade_add")
+        if tool is _Unlisted.NOT_READ:
             return None
-        for tool in tools if isinstance(tools, list) else ():
-            if isinstance(tool, Mapping) and tool.get("name") == "propose_trade_add":
-                schema = tool.get("inputSchema")
-                if not isinstance(schema, Mapping):
-                    return False
-                return "allowUnfinished" in taken_fields(schema).get(TOP, frozenset())
-        return False
+        if not isinstance(tool, Mapping):
+            return False
+        schema = tool.get("inputSchema")
+        if not isinstance(schema, Mapping):
+            return False
+        return "allowUnfinished" in taken_fields(schema).get(TOP, frozenset())
 
     def propose_cards(self, cards: tuple[TradeCard, ...], said: str) -> ProposalResult:
         if not cards:
@@ -1234,7 +1250,7 @@ def _written(
         ("quoteAssetId", facts.quote, "tradeCurrencyCode", "tradeCurrencyAssetId"),
         (
             "feeAssetId",
-            facts.quote if facts.fee == 0 else facts.fee_asset,
+            fee_money(facts.fee, facts.quote, lambda: facts.fee_asset),
             "feeAssetCode",
             "feeAssetId",
         ),
@@ -1293,7 +1309,7 @@ def _card_written(
     sends no time at all.
     """
     ids: dict[str, str | None] = {}
-    fee_code = card.quote if card.fee is not None and card.fee == 0 else card.fee_asset
+    fee_code = fee_money(card.fee, card.quote, lambda: card.fee_asset)
     for name, code in (
         ("assetId", card.asset),
         ("quoteAssetId", card.quote),
