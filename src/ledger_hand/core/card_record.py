@@ -46,9 +46,20 @@ Cell by cell:
 Every reason of a doubt starts as one of ``Doubt`` says, so that what is
 marked suspicious can be found from here alone.
 
+A figure the user said is written in a reason as it was said ("0.10" stays
+"0.10"); one the program worked out (quantity × price, or the third amount
+that does not fit) is written without zeros at its end
+(``arithmetic.written``: 6500.0 is "6500"). ``disagree_figures`` writes the
+figures of three amounts that do not agree, once, for the cells' reason
+and for the reply's line alike.
+
+Why: the product owner's walkthrough of 2026-11-27 saw "quantity × price
+is 6500.0 USDT"; the ledger wrote "6500 USDT" for the same card in its own
+sample (2026-11-27).
+
 Names defined here: ``Doubt``, ``CardRecord``, ``card_record``,
-``card_marks``, ``money_doubt_two``, ``money_doubt_other`` and
-``TAKEN_AS_TOTAL``.
+``card_marks``, ``money_doubt_two``, ``money_doubt_other``,
+``TAKEN_AS_TOTAL``, ``DisagreeFigures`` and ``disagree_figures``.
 """
 
 from __future__ import annotations
@@ -60,7 +71,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from ledger_hand.core.arithmetic import working_context
+from ledger_hand.core.arithmetic import working_context, written
 from ledger_hand.core.assets import AssetTable
 from ledger_hand.core.ledger_limits import (
     NOTE_MAX_LENGTH,
@@ -379,12 +390,12 @@ def _amounts(
     if len(stated) == 3 and len(sound) == 3:
         quantity, price, total = sound[Amount.QUANTITY], sound[Amount.PRICE], sound[Amount.TOTAL]
         if not amounts_agree(quantity, price, total):
-            figures = {
-                "total": _plain(total) + _money_of(draft),
-                "product": _plain(working_context().multiply(quantity, price)) + _money_of(draft),
-            }
+            figures = disagree_figures(quantity, price, total, draft.quote)
             for field in (Field.QUANTITY, Field.PRICE, Field.TOTAL_VALUE):
-                _add(doubts, _doubt(field, Doubt.DISAGREE, **figures))
+                _add(
+                    doubts,
+                    _doubt(field, Doubt.DISAGREE, total=figures.total, product=figures.product),
+                )
     return (
         sound.get(Amount.QUANTITY),
         sound.get(Amount.PRICE),
@@ -393,18 +404,52 @@ def _amounts(
     )
 
 
-def _money_of(draft: TradeDraft) -> str:
-    """The user's word for the money, after a figure, when one was said."""
-    return f" {draft.quote}" if draft.quote else ""
+@dataclass(frozen=True)
+class DisagreeFigures:
+    """The four figures of three amounts that do not agree, each written to be read.
+
+    Example: "0.1", "65000 USDT", "6000 USDT" and "6500 USDT" for 0.1 at
+    65000 for a total of 6000.
+    """
+
+    quantity: str
+    price: str
+    total: str
+    product: str
+
+
+def disagree_figures(
+    quantity: Decimal, price: Decimal, total: Decimal, money: str | None
+) -> DisagreeFigures:
+    """The figures said, as said, and quantity × price as worked out, with ``money``.
+
+    ``money`` is written after the price, the total and the product when
+    there is one: the draft's word for it in a cell's reason, the code on
+    the card in the reply. Example: 0.10, 65000, 6000.00 and "USDT" give
+    "0.10", "65000 USDT", "6000.00 USDT" and "6500 USDT": the user's
+    figures keep their zeros, the program's product drops them.
+    """
+    unit = f" {money}" if money else ""
+    product = working_context().multiply(quantity, price)
+    return DisagreeFigures(
+        quantity=_plain(quantity),
+        price=_plain(price) + unit,
+        total=_plain(total) + unit,
+        product=written(product) + unit,
+    )
 
 
 def _product(blank: Amount, sound: Mapping[Amount, Decimal]) -> str:
-    """The third amount as it came out unrounded, for the reason it was not kept."""
+    """The third amount as it came out unrounded, for the reason it was not kept.
+
+    It is the program's own figure, so the zeros at its end are left out:
+    0.10 × 3 is "0.3".
+    """
     context = working_context()
     if blank is Amount.TOTAL:
-        return _plain(context.multiply(sound[Amount.QUANTITY], sound[Amount.PRICE]))
+        return written(context.multiply(sound[Amount.QUANTITY], sound[Amount.PRICE]))
     other = Amount.PRICE if blank is Amount.QUANTITY else Amount.QUANTITY
-    return _plain(context.divide(sound[Amount.TOTAL], sound[other]))
+    return written(context.divide(sound[Amount.TOTAL], sound[other]))
 
 
 def _fee(

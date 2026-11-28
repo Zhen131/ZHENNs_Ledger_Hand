@@ -136,11 +136,10 @@ Names defined here: ``ENDING_WORDS``, ``LEFT_OUT_WORDS``,
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import Decimal
 from types import MappingProxyType
 
 from ledger_hand.core.arithmetic import written
-from ledger_hand.core.card_record import Doubt
+from ledger_hand.core.card_record import Doubt, disagree_figures
 from ledger_hand.core.cost_rate import RateNote
 from ledger_hand.core.ledger_rate import LedgerRateNote, LedgerRateOutcome, gap_in_a_hundred
 from ledger_hand.core.marks import (
@@ -154,7 +153,7 @@ from ledger_hand.core.marks import (
 from ledger_hand.core.price_check import PriceCheck, PriceVerdict
 from ledger_hand.core.proposals import CheckOutcome, LedgerProblem, TradeCheck
 from ledger_hand.core.stock_names import NameMatched
-from ledger_hand.core.trade import Inferred, PickedBy, Side
+from ledger_hand.core.trade import Inferred, PickedBy, Side, TradeDraft
 from ledger_hand.core.trade_card import TradeCard
 from ledger_hand.extraction.issues import Issue, IssueKind
 from ledger_hand.flows.cell_words import cell_names
@@ -598,10 +597,7 @@ def _card_lines(
     if found is not None:
         doubts = [(mark, Doubt.of(mark.reason or "")) for mark in found.doubts]
         if any(doubt is Doubt.DISAGREE for _, doubt in doubts):
-            draft = state.draft
-            lines.append(
-                _disagree_line(number, draft.quantity, draft.price, draft.total, found.quote)
-            )
+            lines.append(_disagree_line(number, state.draft, found.quote))
         for mark, doubt in doubts:
             reason = mark.reason or ""
             if doubt is Doubt.DISAGREE or reason.startswith(FAR_REASON_START):
@@ -641,26 +637,22 @@ def _problem_lines(number: int, problem: LedgerProblem) -> list[str]:
     return lines
 
 
-def _disagree_line(
-    number: int,
-    quantity: Decimal | None,
-    price: Decimal | None,
-    total: Decimal | None,
-    quote: str | None,
-) -> str:
-    """The three figures said that do not agree, and quantity times price."""
-    money = f" {quote}" if quote else ""
+def _disagree_line(number: int, draft: TradeDraft, quote: str | None) -> str:
+    """The three figures said that do not agree, and quantity times price, in ``quote``.
 
-    def shown(value: Decimal | None, unit: str = "") -> str:
-        return format(value, "f") + unit if value is not None else "none"
-
-    product = quantity * price if quantity is not None and price is not None else None
+    The figures are the cells' reason's (``card_record.disagree_figures``),
+    so the reply and the card say the same product. A draft doubted for
+    three amounts that disagree has all three said.
+    """
+    if draft.quantity is None or draft.price is None or draft.total is None:
+        raise ValueError("three amounts disagree only when all three were said")
+    figures = disagree_figures(draft.quantity, draft.price, draft.total, quote)
     return DISAGREE_WORDS.format(
         number=number,
-        quantity=shown(quantity),
-        price=shown(price, money),
-        total=shown(total, money),
-        product=shown(product, money),
+        quantity=figures.quantity,
+        price=figures.price,
+        total=figures.total,
+        product=figures.product,
     )
 
 
