@@ -10655,3 +10655,37 @@ set, the names set's practice half, its locked half):
 
 Which model to run where, from these figures: `docs/choosing-a-model.md`.
 The default model is unchanged.
+
+## 2026-11-28: words for money read one way (changing a trade, the line of a guessed money, the cash question), `qwen2.5:7b`
+
+Measured before and after on Windows 11, Ollama 0.40.16, `qwen2.5:7b`
+(fingerprint `845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`.
+Before is `057163e`; after is `ab9eb62`. Both work trees were clean but
+for the results files. Only the practice halves were run; no hidden half
+was run or read.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261128T092053Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261128T094858Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261128T092112Z-stocks-assistant-5.jsonl` | `run-20261128T094919Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 | `run-20261128T092135Z-edits-assistant-5.jsonl` | `run-20261128T094942Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261128T092143Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261128T094951Z-spoken-edits-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261128T092145Z-cash-assistant-5.jsonl` | `run-20261128T094953Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ③ (code) / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (1) / 1 (0); 46.2% (13) | the same | `spoken-20261128T091937Z-…-r100-practice-…` | `spoken-20261128T094738Z-…-r100-practice-…` |
+| r80 | 4 / 0 / 1 (0) / 2 (0); 30.8% (13) | the same | `spoken-20261128T092008Z-…-r80-practice-…` | `spoken-20261128T094811Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 1 (0) / 0 (0); 92.3% (13) | the same | `spoken-20261128T092031Z-…-r70-practice-…` | `spoken-20261128T094835Z-…-r70-practice-…` |
+
+Every sentence of every ruler ended the same way before and after. The
+replies differ in two ways only: the line of a guessed money no longer
+begins "no currency was said" but "the money you said may mean USDT or the
+US dollar" (R100-09, R80-03, R80-09, R80-11, K10), and the model worded a
+few questions differently (R100-21, R100-27, R70-03, R70-19, K5, and P2 of
+the cash set), which no ruler judges. No sentence of these rulers changes
+a trade with a word for money, so the new readings of a change's new value
+are not measured here; they are tested in
+`tests/flows/test_editing_money_words.py`.
