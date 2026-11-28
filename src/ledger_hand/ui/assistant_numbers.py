@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from ledger_hand.core.arithmetic import round_half_up, working_context
+from ledger_hand.core.arithmetic import round_half_up, without_ending_zeros
 
 _THOUSANDS = ","
 
@@ -78,7 +78,7 @@ def money_shown(value: Decimal) -> str:
 
 def _places_kept(rounded: Decimal, places: int) -> int:
     """How many of ``places`` are left once the zeros at the end go, two at the least."""
-    exponent = rounded.normalize(working_context()).as_tuple().exponent
+    exponent = without_ending_zeros(rounded).as_tuple().exponent
     if not isinstance(exponent, int):
         raise ValueError(f"money is a finite number, not {rounded}")
     return min(places, max(MONEY_PLACES, -exponent))
