@@ -37,8 +37,10 @@ times, in its own words (``NAMED_WORDS``), saying which it was.
 
 Each trade sent whose money the program guessed from the ledger's last
 trade of its asset (``TradeRecord.inferred``) gets one line right after
-the ending's sentence (``GUESSED_WORDS``): which money, from which asset's
-last trade, and that it is a guess to check. The words are fixed here,
+the ending's sentence (``GUESSED_WORDS``): that the money said may mean
+USDT or the US dollar (only a vague word is ever guessed; 2026-11-28),
+which money it was taken as, from which asset's last trade, and that it is
+a guess to check. The words are fixed here,
 never the model's. (Decided on 2026-11-25.) A money guessed from the
 asset's own currency in the ledger, its last trade having used neither
 USDT nor the US dollar, gets the same line naming that currency and the
@@ -265,23 +267,26 @@ NAMED_WORDS: Mapping[PickedBy, str] = MappingProxyType(
 
 # The line for a trade sent whose money was guessed from the ledger's last
 # trade of its asset: one for the pricing money alone, one for it and the
-# fee's, one for the fee's alone. "This is a guess" is in each.
+# fee's, one for the fee's alone. A money is guessed only for a cell that holds
+# a vague word ("美金", "刀"), so each line says the money said may be either,
+# and "This is a guess" is in each (2026-11-28; the word itself is not kept
+# once the money is guessed, so it is not quoted).
 GUESSED_WORDS: Mapping[frozenset[Inferred], str] = MappingProxyType(
     {
         frozenset({Inferred.QUOTE}): (
-            "Trade {number}: no currency was said, so it is priced in {money}, the currency "
-            "of the last {asset} trade in the ledger. This is a guess; check it before you "
-            "confirm."
+            "Trade {number}: the money you said may mean USDT or the US dollar, so it is "
+            "priced in {money}, the currency of the last {asset} trade in the ledger. This is "
+            "a guess; check it before you confirm."
         ),
         frozenset({Inferred.QUOTE, Inferred.FEE_COIN}): (
-            "Trade {number}: no currency was said, so it is priced in {money} and its fee is "
-            "taken in {money}, the currency of the last {asset} trade in the ledger. This is a "
-            "guess; check it before you confirm."
+            "Trade {number}: the money you said may mean USDT or the US dollar, so it is "
+            "priced in {money} and its fee is taken in {money}, the currency of the last "
+            "{asset} trade in the ledger. This is a guess; check it before you confirm."
         ),
         frozenset({Inferred.FEE_COIN}): (
-            "Trade {number}: no currency was said for the fee, so it is taken in {money}, the "
-            "currency of the last {asset} trade in the ledger. This is a guess; check it "
-            "before you confirm."
+            "Trade {number}: the money you said for the fee may mean USDT or the US dollar, "
+            "so it is taken in {money}, the currency of the last {asset} trade in the ledger. "
+            "This is a guess; check it before you confirm."
         ),
     }
 )
@@ -292,19 +297,20 @@ GUESSED_WORDS: Mapping[frozenset[Inferred], str] = MappingProxyType(
 OWN_MONEY_WORDS: Mapping[frozenset[Inferred], str] = MappingProxyType(
     {
         frozenset({Inferred.QUOTE}): (
-            "Trade {number}: no currency was said, so it is priced in {money}, {asset}'s own "
-            "currency in the ledger (its last trade used {last_money}). This is a guess; check "
-            "it before you confirm."
-        ),
-        frozenset({Inferred.QUOTE, Inferred.FEE_COIN}): (
-            "Trade {number}: no currency was said, so it is priced in {money} and its fee is "
-            "taken in {money}, {asset}'s own currency in the ledger (its last trade used "
+            "Trade {number}: the money you said may mean USDT or the US dollar, so it is "
+            "priced in {money}, {asset}'s own currency in the ledger (its last trade used "
             "{last_money}). This is a guess; check it before you confirm."
         ),
+        frozenset({Inferred.QUOTE, Inferred.FEE_COIN}): (
+            "Trade {number}: the money you said may mean USDT or the US dollar, so it is "
+            "priced in {money} and its fee is taken in {money}, {asset}'s own currency in the "
+            "ledger (its last trade used {last_money}). This is a guess; check it before you "
+            "confirm."
+        ),
         frozenset({Inferred.FEE_COIN}): (
-            "Trade {number}: no currency was said for the fee, so it is taken in {money}, "
-            "{asset}'s own currency in the ledger (its last trade used {last_money}). This is a "
-            "guess; check it before you confirm."
+            "Trade {number}: the money you said for the fee may mean USDT or the US dollar, "
+            "so it is taken in {money}, {asset}'s own currency in the ledger (its last trade "
+            "used {last_money}). This is a guess; check it before you confirm."
         ),
     }
 )

@@ -963,9 +963,9 @@ its own price, total or fee ("花了30美金买ETH，成交均价2400 USDT" is a
 USDT, asked nothing); what the rest of the words say ("账户里还剩500 USDT",
 another trade) does not count. When the trade names neither, the money of
 the asset's last trade in the ledger is taken, and the reply says it is a
-guess ("Trade 1: no currency was said, so it is priced in USDT, the
-currency of the last ETH trade in the ledger. This is a guess; check it
-before you confirm."). When the ledger has no trade of the asset, or cannot be
+guess ("Trade 1: the money you said may mean USDT or the US dollar, so it
+is priced in USDT, the currency of the last ETH trade in the ledger. This
+is a guess; check it before you confirm."). When the ledger has no trade of the asset, or cannot be
 asked, the user is asked. When the asset's last trade used another money (EUR), the asset's own
 currency in the ledger is taken instead, when the ledger names it and it
 is USDT or the US dollar, and the reply says it is a guess from that
@@ -1278,10 +1278,8 @@ file.
    trade is sent: a buy of 1 KO at 70 USD, total 70 USD, fee 1 USD, on 21
    November 2026 at 10:00, IBKR. The money used and the fee's money are
    both marked assumed, the reason saying they are KO's own currency in
-   the ledger, USD, since the last KO trade used EUR, and the reply says it
-   is a guess. (The reply also says "no currency was said", which is not
-   quite so: "美金" was said, but is not taken as the US dollar for
-   certain; see `docs/known-gaps.md`.)
+   the ledger, USD, since the last KO trade used EUR, and the reply says
+   the money said may mean USDT or the US dollar and that it is a guess.
 
 The try-out script cannot show this one: `--save` saves only once every
 sentence is said. Said with the fee as "1美元" instead, the fee names the

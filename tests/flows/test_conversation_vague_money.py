@@ -245,8 +245,9 @@ def test_row_08_meijin_alone_is_the_usdt_of_eth_s_last_trade_marked_a_guess() ->
     assert record.inferred == frozenset({Inferred.QUOTE})
     assert record.inferred_from == ETH_LAST
     assert (
-        "Trade 1: no currency was said, so it is priced in USDT, the currency of the last ETH "
-        "trade in the ledger. This is a guess; check it before you confirm."
+        "Trade 1: the money you said may mean USDT or the US dollar, so it is priced in USDT, "
+        "the currency of the last ETH trade in the ledger. This is a guess; check it before "
+        "you confirm."
     ) in said.reply
     assert ledger.calls.count("list_trades") == 1
 
@@ -265,9 +266,9 @@ def test_row_09_dao_for_price_and_fee_is_the_usd_of_msft_s_last_trade_both_guess
     assert record.inferred == frozenset({Inferred.QUOTE, Inferred.FEE_COIN})
     assert record.inferred_from == MSFT_LAST
     assert (
-        "Trade 1: no currency was said, so it is priced in USD and its fee is taken in USD, the "
-        "currency of the last MSFT trade in the ledger. This is a guess; check it before you "
-        "confirm."
+        "Trade 1: the money you said may mean USDT or the US dollar, so it is priced in USD "
+        "and its fee is taken in USD, the currency of the last MSFT trade in the ledger. This "
+        "is a guess; check it before you confirm."
     ) in said.reply
 
 
@@ -467,8 +468,8 @@ def test_row_20_the_second_trade_does_not_follow_the_first_trade_s_usdt() -> Non
     eth, msft = records(said)
     not_guessed(eth)
     assert msft is not None and msft.inferred_from == MSFT_LAST
-    assert "Trade 2: no currency was said" in said.reply
-    assert "Trade 1: no currency was said" not in said.reply
+    assert "Trade 2: the money you said" in said.reply
+    assert "Trade 1: the money you said" not in said.reply
 
 
 def test_row_21_dollars_copied_into_the_eth_row_s_cell_neither_count_nor_stand_in_the_way() -> None:
@@ -492,8 +493,8 @@ def test_row_21_dollars_copied_into_the_eth_row_s_cell_neither_count_nor_stand_i
     msft, eth = records(said)
     not_guessed(msft)
     assert eth is not None and eth.inferred_from == ETH_LAST
-    assert "Trade 2: no currency was said" in said.reply
-    assert "Trade 1: no currency was said" not in said.reply
+    assert "Trade 2: the money you said" in said.reply
+    assert "Trade 1: the money you said" not in said.reply
 
 
 def test_row_22_usdt_left_in_the_account_does_not_belong_to_the_trade() -> None:
@@ -535,8 +536,9 @@ def test_row_23_ada_said_with_dao_after_two_trades_named_outright_is_its_own_las
     not_guessed(eth)
     not_guessed(msft)
     assert ada is not None and ada.inferred == frozenset({Inferred.QUOTE})
-    assert "Trade 3: no currency was said" in said.reply
-    assert "Trade 1: no currency" not in said.reply and "Trade 2: no currency" not in said.reply
+    assert "Trade 3: the money you said" in said.reply
+    assert "Trade 1: the money you said" not in said.reply
+    assert "Trade 2: the money you said" not in said.reply
 
 
 def test_row_23a_pep_does_not_follow_the_first_trade_s_usdt() -> None:
