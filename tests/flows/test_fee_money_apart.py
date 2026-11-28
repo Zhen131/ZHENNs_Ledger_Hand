@@ -30,7 +30,8 @@ from tests.flows import paid_apart_books as books
 from tests.flows.test_paid_apart_examples import E1, E1_ROW, KO, one, sent
 
 FEE_MARK = (
-    "feeAssetId is marked suspicious: the fee is in EUR, but this trade is recorded as paid in USD"
+    "the fee's money is marked suspicious: the fee is in EUR, but this trade is recorded as paid "
+    "in USD"
 )
 DOLLARS_COPIED = KO | {"price": "69.5美元", "total": "139美元", "fee": "0.19欧元"}
 
@@ -128,7 +129,7 @@ def test_a_trade_paid_in_euros_with_its_fx_fee_in_euros_is_not_marked_more() -> 
     (card,) = sent(said)
     assert (card.quote, card.fee_asset) == ("EUR", "EUR")
     assert all(mark.field != "feeAssetId" for mark in card.marks)
-    assert "feeAssetId is marked suspicious" not in said.reply
+    assert "the fee's money is marked suspicious" not in said.reply
 
 
 def test_an_assumed_fee_money_marked_too_keeps_one_suspicious_mark_with_both_reasons() -> None:

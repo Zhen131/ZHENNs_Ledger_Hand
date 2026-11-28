@@ -451,7 +451,8 @@ the note when there are any), a cell with nothing in it saying `none`.
 A trade sent with cells left empty (below) shows `none` in each, and a
 line under the card names the cells to fill in on the ledger's page
 before it can be saved ("to fill in on the ledger's page before saving:
-fee, feeAssetId"); the table of the trades sent says the same beside it.
+the fee and the fee's money"); the table of the trades sent says the same
+beside it.
 Beside a cell the program did not take from your words stands its mark:
 "worked out by the program", "assumed by the program", or, in red, the
 word "SUSPICIOUS:" and the reason written out. When the price was not
@@ -898,8 +899,9 @@ sentence; the card on the page and the table say the same. When it also
 sells more than was held, or its money does not fit, the ledger turns the
 whole card down and the reply says why in the ledger's words; it is not
 sent again with a cell left empty. The reply names the cells
-sent empty ("Trade 1 was sent with empty fields: fee, feeAssetId. ... fill
-them in on the ledger's own page before you save it."), carries what the
+sent empty ("Trade 1 was sent with empty fields: the fee and the fee's
+money. ... fill them in on the ledger's own page before you save it."),
+carries what the
 ledger found in the cells given in its own words, and never says nothing
 was found while a figure, the day or the money is empty: the ledger cannot
 check a sell's holdings then. A ledger whose tools do not take cells left
@@ -944,8 +946,8 @@ try-out script prints two lines under each trade sent: its marks
 `marks: none`) and what came of comparing its price (`price check: far
 from the market price: ...`, `within reach of ...`, `no market price in
 the ledger` or `not compared: ...`); a trade sent with cells left empty
-prints `none` in each and one line more (`empty: fee, feeAssetId; the
-ledger: cannot be saved yet`).
+prints `none` in each and one line more (`empty: the fee and the fee's
+money; the ledger: cannot be saved yet`).
 
 What can be recorded, and the money it is priced in, come from the
 ledger's own list of assets, asked for once when recording begins: with a

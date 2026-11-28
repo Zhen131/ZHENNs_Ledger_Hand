@@ -202,7 +202,7 @@ def test_row_02_no_fee_said_is_a_card_with_the_fee_and_its_money_empty() -> None
     assert said.recorded is not None
     (check,) = said.recorded.checks
     assert check.ready is False and check.missing == ("fee", "feeAssetId")
-    assert "Trade 1 was sent with empty fields: fee, feeAssetId." in said.reply
+    assert "Trade 1 was sent with empty fields: the fee and the fee's money." in said.reply
     assert "fee" not in [mark.field for mark in sent.marks]
 
 
@@ -653,7 +653,10 @@ def test_a_sell_with_no_price_is_never_said_to_have_nothing_wrong() -> None:
     )
 
     card(said)
-    assert "cannot check it in full while price, totalValue" in said.reply
+    assert (
+        "cannot check it in full while the price, the total and the money used are empty"
+        in said.reply
+    )
     assert "Whether you held enough to sell can be checked only once" in said.reply
     assert "no problem" not in said.reply.lower()
 
@@ -803,8 +806,8 @@ def test_the_try_out_script_prints_none_for_an_empty_cell_and_one_line_more() ->
 
     printed = out.getvalue()
     assert status == 0
-    assert "buy 0.1 ETH at 2600 USDT, total 260 USDT, fee none none" in printed
-    assert "    empty: fee, feeAssetId; the ledger: cannot be saved yet" in printed
+    assert "buy 0.1 ETH at 2600 USDT, total 260 USDT, fee none," in printed
+    assert "    empty: the fee and the fee's money; the ledger: cannot be saved yet" in printed
     assert "money: price said, fee empty" in printed
 
 
@@ -814,7 +817,7 @@ def test_one_empty_cell_the_ledger_would_check_is_said_with_is() -> None:
         ETH | {"time": "明天上午10点", "price": "2600 USDT", "fee": "0"},
     )
 
-    assert "cannot check it in full while occurredDate is empty" in said.reply
+    assert "cannot check it in full while the day is empty" in said.reply
 
 
 def test_a_price_left_empty_is_said_as_not_compared_for_that_reason() -> None:

@@ -127,7 +127,7 @@ def test_a_ledger_page_whose_tools_take_cards_is_sent_a_card_with_the_fee_empty(
     assert (card.fee, card.fee_asset) == (None, None)
     (check,) = said.recorded.checks
     assert check.ready is False and check.missing == ("fee", "feeAssetId")
-    assert "with empty fields: fee, feeAssetId" in said.reply
+    assert "with empty fields: the fee and the fee's money" in said.reply
 
 
 def test_a_ledger_page_whose_tools_take_no_card_is_asked_the_fee_as_before(

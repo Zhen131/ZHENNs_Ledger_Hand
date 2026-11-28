@@ -435,7 +435,8 @@ NOT_CHECKED_WORDS: Mapping[PriceVerdict, str | None] = MappingProxyType(
 )
 
 # The line for a card sent with cells left empty; "with empty fields" is the
-# word to look for. The cells are the ledger's own names for them.
+# word to look for. The cells are said in the card's own words for them
+# ("the fee and the fee's money", ``cell_words.cell_names``).
 EMPTY_WORDS = (
     "Trade {number} was sent with empty fields: {fields}. It waits on the ledger's pending "
     "list; fill them in on the ledger's own page before you save it."

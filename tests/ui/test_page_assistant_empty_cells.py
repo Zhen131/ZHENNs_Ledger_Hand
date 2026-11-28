@@ -43,11 +43,11 @@ SOL_200_ROW = row(
 def test_a_fee_not_said_shows_none_and_what_to_fill_in() -> None:
     page = said_on_page(NO_FEE, NO_FEE_ROW, demo_ledger().taking_cards())
 
-    assert texts_of(page, cell_key(1, 1, "Fee")) == ["Fee: none none"]
+    assert texts_of(page, cell_key(1, 1, "Fee")) == ["Fee: none"]
     lines = texts_of(page, card_key(1, 1))
-    assert lines[-1] == TO_FILL_IN + "fee, feeAssetId"
+    assert lines[-1] == TO_FILL_IN + "the fee and the fee's money"
     reply = texts_of(page, "assistant_exchange_1")[0]
-    assert "with empty fields: fee, feeAssetId" in reply
+    assert "with empty fields: the fee and the fee's money" in reply
     card = page.container(key=card_key(1, 1))
     for kind in ("text_input", "number_input", "selectbox", "text_area", "button", "checkbox"):
         assert len(getattr(card, kind)) == 0, kind
@@ -59,7 +59,7 @@ def test_the_table_of_what_was_sent_says_the_card_waits_to_be_filled_in() -> Non
 
     (table,) = [one for one in page.dataframe if IN_THE_LEDGER in one.value.columns]
     (cell,) = list(table.value[IN_THE_LEDGER])
-    assert cell.startswith("waiting (proposal-1); fill in fee, feeAssetId")
+    assert cell.startswith("waiting (proposal-1); fill in the fee and the fee's money")
 
 
 def test_three_figures_that_disagree_show_three_suspicious_cells_and_the_total_said() -> None:

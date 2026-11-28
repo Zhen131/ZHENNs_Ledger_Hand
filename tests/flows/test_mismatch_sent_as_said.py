@@ -126,7 +126,7 @@ def test_the_fixed_sentence_is_said_for_a_card_with_an_empty_cell_too() -> None:
     assert recorded is not None
     (check,) = recorded.checks
     assert check.problem is not None and check.problem.code == MISMATCH_CODE
-    assert "with empty fields: fee, feeAssetId" in said.reply
+    assert "with empty fields: the fee and the fee's money" in said.reply
     assert FIX_FIGURES_WORDS.format(number=1) in said.reply
 
 
