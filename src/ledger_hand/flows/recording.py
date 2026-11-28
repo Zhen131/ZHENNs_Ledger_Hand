@@ -159,6 +159,7 @@ from ledger_hand.extraction.answer_phrase import (
     last_clause,
     read_answer,
     read_review_answer,
+    said_right_after,
     says_no_fee,
     says_none_for_all,
 )
@@ -434,11 +435,15 @@ def _fees_said_none(
       fee is 0, unless some trade has a fee above 0 or one the model wrote
       that is not a number; then none is.
 
-    Anything else is left empty: a clause before the last (it may be about
-    a transfer), a question, a lone "没有手续费" in a passage of two
-    trades. The words are given back with each trade's position, as the
-    model copied them or as the passage writes the clause. Example: "…412.5
-    美元一股，没有手续费" gives a fee of 0 and (0, "没有手续费").
+    The last two count only when the clause right before the last one is
+    where one of the trades' own figures is first written
+    (``said_right_after``). Anything else is left empty: a clause before
+    the last, or "没有手续费" said after a transfer
+    ("…，然后转到了冷钱包，没有手续费"): either may be about the transfer;
+    a question; a lone "没有手续费" in a passage of two trades. The words are
+    given back with each trade's position, as the model copied them or as
+    the passage writes the clause. Example: "…412.5美元一股，没有手续费"
+    gives a fee of 0 and (0, "没有手续费").
 
     Why here: what counts as "no fee" is written once, in
     ``extraction.answer_phrase``; this step alone has the whole passage and
@@ -473,6 +478,8 @@ def _fees_said_none(
         else:
             other = True
     clause = last_clause(passage)
+    if clause is None or not said_right_after(passage, _stated(drafts)):
+        clause = None
     if clause is not None and len(drafts) == 1 and empty and says_no_fee(clause):
         said[0] = clause
     elif clause is not None and not other and says_none_for_all(clause):
@@ -482,6 +489,12 @@ def _fees_said_none(
         for position, draft in enumerate(drafts)
     )
     return filled, tuple(sorted(said.items()))
+
+
+def _stated(drafts: tuple[TradeDraft, ...]) -> list[Decimal]:
+    """The quantities, prices and totals the user gave for ``drafts``, none worked out."""
+    figures = (draft.stated(amount) for draft in drafts for amount in Amount)
+    return [figure for figure in figures if figure is not None]
 
 
 def _totals_from_units(

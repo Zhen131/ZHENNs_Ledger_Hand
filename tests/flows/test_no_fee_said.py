@@ -21,7 +21,12 @@ import pytest
 
 from ledger_hand.core.marks import Field, MarkKind, TradeMarks
 from ledger_hand.core.trade_card import TradeCard
-from ledger_hand.extraction.answer_phrase import last_clause, says_no_fee, says_none_for_all
+from ledger_hand.extraction.answer_phrase import (
+    last_clause,
+    said_right_after,
+    says_no_fee,
+    says_none_for_all,
+)
 from ledger_hand.extraction.picture_reading import PictureRead
 from ledger_hand.extraction.prompts.read import READ_PROMPT
 from ledger_hand.flows.conversation import (
@@ -569,3 +574,100 @@ def test_a_screenshot_read_with_no_fee_last_is_sent_as_the_same_words_typed() ->
     taken_as_none(card, marked, "手续费：无", "USD")
     assert said.reply == typed.reply
     assert sent(typed)[0][0] == card
+
+
+# --- "no fee" said right after something else than the trade (the review of 2026-11-28) ----------
+
+OKX = "2026年11月24号10点在OKX买了0.1个ETH，价格2600 USDT，"
+OKX_ROW = row(
+    side="buy",
+    coin="ETH",
+    quantity="0.1个ETH",
+    price="2600 USDT",
+    time="2026年11月24号10点",
+    platform="OKX",
+)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        OKX + "然后转到了冷钱包，没有手续费",
+        OKX + "买完提到币安，没有手续费",
+        OKX + "然后从币安提了500U到OKX，没有手续费",
+        OKX + "转了0.1个ETH到冷钱包，没有手续费",
+    ],
+)
+def test_no_fee_said_after_a_transfer_leaves_the_fee_of_the_trade_empty(words: str) -> None:
+    said, _ = said_with(words, [OKX_ROW])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+def test_no_fee_after_a_clause_with_none_of_the_trades_figures_leaves_it_empty() -> None:
+    said, _ = said_with(MSFT + "在IBKR买的，没有手续费", [MSFT_ROW])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+def test_no_fee_said_alone_leaves_the_one_trade_the_model_gave_empty() -> None:
+    said, _ = said_with("没有手续费", [MSFT_ROW])
+
+    assert said.recorded is not None
+    progress = said.recorded.progress
+    assert progress.fees_said_none == ()
+    assert all(trade.draft.fee is None for trade in progress.trades)
+
+
+def test_a_price_with_a_decimal_point_is_not_cut_in_two() -> None:
+    words = "2026年11月21号10点在IBKR买了1股KO，一股是69.75美金，没有手续费"
+    ko = row(
+        side="buy",
+        coin="KO",
+        quantity="1股",
+        price="69.75美金",
+        time="2026年11月21号10点",
+        platform="IBKR",
+    )
+    said, _ = said_with(words, [ko])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, "没有手续费", "USD")
+
+
+def test_a_price_with_a_thousands_comma_is_not_cut_in_two() -> None:
+    words = "2026年11月19号16点在Binance买了1个ETH，价格2,650 USDT，没有手续费"
+    eth = row(
+        side="buy",
+        coin="ETH",
+        quantity="1个ETH",
+        price="2,650 USDT",
+        time="2026年11月19号16点",
+        platform="Binance",
+    )
+    said, _ = said_with(words, [eth])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, "没有手续费", "USDT")
+
+
+def test_none_for_all_said_after_a_transfer_leaves_both_empty() -> None:
+    words = TWO + "又买了0.5个ETH，2650 USDT一个，然后都转到了冷钱包，都没有手续费"
+    said, _ = said_with(words, [BTC_ROW, ETH_ROW])
+
+    for card, marked in sent(said):
+        left_empty(card, marked)
+
+
+def test_said_right_after_looks_at_where_a_figure_is_first_written() -> None:
+    assert said_right_after(OKX + "没有手续费", [Decimal("0.1"), Decimal(2600)])
+    assert not said_right_after(
+        OKX + "转了0.1个ETH到冷钱包，没有手续费", [Decimal("0.1"), Decimal(2600)]
+    )
+    assert not said_right_after("没有手续费", [Decimal(1)])
+    assert said_right_after(EN + "no fee", [Decimal("1.5"), Decimal("412.5")])
+    assert said_right_after("买了1个ETH，价格2,650 USDT，没有手续费", [Decimal(2650)])
+    assert last_clause("买了1股KO，一股是69.75美金，没有手续费") == "没有手续费"
+    assert last_clause("Bought 1.5 MSFT. No fee.") == "No fee"

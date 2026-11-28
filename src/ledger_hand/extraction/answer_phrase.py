@@ -58,13 +58,15 @@ number.
 or what the model copied into the fee's cell. They take only the fee named
 as none, whole, after one joining word ("然后没有手续费", "手续费：没有");
 an answer to the question about the fee goes on being read by the word
-list alone, as before.
+list alone, as before. ``said_right_after`` says whether that last clause
+comes right after the clause where one of a trade's own figures is first
+written, so that "no fee" said of a transfer after the trade is not taken.
 
 Nothing here reads the clock or the machine's zone, and nothing is written
 anywhere.
 
 Names defined here: ``read_answer``, ``read_review_answer``, ``says_no_fee``,
-``says_none_for_all``, ``last_clause``,
+``says_none_for_all``, ``last_clause``, ``said_right_after``,
 ``AnswerReading``, ``AnswerSetting``, ``Filled``, ``Confirmed``,
 ``TwoTimes``, ``Commanded``, ``NotRead``, ``Outcome``, ``Command``,
 ``Confirmation``, ``AnswerProblem``, ``Review``, ``RemoveTrade``,
@@ -74,7 +76,7 @@ Names defined here: ``read_answer``, ``read_review_answer``, ``says_no_fee``,
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -121,6 +123,7 @@ from ledger_hand.extraction.answer_words import (
 )
 from ledger_hand.extraction.extractor import DEFAULT_ASKS_AGAIN, MAX_ASKS_AGAIN
 from ledger_hand.extraction.passage import Passage, Piece, PieceMiss
+from ledger_hand.extraction.passage_numbers import number_spans
 from ledger_hand.extraction.prompting import PROBLEM_MARK
 from ledger_hand.extraction.prompts.answer import ANSWER_PROMPT
 from ledger_hand.extraction.unit_currency import currencies_in_unit, word_identity
@@ -505,7 +508,10 @@ def _value_part(rest: str) -> str:
 # --- "no fee" said in a passage ---------------------------------------------
 
 # The marks a passage's clauses are split at, and those that end a question.
-_CLAUSE_MARKS = frozenset("，,。.；;！!？?、\n")
+# The half-width comma and full stop are split at only where they do not stand
+# inside a number ("412.5", "2,650"); the full stop only before a space or at
+# the end ("Bought 1.5 MSFT. No fee").
+_CLAUSE_MARKS = frozenset("，。；;！!？?、\n")
 _QUESTION_MARKS = frozenset("？?")
 
 
@@ -550,23 +556,81 @@ def last_clause(passage: str) -> str | None:
 
     Clauses are split at the commas, full stops, semicolons, exclamation
     and question marks, either width, the enumeration comma and line
-    breaks. The clause comes back with its spaces at either end taken off,
-    any joining word kept. Example: "…412.5美元一股，然后没有手续费。"
-    gives "然后没有手续费"; "…，没有手续费？" gives ``None``.
+    breaks, but never inside a number ("412.5", "2,650"). The clause comes
+    back with its spaces at either end taken off, any joining word kept.
+    Example: "…412.5美元一股，然后没有手续费。" gives "然后没有手续费";
+    "…，没有手续费？" gives ``None``.
     """
-    clause: list[str] = []
-    ending = ""
-    for character in reversed(passage):
-        if character in _CLAUSE_MARKS:
-            if "".join(clause).strip():
-                break
-            clause, ending = [], character
-            continue
-        clause.append(character)
-    said = "".join(reversed(clause)).strip()
-    if not said or ending in _QUESTION_MARKS:
+    clauses = _clauses(passage)
+    if not clauses:
         return None
-    return said
+    start, end, ending = clauses[-1]
+    if ending in _QUESTION_MARKS:
+        return None
+    return passage[start:end].strip()
+
+
+def said_right_after(passage: str, figures: Iterable[Decimal]) -> bool:
+    """Whether the last clause of ``passage`` comes right after where one of ``figures`` is first
+    written.
+
+    The clause right before the last one that is not blank has to hold the
+    first place in the passage where one of the figures (a trade's
+    quantity, price or total, as the user gave them) is written; with no
+    clause before the last, it does not. Example: "…买了0.1个ETH，价格2600
+    USDT，没有手续费" with 0.1 and 2600: yes, 2600 is first written in
+    "价格2600 USDT"; "…价格2600 USDT，然后转到了冷钱包，没有手续费": no.
+
+    Why: "没有手续费" said right after a transfer is about the transfer, not
+    the trade (the review of 2026-11-28 found it filled in as 0); what the
+    clause before holds tells it apart, with no list of verbs.
+    """
+    clauses = _clauses(passage)
+    if len(clauses) < 2:
+        return False
+    start, end, _ = clauses[-2]
+    first = _first_written(passage)
+    return any(start <= first.get(figure, -1) < end for figure in figures)
+
+
+def _clauses(passage: str) -> list[tuple[int, int, str]]:
+    """Each clause of ``passage`` that is not blank: where it begins and ends, and the mark
+    right after it ("" at the end)."""
+    found: list[tuple[int, int, str]] = []
+    begun = 0
+    for place, character in enumerate(passage):
+        if not _splits(passage, place):
+            continue
+        if passage[begun:place].strip():
+            found.append((begun, place, character))
+        begun = place + 1
+    if passage[begun:].strip():
+        found.append((begun, len(passage), ""))
+    return found
+
+
+def _splits(passage: str, place: int) -> bool:
+    """Whether the character at ``place`` ends a clause."""
+    character = passage[place]
+    if character in _CLAUSE_MARKS:
+        return True
+    if character not in ",.":
+        return False
+    before = passage[place - 1] if place > 0 else ""
+    after = passage[place + 1] if place + 1 < len(passage) else ""
+    if before.isdigit() and after.isdigit():
+        return False
+    return character == "," or not after or after.isspace()
+
+
+def _first_written(passage: str) -> dict[Decimal, int]:
+    """Each number written in ``passage``, by its value, and where it is first written."""
+    first: dict[Decimal, int] = {}
+    for start, end in number_spans(passage):
+        reading = read_number(passage[start:end])
+        if isinstance(reading, Recognised):
+            first.setdefault(reading.value, start)
+    return first
 
 
 def _without_leading(tidied: str) -> str:
