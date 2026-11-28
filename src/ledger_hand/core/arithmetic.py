@@ -65,14 +65,28 @@ def round_half_up(value: Decimal, places: int) -> Decimal:
 def without_ending_zeros(value: Decimal) -> Decimal:
     """``value`` with the zeros at its end left out, never in an exponent's form.
 
-    Example: 1.0860 is 1.086, 6500.0 is 6500 and 1E+2 is 100.
+    Example: 1.0860 is 1.086, 6500.0 is 6500, 1E+2 is 100 and 1E+28 is
+    10000000000000000000000000000.
+
+    It works to ``WORKING_PRECISION`` (150) digits, as every calculation
+    here does: a value with more digits raises ``InvalidOperation``. The
+    product of two figures the ledger holds has at most 80.
+
+    Why: written with Python's default 28 digits, a whole number of 29
+    digits or more raised, and a trade with such a product was not sent at
+    all (the acceptance of 2026-11-28 found it).
     """
-    normal = value.normalize(context=working_context())
+    context = working_context()
+    normal = value.normalize(context=context)
     if normal == normal.to_integral_value():
-        return normal.quantize(Decimal(1))
+        return normal.quantize(Decimal(1), context=context)
     return normal
 
 
 def written(value: Decimal) -> str:
-    """``value`` written out in full, with no exponent and no zeros at its end. 1.0860 -> 1.086."""
+    """``value`` written out in full, with no exponent and no zeros at its end. 1.0860 -> 1.086.
+
+    It raises ``InvalidOperation`` only as ``without_ending_zeros`` does, for
+    a value of more than 150 digits.
+    """
     return format(without_ending_zeros(value), "f")

@@ -158,3 +158,70 @@ def test_b6_a_money_said_as_a_word_is_the_word_in_the_reason_and_the_code_in_the
         "you said the total was 800 美元, but quantity × price is 820 美元; "
         "the program does not guess which is wrong"
     )
+
+
+# --- big figures: written in full, never an exponent, never a failure -----------------
+
+
+def big_btc(quantity: str, price: str, total: str) -> dict[str, str]:
+    return {
+        "side": "buy",
+        "coin": "BTC",
+        "quantity": f"{quantity}个BTC",
+        "price": price,
+        "total": total,
+        "fee": "1 USDT",
+        "time": "2026年11月20号11点",
+    }
+
+
+def test_a_product_of_29_digits_that_disagrees_is_sent_doubted_and_written_in_full() -> None:
+    q = "100000000000000"
+    said = one(
+        f"2026年11月20号11点在Binance买了{q}个BTC，一个{q}，一共5 USDT，手续费1 USDT",
+        big_btc(q, q, "5 USDT"),
+    )
+
+    _, marked = card(said)
+    product = "1" + "0" * 28
+    assert mark_on(marked.marks, Field.TOTAL_VALUE).reason == (
+        f"you said the total was 5 USDT, but quantity × price is {product} USDT; "
+        "the program does not guess which is wrong"
+    )
+    assert f"but quantity × price is {product} USDT." in disagree_line(said.reply)
+    assert "E+" not in said.reply
+
+
+def test_a_third_amount_of_41_digits_is_sent_doubted_and_written_in_full() -> None:
+    q = "100000000000000000000"
+    said = one(
+        f"2026年11月20号11点在Binance买了{q}个BTC，一个{q} USDT，手续费1 USDT",
+        big_btc(q, f"{q} USDT", ""),
+    )
+
+    sent, marked = card(said)
+    assert sent.total is None
+    reason = mark_on(marked.marks, Field.TOTAL_VALUE).reason
+    assert reason == (
+        "the total worked out from the other two came to 1" + "0" * 40 + ", which the ledger "
+        "cannot hold"
+    )
+    assert Doubt.of(reason) is Doubt.WORKED_OUT_UNFIT
+
+
+@pytest.mark.parametrize(
+    ("quantity", "price", "product"),
+    [
+        ("10000000000000", "100000000000000", "1" + "0" * 27),
+        ("100000000000000", "100000000000000", "1" + "0" * 28),
+        ("1" + "0" * 39, "1" + "0" * 39, "1" + "0" * 78),
+        ("12345678901234567890.5", "20", "246913578024691357810"),
+        ("12345678901234567890.25", "1.2", "14814814681481481468.3"),
+    ],
+)
+def test_big_products_are_written_in_full_with_no_ending_zeros(
+    quantity: str, price: str, product: str
+) -> None:
+    found = disagree_figures(Decimal(quantity), Decimal(price), Decimal("5"), "USDT")
+
+    assert found.product == f"{product} USDT"

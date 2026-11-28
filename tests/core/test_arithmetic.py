@@ -13,7 +13,9 @@ from ledger_hand.core.arithmetic import (
     WORKING_PRECISION,
     ledger_context,
     round_half_up,
+    without_ending_zeros,
     working_context,
+    written,
 )
 
 FORTY_DIGITS = Decimal("1234567890123456789012.123456789012345678")
@@ -141,3 +143,21 @@ def test_results_do_not_depend_on_the_decimal_context_of_the_caller() -> None:
 
     assert Fraction(product) == Fraction(FORTY_DIGITS) * Fraction(ANOTHER_FORTY)
     assert rounded == Decimal("33.33333333")
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ("1.0860", "1.086"),
+        ("6500.0", "6500"),
+        ("1E+2", "100"),
+        ("1E+27", "1" + "0" * 27),
+        ("1E+28", "1" + "0" * 28),
+        ("1E+80", "1" + "0" * 80),
+        ("123456789012345678901234567890.100", "123456789012345678901234567890.1"),
+        ("0.000100", "0.0001"),
+    ],
+)
+def test_written_writes_any_figure_within_the_working_digits_in_full(value: str, text: str) -> None:
+    assert written(Decimal(value)) == text
+    assert without_ending_zeros(Decimal(value)) == Decimal(value)
