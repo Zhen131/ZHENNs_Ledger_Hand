@@ -10804,3 +10804,50 @@ now names "150" (its "150美金" copied as the total was not read), so "3
 with a passage reminder" for r70 went from 0 to 1. In the cash set, P3's
 reply no longer names the "一" of "100美元一股"; P2's question was worded
 otherwise by the model ("What is the fee" / "what was the fee").
+
+## 2026-11-28: words shown on the assistant page, `qwen2.5:7b`
+
+Measured before and after on Windows 11, Ollama 0.40.16, `qwen2.5:7b`
+(fingerprint `845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`.
+Before is `84224bf`; after is `0315cd0`. Both work trees were clean but
+for the results files. Only the practice halves were run; no hidden half
+was run or read.
+
+The change touches only words shown: an asset whose ledger name is its
+code is said once ("MSFT", not "MSFT (MSFT)"); quantity × price is
+written without the zeros at its end ("6500 USDT", in the reply and in the
+cells' reason sent to the ledger); the money the ledger worked out
+(a holding's cost, gains and losses) is shown on the page as the ledger
+shows money; a change or a deletion saved on the ledger page is said as
+changed or deleted; the reply of a change or a deletion sent no longer
+lists the trade, which the page's table lays out and the assistant's
+record now keeps (version 11); and "how this was done" for a question
+about cash says what the ledger said. Nothing handed to the model changed.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261128T151335Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261128T160611Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261128T151354Z-stocks-assistant-5.jsonl` | `run-20261128T160630Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 | `run-20261128T151417Z-edits-assistant-5.jsonl` | `run-20261128T160653Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261128T151425Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261128T160702Z-spoken-edits-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261128T151427Z-cash-assistant-5.jsonl` | `run-20261128T160704Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | the same | `spoken-20261128T151219Z-…-r100-practice-…` | `spoken-20261128T160447Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | the same | `spoken-20261128T151249Z-…-r80-practice-…` | `spoken-20261128T160520Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261128T151313Z-…-r70-practice-…` | `spoken-20261128T160547Z-…-r70-practice-…` |
+
+Every sentence ended as before. The replies of the changes and deletions
+sent (E1, E2, E3, N1, N2, N3, N5, N6, N7, N8, N11; E-01, E-03, E-05,
+E-07) lost only their lines of the trade before and after, or of the trade
+deleted. Four questions were worded otherwise by the model (R80-03,
+R80-09, R70-19: "asset code" / "ledger symbol", quotes or none; K4: "What
+is" / "what was" the fee), not by this change.
+
+Two changes in one chat, the second leaning on the first ("把9月25号那笔ADA的
+平台改成Binance", then "再把9月25号那笔的备注改成 test"), the demo ledger,
+five runs each: the second changed only the note of t-03 to "test" five
+times of five before and five times of five after.
