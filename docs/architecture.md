@@ -86,6 +86,7 @@ src/ledger_hand/
         reply_parser.py       reads a reply against the table; survives a garbled one (exists)
         passage.py            finds a copied phrase in the passage                    (exists)
         passage_numbers.py    the numbers written in a text                           (exists)
+        numbers_left.py       the numbers written in a passage that no trade used     (exists)
         longer_numbers.py     whether a copied number is part of a longer one         (exists)
         row_draft.py          one row of the table to one draft                       (exists)
         unit_currency.py      which currency a unit word names                        (exists)
@@ -112,7 +113,15 @@ src/ledger_hand/
             first3.py             extraction: `first2`, the quantity copied whole: the assistant's (exists)
             first3_examples.py    the ten examples of `first` and the three with shares `first3` adds (exists)
             answer.py             reading an answer, zero-shot                        (exists)
-            asset_pick*.py        picking an asset from the ledger's list, with examples (exists)
+            spoken1.py            extraction for Chinese: `first3`'s words and the owner's way of speaking, for experiments (exists)
+            spoken1_examples.py   the examples `spoken1` adds: trades said the owner's way (exists)
+            spoken2.py            extraction for Chinese: `first3`'s words, rules for the owner's way, more examples, for experiments (exists)
+            spoken2_examples.py   the examples `spoken2` adds: `spoken1`'s and three more (exists)
+            spoken3.py            extraction for Chinese: `spoken2`, the opinion copied only when said so, for experiments (exists)
+            spoken3_examples.py   the examples `spoken3` adds: `spoken2`'s and one more (exists)
+            asset_pick.py         picking from the ledger's list the asset a name not found names, with examples (exists)
+            asset_pick2.py        the same, a product not taken for its maker, for experiments (exists)
+            asset_pick3.py        the same, only the asset's own name, for experiments (exists)
             read.py               reading a screenshot out as text, zero-shot         (exists)
         passage_check.py      a passage that must not be sent: empty, too long, not text (exists)
         screen_table.py       the list of kinds the model fills when judging a passage (exists)
@@ -187,7 +196,8 @@ src/ledger_hand/
             assistant_first.py    the assistant's rules, no example                   (exists)
             assistant_second.py   the first's rules and a paragraph on asking the ledger (exists)
             assistant_third.py    the first's words and short rules on asking          (exists)
-            assistant_fourth.py   the first's words with two rules changed: the default (exists)
+            assistant_fourth.py   the first's words with two rules changed             (exists)
+            assistant_fifth.py    the fourth's words, one rule changed: call the tools straight away; the default (exists)
     export/               writes the ledger's backup format as text                   (exists)
         backup.py             the whole file; refuses what the ledger would refuse    (exists)
         trade_entry.py        one saved trade in the ledger's fields                  (exists)
@@ -210,6 +220,7 @@ src/ledger_hand/
         recorded.py           how recording through the assistant ended this time     (exists)
         record_words.py       the program's own words about that, one for each ending (exists)
         reminder_words.py     one reminder of extraction in words, for both pages     (exists)
+        cell_words.py         how a trade's cells are said: the cells left empty, a figure with its money (exists)
         saving.py             the final records kept in the book                      (exists)
         identifiers.py        a new identifier for a saved trade                      (exists)
         fingerprint.py        a passage's fingerprint, worked out in one place        (exists)
@@ -246,6 +257,7 @@ src/ledger_hand/
         assistant_tables.py   the tables laid out from a result, cell by cell          (exists)
         assistant_how.py      who wrote a reply, what was sent, how it was done        (exists)
         assistant_cards.py    a card for each proposal sent; the demo buttons          (exists)
+        assistant_card_words.py  what the proposal cards say: what a card holds and where it stands (exists)
         assistant_trade_cards.py  a read-only card for each trade sent, its marks beside its cells (exists)
         assistant_turns.py    a message, a button or an upload handed to the flows     (exists)
         assistant_numbers.py  how the Assistant page writes a number                   (exists)
@@ -292,7 +304,7 @@ evals/                    prompt experiments: test sentences, scoring, runner, r
     spoken_judge.py       one sentence said the owner's way judged into one ending a trade (exists)
     spoken_tally.py       the counts of one run of those sentences, and their tables  (exists)
     spoken_run.py         the runner of that measure, each sentence said once         (exists)
-    hidden_runs.py        the log of every run of a hidden half, only ever added to   (exists)
+    run_file.py           what one run of a measure keeps: its results file, its hidden-run line, its printout (exists)
     name_set.py           the names set: shares and coins named the way people say them (exists)
     name_table_run.py     the program's own matching of names, on the names set       (exists)
     cash_run.py           the sentences about cash said to the assistant; two runs compared (exists)
@@ -533,8 +545,10 @@ again, the demo ledger of the parts kept is carried over, so proposals
 sent before a change are still there after it. The two pages that take a
 screenshot keep it under keys of their own (`session.Spot`), so one never
 sees the other's. Numbers on the Assistant page are written by one
-function (`ui/assistant_numbers.py`), in full, with thousands marks; the
-Record page keeps the ledger's way.
+module (`ui/assistant_numbers.py`), in two ways: as given, in full, with
+thousands marks (`shown`), or, for money the ledger worked out by
+dividing (a holding's cost, a gain or loss), rounded as the ledger's pages
+show money (`money_shown`); the Record page keeps the ledger's way.
 
 It is the only part that keeps anything between reruns (Streamlit's
 `session_state`), and it imports nothing third-party but Streamlit itself,
@@ -821,10 +835,14 @@ bytes committed.
 number, apart from the book: `assistant-record.jsonl` in the data folder,
 one line of JSON for each thing said to the assistant
 (`flows/assistant_record.py`). Every entry carries `format_version`, a
-named constant (`RECORD_VERSION`, now 8; version 2 gave each trade sent a
+named constant (`RECORD_VERSION`, now 11; version 2 gave each trade sent a
 line of its own in `sent`, version 3 added `read_as`, the words tidied
 and each change, version 4 `asset_picks`, version 5 `ledger`, version 6
-`marks`, version 7 `manual` and `cash`, and version 8 `rates`), which is none of the ledger's
+`marks`, version 7 `manual` and `cash`, version 8 `rates`, version 9
+`ledger_rate` inside each of `rates`, version 10 `plug`, `service` and
+`address` inside `models`, and version 11 `before` for a change's and a
+deletion's trade, with `note` in it and in the trade after a change),
+which is none of the ledger's
 four version numbers and not the book's. A file holding an entry of a
 newer version, or a line that cannot be read, is never written, cut or
 deleted by the program: nothing is added and the pages say why. Only a
@@ -834,7 +852,7 @@ entries; dropping older ones writes a new file beside it that then takes
 its name (`os.replace`). The file is plain text with the person's words in
 it; it is never in Git. Its golden samples,
 `tests/flows/golden/assistant-record-v1.jsonl` (four invented entries)
-to `tests/flows/golden/assistant-record-v8.jsonl` (two or three each), each
+to `tests/flows/golden/assistant-record-v11.jsonl` (two or three each), each
 made by the code itself at its version, are checked by their digests,
 copied to a temporary folder before they are read, and never edited; a
 test sees that an entry made now has the same names as the newest golden
@@ -1042,7 +1060,15 @@ every other draft with problems is settled as `TradeStatus.UNFINISHED`
 with a `core/card_record.py` `CardRecord`, built by `card_record`, a pure
 function of the draft, the check's problems, the asset table and the
 moment: each cell kept, left empty (`None`, never 0), or left empty and
-doubted with the user's own value (`Doubt`). `flows/proposing.py` turns
+doubted with the user's own value (`Doubt`). One fee is filled in before
+that: for a trade the user said had no fee, `flows/recording._fees_said_none`
+sets the fee to 0 and its money to the trade's money, and both cells are
+marked assumed with the words quoted (`core/marks.py`). It takes the
+words in two ways: when the model copied them into that trade's fee, and,
+when the model left the fee empty, only from the last clause, when the
+clause right before it ends with one of the trade's own figures
+(`extraction/answer_phrase.said_right_after`); `card_record` itself
+still fills in no 0. `flows/proposing.py` turns
 every record and card into a `core/trade_card.py` `TradeCard` (the cells
 of `TradeFacts`, the seven perhaps `None`), works out its marks
 (`marks_for`, or `card_marks` for a card), puts them through the guard
@@ -1165,8 +1191,11 @@ with none found it says so and what it looked for, and does not look again
 more widely; with more than one found it lists them, numbered from 1 in
 time order, and asks which (`assistant/picking.py`, `MOST_LISTED`). The new
 value is read by the field (`assistant/new_values.py`): numbers by
-`core/numbers.py`, a unit beside one only when it names what the field is
-in now; a time by `core/timeparse.py`, and only a moment with no caution;
+`core/numbers.py`, a unit beside one read by the asset table's words for
+money, as recording reads them (`core/ledger_table.py`), and taken only
+when it names what the field is in now; a vague word takes that money
+when it is USDT or the US dollar, said in a line of the reply
+(`edit_words.VAGUE_TAKEN_WORDS`); a time by `core/timeparse.py`, and only a moment with no caution;
 assets from the ledger's own list. A new quantity, price or total that
 leaves the three out of step makes the program ask which of the other two
 follows; each way is worked out by the recording check's own rules
@@ -1178,7 +1207,10 @@ gives its reason when it turns it down. While a question waits
 by the program, and the trade is looked up again by the same conditions
 before anything is sent, so only the trade found alone, or the one whose
 number the user gave, is ever changed. The program's words and tables are
-in `assistant/edit_words.py`; what reached the ledger is kept apart from a
+in `assistant/edit_words.py`: since 2026-11-28 the reply says one sentence
+and how the trade was found, and the trade before and after is only in
+the page's table (`ui/assistant_tables.py`) and in the lines the try-out
+script prints (`edit_words.change_lines`); what reached the ledger is kept apart from a
 recording's (`Said.edit_sent`). When the model goes wrong twice and its
 second try is a change, the program goes on from that call alone: a time
 or a new value that is not the user's words is said in a fixed sentence,

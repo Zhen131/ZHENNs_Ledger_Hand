@@ -818,8 +818,10 @@ nothing held back
 Whether the model picks the right kind of work, on new sentences said the
 owner's way: the first tool was the right one on 35 of 35 enabled
 sentences of the exam's hidden halves, which no prompt was written
-against (`evals/RESULTS.md`, "At the end"); the line of 95% is reported,
-not held. Not measured: how the assistant does with the real ledger,
+against, on 2026-11-26 (`evals/RESULTS.md`, "At the end"), and on 34 of 35
+on 2026-11-28, measured at `5b48c62` ("2026-11-28: the hidden halves at
+the end of the small fixes, `qwen2.5:7b`, totals only"); the line of 95%
+is reported, not held. Not measured: how the assistant does with the real ledger,
 which the Assistant page can reach but no measure does. The sentences for a demo in the README are
 checked by `tests/live/test_live_demo_sentences.py`; that they come out
 the same again shows nothing about other words for the same thing.
@@ -839,6 +841,28 @@ tests alone. The rate compared with the ledger's own exchange rate cannot
 be met on the rulers, whose book has no such tool; it was tried once
 against a running ledger with three invented sentences (0.0%, 0.1% and
 33.3% apart, only the last marked).
+
+### What the round of 2026-11-28 changed, measured
+
+Each of the small fixes of 2026-11-28 (the words for money read one way,
+a fee said to be none taken as 0, the numbers said and not used, the
+words shown on the Assistant page, and the measures keeping a hidden half
+to its totals) was measured before and after on the same rulers, practice
+halves only, with `qwen2.5:7b` on Windows (`evals/RESULTS.md`, the five
+sections dated 2026-11-28). The final set stayed 22 of 22, the share set
+16 of 18, the change set 14 of 17 and the spoken changes 4 of 4, none sent
+or done wrong, and nothing silently wrong was added on the three tiers;
+where a sentence ended otherwise, it was run again on the code before and
+ended the same way there, so it was the model answering differently. The
+hidden halves were measured once, at the end, at `5b48c62`, totals only:
+the tier as said 2 wrong figures with no mark, as on 2026-11-27; the tier
+a little tidier 90.9% of 11 saved with no cell changed (2026-11-27:
+63.6%), over its line of 80%; the tidy tier 100.0% of 8, as before; the
+first tool right on 34 of 35 (2026-11-26: 35 of 35); the questions 6 of 6
+and the changes 2 of 4, none done wrong, as on 2026-11-25. The sentences
+were not looked at, so why the tier a little tidier changed has not been
+checked (`evals/RESULTS.md`, "2026-11-28: the hidden halves at the end of
+the small fixes, `qwen2.5:7b`, totals only").
 
 ### Eight models compared
 
@@ -943,13 +967,13 @@ rough edges are known and listed, each with why it stands.
 | A change of the time zone database can stop listing and exporting | A timed trade whose kept offset no longer matches its zone fails every reading that reaches it as damaged: nothing can be listed, and nothing exported while that trade is not exported yet; saving, and exporting once that trade has been exported, still work (`docs/known-gaps.md`). Marking only those trades is left for later. |
 | Export needs a file system with hard links | The file is given its name with a hard link so that it never replaces another; where links are not supported, every export is "not written" and nothing is marked (`docs/known-gaps.md`). |
 | A cloud service is measured once, and is sent what is said | DeepSeek's two models ran every ruler once on 2026-11-27, for 0.18 and 0.70 CNY; the service gives no fingerprint of its model, so a later run may meet another model behind the same name, and the hidden halves sent then may no longer be unseen by it. With a cloud plug, what is typed and what the assistant looks up in the ledger is sent to the service (`docs/known-gaps.md`, "A cloud service: what is not the same as on this machine" and "The experiment tools on a cloud service: no fingerprint"). |
-| What the walk against the ledger page found is not mended | The walk of 2026-11-27 found no figure saved wrong and unmarked, but wrote down eleven things not right in this program, among them "没有手续费" leaving the fee empty and a fee changed "to 2美元" refused; some are read by the program's rules and need the rulers run again, and some are shown in words that tests hold as they are, so they wait for a round of their own (`docs/walkthrough-with-the-ledger-page.md`; `docs/known-gaps.md`, "What you will meet"). |
-| Nothing of 2026-11-27 has run on a Mac | Every change of that day was made and checked on Windows 11, and the eight models were timed there only; how many seconds a sentence takes on a Mac is not measured (`docs/choosing-a-model.md`). |
+| What the walk against the ledger page found | The walk of 2026-11-27 found no figure saved wrong and unmarked, but wrote down ten things not right in this program, among them "没有手续费" leaving the fee empty and a fee changed "to 2美元" refused. They were mended on 2026-11-28, and the same 21 sentences walked again that day met none of them, again with no figure saved wrong and unmarked; what is still not right is in `docs/known-gaps.md`, "What you will meet" (`docs/walkthrough-with-the-ledger-page.md`). |
+| Nothing of 2026-11-27 and 2026-11-28 has run on a Mac | Every change of those two days was made and checked on Windows 11, and the eight models were timed there only; how many seconds a sentence takes on a Mac is not measured (`docs/choosing-a-model.md`). |
 | A model failure while reading an answer is said by its kind only | The page says the kind in plain words and asks the question again, but not by status code or wait, so a refused key or a rate limit's wait is said there in the kind's general sentence. The command line still prints the kind's code word, such as `(timed_out)` (`docs/known-gaps.md`). |
 | A model setting refused in the environment cannot be corrected on the Settings page | The page opens and names the setting and its rule; the environment has to be corrected and the program started again (`docs/known-gaps.md`). |
-| The measures use the demo ledger only | The Assistant page can reach the person's own ledger page (walked through once by hand with `qwen2.5:7b`, 2026-11-25, and again on 2026-11-27 with 21 sentences from typing to Save, none saved wrong and unmarked, `docs/walkthrough-with-the-ledger-page.md`), but every measure, the script and the tests use the invented book in memory; what reaching the ledger page leaves out (looking through the trades after a timeout or a reload, a page left open overnight) is in `docs/known-gaps.md`, "The assistant page and your ledger page". |
-| Choosing what to do is measured on few new sentences | On the exam's hidden halves the first tool was right on 35 of 35 enabled recording sentences; only recording sentences, and one run ("The assistant, measured"). |
-| The owner's way of speaking does not meet its lines | On the exam's hidden halves at the end of the round, the tier as said sent two wrong figures with no mark (one before cards with empty cells were sent), and the tier a little tidier saved 63.6% with no cell changed against a line of 80%; three versions with examples in the owner's way did not beat `first-3` (`evals/RESULTS.md`, "Three versions for Chinese, and the pick", "At the end" and "The hidden halves, three tiers, at the end of the round"). Seven other models were then run on the same rulers (section 6, "Eight models compared"): `gemma4:12b` and both DeepSeek models had no such trade on any hidden half, and none of the eight met the line of 80%; the default is unchanged until the owner decides. |
+| The measures use the demo ledger only | The Assistant page can reach the person's own ledger page (walked through once by hand with `qwen2.5:7b`, 2026-11-25, again on 2026-11-27 with 21 sentences from typing to Save, and on 2026-11-28, after the small fixes, with the same 21, none saved wrong and unmarked either time, `docs/walkthrough-with-the-ledger-page.md`), but every measure, the script and the tests use the invented book in memory; what reaching the ledger page leaves out (looking through the trades after a timeout or a reload, a page left open overnight) is in `docs/known-gaps.md`, "The assistant page and your ledger page". |
+| Choosing what to do is measured on few new sentences | On the exam's hidden halves the first tool was right on 35 of 35 enabled recording sentences on 2026-11-26, and on 34 of 35 on 2026-11-28, measured at `5b48c62`; only recording sentences, one run each time ("The assistant, measured"). |
+| The owner's way of speaking does not meet one of its lines | On the exam's hidden halves the tier as said sent two wrong figures with no mark, where the line is none, on 2026-11-27 and again on 2026-11-28 (measured at `5b48c62`); it was left so on 2026-11-28. The tier a little tidier saved 63.6% of 11 with no cell changed on 2026-11-27, against a line of 80%, and 90.9% on 2026-11-28, over it; the sentences were not looked at, so why it changed has not been checked. On 2026-11-26, three versions with examples in the owner's way did not beat `first-3` (`evals/RESULTS.md`, "Three versions for Chinese, and the pick", "At the end", "The hidden halves, three tiers, at the end of the round" and "2026-11-28: the hidden halves at the end of the small fixes, `qwen2.5:7b`, totals only"). On 2026-11-27 seven other models were run on the same rulers (section 6, "Eight models compared"): `gemma4:12b` and both DeepSeek models had no such trade on any hidden half, and none of the eight met the line of 80% then; the default is unchanged until the owner decides. |
 | A time said with a zone other than the ledger's is recorded in the ledger's zone | The program converts no zone said in words, so such a time is left as said, not tidied. When the model can still read it ("按北京时间算，2026年11月20号下午3点……", invented), the trade is sent at that clock time in the ledger's zone, hours off; since 2026-11-27 its time cell is marked suspicious with the words said and the ledger's zone, and the reply says the time was not converted. A zone said with neither 时间, 时区 nor a Latin name ("北京下午三点"), or written as "9:30 ET", is not seen and gets no mark; when the model cannot read the time, the card is sent with its date empty, or, to a ledger that takes no cards, the time is asked (`docs/known-gaps.md`, "What you will meet" and "A time said with another zone is not tidied, and may still be read in the ledger's zone"). |
 | An English question with a time in it often gets no table | The model writes the time in Chinese, which is not the user's words, so nothing is looked up; two of the four questions not right are of this kind (`docs/known-gaps.md`). |
 | About one change or deletion in six is not done the first time | 14 of 17 with `assistant-5`, none sent wrong; the rest ask back or ask for the date again ("The assistant, measured"; `docs/known-gaps.md`). |
