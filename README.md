@@ -25,8 +25,9 @@ ledger, an invented book in memory, where confirming is tried with
 `scripts/try_assistant.py --save` or with the demo buttons on the
 Assistant page, which work on the demo ledger alone; the page can be
 switched to your own ledger page instead (see "Connecting the assistant to
-your ledger"), which has been walked through twice, the second time
-sentence by sentence (`docs/walkthrough-with-the-ledger-page.md`).
+your ledger"), which has been walked through three times, the last two
+sentence by sentence (2026-11-27 and 2026-11-28;
+`docs/walkthrough-with-the-ledger-page.md`).
 
 **Do not import an export file into the ledger yet.** The ledger's present
 import replaces the whole ledger with what the file holds, which would leave
@@ -141,34 +142,49 @@ does not do yet:
   saved until they are put right; and compares the rate of a trade paid
   in euros with the ledger's own exchange rate, marking it suspicious when
   they are more than 10% apart. The last two need a ledger of 2026-11-27
-  or later. With a cloud plug, a line at the top of each page says what
+  or later. Since 2026-11-28 it takes a fee said to be none at the end of
+  what was said ("…，没有手续费") as a fee of 0 in the trade's money, both
+  cells marked assumed (when it does not, see `docs/known-gaps.md`); reads the
+  words for money in a change as recording reads them ("美元" is USD, "U"
+  is USDT, and a vague "美金" or "刀" takes the money the cell is in now
+  when that is USDT or the US dollar, said in a line of the reply); writes
+  quantity × price with no zeros it does not need ("6500 USDT", not
+  "6500.0 USDT"); and rounds a holding's cost and gain or loss as the
+  ledger's page does (351.42 USD). With a cloud plug, a line at the top of each page says what
   is sent to which service. Each of these is shown in "Sentences for a
   demo" or "Showing what takes more than one sentence"; what each still
   gets wrong is in `docs/known-gaps.md`, "What you will meet".
 - **Where it runs.** Built and checked on macOS until 2026-11-27, and
   from then on Windows 11, from Git Bash (see "Setting up from scratch"):
-  every change of 2026-11-27 was checked there, with the quick and live
-  tiers, and none of them has been run on a Mac yet. The eight models
+  every change of 2026-11-27 and 2026-11-28 was checked there, with the
+  quick and live tiers, and none of them has been run on a Mac yet. The eight models
   above were timed on Windows only: how many seconds a sentence takes on a
   Mac is not measured.
 - **Not done yet.** Measuring how well real screenshots are read: none has
   been read yet. Measuring the assistant against the real ledger: the page
-  reaches your ledger page, and that was walked through twice: by hand
-  once, and on 2026-11-27 with 21 sentences, from typing on the Assistant
-  page to Save on the ledger page, with no figure saved wrong and unmarked
-  (`docs/walkthrough-with-the-ledger-page.md`); a walk is not a measure,
-  and every measure still uses the demo ledger. The things the walk found
-  not right are written down there and in `docs/known-gaps.md`, and none
-  is mended yet. The exam said the owner's way (`evals/sets/spoken/`) is
-  written and measured, and two of its lines are not met with
-  `qwen2.5:7b`: on its hidden halves, 2 trades with a wrong figure and no
-  mark on the tier said as the owner says it, where the line is none, and
-  63.6% saved with no cell changed on the tier a little tidier, where the
-  line is 80%; none of the eight models measured met that second line (see
-  "The exam said the owner's way", `evals/RESULTS.md`, "2026-11-27: eight
-  models on the same rulers", and `docs/known-gaps.md`, "What you will
-  meet"). Whether to change the default model is left to the owner. Known
-  limits are in `docs/known-gaps.md`.
+  reaches your ledger page, and that was walked through three times: by
+  hand once, on 2026-11-27 with 21 sentences, and again on 2026-11-28
+  after the small fixes, with the same sentences, from typing on the
+  Assistant page to Save on the ledger page, with no figure saved wrong
+  and unmarked either time (`docs/walkthrough-with-the-ledger-page.md`); a
+  walk is not a measure, and every measure still uses the demo ledger.
+  The ten things the walk of 2026-11-27 found in this program were mended
+  on 2026-11-28 and not met again on the walk of that day. The exam said
+  the owner's way (`evals/sets/spoken/`) is written and measured, and one
+  of its lines is not met with `qwen2.5:7b`: on its hidden halves, the
+  tier said as the owner says it had 2 trades with a wrong figure and no
+  mark, where the line is none, on 2026-11-27 and again on 2026-11-28
+  (measured at `5b48c62`); it was left so on 2026-11-28. The tier a
+  little tidier saved 63.6% of 11 trades with no cell changed on
+  2026-11-27, under its line of 80%, and 90.9% (10 of 11) on 2026-11-28,
+  over it. The sentences were not looked at, so why it changed has not
+  been checked. None of the eight models measured on 2026-11-27 met that
+  line of 80% (see "The exam said the owner's way", `evals/RESULTS.md`,
+  "2026-11-27: eight models on the same rulers" and "2026-11-28: the
+  hidden halves at the end of the small fixes, `qwen2.5:7b`, totals
+  only", and `docs/known-gaps.md`, "What you will meet"). Whether to
+  change the default model is left to the owner. Known limits are in
+  `docs/known-gaps.md`.
 
 How each part works is described in "How it works, part by part" below.
 
@@ -434,7 +450,12 @@ Under each reply the page shows who wrote it (the model, the program's own
 words, or the recording's question), any failure in one plain sentence, the
 tables the program lays out (what the ledger found, under the days, the
 asset and the side it was looked up with; the trades sent, each figure
-written in full with thousands marks and the money it is in; a change
+written in full with thousands marks and the money it is in; money the
+ledger worked out by dividing, a holding's cost and its gain or loss,
+rounded as the ledger's pages show money, two places from 1 up and six
+significant digits below 1 (351.42325119992 is shown 351.42), while a
+quantity, the price, total and fee you said, and a cash balance keep
+every digit; a change
 before and after, the parts that change marked), and one line saying what
 reached the ledger, or that nothing did. "How this was done", closed until
 opened, lists each step of the model: the tool it asked for and with what,
@@ -447,7 +468,9 @@ answer, as if typed.
 Under a reply that sent trades, beside the table, one card for each trade
 shows its cells one to a line (asset, side, quantity, price, total, the
 money used, the fee, the day and the time of day, then the platform and
-the note when there are any), a cell with nothing in it saying `none`.
+the note when there are any), a cell with nothing in it saying `none`: a
+figure with no money says `1 (money: none)`, a money with no figure
+`none (USD)`, and a fee empty with its money reads `Fee: none`.
 A trade sent with cells left empty (below) shows `none` in each, and a
 line under the card names the cells to fill in on the ledger's page
 before it can be saved ("to fill in on the ledger's page before saving:
@@ -501,8 +524,9 @@ Save in the ledger page's pending list.
 What you need:
 
 - the ledger's folder, at its `dev` version `3f4223e` or later (this was
-  walked through against `dev@a6ba639`, and again sentence by sentence
-  against `dev@050e7dd`, see `docs/walkthrough-with-the-ledger-page.md`;
+  walked through against `dev@a6ba639`, again sentence by sentence
+  against `dev@050e7dd`, and against `dev@154e126` on 2026-11-28, see
+  `docs/walkthrough-with-the-ledger-page.md`;
   from `3f4223e` the ledger keeps a
   card whose three figures do not agree instead of turning it down, which
   this program now leans on; from `1b016ec` it lists the exchange rates it
@@ -554,7 +578,10 @@ page's address.
 
 With your ledger page, each card says its proposals were sent to the
 pending list there and wait for you to press Save. Press "Check with the
-ledger" on a card to ask where each stands: still waiting; saved; rejected;
+ledger" on a card to ask where each stands: still waiting; saved (a
+trade recorded reads "saved in your ledger, as trade …", a change or a
+deletion "saved in your ledger: trade … was changed" or "… was deleted");
+rejected;
 void, with the ledger's words; void because the ledger page disconnected
 (the ledger lets go of every waiting proposal then; that is not a
 rejection: say it again to send it again); the ledger page not connected
@@ -583,7 +610,8 @@ itself is never kept), what the program read it as once tidied, with each
 change ("read_as", empty when nothing was changed), which way it went, who wrote the reply, each tool
 the model asked for with its arguments, a short piece of what the ledger
 handed back and any failure codes, the trades proposed with their amounts
-and money, each trade not sent and why, the kinds of reminder said, the
+and money, the trade before a change and the trade deleted, each with its
+note, each trade not sent and why, the kinds of reminder said, the
 proposals sent and how they stood, and the model and prompt versions
 used, and for each trade proposed its marks, what came of comparing its
 price with the market price, and the cells sent empty ("marks"), the
@@ -595,11 +623,13 @@ for it ("ledger_rate": the row picked as the ledger listed it, the rate it
 comes to, whether it was the other way round, how many days before, how
 far apart and whether far, why it was not used, or why it could not be
 read). The most recent 1,000 entries are kept; older ones are dropped.
-The record is now at version 9: version 3 added "read_as", version 4
+The record is now at version 11: version 3 added "read_as", version 4
 "asset_picks", version 5 "ledger", version 6 "marks", version 7 "manual"
-and "cash", version 8 "rates", and version 9 "ledger_rate" inside each of
-"rates". Entries of versions 1 to 8, written before, are still read as
-they are, and a file may hold all nine.
+and "cash", version 8 "rates", version 9 "ledger_rate" inside each of
+"rates", version 10 "plug", "service" and "address" inside "models", and
+version 11 "before" for a change's and a deletion's trade, and "note" in
+it and in the trade after a change. Entries of versions 1 to 10, written
+before, are still read as they are, and a file may hold all eleven.
 
 **The file is plain text, not encrypted: it holds what you said to the
 assistant, word for word, with its numbers.** It stays on this computer;
@@ -879,7 +909,14 @@ which asset was traded and whether it was a buy or a sell (the ledger
 never takes either empty), and a vague word for money when the ledger has
 no trade of the asset or cannot be asked (below). Every other gap is sent,
 not asked: a cell not said is left empty, never 0 ("手续费" not said is an
-empty fee, not a fee of 0); a cell said but wrong in itself (a price of 0,
+empty fee, not a fee of 0). A fee said to be none ("没有手续费", "免手续费",
+"no fee") is a fee of 0 in the money the trade is paid in, both cells
+marked assumed with the words quoted, seen on the ledger's page before
+Save. It is taken in two ways: when the model copies those words into
+that trade's fee, and, when the model leaves the fee empty, from the last
+clause of what was said, and only when the clause before it ends with one
+of the trade's own figures; when it is not taken, see
+`docs/known-gaps.md`, "The assistant: recording a trade". A cell said but wrong in itself (a price of 0,
 a day after today, a fee not below the quantity bought in the same coin, a
 platform longer than the ledger takes) is left empty and marked
 suspicious with what was said and why; a quantity said in money ("用25U买了
@@ -1152,9 +1189,15 @@ time, and the model never picks one:
 The new value is read by the program: a number by the same rules as a
 recorded one ("1.500", which may be one thousand five hundred, is not
 taken); a time only with the day and the time of day ("9月24号20:37"); a
-number with a unit only when the unit is what that part is in now ("0.3U"
-for a fee taken in BTC changes nothing). A value the trade already has
-changes nothing. One change or deletion is done at a time. Say the trade's
+number with a unit read by the same words for money as recording ("美元"
+is USD, "U" is USDT), and taken only when that money is what the part is
+in now ("0.3U" for a fee taken in BTC changes nothing, and the reply says
+which money the word is and which the fee is in). A vague word ("美金",
+"刀", "$", "bucks") takes the money the part is in now when that is USDT
+or the US dollar, and the reply adds a line: "may mean USDT or the US
+dollar; it was taken as …". For the money a trade is priced in or its fee
+is taken in, a vague word is not taken: say USDT or USD. A value the
+trade already has changes nothing. One change or deletion is done at a time. Say the trade's
 time in full ("9月13号那笔", not only "9月"): a time the model copies as only
 part of what you said, such as the month of a day, is not looked up, and
 you are asked to say it again with the date. When the model puts this
@@ -1179,7 +1222,10 @@ an asset handed to the model to pick from the ledger's list (none while
 the step is off): `asset
 picked: "微软的股票" -> MSFT (the model picked out "微软")`, or `asset not
 picked: "特斯拉" (the model said the list does not hold it)`. A change or
-a deletion prints its list, question or table in the program's words. Then one line, from the program, on what reached the ledger
+a deletion prints its list or question in the program's words; once sent,
+after the assistant's last words, it prints the trade before and after,
+or the trade to delete, which the page shows as a table and the reply no
+longer says. Then one line, from the program, on what reached the ledger
 (`sent to the ledger: proposal-1, 1 trade(s)`, `sent to the ledger:
 proposal-1, change of t-06`, or `sent to the ledger: nothing`), who wrote the last words (`words by: the model`, or the program,
 with the reason when the model's were not shown), the assistant's last
@@ -1213,8 +1259,10 @@ share or a coin named the way people say it, on the demo book's list or
 off it) straight to the step that picks an asset, and
 `.venv/bin/python -m evals.name_run` says each sentence to the whole
 assistant against the demo book; both run one half of the set at a time
-(`--half practice`, the default, or `--half locked`, which prints the
-counts alone) and judge every asset picked, named or sent;
+(`--half practice`, the default, or `--half locked`, which writes and
+prints the counts alone, names its results file with "hidden", and adds
+its line to the hidden-run log) and judge every asset picked, named or
+sent;
 `.venv/bin/python -m evals.name_table_run --direct` looks the same words up
 as the program does, by its table of company names, with no model, and
 `.venv/bin/python -m evals.name_table_run` says each sentence to the whole
@@ -1442,7 +1490,11 @@ said, a share paid for in euros) were run five times each on 2026-11-26
 against the demo ledger as it was then; the last two (three figures that
 do not agree, a time said in another zone) five times each on 2026-11-27,
 through the live tier's own call. Each got what is written under it
-every time. That shows the same sentence comes out the same again; it
+every time. The fourteenth one's "Gets" was changed once, on 2026-11-28:
+its reply used to end with a reminder line, which listed the "一" of
+"一股" as a number no trade used; since that day that "一" is not listed,
+so it reads "No reminder line", and the live tier checks it as written
+now. That shows the same sentence comes out the same again; it
 does not show that other words for the same thing would. The live tier
 says each of them once more (`tests/live/test_live_demo_sentences.py`,
 against `tests/live/demo_sentences.json`), and a quick test keeps this
@@ -1796,11 +1848,25 @@ owner talks, every figure made up: recording in three tiers, as said
 and changes and deletions (`spoken-edits-*.json`). Each kind is cut in two
 halves: the odd-numbered sentences are the practice half (`*-practice.json`),
 which may be looked at while prompts are tuned; the even-numbered ones are
-the hidden half (`*-hidden.json`), which is not. A file says which half it
-is (`"half"`), so a run of a hidden half prints its counts alone, never a
-sentence nor its identifier, and adds one line to the hidden-run log
-(`evals/tool_results/hidden-runs.log`), which is only ever added to; a test
-sees that every hidden results file has its line there. Every sentence is
+the hidden half (`*-hidden.json`), which is not. A set is taken as a
+hidden half when its file's own name holds "hidden" or "locked" (in any
+letter case; the folders above it are not looked at), or the `"half"` at
+its top is anything but `"practice"` (no `"half"` at all is practice; a
+top that cannot be read is taken as hidden). A run of a hidden half
+writes two lines to its results file, the conditions and the totals,
+prints the totals alone, never a sentence nor its identifier, and adds
+one line to the hidden-run log (`evals/tool_results/hidden-runs.log`),
+which is only ever added to; a test sees that every hidden results file
+has its line there. When it fails before its first line is written, it
+prints `cannot start:` and the error's kind alone and exits 2; when it
+fails after, it keeps only the kind of error, in its end line and its log
+line, prints that kind and exits 3. The measures that never run a hidden
+half (`evals.stock_run`, `evals.cash_run`, `evals.cash_balances_run`)
+refuse a hidden set with one `cannot start:` line and exit 2 (all of this
+in `evals/run_file.py`). Why: since 2026-11-28 a hidden half keeps its
+totals alone, since it is an exam no one has seen, and its results sentence
+by sentence, once in this public repository, would let anyone tune the
+program to it. Every sentence is
 said against the exam book (`evals/exam_book.py`): the demo book and seven
 more trades the questions and changes need.
 
@@ -1826,8 +1892,9 @@ a euro (`"book": "exam-euro"`, `exam_ledger_with_euro`), and its gold trade
 the rate it should be sent with (`"cost_rate"`), judged within a
 ten-thousandth; the hidden halves' are not enabled yet. The question and change
 measures read the same two keys at a set's top: `"book": "exam"` holds the
-exam book, and `"half": "hidden"` keeps the run to its totals; a set that
-names neither runs as before.
+exam book, and a `"half"` other than `"practice"`, or "hidden" or "locked"
+in the file's own name, keeps the run to its totals (see above); a set
+that names neither, with neither word in its name, runs as before.
 
 `--extract` names the extraction version for words with a Chinese
 character in them (`first-3`, the assistant's own, or `spoken-1` to
@@ -2629,7 +2696,7 @@ check and the hygiene scan).
 | `tests/export/samples.py`, `tests/export/attack.py`, `tests/export/golden/` | Invented trades to export, batches of edge cases made to find where this program and the ledger part ways, both shared with the ledger tier, and the golden sample. A golden sample is never edited once committed; a new format version gets one of its own. |
 | `tests/guardrails/` | The layering check and the hygiene scan, the tests that prove they catch what they should, and the two gate tests that apply them to this repository. |
 | `scripts/check.sh` | One command that runs all checks. |
-| `evals/` | The experiment kit, outside the package: the test sentences and their gold answers (`sets/debug.json`, `sets/final.json`, read by `gold.py`), what they cover (`coverage.py`), the small set of hard ways of writing a number (`sets/writings.json`, described by `writings.py`), the ten passages in the owner's own voice (`sets/voice.json`, described by `voice.py`), judging one field (`cells.py`), pairing drafts with gold trades (`matching.py`), the scores (`scoring.py`), the results file (`records.py`), the summary and its tables (`tables.py`), the runner (`run.py`), the summary worked out again (`summarize.py`), three more counts beside the summary (`extra_counts.py`), prompt versions side by side with the rule that picks one (`compare.py`), prompt versions side by side on each set with the rule that picks a candidate over `first` (`compare_sets.py`), two runs compared sentence by sentence (`same_replies.py`), the two ways of reading a passage (`methods.py`) side by side with the rule that picks one (`compare_methods.py`), two models side by side on one set (`compare_models.py`), and the record of every reply read for a passage (`reads.py`), and the assistant's measures: its first step (`tool_set.py`, `tool_run.py`), asking the ledger (`ask_set.py`, `ask_run.py`), changing or deleting a trade (`sets/edits.json`, `edit_set.py`, `edit_run.py`), recording a share bought with dollars (`sets/stocks.json`, `stock_set.py`, `stock_run.py`), picking an asset named the way people say it from the ledger's list (`sets/stock_names.json`, `name_set.py`, `name_run.py`) and matching it by the program's own table (`name_table_run.py`), the extraction sets run through the start of recording, judging and all (`judged_run.py`), and the exam said the owner's way: its ten sets (`sets/spoken/`), their gold answers and checks (`spoken_set.py`), the exam book (`exam_book.py`), judging each trade (`spoken_judge.py`), the counts (`spoken_tally.py`), its runner (`spoken_run.py`) and the log of every run of a hidden half (`hidden_runs.py`, `tool_results/hidden-runs.log`). |
+| `evals/` | The experiment kit, outside the package: the test sentences and their gold answers (`sets/debug.json`, `sets/final.json`, read by `gold.py`), what they cover (`coverage.py`), the small set of hard ways of writing a number (`sets/writings.json`, described by `writings.py`), the ten passages in the owner's own voice (`sets/voice.json`, described by `voice.py`), judging one field (`cells.py`), pairing drafts with gold trades (`matching.py`), the scores (`scoring.py`), the results file (`records.py`), the summary and its tables (`tables.py`), the runner (`run.py`), the summary worked out again (`summarize.py`), three more counts beside the summary (`extra_counts.py`), prompt versions side by side with the rule that picks one (`compare.py`), prompt versions side by side on each set with the rule that picks a candidate over `first` (`compare_sets.py`), two runs compared sentence by sentence (`same_replies.py`), the two ways of reading a passage (`methods.py`) side by side with the rule that picks one (`compare_methods.py`), two models side by side on one set (`compare_models.py`), and the record of every reply read for a passage (`reads.py`), and the assistant's measures: its first step (`tool_set.py`, `tool_run.py`), asking the ledger (`ask_set.py`, `ask_run.py`), changing or deleting a trade (`sets/edits.json`, `edit_set.py`, `edit_run.py`), recording a share bought with dollars (`sets/stocks.json`, `stock_set.py`, `stock_run.py`), picking an asset named the way people say it from the ledger's list (`sets/stock_names.json`, `name_set.py`, `name_run.py`) and matching it by the program's own table (`name_table_run.py`), the extraction sets run through the start of recording, judging and all (`judged_run.py`), and the exam said the owner's way: its ten sets (`sets/spoken/`), their gold answers and checks (`spoken_set.py`), the exam book (`exam_book.py`), judging each trade (`spoken_judge.py`), the counts (`spoken_tally.py`), its runner (`spoken_run.py`), what one run of a measure keeps, a hidden half's totals alone, and the log of every run of a hidden half (`run_file.py`, `tool_results/hidden-runs.log`). |
 | `evals/results/` | One results file per run (`*.jsonl`) and its summary (`*.summary.json`). In Git: all of it is invented data. |
 | `evals/tool_set.py`, `evals/tool_run.py`, `evals/sets/tools.json`, `evals/tool_results/` | The assistant's nineteen sentences, the measure of the model's first step on each, its runner and its results. |
 | `evals/ask_set.py`, `evals/ask_run.py`, `evals/sets/asks.json` | The questions about the ledger with their gold answers, how one answer is judged, and the runner that runs each to the end; its results go to `evals/tool_results/` too. |
@@ -2647,7 +2714,7 @@ check and the hygiene scan).
 | `docs/choosing-a-model.md` | Eight models, six local and two of DeepSeek's, measured on the same rulers: what each file and run takes, what it scored, and which to pick on a 16 GB Mac or in the cloud. The default model is unchanged. |
 | `docs/project-report.md` | The project described for a reader new to it: the problem, the steps, the prompt techniques, the parameters, the error handling, the experiments, the design decisions, the known limitations, and the course's checklist mapped onto the repository. `tests/test_project_report_paths.py` checks that every path it names is in the repository. |
 | `tests/storage/golden/` | The golden book of version 1, a SQLite file, and its text dump. Never edited once committed; a new version of the book gets one of its own. |
-| `tests/flows/golden/` | The golden assistant's records of versions 1 to 8 (`assistant-record-v1.jsonl` to `assistant-record-v8.jsonl`), invented entries. Never edited once committed; a new version of the record gets one of its own. |
+| `tests/flows/golden/` | The golden assistant's records of versions 1 to 11 (`assistant-record-v1.jsonl` to `assistant-record-v11.jsonl`), invented entries. Never edited once committed; a new version of the record gets one of its own. |
 | `data/` | Not in Git. The data folder by default: the book (`ledger-hand-book.sqlite3`), the export files (`exports/`) and the assistant's record (`assistant-record.jsonl`). Created when first written to. |
 | `.venv/` | Not in Git. The local Python environment. |
 
