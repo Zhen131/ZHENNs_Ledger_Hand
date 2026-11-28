@@ -95,8 +95,9 @@ def _backend(model: object) -> Backend:
 
 @dataclass(frozen=True)
 class _Place:
-    """Where one test's stand-in repository, results and hidden-run log are."""
+    """Where one test's stand-in repository, results and hidden-run log are, under ``top``."""
 
+    top: Path
     root: Path
     results: Path
     log: Path
@@ -112,7 +113,7 @@ class _Place:
 def _place(tmp_path: Path) -> _Place:
     root = tmp_path / "repo"
     (root / "evals" / "sets").mkdir(parents=True)
-    return _Place(root, root / "evals" / "tool_results", tmp_path / "hidden-runs.log")
+    return _Place(tmp_path, root, root / "evals" / "tool_results", tmp_path / "hidden-runs.log")
 
 
 def _point(module: ModuleType, place: _Place, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -197,12 +198,19 @@ def _pieces(kind: str, set_file: Path) -> set[str]:
 def _leaks(
     pieces: Iterable[str], place: _Place, printed: str, capfd: pytest.CaptureFixture[str]
 ) -> int:
-    """How many pieces appear in a file written or in anything printed; never which."""
+    """How many pieces appear in anything printed or in any file under the test's own folder.
+
+    Every file there is looked in but the stand-in sets themselves, so a
+    sentence written beside the results folder, or anywhere else, counts.
+    Never says which pieces.
+    """
     captured = capfd.readouterr()
     texts = [printed, captured.out, captured.err]
-    texts += [path.read_text(encoding="utf-8") for path in place.written()]
-    if place.log.exists():
-        texts.append(place.log.read_text(encoding="utf-8"))
+    texts += [
+        path.read_text(encoding="utf-8", errors="replace")
+        for path in sorted(place.top.rglob("*"))
+        if path.is_file() and place.sets not in path.parents
+    ]
     return sum(1 for piece in set(pieces) for text in texts if piece in text)
 
 
@@ -252,12 +260,13 @@ def test_a_hidden_half_writes_two_lines_logs_one_and_leaks_nothing(
 
     assert status == 0
     _, lines, logged = _two_lines_and_one_log_line(place)
-    practice_status, practice_end = _measure_practice(kind, tmp_path, monkeypatch)
-    assert practice_status == 0
-    assert set(lines[1]) == set(practice_end)
     assert _only_numbers(logged["totals"])
     leaks = _leaks(_pieces(kind, set_file), place, printed, capfd)
     assert leaks == 0, f"{leaks} pieces leaked"
+    # The practice half is run after the leak check: its files hold every sentence.
+    practice_status, practice_end = _measure_practice(kind, tmp_path, monkeypatch)
+    assert practice_status == 0
+    assert set(lines[1]) == set(practice_end)
 
 
 def _measure_practice(
