@@ -151,11 +151,27 @@ def refuses_locked(set_file: Path, out: TextIO) -> bool:
 
     A measure taking any set file but not keeping its run through this
     module calls this before it reads the set; ``True`` means it prints
-    the one line here and exits 2, the set unread.
+    one line and exits 2, the set unread. The line says what is so: the
+    file cannot be read (``cannot start: the set file cannot be read:
+    FileNotFoundError``), its top is not a set's, or it is a hidden half.
+    Only the error's kind is printed, never its words, since they may
+    quote the file.
     """
-    if not is_locked(set_file):
-        return False
-    print("cannot start: this measure does not run a hidden half", file=out)
+    try:
+        top = json.loads(set_file.read_text(encoding="utf-8"))
+    except OSError as error:
+        why = f"the set file cannot be read: {type(error).__name__}"
+    except ValueError as error:
+        why = f"the set file is not JSON: {type(error).__name__}"
+    else:
+        if not is_locked(set_file):
+            return False
+        why = (
+            "this measure does not run a hidden half"
+            if isinstance(top, dict)
+            else "the set file's top is not a set"
+        )
+    print(f"cannot start: {why}", file=out)
     return True
 
 

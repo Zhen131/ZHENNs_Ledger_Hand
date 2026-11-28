@@ -620,6 +620,32 @@ def test_a_measure_that_never_runs_a_hidden_half_refuses_one_unread(
     assert place.written() == []
 
 
+@pytest.mark.parametrize("kind", sorted(REFUSING))
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        (None, "the set file cannot be read: FileNotFoundError"),
+        ("ZZ-NOT-JSON {", "the set file is not JSON: JSONDecodeError"),
+        ('["ZZ-NOT-A-SET"]', "the set file's top is not a set"),
+    ],
+)
+def test_a_set_file_that_cannot_be_read_is_refused_saying_so_and_nothing_of_it(
+    kind: str, text: str | None, said: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    place = _place(tmp_path)
+    module, _ = REFUSING[kind]
+    set_file = place.sets / "plain-set.json"
+    if text is not None:
+        set_file.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(module, "TOOL_RESULTS_DIR", place.results)
+    out = io.StringIO()
+
+    status = module.main(["--set", str(set_file)], out=out)
+
+    assert (status, out.getvalue()) == (2, f"cannot start: {said}\n")
+    assert place.written() == []
+
+
 # --- what a practice half does, as before ------------------------------------------------------
 
 
