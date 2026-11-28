@@ -21,15 +21,18 @@ from ledger_hand.core.assets import (
     MoneyUse,
     UnknownAssets,
 )
+from ledger_hand.core.cash_words import BASE_MONEY_WORDS
 from ledger_hand.core.coins import BUILT_IN_TABLE
 from ledger_hand.core.ledger_records import Asset, AssetKind, Pricing
 from ledger_hand.core.ledger_table import (
-    MONEY_NICKNAMES,
     MONEY_WORDS,
     SHARE_UNITS,
+    SPOKEN_MONEYS,
+    VAGUE_MONEY_CODES,
     VAGUE_MONEY_WORDS,
     names_of,
     table_of,
+    words_naming,
 )
 from ledger_hand.ledger.invented_book import INVENTED_ASSETS
 from tests.fakes.usdt_only import USDT_ONLY_ASSETS
@@ -260,23 +263,28 @@ def test_a_table_that_confirms_assets_holds_no_money_it_cannot_price_in() -> Non
         )
 
 
+_CASH_QUESTION_S_MONEYS = {
+    "U",
+    "USDT",
+    "Tether",
+    "泰达币",
+    "USD",
+    "$",
+    "dollar",
+    "dollars",
+    "美元",
+    "美金",
+    "刀",
+    "美刀",
+}
+
+
 def test_the_cash_question_s_words_for_money_stay_as_they_were() -> None:
-    # The question about cash takes these words for "a money", in this order;
-    # the rule for vague words must not change which words it catches.
-    assert [word for word, _ in MONEY_NICKNAMES] == [
-        "U",
-        "USDT",
-        "Tether",
-        "泰达币",
-        "USD",
-        "$",
-        "dollar",
-        "dollars",
-        "美元",
-        "美金",
-        "刀",
-        "美刀",
-    ]
+    # The question about cash takes its words for "a money" from the table of
+    # words for money; the rule for vague words must not change which words it
+    # catches. Order does not matter: the question matches the longest first.
+    taken = {word for word in BASE_MONEY_WORDS if word in words_naming(VAGUE_MONEY_CODES)}
+    assert taken == _CASH_QUESTION_S_MONEYS
+    assert set(BASE_MONEY_WORDS) == _CASH_QUESTION_S_MONEYS | {"钱", "money", "cash"}
     for word in VAGUE_MONEY_WORDS:
-        named = dict(MONEY_NICKNAMES).get(word)
-        assert named is None or named == frozenset({"USDT", "USD"})
+        assert dict(SPOKEN_MONEYS)[word] == frozenset({"USDT", "USD"})

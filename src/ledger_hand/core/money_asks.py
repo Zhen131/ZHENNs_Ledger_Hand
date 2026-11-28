@@ -3,7 +3,9 @@
 This module reads the user's own words only. It asks no ledger and no
 model; whoever calls it hands in what the ledger lists. It holds two
 readings, kept apart from the question about cash (``cash_words``), which
-it never changes (decided on 2026-11-26):
+it never changes (decided on 2026-11-26): the two share only the words for
+money, taken from one place (``ledger_table.SPOKEN_MONEYS``), and which of
+them the question about cash catches is its own to say (2026-11-28).
 
 ``statement`` tells something the user says was done that the assistant
 does not record, said, not asked. Four kinds (``Manual``):
@@ -30,8 +32,8 @@ names no coin or share and says no buy or sell is answered whole by the
 program (rework of 2026-11-26: a list of verbs for a trade is never
 whole, "股息再投资了0.1股KO" and "入金后上车了0.01个BTC" were swallowed).
 
-``left_asked`` tells "how much of a money is still had" for any money of
-``ledger_table.MONEY_WORDS`` and ``VAGUE_MONEY_WORDS`` ("我还有多少欧元",
+``left_asked`` tells "how much of a money is still had" for any word for
+money of ``ledger_table.SPOKEN_MONEYS`` ("我还有多少欧元",
 "我还剩多少EUR", "我还有多少福林"), and ``named_money`` reads which money
 was named. "欧" alone is the euro only right after a number or right
 beside "还有多少" and the like: "欧易还有多少币" names no money.
@@ -55,7 +57,7 @@ import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from ledger_hand.core.ledger_table import MONEY_WORDS, VAGUE_MONEY_WORDS
+from ledger_hand.core.ledger_table import SPOKEN_MONEYS
 
 _VAGUE = "vague"
 # "欧" is the euro only beside a number or a shape of "how much is left".
@@ -178,8 +180,11 @@ def _money_words(extra: Sequence[tuple[str, str]] = ()) -> tuple[tuple[str, str]
     "欧" alone is left out: it is read beside a number or a shape of asking.
     """
     pairs = [
-        *(pair for pair in MONEY_WORDS if pair[0] != _EURO_SIGN),
-        *((word, _VAGUE) for word in VAGUE_MONEY_WORDS),
+        *(
+            (word, next(iter(codes)) if len(codes) == 1 else _VAGUE)
+            for word, codes in SPOKEN_MONEYS
+            if word != _EURO_SIGN
+        ),
         *extra,
     ]
     seen: dict[str, str] = {}

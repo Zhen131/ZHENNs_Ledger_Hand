@@ -20,9 +20,11 @@ What a question about cash is (``CashAsk``), one kind each:
 - ``LEFT``: how much of a money is still had: "我还有多少USDT",
   "账上还剩多少美元", "USDT还剩多少", "how much USD do I have left",
   "do I still have any USDT". The money is one of ``money_words``: the
-  nicknames of ``ledger_table.MONEY_NICKNAMES``, "钱", "money", and the
-  code and name of each asset the ledger lists as cash. No money is
-  written in here for good: what the ledger calls cash is handed in.
+  words of ``ledger_table`` that name USDT or the US dollar (the vague
+  ones among them), "钱", "money", and the code and name of each asset
+  the ledger lists as cash. No money is written in here for good: the
+  words for money come from ``ledger_table``, and what the ledger calls
+  cash is handed in.
 - ``DEPOSIT``: money put in: "入金", "入了多少金", "充值", "存入",
   "deposit", "top up". "买入金额", "收入金额", "买入了30美金" are not it.
 - ``WITHDRAWAL``: money taken out: "出金", "出了多少金", "提现", "取现",
@@ -58,7 +60,7 @@ from collections.abc import Iterable, Sequence
 from decimal import Decimal, InvalidOperation
 
 from ledger_hand.core.ledger_records import Asset, AssetKind
-from ledger_hand.core.ledger_table import MONEY_NICKNAMES, names_of
+from ledger_hand.core.ledger_table import VAGUE_MONEY_CODES, names_of, words_naming
 from ledger_hand.core.numbers import Recognised, read_number
 
 
@@ -71,9 +73,15 @@ class CashAsk(enum.Enum):
     WITHDRAWAL = "money taken out"
 
 
-# Words for a money whatever the ledger lists as cash.
+# Two words of the table the question about cash has never caught; whether it
+# should is changed in the next commit, apart from moving the words here.
+_NOT_CAUGHT_YET = frozenset({"buck", "bucks"})
+
+# Words for a money whatever the ledger lists as cash: every word of the table
+# that names USDT or the US dollar, the vague ones too ("美金" may be either),
+# and "钱", "money", "cash".
 BASE_MONEY_WORDS: tuple[str, ...] = (
-    *(word for word, _ in MONEY_NICKNAMES),
+    *(word for word in words_naming(VAGUE_MONEY_CODES) if word not in _NOT_CAUGHT_YET),
     "钱",
     "money",
     "cash",

@@ -60,10 +60,14 @@ all: nothing could be recorded then.
 This module reads no clock and asks nothing of the ledger: the list is
 handed in.
 
+The words for money (``SPOKEN_MONEYS``) are written here once, and only
+here: every other module that tells a word for money takes them from here
+(``words_naming``), each word with the codes it may name.
+
 Names defined here: ``MONEY_WORDS``, ``VAGUE_MONEY_WORDS``,
-``VAGUE_MONEY_CODES``, ``MONEY_NICKNAMES``, ``SHARE_UNITS``, ``AssetNames``,
-``SameCode``, ``same_codes``, ``same_code_words``, ``names_of`` and
-``table_of``.
+``VAGUE_MONEY_CODES``, ``SPOKEN_MONEYS``, ``words_naming``, ``SHARE_UNITS``,
+``AssetNames``, ``SameCode``, ``same_codes``, ``same_code_words``,
+``names_of`` and ``table_of``.
 """
 
 from __future__ import annotations
@@ -136,25 +140,26 @@ VAGUE_MONEY_WORDS: tuple[str, ...] = (
 # The two moneys a vague word may mean.
 VAGUE_MONEY_CODES = frozenset({_USDT, _USD})
 
-# The words the question about cash (``cash_words``) takes for "a money",
-# in the order it has always had them, each with the codes it may name. That
-# question only tells a money from other words and never which money it is,
-# so the vague words here name both USDT and USD, as in the rule above.
-# Recording reads ``MONEY_WORDS`` and ``VAGUE_MONEY_WORDS``, never this list.
-MONEY_NICKNAMES: tuple[tuple[str, frozenset[str]], ...] = (
-    ("U", frozenset({_USDT})),
-    ("USDT", frozenset({_USDT})),
-    ("Tether", frozenset({_USDT})),
-    ("泰达币", frozenset({_USDT})),
-    ("USD", frozenset({_USD})),
-    ("$", VAGUE_MONEY_CODES),
-    ("dollar", frozenset({_USD})),
-    ("dollars", frozenset({_USD})),
-    ("美元", frozenset({_USD})),
-    ("美金", VAGUE_MONEY_CODES),
-    ("刀", VAGUE_MONEY_CODES),
-    ("美刀", VAGUE_MONEY_CODES),
+# Every word for money with the codes it may name, in the order of the two
+# lists above: a word of ``MONEY_WORDS`` its one code, a vague word both USDT
+# and the US dollar. Recording, the question about cash (``cash_words``) and
+# a money asked about (``money_asks``) all take their words from here, so
+# none of them knows a word the others do not. (2026-11-28.)
+SPOKEN_MONEYS: tuple[tuple[str, frozenset[str]], ...] = (
+    *((word, frozenset({code})) for word, code in MONEY_WORDS),
+    *((word, VAGUE_MONEY_CODES) for word in VAGUE_MONEY_WORDS),
 )
+
+
+def words_naming(codes: frozenset[str]) -> tuple[str, ...]:
+    """Every word for money that names none but ``codes``, in the order of ``SPOKEN_MONEYS``.
+
+    For example, USDT and USD give "U", "USDT", "美元" and the vague words
+    ("美金", "刀"), but not "欧元"; USD alone gives "USD", "dollar",
+    "dollars" and "美元", not "美金", which may mean USDT.
+    """
+    return tuple(word for word, named in SPOKEN_MONEYS if named <= codes)
+
 
 # The words that may stand after a number of shares, read with a stock in the ledger.
 SHARE_UNITS = ("股", "share", "shares")
@@ -266,7 +271,7 @@ def table_of(assets: Sequence[Asset]) -> AssetTable | None:
         kinds=tuple((coin.symbol, _kind(coin.symbol, assets)) for coin in coins),
         vague_words=vague,
         absent_moneys=absent,
-        money_units=(*(word for word, _ in MONEY_WORDS), *VAGUE_MONEY_WORDS),
+        money_units=tuple(word for word, _ in SPOKEN_MONEYS),
         priced_in=_priced_in(coins, assets),
     )
 
