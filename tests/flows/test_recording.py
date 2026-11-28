@@ -281,20 +281,17 @@ def test_one_right_answer_about_which_amount_is_wrong_settles_it(said: str) -> N
 IN_A_COIN = "昨天买了 2 个 ETH，0.0062 BTC 一个，手续费 0"
 
 
-def test_a_price_in_another_coin_says_only_usdt_is_recorded_and_quotes_the_passage() -> None:
+def test_a_price_in_another_coin_said_with_a_piece_is_read_and_cannot_be_recorded() -> None:
     extraction = table(
         row(side="buy", coin="ETH", quantity="2 个", price="0.0062 BTC 一个", fee="0", time="昨天")
     )
     model = RoutedModel(screen=[SPOT], extraction=[extraction])
 
-    question = begin(IN_A_COIN, model).question
+    begun = begin(IN_A_COIN, model)
 
-    assert question is not None
-    assert question.asked == AskCell(Cell.PRICE, Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL)
-    notes = " ".join(question.notes)
-    assert "'0.0062 BTC 一个'" in notes
-    assert "Only trades priced in USDT are recorded" in notes
-    assert "'skip'" in notes
+    assert begun.question is None
+    assert begun.trades[0].status is TradeStatus.CANNOT_RECORD
+    assert begun.trades[0].reason is Violation.UNSUPPORTED_QUOTE
 
 
 def test_a_price_answered_in_another_coin_cannot_be_recorded() -> None:

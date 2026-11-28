@@ -229,9 +229,6 @@ def test_a_trade_that_cannot_be_recorded_says_why_and_nothing_can_be_saved(
     )
     model = RoutedModel(screen=[SPOT], extraction=[reply])
     page = send(open_page(model, book_at(tmp_path)), passage)
-    assert "'0.0062 BTC 一个'" in program_said(page)[-1]
-
-    page = send(page, "0.0062 BTC")
 
     (only,) = shown_table(page)
     assert only["Status"].startswith("cannot record: ")
