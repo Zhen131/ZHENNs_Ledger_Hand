@@ -10724,3 +10724,27 @@ down for its money, and R80-25 was sent instead of failing on a reply the
 model wrote badly. Run again on the code before this change, straight
 after, both ended the new way, so the model wrote them otherwise that hour.
 No ruler went down; nothing silently wrong was added.
+
+The runs on the code before this change, made to tell the model's own
+variation apart, were not kept here; their results files would name
+`be62ccd` in their commit field, since that is what the work tree's Git
+said, while the code run was `13a3c12` unpacked apart. The commit field
+of a results file is the work tree's, not always the code run.
+
+After the review of 2026-11-28, "没有手续费" counts only when the clause
+right before it is where one of the trade's own figures is first written
+(the change `07101f2`, measured at `8c9498c`), so that "…价格2600 USDT，然后转到了冷钱包，没有手续费" no longer
+fills in 0. The two tiers it touches, practice halves, again:
+
+| Tier | ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | Results |
+| --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | `spoken-20261128T114401Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | `spoken-20261128T114431Z-…-r80-practice-…` |
+
+R80-09, R80-03 and R80-11 keep their fee of 0. R100-09 has its fee empty
+again: the model sent its quantity worked out (0.23145469), not the
+0.2314547 said in the clause right before "然后没有手续费", and its price and
+total are first written earlier, so the rule leaves the fee empty, as on
+the side of caution. R100-13 and R80-25 ended as before the change again
+(turned down for its money; a reply the model wrote badly). Nothing
+silently wrong was added.
