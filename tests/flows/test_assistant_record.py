@@ -340,3 +340,51 @@ def test_clearing_deletes_the_file_even_one_that_cannot_be_read(place: Path) -> 
     assert clear_record(place) is Cleared.DELETED
     assert not place.exists()
     assert clear_record(place) is Cleared.NOTHING_THERE
+
+
+# --- a change or a deletion keeps the trade as it was (version 11) ---------------------
+
+
+def test_a_change_keeps_the_trade_after_and_before() -> None:
+    from tests.flows.test_editing import talk, update
+
+    (said,), _, _ = talk(
+        "把9月25号那笔ADA的平台改成Binance",
+        steps=[update(period="9月25号", asset="ADA", field="platform", new_value="Binance")],
+    )
+
+    entry = entry_for(said, words="把9月25号那笔ADA的平台改成Binance", at=INVENTED_NOW, model=MODEL)
+
+    (change,) = entry["trades"]
+    assert (change["kind"], change["trade"], change["platform"]) == ("change", "t-03", "Binance")
+    assert change["before"] == {
+        "occurred": "2026-09-25T20:37:00+02:00",
+        "side": "buy",
+        "asset": "ADA",
+        "quantity": "640",
+        "price": "0.2931",
+        "total": "187.584",
+        "quote": "USDT",
+        "fee": "0.64",
+        "fee_asset": "ADA",
+        "platform": "OKX",
+    }
+    assert list(change)[-1] == "before"
+
+
+def test_a_deletion_keeps_the_trade_deleted() -> None:
+    from tests.flows.test_editing import delete, talk
+
+    (said,), _, _ = talk("把9月25号那笔ADA删掉", steps=[delete(period="9月25号", asset="ADA")])
+
+    entry = entry_for(said, words="把9月25号那笔ADA删掉", at=INVENTED_NOW, model=MODEL)
+
+    (deletion,) = entry["trades"]
+    assert (deletion["kind"], deletion["trade"]) == ("delete", "t-03")
+    before = deletion["before"]
+    assert (before["asset"], before["quantity"], before["price"], before["platform"]) == (
+        "ADA",
+        "640",
+        "0.2931",
+        "OKX",
+    )

@@ -8,10 +8,11 @@ the link's port or token), what was said, what it was read as once
 tidied (with each change), which way it went, who wrote the reply (and the question in
 it, when one was asked), each tool the model asked for with its
 arguments as given (those dropped among them), a short piece of what was
-handed back, the failures and their codes, the trades proposed, each
-trade not sent and why, the kinds of reminder said, each trade sent with
-its proposal and how it stood when sent (or why the ledger turned it
-down), each name of an asset handed to the model to pick from the
+handed back, the failures and their codes, the trades proposed (for a
+change, the trade as it is after and as it was before; for a deletion, the
+trade deleted as it was), each trade not sent and why, the kinds of
+reminder said, each trade sent with its proposal and how it stood when
+sent (or why the ledger turned it down), each name of an asset handed to the model to pick from the
 ledger's list when recording began (what it was, the words and the code
 the model gave, whether it was taken and why not), each trade proposed
 with its marks, what came of comparing its price with the market price
@@ -128,7 +129,14 @@ from ledger_hand.ports import LedgerError, ModelError
 # service at an address you set) and "address". Never the key. New names inside
 # "models", so a new version, as version 9's golden sample is committed and
 # never changed. Entries of versions 1 to 9 are still read as they are.
-RECORD_VERSION = 10
+# Version 11 (2026-11-28) added "before" to a change's and a deletion's line
+# of "trades": the trade as the ledger held it, each cell as text, as the
+# other cells are written. Until then the trade before a change, and the
+# trade deleted, were kept only in the reply's words, which no longer list
+# them. A new name inside "trades", so a new version, as version 10's golden
+# sample is committed and never changed. Entries of versions 1 to 10 are
+# still read as they are.
+RECORD_VERSION = 11
 
 # One thousand: an entry is a few thousand bytes, so the file stays at a few
 # megabytes and is read whole in a blink each time an entry is added; at
@@ -357,9 +365,11 @@ def _trades(said: Said) -> list[dict[str, Any]]:
             kept.append({"number": number, **_facts(facts)})
     edited = said.edited
     if edited is not None and edited.sent is not None:
-        change = {"kind": edited.sent.kind.value, "trade": edited.sent.trade}
+        change: dict[str, Any] = {"kind": edited.sent.kind.value, "trade": edited.sent.trade}
         if edited.after is not None:
             change.update(_facts(edited.after))
+        before = edited.before
+        change["before"] = _facts(before.facts) if before is not None else None
         kept.append(change)
     return kept
 
