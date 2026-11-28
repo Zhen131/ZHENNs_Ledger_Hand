@@ -109,6 +109,8 @@ def proposal_label(content: CardContent, number: int, proposal: str) -> str:
     return f"Trade {number} ({proposal}). " if len(content.proposals) > 1 else ""
 
 
+# Where a proposal stands on the demo ledger, asked each time the page is
+# drawn: one sentence for each status (``status_text`` starts it "Status: ").
 STATUS_WORDS: Mapping[ProposalStatus, str] = MappingProxyType(
     {
         ProposalStatus.PENDING: "waiting for you to confirm on the ledger's own page",
@@ -118,6 +120,9 @@ STATUS_WORDS: Mapping[ProposalStatus, str] = MappingProxyType(
     }
 )
 
+# Where a proposal stands on the ledger page, as last checked: one sentence
+# for each status (``page_status`` starts it "Status: " and, once saved,
+# adds the trade by the card's kind).
 PAGE_STATUS_WORDS: Mapping[ProposalStatus, str] = MappingProxyType(
     {
         ProposalStatus.PENDING: "still waiting in the pending list on your ledger page",
@@ -140,7 +145,9 @@ _SAVED_AS: Mapping[CardKind, str] = MappingProxyType(
     }
 )
 NOT_CHECKED = "Status: sent, waiting for you to press Save on your ledger page (not checked yet)"
-# The ledger's code for a proposal let go because the page disconnected (68C, note 9).
+# The code the ledger gives a proposal it voided because the ledger page
+# disconnected from the assistant: said apart (``DISCONNECTED_VOID``), since
+# the person did not reject it and can send it again.
 _DISCONNECTED = "ASSISTANT_DISCONNECTED"
 DISCONNECTED_VOID = (
     "void because your ledger page disconnected from the assistant, not because you "
