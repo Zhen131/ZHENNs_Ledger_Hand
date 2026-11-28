@@ -136,9 +136,15 @@ figure ("一股", "每个", "each", "per share"): "一" or "每" before one
 counter, "each", or "per" or "a" before one counter. It reads no number and
 changes nothing about how one is read.
 
+``per_one_readings`` takes one "a piece" off either end of a text
+("一个65000", "412.5美元一股", "412.5 USD each") and reads what is left
+with ``read_number``. It gives every reading found and says whether such
+an "a piece" was there at all; it does not read the whole text, and it does
+not choose a reading for the caller.
+
 Names defined here: ``read_number``, ``write_number``, ``is_per_one``,
-``Reading``, ``Recognised``, ``Unsure``, ``NotANumber``, ``Doubt`` and
-``Caution``.
+``per_one_readings``, ``PerOneReading``, ``Reading``, ``Recognised``,
+``Unsure``, ``NotANumber``, ``Doubt`` and ``Caution``.
 """
 
 from __future__ import annotations
@@ -282,6 +288,68 @@ def is_per_one(text: str, extra_units: Iterable[str] = ()) -> bool:
         return False
     counters = {word.casefold() for word in (*_COUNTERS, *extra_units) if word}
     return said[len(lead) :].strip() in counters
+
+
+@dataclass(frozen=True)
+class PerOneReading:
+    """One reading of a text with one "a piece" taken off an end.
+
+    ``reading`` is what ``read_number`` made of the rest; ``start`` and
+    ``end`` say where that rest stands in the text, its spaces at either
+    end left out. Example: "412.5美元一股" gives 412.5 with the unit "美元",
+    from 0 to 7.
+    """
+
+    reading: Recognised
+    start: int
+    end: int
+
+
+def per_one_readings(
+    text: str, extra_units: Iterable[str] = (), counters: Iterable[str] = ()
+) -> tuple[tuple[PerOneReading, ...], bool]:
+    """The readings of ``text`` with one "a piece" taken off its start or its end, and
+    whether it has one there.
+
+    Wherever a start or an end of ``text`` is one "a piece" (``is_per_one``
+    with ``counters``), the rest is read with ``read_number`` and
+    ``extra_units``; each reading found is kept once, the same value with
+    the same unit only the first time, in the order of the cuts. The bool
+    is true when such an "a piece" is there, whether or not the rest can be
+    read, and when the whole text is one. The whole text is never read, and
+    no reading is chosen.
+
+    Examples, with "股" as a counter: "一个65000" gives 65000, and true;
+    "412.5美元一股" gives 412.5 "美元"; "30万一个" gives 300000 (the whole,
+    which ``read_number`` takes as 301000, is not looked at); "一个" and
+    "一个65000一个" give nothing, and true; "65000" and "一BTC" give
+    nothing, and false.
+
+    Why: the price of one share is often said "412.5美元一股" or "一个65000";
+    the two ends are cut in one place, so that every caller reads them the
+    same way (decided by the session that hands out the work, 2026-11-28).
+    """
+    units = tuple(extra_units)
+    pieces = tuple(counters)
+    found: list[PerOneReading] = []
+    said = is_per_one(text, pieces)
+    for cut in range(1, len(text)):
+        for per_one, rest_start, rest_end in ((text[:cut], cut, len(text)), (text[cut:], 0, cut)):
+            if not is_per_one(per_one, pieces):
+                continue
+            said = True
+            rest = text[rest_start:rest_end]
+            start = rest_start + len(rest) - len(rest.lstrip())
+            end = rest_start + len(rest.rstrip())
+            if start >= end:
+                continue
+            reading = read_number(text[start:end], extra_units=units)
+            if isinstance(reading, Recognised) and all(
+                (one.reading.value, one.reading.unit) != (reading.value, reading.unit)
+                for one in found
+            ):
+                found.append(PerOneReading(reading, start, end))
+    return tuple(found), said
 
 
 # Every character that says a number in Chinese writing, listed once. The set

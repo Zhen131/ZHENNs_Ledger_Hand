@@ -54,7 +54,19 @@ on into a draft is always the user's own writing, never the model's copy of
 it. It also holds the numbers written inside it, which tell which numbers of
 the passage some trade has used, and where it stands in the passage.
 
-Names defined here: ``Passage``, ``Piece``, ``PieceMiss`` and ``MAX_PLACES_TRIED``.
+``Passage.number_places`` gives every number of the passage with where it is
+written (a ``NumberPlace``), so that a number can be told by its place as
+well as by its writing.
+
+``ends_clause`` says whether one character of a text ends a clause: the
+marks "，。；;！!？?、" and a line break wherever they stand, a half-width
+comma not between two digits, and a half-width full stop not between two
+digits and followed by a space or the end ("Bought 1.5 MSFT. No fee"). It
+is the one rule for where a passage's clauses end, shared by the reading of
+"no fee" and by the count of the numbers no trade used.
+
+Names defined here: ``Passage``, ``Piece``, ``PieceMiss``, ``NumberPlace``,
+``ends_clause`` and ``MAX_PLACES_TRIED``.
 """
 
 from __future__ import annotations
@@ -73,6 +85,32 @@ from ledger_hand.extraction.passage_numbers import number_runs, number_spans
 MAX_PLACES_TRIED = 256
 
 _FULL_WIDTH_COMMA = "\N{FULLWIDTH COMMA}"
+
+# The marks that end a clause wherever they stand. The half-width comma and
+# full stop are judged by ``ends_clause`` itself, since they also stand
+# inside a number ("412.5", "2,650").
+_CLAUSE_MARKS = frozenset("，。；;！!？?、\n")
+
+
+def ends_clause(text: str, place: int) -> bool:
+    """Whether the character of ``text`` at ``place`` ends a clause.
+
+    A clause mark ends one wherever it stands. A half-width comma ends one
+    unless it stands between two digits ("2,650"); a half-width full stop
+    ends one only when it does not stand between two digits and is followed
+    by a space or by the end of the text: in "412.5" it does not, in
+    "Bought 1.5 MSFT. No fee" it does.
+    """
+    character = text[place]
+    if character in _CLAUSE_MARKS:
+        return True
+    if character not in ",.":
+        return False
+    before = text[place - 1] if place > 0 else ""
+    after = text[place + 1] if place + 1 < len(text) else ""
+    if before.isdigit() and after.isdigit():
+        return False
+    return character == "," or not after or after.isspace()
 
 
 class PieceMiss(enum.Enum):
@@ -93,6 +131,22 @@ class Piece:
 
     text: str
     numbers: tuple[str, ...]
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
+class NumberPlace:
+    """One number written in the passage, and where.
+
+    ``written`` is the passage's own text of it and ``tidied`` the same
+    after tidying; ``start`` and ``end`` say where it stands in the
+    passage's own text, as for a ``Piece``. Example: in "买了０.１个BTC" the
+    number is written "０.１", tidied "0.1", and stands from 2 to 5.
+    """
+
+    written: str
+    tidied: str
     start: int
     end: int
 
@@ -165,12 +219,19 @@ class Passage:
         self._found: dict[tuple[str, tuple[str, ...] | None], Piece | PieceMiss] = {}
 
     @property
+    def number_places(self) -> tuple[NumberPlace, ...]:
+        """Every number written in the passage, in order, with where it is written."""
+        places: list[NumberPlace] = []
+        for start, end in self._numbers:
+            text_start, text_end = self._origins[start], self._origins[end - 1] + 1
+            written = self.text[text_start:text_end]
+            places.append(NumberPlace(written, self._tidy[start:end], text_start, text_end))
+        return tuple(places)
+
+    @property
     def numbers(self) -> tuple[tuple[str, str], ...]:
         """Every number written in the passage, in order: as written, and tidied."""
-        return tuple(
-            (self.text[self._origins[start] : self._origins[end - 1] + 1], self._tidy[start:end])
-            for start, end in self._numbers
-        )
+        return tuple((place.written, place.tidied) for place in self.number_places)
 
     def find(self, phrase: str) -> Piece | PieceMiss:
         """The piece of the passage that ``phrase`` is, or why it is not one."""

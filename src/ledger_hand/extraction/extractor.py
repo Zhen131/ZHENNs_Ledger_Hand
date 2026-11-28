@@ -31,9 +31,7 @@ The steps:
    row with every field empty is left out. A row the model gave twice is
    kept twice, with an issue.
 5. Every number written in the passage that no row's phrases hold is listed
-   in one issue: a trade may be missing. Each number a row holds accounts
-   for one number of the same writing in the passage, so a number written
-   twice needs two rows that hold it.
+   in one issue: a trade may be missing (``numbers_left``).
 
 Every draft's original text is the whole passage, unchanged.
 
@@ -49,7 +47,7 @@ Names defined here: ``extract``, ``Extraction``, ``Extracted``,
 from __future__ import annotations
 
 import collections
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -57,6 +55,7 @@ from ledger_hand.core.assets import BUILT_IN_ASSETS, AssetTable
 from ledger_hand.core.trade import MoneysSaid, TradeDraft
 from ledger_hand.core.zones import is_zone_name
 from ledger_hand.extraction.issues import Issue, IssueKind
+from ledger_hand.extraction.numbers_left import numbers_left_over
 from ledger_hand.extraction.passage import Passage
 from ledger_hand.extraction.passage_check import PassageProblem, passage_problem
 from ledger_hand.extraction.prompting import PromptVersion, build_messages
@@ -193,22 +192,8 @@ def _extracted(
         moneys.append(made.moneys)
         issues.extend(made.issues)
         used.update(made.numbers)
-    left_over = _left_over(around.passage.numbers, used)
+    left_over = numbers_left_over(around.passage.numbers, used)
     if left_over:
         issues.append(Issue(kind=IssueKind.NUMBERS_LEFT_OVER, numbers=left_over))
     said = tuple(moneys) if any(one is not None for one in moneys) else ()
     return Extracted(tuple(drafts), tuple(issues), calls, said)
-
-
-def _left_over(
-    numbers: Iterable[tuple[str, str]], used: collections.Counter[str]
-) -> tuple[str, ...]:
-    """The passage's numbers, as written, that the rows' phrases do not account for."""
-    unaccounted = collections.Counter(used)
-    left: list[str] = []
-    for written, tidied in numbers:
-        if unaccounted[tidied] > 0:
-            unaccounted[tidied] -= 1
-        else:
-            left.append(written)
-    return tuple(left)

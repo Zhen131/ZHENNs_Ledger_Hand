@@ -85,7 +85,7 @@ from ledger_hand.core.assets import AssetTable, MoneyReading, UnknownAssets
 from ledger_hand.core.coins import spoken_key
 from ledger_hand.core.followup import AskCell, AskWhichCell, Cell, ConfirmCoin
 from ledger_hand.core.ledger_limits import is_symbol
-from ledger_hand.core.numbers import Doubt, Recognised, Unsure, is_per_one, read_number
+from ledger_hand.core.numbers import Doubt, Recognised, Unsure, per_one_readings, read_number
 from ledger_hand.core.timeparse import (
     Refusal,
     TimeRecognised,
@@ -122,7 +122,7 @@ from ledger_hand.extraction.answer_words import (
     tidy,
 )
 from ledger_hand.extraction.extractor import DEFAULT_ASKS_AGAIN, MAX_ASKS_AGAIN
-from ledger_hand.extraction.passage import Passage, Piece, PieceMiss
+from ledger_hand.extraction.passage import Passage, Piece, PieceMiss, ends_clause
 from ledger_hand.extraction.passage_numbers import number_spans
 from ledger_hand.extraction.prompting import PROBLEM_MARK
 from ledger_hand.extraction.prompts.answer import ANSWER_PROMPT
@@ -507,11 +507,8 @@ def _value_part(rest: str) -> str:
 
 # --- "no fee" said in a passage ---------------------------------------------
 
-# The marks a passage's clauses are split at, and those that end a question.
-# The half-width comma and full stop are split at only where they do not stand
-# inside a number ("412.5", "2,650"); the full stop only before a space or at
-# the end ("Bought 1.5 MSFT. No fee").
-_CLAUSE_MARKS = frozenset("，。；;！!？?、\n")
+# The marks that end a question. Where a passage's clauses end at all is
+# the rule of ``passage.ends_clause``.
 _QUESTION_MARKS = frozenset("？?")
 
 
@@ -607,15 +604,17 @@ def said_right_after(passage: str, figures: Iterable[Decimal], units: tuple[str,
 
 def _ends_with(tail: str, figure: Decimal, units: tuple[str, ...]) -> bool:
     """Whether ``tail``, from a figure to the end of its clause, reads as ``figure``, with at
-    most one "a piece" after it ("412.5美元一股", "412.5 USD each")."""
-    for cut in range(len(tail), 0, -1):
-        rest = tail[cut:]
-        if rest.strip() and not is_per_one(rest, units):
-            continue
-        reading = read_number(tail[:cut].rstrip(), extra_units=units)
-        if isinstance(reading, Recognised) and reading.value == figure:
-            return True
-    return False
+    most one "a piece" after it ("412.5美元一股", "412.5 USD each").
+
+    The whole of it is read first; then each reading ``numbers.per_one_readings``
+    gives, the way a price cell's "a piece" is taken off, with ``units`` as
+    counters too.
+    """
+    reading = read_number(tail.rstrip(), extra_units=units)
+    if isinstance(reading, Recognised) and reading.value == figure:
+        return True
+    readings, _ = per_one_readings(tail, units, units)
+    return any(one.reading.value == figure for one in readings)
 
 
 def _clauses(passage: str) -> list[tuple[int, int, str]]:
@@ -624,7 +623,7 @@ def _clauses(passage: str) -> list[tuple[int, int, str]]:
     found: list[tuple[int, int, str]] = []
     begun = 0
     for place, character in enumerate(passage):
-        if not _splits(passage, place):
+        if not ends_clause(passage, place):
             continue
         if passage[begun:place].strip():
             found.append((begun, place, character))
@@ -632,20 +631,6 @@ def _clauses(passage: str) -> list[tuple[int, int, str]]:
     if passage[begun:].strip():
         found.append((begun, len(passage), ""))
     return found
-
-
-def _splits(passage: str, place: int) -> bool:
-    """Whether the character at ``place`` ends a clause."""
-    character = passage[place]
-    if character in _CLAUSE_MARKS:
-        return True
-    if character not in ",.":
-        return False
-    before = passage[place - 1] if place > 0 else ""
-    after = passage[place + 1] if place + 1 < len(passage) else ""
-    if before.isdigit() and after.isdigit():
-        return False
-    return character == "," or not after or after.isspace()
 
 
 def _first_written(passage: str) -> dict[Decimal, int]:
