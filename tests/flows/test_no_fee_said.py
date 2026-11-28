@@ -1,0 +1,571 @@
+"""Tests of a fee said to be none ("没有手续费"): sent as 0 in the trade's money, and marked.
+
+When the ledger takes cards, a fee the user said there was none of is
+taken as 0, its money is the money the trade is paid in, and both cells
+are marked assumed with the user's words quoted. Only the whole of the
+last clause counts (one joining word taken off), or what the model copied
+into that trade's fee; "都没有手续费" counts for every trade. Anything
+alike that is not that is sent as before, its fee empty. A ledger that
+takes no cards asks for the fee, as before.
+
+The demo ledger with a euro, as on the assistant page, unless a test makes
+its own; a scripted model stands in, its table written out in each test.
+Every sentence and figure is invented.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from ledger_hand.core.marks import Field, MarkKind, TradeMarks
+from ledger_hand.core.trade_card import TradeCard
+from ledger_hand.extraction.answer_phrase import last_clause, says_no_fee, says_none_for_all
+from ledger_hand.extraction.picture_reading import PictureRead
+from ledger_hand.extraction.prompts.read import READ_PROMPT
+from ledger_hand.flows.conversation import (
+    AssistantChat,
+    Said,
+    ScreenshotText,
+    say,
+    say_from_reading,
+)
+from ledger_hand.flows.recorded import MarkedTrade, RecordEnding
+from ledger_hand.flows.standing import DemoOutcome, demo_save
+from ledger_hand.ledger.demo_euro import demo_ledger_with_euro, demo_ledger_with_euro_rates
+from ledger_hand.ledger.fake_ledger import FakeLedger
+from ledger_hand.ledger.invented_book import INVENTED_NOW, INVENTED_ZONE
+from ledger_hand.ports import ToolCall, ToolReply
+from tests.fakes.routed_model import RoutedModel
+from tests.fakes.scripted_model import scripted_record
+from tests.flows.scripted_flow import row, screened, table
+from tests.flows.vague_money_books import JIA_ASSETS, wu
+
+RECORD = ToolReply(
+    text="", calls=(ToolCall(name="propose_trade_add", arguments={}),), record=scripted_record()
+)
+MSFT = "2026年11月24号15点30分在IBKR买了1.5股MSFT，412.5美元一股，"
+MSFT_ROW = row(
+    side="buy",
+    coin="MSFT",
+    quantity="1.5股",
+    price="412.5美元",
+    time="2026年11月24号15点30分",
+    platform="IBKR",
+)
+EN = "Bought 1.5 MSFT shares on IBKR on Nov 24 2026 at 15:30, 412.5 USD each, "
+EN_ROW = row(
+    side="buy",
+    coin="MSFT",
+    quantity="1.5",
+    price="412.5 USD",
+    time="Nov 24 2026 at 15:30",
+    platform="IBKR",
+)
+TWO = "2026年11月20号在OKX买了0.01个BTC，价格95000 USDT，"
+BTC_ROW = row(
+    side="buy",
+    coin="BTC",
+    quantity="0.01个BTC",
+    price="95000 USDT",
+    time="2026年11月20号",
+    platform="OKX",
+)
+ETH_ROW = row(
+    side="buy",
+    coin="ETH",
+    quantity="0.5个ETH",
+    price="2650 USDT",
+    time="2026年11月20号",
+    platform="OKX",
+)
+SOL_ROW = row(
+    side="buy",
+    coin="SOL",
+    quantity="1个SOL",
+    price="200 USDT",
+    time="2026年11月20号",
+    platform="OKX",
+)
+SELL = "今天上午9点在OKX卖了0.1个ETH，价格2600 USDT，没有手续费"
+SELL_ROW = row(
+    side="sell",
+    coin="ETH",
+    quantity="0.1个ETH",
+    price="2600 USDT",
+    time="今天上午9点",
+    platform="OKX",
+)
+
+
+def said_with(
+    words: str, rows: list[dict[str, str]], ledger: FakeLedger | None = None
+) -> tuple[Said, FakeLedger]:
+    ledger = ledger if ledger is not None else demo_ledger_with_euro_rates()
+    model = RoutedModel(
+        tools=[RECORD], screen=[screened(("spot_trade", words[:6]))], extraction=[table(*rows)]
+    )
+    said = say(
+        AssistantChat(),
+        words,
+        model=model,
+        ledger=ledger,
+        now=INVENTED_NOW,
+        zone=INVENTED_ZONE,
+        max_steps=6,
+    )
+    return said, ledger
+
+
+def sent(said: Said) -> list[tuple[TradeCard, MarkedTrade]]:
+    recorded = said.recorded
+    assert recorded is not None and recorded.ending is RecordEnding.SENT, said.reply
+    return list(zip(recorded.trades, recorded.marked, strict=True))
+
+
+def fee_marks(marks: TradeMarks) -> dict[Field, tuple[MarkKind, str | None]]:
+    return {
+        mark.field: (mark.kind, mark.reason)
+        for mark in marks.marks
+        if mark.field in (Field.FEE, Field.FEE_ASSET_ID)
+    }
+
+
+def taken_as_none(card: TradeCard, marked: MarkedTrade, words: str, money: str) -> None:
+    """The card's fee is 0 in ``money``, whole, both cells assumed with ``words`` quoted."""
+    assert card.fee == Decimal(0) and card.fee_asset == money
+    assert card.complete and card.missing == ()
+    marks = fee_marks(marked.marks)
+    assert marks[Field.FEE] == (MarkKind.INFERRED, f'you said "{words}", so the fee is taken as 0')
+    assert marks[Field.FEE_ASSET_ID] == (
+        MarkKind.INFERRED,
+        f'a fee of 0 is taken in the money this trade is paid in, {money}; you said "{words}"',
+    )
+    sent_marks = {mark.field: mark.kind for mark in card.marks}
+    assert sent_marks["fee"] == "inferred" and sent_marks["feeAssetId"] == "inferred"
+
+
+def left_empty(card: TradeCard, marked: MarkedTrade) -> None:
+    assert card.fee is None and card.fee_asset is None
+    assert card.missing[-2:] == ("fee", "feeAssetId")
+    assert fee_marks(marked.marks) == {}
+
+
+# --- which words count ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "没有手续费",
+        "免手续费",
+        "无手续费",
+        "零手续费",
+        "0手续费",
+        "０手续费",
+        "no fee",
+        "No fee.",
+        "手续费:没有",
+        "手续费：没有",
+        "手续费 没有",
+        "手续费没有",
+        "手续费为无",
+        "另外手续费没有",
+        "然后没有手续费",
+        "而且免手续费",
+        "最后无手续费",
+        "fee: none",
+        "and no fee",
+        "then no fee",
+    ],
+)
+def test_the_fee_named_as_none_whole_says_no_fee(words: str) -> None:
+    assert says_no_fee(words)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "没有",
+        "无",
+        "免费",
+        "none",
+        "不知道手续费是没有",
+        "我觉得手续费没有",
+        "IBKR手续费没有",
+        "没有手续费？",
+        "no fee?",
+        "然后没有手续费？",
+        "手续费另算",
+        "没有手续费发票",
+        "手续费没说",
+        "不知道有没有手续费",
+        "还有没有手续费",
+        "然后有没有手续费",
+        "都没有手续费",
+        "手续费0",
+        "",
+    ],
+)
+def test_anything_else_does_not_say_no_fee(words: str) -> None:
+    assert not says_no_fee(words)
+
+
+def test_every_one_said_before_the_fee_named_as_none_says_none_for_all() -> None:
+    for words in ("都没有手续费", "全都没有手续费", "全部无手续费", "然后都没有手续费"):
+        assert says_none_for_all(words), words
+    for words in ("没有手续费", "前两笔都没有手续费", "都没有", "都没有手续费？", "都有手续费"):
+        assert not says_none_for_all(words), words
+
+
+def test_the_last_clause_is_the_last_one_not_blank_and_none_for_a_question() -> None:
+    assert last_clause(MSFT + "没有手续费") == "没有手续费"
+    assert last_clause(MSFT + "然后没有手续费。") == "然后没有手续费"
+    assert last_clause("…, 412.5 USD each, no fee \n") == "no fee"
+    assert last_clause(MSFT + "没有手续费？") is None
+    assert last_clause("有手续费吗？没有") == "没有"
+    assert last_clause("，。") is None
+
+
+# --- one trade: the fee said none --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "没有手续费",
+        "免手续费",
+        "无手续费",
+        "手续费：没有",
+        "手续费没有",
+        "手续费为无",
+        "零手续费",
+        "0手续费",
+        "然后没有手续费",
+        "而且免手续费",
+        "最后无手续费",
+        "都没有手续费",
+    ],
+)
+def test_one_trade_with_the_fee_said_none_and_left_empty_by_the_model_is_sent_whole(
+    tail: str,
+) -> None:
+    said, ledger = said_with(MSFT + tail, [MSFT_ROW])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, tail, "USD")
+    assert said.recorded is not None
+    (check,) = said.recorded.checks
+    assert check.ready is True and check.missing == ()
+    assert "with empty fields" not in said.reply
+    assert check.proposal_id is not None
+    assert demo_save(ledger, check.proposal_id).outcome is DemoOutcome.DONE
+
+
+@pytest.mark.parametrize(
+    ("tail", "copied"),
+    [("没有手续费", "没有手续费"), ("零手续费", "零手续费"), ("0手续费", "0手续费")],
+)
+def test_the_fee_said_none_and_copied_by_the_model_is_sent_as_0(tail: str, copied: str) -> None:
+    said, _ = said_with(MSFT + tail, [MSFT_ROW | {"fee": copied}])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, copied, "USD")
+
+
+@pytest.mark.parametrize("tail", ["手续费0", "0手续费"])
+def test_a_fee_the_model_copied_as_0_is_0_as_before_with_no_new_mark(tail: str) -> None:
+    said, _ = said_with(MSFT + tail, [MSFT_ROW | {"fee": "0"}])
+
+    ((card, marked),) = sent(said)
+    assert card.fee == Decimal(0) and card.fee_asset == "USD"
+    assert fee_marks(marked.marks) == {}
+
+
+@pytest.mark.parametrize(
+    ("tail", "copied"),
+    [("no fee", "no fee"), ("no fee", ""), ("fee: none", "fee: none"), ("fee: none", "")],
+)
+def test_no_fee_in_english_copied_or_left_empty_is_sent_as_0(tail: str, copied: str) -> None:
+    said, _ = said_with(EN + tail, [EN_ROW | {"fee": copied}])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, tail, "USD")
+
+
+@pytest.mark.parametrize("tail", ["没有手续费？", "然后没有手续费？"])
+def test_a_question_about_the_fee_leaves_it_empty(tail: str) -> None:
+    said, _ = said_with(MSFT + tail, [MSFT_ROW])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+    assert "with empty fields: the fee and the fee's money" in said.reply
+
+
+# --- the fee not said, or words alike that are not "no fee" --------------------------------------
+
+
+def test_a_fee_not_said_at_all_is_sent_empty_as_before() -> None:
+    words = "2026年11月19号16点在Binance买了1个ETH，成交价2650 USDT"
+    said, _ = said_with(
+        words,
+        [
+            row(
+                side="buy",
+                coin="ETH",
+                quantity="1个ETH",
+                price="2650 USDT",
+                time="2026年11月19号16点",
+                platform="Binance",
+            )
+        ],
+    )
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+    assert "Trade 1 was sent with empty fields: the fee and the fee's money." in said.reply
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        MSFT + "手续费另算",
+        MSFT + "没有手续费发票",
+        MSFT + "没有收到手续费发票",
+        MSFT + "手续费没说",
+        MSFT + "不知道有没有手续费",
+        MSFT + "有手续费吗？没有",
+        MSFT + "还有没有手续费",
+        MSFT + "然后有没有手续费",
+        MSFT + "然后不知道有没有手续费",
+        MSFT + "前两笔都没有手续费",
+        MSFT + "没有手续费？",
+        MSFT + "不知道手续费是没有",
+        "2026年11月24号15点30分在IBKR免手续费买了1.5股MSFT，412.5美元一股",
+    ],
+)
+def test_words_alike_that_do_not_say_no_fee_leave_it_empty(words: str) -> None:
+    said, _ = said_with(words, [MSFT_ROW])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+def test_no_fee_said_before_the_last_clause_is_not_taken_for_the_trade() -> None:
+    words = "从币安提了500U到OKX，没有手续费，然后在OKX买了0.1个ETH，价格2600 USDT"
+    said, _ = said_with(
+        words,
+        [row(side="buy", coin="ETH", quantity="0.1个ETH", price="2600 USDT", platform="OKX")],
+    )
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+def test_no_fee_in_english_asked_leaves_it_empty() -> None:
+    said, _ = said_with(EN + "no fee?", [EN_ROW])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+def test_words_the_model_copied_that_are_not_a_number_nor_no_fee_are_not_taken() -> None:
+    said, _ = said_with(MSFT + "手续费1块多", [MSFT_ROW | {"fee": "1块多"}])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+# --- several trades ------------------------------------------------------------------------------
+
+
+def test_two_trades_and_a_lone_no_fee_left_empty_by_the_model_fill_in_nothing() -> None:
+    words = TWO + "手续费0.5 USDT；又买了0.5个ETH，2650 USDT一个，没有手续费"
+    said, _ = said_with(words, [BTC_ROW | {"fee": "0.5 USDT"}, ETH_ROW])
+
+    (btc, btc_marks), (eth, eth_marks) = sent(said)
+    assert btc.fee == Decimal("0.5") and btc.fee_asset == "USDT"
+    left_empty(eth, eth_marks)
+    assert fee_marks(btc_marks.marks) == {}
+
+
+def test_two_trades_and_no_fee_copied_into_the_second_fill_in_the_second_alone() -> None:
+    words = TWO + "手续费0.5 USDT；又买了0.5个ETH，2650 USDT一个，没有手续费"
+    said, _ = said_with(words, [BTC_ROW | {"fee": "0.5 USDT"}, ETH_ROW | {"fee": "没有手续费"}])
+
+    (btc, btc_marks), (eth, eth_marks) = sent(said)
+    assert btc.fee == Decimal("0.5") and fee_marks(btc_marks.marks) == {}
+    taken_as_none(eth, eth_marks, "没有手续费", "USDT")
+
+
+def test_none_for_all_fills_in_every_empty_fee() -> None:
+    words = TWO + "又买了0.5个ETH，2650 USDT一个，都没有手续费"
+    said, _ = said_with(words, [BTC_ROW, ETH_ROW])
+
+    for card, marked in sent(said):
+        taken_as_none(card, marked, "都没有手续费", "USDT")
+
+
+def test_none_for_all_fills_in_nothing_when_one_trade_has_a_fee_above_0() -> None:
+    words = TWO + "手续费0.5 USDT，又买了0.5个ETH，2650 USDT一个，都没有手续费"
+    said, _ = said_with(words, [BTC_ROW | {"fee": "0.5 USDT"}, ETH_ROW])
+
+    (btc, _), (eth, eth_marks) = sent(said)
+    assert btc.fee == Decimal("0.5")
+    left_empty(eth, eth_marks)
+
+
+def test_none_for_all_of_three_fills_in_all_three() -> None:
+    words = TWO + "又买了0.5个ETH，2650 USDT一个，又买了1个SOL，200 USDT一个，全都没有手续费"
+    said, _ = said_with(words, [BTC_ROW, ETH_ROW, SOL_ROW])
+
+    trades = sent(said)
+    assert len(trades) == 3
+    for card, marked in trades:
+        taken_as_none(card, marked, "全都没有手续费", "USDT")
+
+
+def test_none_for_all_leaves_a_fee_already_0_as_it_was_and_fills_in_the_other() -> None:
+    words = TWO + "手续费0，又买了0.5个ETH，2650 USDT一个，都没有手续费"
+    said, _ = said_with(words, [BTC_ROW | {"fee": "0"}, ETH_ROW])
+
+    (btc, btc_marks), (eth, eth_marks) = sent(said)
+    assert btc.fee == Decimal(0) and fee_marks(btc_marks.marks) == {}
+    taken_as_none(eth, eth_marks, "都没有手续费", "USDT")
+
+
+# --- the money of the fee ------------------------------------------------------------------------
+
+
+def test_a_guessed_money_is_said_for_the_price_alone_and_the_fee_takes_it() -> None:
+    words = "2026年11月21号10点在IBKR买了1股KO，一股70美金，没有手续费"
+    said, _ = said_with(
+        words,
+        [
+            row(
+                side="buy",
+                coin="KO",
+                quantity="1股",
+                price="70美金",
+                time="2026年11月21号10点",
+                platform="IBKR",
+            )
+        ],
+    )
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, "没有手续费", "USD")
+    quote = marked.marks.on(Field.QUOTE_ASSET_ID)
+    assert quote is not None and quote.kind is MarkKind.INFERRED
+    assert quote.reason == (
+        "assumed from the last KO trade in the ledger (t-18, 2026-08-18), which used USD"
+    )
+    guessed = [line for line in said.reply.splitlines() if "may mean USDT or the US dollar" in line]
+    assert guessed == [
+        "Trade 1: the money you said may mean USDT or the US dollar, so it is priced in USD, the "
+        "currency of the last KO trade in the ledger. This is a guess; check it before you "
+        "confirm."
+    ]
+
+
+def test_with_the_money_used_empty_the_fee_is_0_with_no_money_and_only_the_fee_marked() -> None:
+    words = "2026年11月21号10点在OKX买了1个SOL，一个70美金，没有手续费"
+    said, _ = said_with(
+        words,
+        [
+            row(
+                side="buy",
+                coin="SOL",
+                quantity="1个SOL",
+                price="70美金",
+                time="2026年11月21号10点",
+                platform="OKX",
+            )
+        ],
+        wu().taking_cards(),
+    )
+
+    ((card, marked),) = sent(said)
+    assert card.fee == Decimal(0) and card.fee_asset is None
+    assert card.missing == ("quoteAssetId", "feeAssetId")
+    assert fee_marks(marked.marks) == {
+        Field.FEE: (MarkKind.INFERRED, 'you said "没有手续费", so the fee is taken as 0')
+    }
+    assert "with empty fields: the money used and the fee's money" in said.reply
+
+
+# --- a sell ---------------------------------------------------------------------------------------
+
+
+def test_a_sell_with_the_fee_said_none_is_sent_whole_when_enough_was_held() -> None:
+    said, _ = said_with(SELL, [SELL_ROW])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, "没有手续费", "USDT")
+
+
+def test_a_sell_with_the_fee_said_none_is_turned_down_whole_when_none_was_held() -> None:
+    said, _ = said_with(SELL, [SELL_ROW], FakeLedger(assets=JIA_ASSETS, trades=()).taking_cards())
+
+    recorded = said.recorded
+    assert recorded is not None and recorded.ending is RecordEnding.LEDGER_REFUSED
+    (card,) = recorded.trades
+    assert card.fee == Decimal(0) and card.complete
+
+
+# --- a ledger that takes no cards, and a screenshot ----------------------------------------------
+
+
+def test_a_ledger_that_takes_no_cards_asks_for_the_fee_as_before() -> None:
+    ledger = demo_ledger_with_euro()
+    model = RoutedModel(
+        tools=[RECORD], screen=[screened(("spot_trade", "2026年11"))], extraction=[table(MSFT_ROW)]
+    )
+    first = say(
+        AssistantChat(),
+        MSFT + "没有手续费",
+        model=model,
+        ledger=ledger,
+        now=INVENTED_NOW,
+        zone=INVENTED_ZONE,
+        max_steps=6,
+    )
+    assert first.recorded is not None and first.recorded.ending is RecordEnding.ASKING
+    assert "[Trade 1 of 1: fee]" in first.reply
+
+    second = say(
+        first.state,
+        "没有",
+        model=model,
+        ledger=ledger,
+        now=INVENTED_NOW,
+        zone=INVENTED_ZONE,
+        max_steps=6,
+    )
+
+    assert second.recorded is not None and second.recorded.ending is RecordEnding.SENT
+    (facts,) = second.recorded.trades
+    assert facts.fee == Decimal(0) and facts.fee_asset == "USD"
+    assert fee_marks(second.recorded.marked[0].marks) == {}
+
+
+def test_a_screenshot_read_with_no_fee_last_is_sent_as_the_same_words_typed() -> None:
+    words = MSFT + "手续费：无"
+    model = RoutedModel(screen=[screened(("spot_trade", words[:6]))], extraction=[table(MSFT_ROW)])
+    reading = PictureRead(text=words, calls=(scripted_record(),), version=READ_PROMPT.name)
+
+    said = say_from_reading(
+        AssistantChat(),
+        ScreenshotText(reading=reading, text=words, note=""),
+        model=model,
+        ledger=demo_ledger_with_euro_rates(),
+        now=INVENTED_NOW,
+        zone=INVENTED_ZONE,
+    )
+    typed, _ = said_with(words, [MSFT_ROW])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, "手续费：无", "USD")
+    assert said.reply == typed.reply
+    assert sent(typed)[0][0] == card

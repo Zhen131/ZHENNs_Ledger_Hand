@@ -53,10 +53,18 @@ asked to copy the value for that cell.
 rules alone: done, drop the whole passage, or remove the trade of a given
 number.
 
+``says_no_fee`` and ``says_none_for_all`` read the user's own words for
+"no fee" in a passage, not in an answer: a clause of it (``last_clause``)
+or what the model copied into the fee's cell. They take only the fee named
+as none, whole, after one joining word ("然后没有手续费", "手续费：没有");
+an answer to the question about the fee goes on being read by the word
+list alone, as before.
+
 Nothing here reads the clock or the machine's zone, and nothing is written
 anywhere.
 
-Names defined here: ``read_answer``, ``read_review_answer``,
+Names defined here: ``read_answer``, ``read_review_answer``, ``says_no_fee``,
+``says_none_for_all``, ``last_clause``,
 ``AnswerReading``, ``AnswerSetting``, ``Filled``, ``Confirmed``,
 ``TwoTimes``, ``Commanded``, ``NotRead``, ``Outcome``, ``Command``,
 ``Confirmation``, ``AnswerProblem``, ``Review``, ``RemoveTrade``,
@@ -92,11 +100,14 @@ from ledger_hand.extraction.answer_table import (
     read_copy_reply,
 )
 from ledger_hand.extraction.answer_words import (
+    ALL_WORDS,
     CANCEL_WORDS,
     CELL_WORDS,
     CONNECTING_WORDS,
     DONE_WORDS,
+    FEE_NAMED_NONE,
     FIRST_WORDS,
+    LEADING_WORDS,
     NO_FEE_WORDS,
     NO_WORDS,
     NOT_SAID_WORDS,
@@ -489,6 +500,79 @@ def _value_part(rest: str) -> str:
         if text.startswith(word):
             return text[len(word) :].strip()
     return text
+
+
+# --- "no fee" said in a passage ---------------------------------------------
+
+# The marks a passage's clauses are split at, and those that end a question.
+_CLAUSE_MARKS = frozenset("，,。.；;！!？?、\n")
+_QUESTION_MARKS = frozenset("？?")
+
+
+def says_no_fee(text: str) -> bool:
+    """Whether ``text``, a clause of a passage or a model's copy of one, says there was no fee.
+
+    The whole clause has to say it, after one word that joins it to the
+    one before is taken off (``LEADING_WORDS``): the fee named as none
+    ("没有手续费", "no fee"), or the fee's name first, then what joins a
+    name to its value, then a word for none ("手续费：没有", "fee: none").
+    A bare "没有" is not enough: in a passage it may be about anything. A
+    question is not ("没有手续费？"), nor a clause that only holds the words
+    ("没有手续费发票", "不知道手续费是没有").
+
+    Why: "没有手续费" was asked for again, or sent empty, since the fee was
+    only read as 0 from an answer (the product owner's rule of 2026-11-28:
+    said no fee is a fee of 0, marked).
+    """
+    said = _without_leading(tidy(text))
+    if said.endswith("?"):
+        return False
+    if said in FEE_NAMED_NONE:
+        return True
+    name = next((name for name in CELL_WORDS[Cell.FEE] if said.startswith(name)), None)
+    return name is not None and _value_part(said[len(name) :]) in NO_FEE_WORDS
+
+
+def says_none_for_all(text: str) -> bool:
+    """Whether ``text`` says there was no fee on every trade: "都没有手续费", "全部无手续费".
+
+    One word for "every one" (``ALL_WORDS``) and right after it the fee
+    named as none, the whole clause, a joining word taken off first. A
+    question is not.
+    """
+    said = _without_leading(tidy(text))
+    word = next((word for word in ALL_WORDS if said.startswith(word)), None)
+    return word is not None and said[len(word) :] in FEE_NAMED_NONE
+
+
+def last_clause(passage: str) -> str | None:
+    """The last clause of ``passage`` that is not blank, as written; ``None`` for a question.
+
+    Clauses are split at the commas, full stops, semicolons, exclamation
+    and question marks, either width, the enumeration comma and line
+    breaks. The clause comes back with its spaces at either end taken off,
+    any joining word kept. Example: "…412.5美元一股，然后没有手续费。"
+    gives "然后没有手续费"; "…，没有手续费？" gives ``None``.
+    """
+    clause: list[str] = []
+    ending = ""
+    for character in reversed(passage):
+        if character in _CLAUSE_MARKS:
+            if "".join(clause).strip():
+                break
+            clause, ending = [], character
+            continue
+        clause.append(character)
+    said = "".join(reversed(clause)).strip()
+    if not said or ending in _QUESTION_MARKS:
+        return None
+    return said
+
+
+def _without_leading(tidied: str) -> str:
+    """``tidied`` without one word that opens a clause ("然后", "and "), if it starts with one."""
+    word = next((word for word in LEADING_WORDS if tidied.startswith(word)), None)
+    return tidied if word is None else tidied[len(word) :].strip()
 
 
 # --- asking the model to copy the piece -------------------------------------

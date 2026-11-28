@@ -53,8 +53,9 @@ The steps, each handing back a new ``Progress``:
   and marked. A vague word the ledger's last trade cannot settle (that
   day used both moneys, or another money) is left empty and marked. A
   quantity said in money ("25U" of ETH) is then taken as the total, not
-  held back (``totals_from_units``). Without ``unfinished`` every gap is
-  asked, as before.
+  held back (``totals_from_units``), and a fee the user said there was
+  none of ("没有手续费") is taken as 0, to be marked (``fees_said_none``).
+  Without ``unfinished`` every gap is asked, as before.
 - A trade paid in one money for an asset the ledger prices in another
   ("花了128欧元买了2股KO，一股69.5美元") is settled before it is checked
   (``paid_apart``): its money is the one paid, its price is worked out as
@@ -97,6 +98,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import datetime
+from decimal import Decimal
 
 from ledger_hand.asking.prompts.bookkeeper import BOOKKEEPER_PROMPT
 from ledger_hand.core.assets import BUILT_IN_ASSETS, AssetTable, MoneyReading, UnknownAssets
@@ -154,8 +156,11 @@ from ledger_hand.extraction.answer_phrase import (
     RemoveTrade,
     Review,
     TwoTimes,
+    last_clause,
     read_answer,
     read_review_answer,
+    says_no_fee,
+    says_none_for_all,
 )
 from ledger_hand.extraction.asset_picking import (
     PICK_REPLY_TOKENS,
@@ -379,6 +384,9 @@ def _extracted(
     totals: list[tuple[int, str]] = []
     if hold and setting.unfinished:
         drafts, totals = _totals_from_units(drafts, extraction.issues, setting.assets)
+    no_fees: tuple[tuple[int, str], ...] = ()
+    if setting.unfinished:
+        drafts, no_fees = _fees_said_none(drafts, extraction.issues, progress.passage)
     taken = {position for position, _ in totals}
     trades = tuple(
         TradeState(
@@ -401,8 +409,79 @@ def _extracted(
         issues=extraction.issues,
         totals_from_units=tuple(totals),
         moneys_said=extraction.moneys_said,
+        fees_said_none=no_fees,
     )
     return _next_question(progress, model, last)
+
+
+# The issues of a fee's cell whose phrase the model copied but no number was
+# read from: "no fee", "零手续费".
+_FEE_NOT_READ = frozenset({IssueKind.NOT_A_NUMBER, IssueKind.NUMBER_UNSURE})
+
+
+def _fees_said_none(
+    drafts: tuple[TradeDraft, ...], issues: tuple[Issue, ...], passage: str
+) -> tuple[tuple[TradeDraft, ...], tuple[tuple[int, str], ...]]:
+    """The drafts with the fee of each trade the user said had none set to 0, and the words.
+
+    This function fills in 0 only where the fee is empty and the user's
+    own words say "no fee" for that trade, in one of three ways:
+
+    - the model copied them into that trade's fee: "no fee", "零手续费";
+    - the passage is one trade and its last clause says it: "…，没有手续费",
+      "…，然后没有手续费", "…，手续费：没有";
+    - the last clause says it of every trade, "都没有手续费": each empty
+      fee is 0, unless some trade has a fee above 0 or one the model wrote
+      that is not a number; then none is.
+
+    Anything else is left empty: a clause before the last (it may be about
+    a transfer), a question, a lone "没有手续费" in a passage of two
+    trades. The words are given back with each trade's position, as the
+    model copied them or as the passage writes the clause. Example: "…412.5
+    美元一股，没有手续费" gives a fee of 0 and (0, "没有手续费").
+
+    Why here: what counts as "no fee" is written once, in
+    ``extraction.answer_phrase``; this step alone has the whole passage and
+    how many trades it holds. It runs only when the ledger takes cards, so
+    the Record page and every passage asked about a cell keep asking for the
+    fee, as before. (The product owner's rule of 2026-11-28: said no fee is
+    a fee of 0, marked.)
+    """
+    said: dict[int, str] = {}
+    empty: list[int] = []
+    other = False
+    for position, draft in enumerate(drafts):
+        if draft.fee is not None:
+            other = other or not draft.fee.is_zero()
+            continue
+        copied = next(
+            (
+                issue
+                for issue in issues
+                if issue.draft == position
+                and issue.field is ReplyField.FEE
+                and issue.phrase is not None
+            ),
+            None,
+        )
+        if copied is None:
+            empty.append(position)
+        elif copied.kind in _FEE_NOT_READ and says_no_fee(copied.phrase or ""):
+            said[position] = copied.phrase or ""
+        elif says_none_for_all(copied.phrase or ""):
+            empty.append(position)
+        else:
+            other = True
+    clause = last_clause(passage)
+    if clause is not None and len(drafts) == 1 and empty and says_no_fee(clause):
+        said[0] = clause
+    elif clause is not None and not other and says_none_for_all(clause):
+        said.update(dict.fromkeys(empty, clause))
+    filled = tuple(
+        dataclasses.replace(draft, fee=Decimal(0)) if position in said else draft
+        for position, draft in enumerate(drafts)
+    )
+    return filled, tuple(sorted(said.items()))
 
 
 def _totals_from_units(

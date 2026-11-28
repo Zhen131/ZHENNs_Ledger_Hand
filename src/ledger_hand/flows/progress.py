@@ -268,6 +268,11 @@ class Progress:
     trade has any. ``said_prices`` holds, by the trade's position, the
     price of one unit said in the asset's own money for a trade paid in
     another money (``SaidPrice``, ``paid_apart``).
+
+    ``fees_said_none`` holds, by the trade's position, the user's words
+    its fee was taken as 0 from ("没有手续费"), when the ledger takes cards
+    (``recording``); the trade's fee and its money are then marked assumed
+    with those words (``marks.no_fee_marks``). Empty when none was.
     """
 
     stage: Stage
@@ -292,6 +297,7 @@ class Progress:
     totals_from_units: tuple[tuple[int, str], ...] = ()
     moneys_said: tuple[MoneysSaid | None, ...] = ()
     said_prices: tuple[tuple[int, SaidPrice], ...] = ()
+    fees_said_none: tuple[tuple[int, str], ...] = ()
 
     @property
     def records(self) -> tuple[TradeRecord, ...]:

@@ -53,8 +53,13 @@ Names defined here: ``MarkKind``, ``Field``, ``REASON_MOST``,
 ``FAR_REASON_START``, ``marks_for``, ``marks_from``, ``far_reason``,
 ``fields_sent``, ``SentMark``, ``sent_marks``, ``as_sent``,
 ``FEE_MONEY_REASON_START``, ``fee_money_mark``, ``own_money_reason``,
+``NO_FEE_REASON``, ``NO_FEE_MONEY_REASON``, ``no_fee_marks``,
 ``OTHER_ZONE_REASON_START``,
 ``other_zone_mark`` and ``with_mark``.
+
+A fee the user said there was none of ("没有手续费"), taken as 0, is
+marked assumed on the fee and on its money, the words quoted
+(``no_fee_marks``, 2026-11-28).
 
 A time the user said with another zone named than the ledger's
 (``core/other_zone.py``) is marked suspicious on its time of day, or on
@@ -413,6 +418,35 @@ def fee_money_mark(fee_money: str, paid: str) -> FieldMark:
             f"{paid}; check which money you paid in"
         ),
     )
+
+
+# The reasons on a fee taken as 0, and on its money, because the user said there was none.
+NO_FEE_REASON = 'you said "{words}", so the fee is taken as 0'
+NO_FEE_MONEY_REASON = (
+    'a fee of 0 is taken in the money this trade is paid in, {money}; you said "{words}"'
+)
+
+
+def no_fee_marks(words: str, money: str | None) -> tuple[FieldMark, ...]:
+    """The assumed marks on a fee taken as 0 because the user said ``words``, and on its money.
+
+    The fee is marked with the words quoted; its money, ``money``, the
+    money the trade is paid in, is marked too when it is sent with one.
+    Example: "没有手续费" on a trade paid in USD: 'you said "没有手续费",
+    so the fee is taken as 0', and 'a fee of 0 is taken in the money this
+    trade is paid in, USD; you said "没有手续费"'. With no money, only the
+    fee: an empty cell can only be suspicious.
+
+    Why: assumed, not worked out or suspicious: the user said no figure,
+    and the program took "no fee" as 0 (the product owner's rule of
+    2026-11-28: say no fee is a fee of 0, marked so it is seen before
+    saving; a fee of 0 is taken in the trade's money, as the ledger says).
+    """
+    fee = FieldMark(Field.FEE, MarkKind.INFERRED, cut_reason(NO_FEE_REASON.format(words=words)))
+    if not money:
+        return (fee,)
+    reason = cut_reason(NO_FEE_MONEY_REASON.format(money=money, words=words))
+    return (fee, FieldMark(Field.FEE_ASSET_ID, MarkKind.INFERRED, reason))
 
 
 # The start of the reason on a time said with another zone than the ledger's.

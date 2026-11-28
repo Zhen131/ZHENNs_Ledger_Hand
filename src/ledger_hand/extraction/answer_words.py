@@ -17,10 +17,10 @@ and so is one full stop or exclamation mark at the very end ("skip." is
 The lists hold their words already tidied.
 
 Names defined here: ``tidy``, ``SIDE_WORDS``, ``YES_WORDS``, ``NO_WORDS``,
-``FEE_NAMED_NONE``, ``NONE_WORDS``, ``NO_FEE_WORDS``, ``NOTHING_WORDS``,
-``NOT_SAID_WORDS``, ``SKIP_WORDS``, ``CANCEL_WORDS``, ``DONE_WORDS``,
-``REMOVE_WORDS``, ``FIRST_WORDS``, ``SECOND_WORDS``, ``CELL_WORDS`` and
-``CONNECTING_WORDS``.
+``FEE_NAMED_NONE``, ``LEADING_WORDS``, ``ALL_WORDS``, ``NONE_WORDS``,
+``NO_FEE_WORDS``, ``NOTHING_WORDS``, ``NOT_SAID_WORDS``, ``SKIP_WORDS``,
+``CANCEL_WORDS``, ``DONE_WORDS``, ``REMOVE_WORDS``, ``FIRST_WORDS``,
+``SECOND_WORDS``, ``CELL_WORDS`` and ``CONNECTING_WORDS``.
 """
 
 from __future__ import annotations
@@ -54,7 +54,18 @@ NO_WORDS = frozenset({"no", "n", "nope", "wrong", "不", "不是", "不对", "�
 
 # Said of the fee by name: there was none. These mean "no fee" wherever they
 # are said, so they may be looked for in a passage too, not only in an answer.
-FEE_NAMED_NONE = frozenset({"no fee", "没有手续费", "无手续费", "免手续费"})
+# "零手续费" and "0手续费" were added on 2026-11-28: the model copies them into
+# the fee's cell as they are, and they were read as no number.
+FEE_NAMED_NONE = frozenset({"no fee", "没有手续费", "无手续费", "免手续费", "零手续费", "0手续费"})
+
+# Words that may open a clause of a passage, joining it to the one before:
+# "然后没有手续费" is read as "没有手续费". At most one is taken off. "还有"
+# is not one: "还有没有手续费" asks. (Decided on 2026-11-28.)
+LEADING_WORDS = ("然后", "而且", "并且", "另外", "最后", "and ", "then ")
+
+# Words for "every one of them", said before the fee named as none:
+# "都没有手续费" is said of every trade of the passage.
+ALL_WORDS = ("全都", "全部", "都")
 
 # A bare word for "none". It means "no fee" only as the answer to the
 # question about the fee; in a passage it may be about anything.

@@ -84,6 +84,10 @@ A trade whose fee is taken in a money other than the one it was paid in
 (paid in USD, fee in EUR) has its fee's money marked suspicious: nothing
 else changes (2026-11-26).
 
+A trade whose fee the flow took as 0 because the user said there was none
+(``Progress.fees_said_none``) has its fee, and its fee's money when it is
+sent with one, marked assumed, the user's words quoted (2026-11-28).
+
 When the user's words name a time zone other than the ledger's
 (``Progress.other_zone``), every trade with a time has its time of day, or
 its day when only the day is sent, marked suspicious: the time is written
@@ -131,9 +135,11 @@ from ledger_hand.core.ledger_records import (
 )
 from ledger_hand.core.ledger_table import SameCode, same_code_words, same_codes
 from ledger_hand.core.marks import (
+    TradeMarks,
     fee_money_mark,
     fields_sent,
     marks_for,
+    no_fee_marks,
     other_zone_mark,
     sent_marks,
     with_mark,
@@ -204,7 +210,10 @@ def propose(
     )
     said_zone = progress.other_zone
     zone_words = (said_zone, progress.setting.zone) if said_zone is not None else None
-    marked = _marked(numbers, dict(records), ledger, assets, gap, rates, zone_words)
+    no_fees = {position + 1: words for position, words in progress.fees_said_none}
+    marked = _marked(
+        numbers, dict(records), ledger, assets, gap, rates, zone_words, no_fees=no_fees
+    )
     trades = tuple(
         dataclasses.replace(card, marks=sent_marks(one.marks, fields_sent(card)))
         for card, one in zip(trades, marked, strict=True)
@@ -327,6 +336,8 @@ def _marked(
     gap: Decimal,
     rates: Mapping[int, RateNote],
     zone_words: tuple[str, str] | None = None,
+    *,
+    no_fees: Mapping[int, str] | None = None,
 ) -> tuple[MarkedTrade, ...]:
     """Each trade to send, its price compared with the market price and its cells marked.
 
@@ -334,6 +345,9 @@ def _marked(
     no price is compared and the trades are still sent (decided on 2026-11-25).
     ``zone_words`` is another zone said in the passage and the ledger's zone
     (``other_zone_said``): every trade with a time then has it marked.
+    ``no_fees`` holds, by the trade's number, the user's words its fee was
+    taken as 0 from (``Progress.fees_said_none``): its fee and the fee's
+    money are then marked assumed (``no_fee_marks``).
     """
     markets: tuple[MarketPrice, ...] = ()
     failure: str | None = None
@@ -359,6 +373,7 @@ def _marked(
             date_only = not isinstance(occurred.value, datetime)
             words, zone = zone_words
             marks = with_mark(marks, other_zone_mark(words, zone, date_only=date_only))
+        marks = _no_fee_marked(marks, (no_fees or {}).get(number), record.fee_coin)
         note = rates.get(number)
         if note is not None:
             note = dataclasses.replace(
@@ -367,6 +382,14 @@ def _marked(
             marks = with_rate_marks(marks, note, record.coin)
         marked.append(MarkedTrade(marks=marks, price=check, rate=note))
     return tuple(marked)
+
+
+def _no_fee_marked(marks: TradeMarks, words: str | None, money: str | None) -> TradeMarks:
+    """``marks`` with the fee and its money marked assumed, taken as 0 from the user's ``words``;
+    ``marks`` as they are when ``words`` is ``None``. ``money`` is the fee's money sent."""
+    for mark in no_fee_marks(words, money) if words is not None else ():
+        marks = with_mark(marks, mark)
+    return marks
 
 
 def _fee_money_apart(record: _Sendable, assets: Mapping[str, Asset]) -> str | None:
