@@ -70,18 +70,19 @@ one out here, by the very rules a draft's third amount is worked out by.
 ``coin_of``, ``quote_of`` and ``fee_coin_of`` read one cell of a draft
 by the very rules above, each on its own, for a card sent with other
 cells left empty (``card_record``); ``None`` where the check would note
-a problem.
+a problem. ``fee_money`` says what a fee is taken in, the same for the
+check, a card and a change of a trade sent to the ledger.
 
 Names defined here: ``check_draft``, ``Missing``, ``Violation``,
 ``DraftProblems``, ``CheckSettings``, ``DEFAULT_SETTINGS``,
 ``DEFAULT_DERIVED_PLACES``, ``DEFAULT_FUTURE_GRACE``, ``third_amount``,
-``amounts_agree``, ``coin_of``, ``quote_of`` and ``fee_coin_of``.
+``amounts_agree``, ``coin_of``, ``quote_of``, ``fee_coin_of`` and ``fee_money``.
 """
 
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Context, Decimal, Inexact
@@ -501,12 +502,29 @@ def _fee(
         found.append(Violation.FEE_TOO_MANY_DIGITS)
     if negative or not fits:
         return None
-    if fee.is_zero():
-        # Recorded in the money the trade is priced in; while that is not
-        # settled, a problem is already noted and no record is built.
-        return _Fee(fee.copy_abs(), quote)
-    coin = _fee_coin_symbol(draft, assets, found)
-    return None if coin is None else _Fee(fee, coin)
+    # A fee of 0 is in the trade's money; while that is not settled, a
+    # problem is already noted and no record is built.
+    coin = fee_money(fee, quote, lambda: _fee_coin_symbol(draft, assets, found))
+    return None if coin is None else _Fee(fee.copy_abs(), coin)
+
+
+def fee_money[Money: (str, str | None)](
+    fee: Decimal | None, quote: Money, said: Callable[[], Money]
+) -> Money:
+    """The money a fee is taken in: the trade's own for a fee of 0; otherwise ``said()``.
+
+    ``quote`` is the trade's money; ``said`` reads the money the user
+    named for the fee, and is not called for a fee of 0, so nothing it
+    would note is noted. Example: a fee of 0 on a trade in USD is in USD,
+    whatever was said; a fee of 1 said in BNB is in BNB.
+
+    Why: one place decides it for the check, the card and the change
+    sent to the ledger, which keeps a fee of 0 in the trade's money too
+    (21B, part 1 (a), 2026-11-29).
+    """
+    if fee is not None and fee.is_zero():
+        return quote
+    return said()
 
 
 def _fee_coin_symbol(draft: TradeDraft, assets: AssetTable, found: list[_Problem]) -> str | None:

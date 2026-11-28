@@ -42,7 +42,7 @@ a trade priced in USDT, marked as a guess from that trade.
 Each asset is looked up at most once in a passage: what the ledger said
 is kept in ``Progress.last_moneys``.
 
-Names defined here: ``guessed`` and ``own_money_to_guess``.
+Names defined here: ``guessed``, ``own_money_to_guess`` and ``money_not_clear``.
 """
 
 from __future__ import annotations
@@ -113,13 +113,15 @@ def _vague_cells(
 ) -> frozenset[Inferred]:
     """The cells of the draft that hold a vague word and may be guessed."""
     cells: set[Inferred] = set()
-    if _is_vague(draft.quote, assets) and not _not_clear(progress, position, Field.PRICE_CURRENCY):
+    if _is_vague(draft.quote, assets) and not money_not_clear(
+        progress, position, Field.PRICE_CURRENCY
+    ):
         cells.add(Inferred.QUOTE)
     fee_above_zero = draft.fee is not None and not draft.fee.is_zero()
     if (
         fee_above_zero
         and _is_vague(draft.fee_coin, assets)
-        and not _not_clear(progress, position, Field.FEE_CURRENCY)
+        and not money_not_clear(progress, position, Field.FEE_CURRENCY)
     ):
         cells.add(Inferred.FEE_COIN)
     return frozenset(cells)
@@ -129,8 +131,9 @@ def _is_vague(word: str | None, assets: AssetTable) -> bool:
     return word is not None and assets.money(word).reading is MoneyReading.VAGUE
 
 
-def _not_clear(progress: Progress, position: int, field: Field) -> bool:
-    """Whether extraction marked this cell of the draft as naming two moneys: asked, not guessed."""
+def money_not_clear(progress: Progress, position: int, field: Field) -> bool:
+    """Whether extraction marked this money cell of the draft at ``position`` as naming two
+    moneys ("美元还是USDT"): such a word is asked about, never guessed."""
     return any(
         issue.kind is IssueKind.MONEY_NOT_CLEAR and issue.draft == position and issue.field is field
         for issue in progress.issues

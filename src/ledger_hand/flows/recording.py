@@ -182,7 +182,7 @@ from ledger_hand.extraction.unit_currency import currencies_in_unit
 from ledger_hand.flows.coin_book import with_confirmed_coins
 from ledger_hand.flows.filling import confirm, fill, fill_from_ledger, settle_clash
 from ledger_hand.flows.fingerprint import passage_fingerprint
-from ledger_hand.flows.guessing import guessed
+from ledger_hand.flows.guessing import guessed, money_not_clear
 from ledger_hand.flows.last_money import LastMoneyLookup, LastMoneyMiss
 from ledger_hand.flows.paid_apart import AskPrice, Taken, paid_apart
 from ledger_hand.flows.progress import (
@@ -1014,14 +1014,8 @@ def _vague_verdict(
     assets = progress.setting.assets
     if word is None or assets.money(word).reading is not MoneyReading.VAGUE:
         return None
-    not_clear = any(
-        issue.kind is IssueKind.MONEY_NOT_CLEAR
-        and issue.draft == position
-        and issue.field is reply_field
-        for issue in progress.issues
-    )
     coin = assets.find(draft.coin) if draft.coin is not None else None
-    if not_clear or coin is None:
+    if money_not_clear(progress, position, reply_field) or coin is None:
         return _ASK
     last = dict(progress.last_moneys).get(coin.symbol)
     if last is None:

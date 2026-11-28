@@ -101,6 +101,7 @@ from ledger_hand.core.validation import (
     amounts_agree,
     coin_of,
     fee_coin_of,
+    fee_money,
     quote_of,
     third_amount,
 )
@@ -470,11 +471,10 @@ def _fee(
     if not fits_digit_limits(fee):
         _add(doubts, _doubt(Field.FEE, Doubt.TOO_MANY_DIGITS, cell="fee", value=_plain(fee)))
         return None, None
-    if fee.is_zero():
-        return fee.copy_abs(), quote
-    coin = fee_coin_of(draft, assets)
-    if coin is not None:
-        return fee, coin
+    coin = fee_money(fee, quote, lambda: fee_coin_of(draft, assets))
+    if coin is not None or fee.is_zero():
+        # A fee of 0 whose trade's money is empty is left empty with it, undoubted.
+        return fee.copy_abs(), coin
     word = draft.fee_coin or ""
     if Violation.FEE_COIN_NOT_A_SYMBOL in problems.violations:
         _add(doubts, _doubt(Field.FEE_ASSET_ID, Doubt.FEE_WORD_NOT_A_CODE, word=word))
