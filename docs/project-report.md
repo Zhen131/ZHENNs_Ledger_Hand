@@ -851,9 +851,13 @@ to its totals) was measured before and after on the same rulers, practice
 halves only, with `qwen2.5:7b` on Windows (`evals/RESULTS.md`, the five
 sections dated 2026-11-28). The final set stayed 22 of 22, the share set
 16 of 18, the change set 14 of 17 and the spoken changes 4 of 4, none sent
-or done wrong, and nothing silently wrong was added on the three tiers;
-where a sentence ended otherwise, it was run again on the code before and
-ended the same way there, so it was the model answering differently. The
+or done wrong, and nothing silently wrong was added on the three tiers.
+Some practice sentences ended better because of the rules changed: with
+a fee said to be none now 0, R80-09 went from sent with a wrong cell
+marked to saved with no cell changed, and R80-03 and R80-11 no longer
+have the fee wrong. Where a sentence ended otherwise for no reason of the
+change (R100-13, R80-25), it was run again on the code before and ended
+the same way there, so it was the model answering differently. The
 hidden halves were measured once, at the end, at `5b48c62`, totals only:
 the tier as said 2 wrong figures with no mark, as on 2026-11-27; the tier
 a little tidier 90.9% of 11 saved with no cell changed (2026-11-27:
@@ -967,7 +971,7 @@ rough edges are known and listed, each with why it stands.
 | A change of the time zone database can stop listing and exporting | A timed trade whose kept offset no longer matches its zone fails every reading that reaches it as damaged: nothing can be listed, and nothing exported while that trade is not exported yet; saving, and exporting once that trade has been exported, still work (`docs/known-gaps.md`). Marking only those trades is left for later. |
 | Export needs a file system with hard links | The file is given its name with a hard link so that it never replaces another; where links are not supported, every export is "not written" and nothing is marked (`docs/known-gaps.md`). |
 | A cloud service is measured once, and is sent what is said | DeepSeek's two models ran every ruler once on 2026-11-27, for 0.18 and 0.70 CNY; the service gives no fingerprint of its model, so a later run may meet another model behind the same name, and the hidden halves sent then may no longer be unseen by it. With a cloud plug, what is typed and what the assistant looks up in the ledger is sent to the service (`docs/known-gaps.md`, "A cloud service: what is not the same as on this machine" and "The experiment tools on a cloud service: no fingerprint"). |
-| What the walk against the ledger page found | The walk of 2026-11-27 found no figure saved wrong and unmarked, but wrote down ten things not right in this program, among them "没有手续费" leaving the fee empty and a fee changed "to 2美元" refused. They were mended on 2026-11-28, and the same 21 sentences walked again that day met none of them, again with no figure saved wrong and unmarked; what is still not right is in `docs/known-gaps.md`, "What you will meet" (`docs/walkthrough-with-the-ledger-page.md`). |
+| What the walk against the ledger page found | The walk of 2026-11-27 found no figure saved wrong and unmarked, but wrote down ten things not right in this program, among them "没有手续费" leaving the fee empty and a fee changed "to 2美元" refused. Eight were mended on 2026-11-28 and two only in part (some "一" are still listed as numbers no trade used, and the demo ledger's own refusal to save still names "fee, feeAssetId"); the same 21 sentences walked again that day met none of the ten, again with no figure saved wrong and unmarked; what is still not right is in `docs/known-gaps.md`, "What you will meet" (`docs/walkthrough-with-the-ledger-page.md`). |
 | Nothing of 2026-11-27 and 2026-11-28 has run on a Mac | Every change of those two days was made and checked on Windows 11, and the eight models were timed there only; how many seconds a sentence takes on a Mac is not measured (`docs/choosing-a-model.md`). |
 | A model failure while reading an answer is said by its kind only | The page says the kind in plain words and asks the question again, but not by status code or wait, so a refused key or a rate limit's wait is said there in the kind's general sentence. The command line still prints the kind's code word, such as `(timed_out)` (`docs/known-gaps.md`). |
 | A model setting refused in the environment cannot be corrected on the Settings page | The page opens and names the setting and its rule; the environment has to be corrected and the program started again (`docs/known-gaps.md`). |

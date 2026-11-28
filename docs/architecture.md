@@ -547,8 +547,9 @@ screenshot keep it under keys of their own (`session.Spot`), so one never
 sees the other's. Numbers on the Assistant page are written by one
 module (`ui/assistant_numbers.py`), in two ways: as given, in full, with
 thousands marks (`shown`), or, for money the ledger worked out by
-dividing (a holding's cost, a gain or loss), rounded as the ledger's pages
-show money (`money_shown`); the Record page keeps the ledger's way.
+dividing (a holding's cost and its gain or loss on paper, the realized
+gain or loss of a trade or of a stretch of time), rounded as the ledger's
+pages show money (`money_shown`); the Record page keeps the ledger's way.
 
 It is the only part that keeps anything between reruns (Streamlit's
 `session_state`), and it imports nothing third-party but Streamlit itself,

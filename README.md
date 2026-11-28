@@ -148,10 +148,11 @@ does not do yet:
   words for money in a change as recording reads them ("美元" is USD, "U"
   is USDT, and a vague "美金" or "刀" takes the money the cell is in now
   when that is USDT or the US dollar, said in a line of the reply); writes
-  quantity × price with no zeros it does not need ("6500 USDT", not
-  "6500.0 USDT"); and rounds a holding's cost and gain or loss as the
-  ledger's page does (351.42 USD). With a cloud plug, a line at the top of each page says what
-  is sent to which service. Each of these is shown in "Sentences for a
+  quantity × price with no zeros it does not need ("6500 USDT"); and
+  rounds the money the ledger works out (a holding's cost, its gain or
+  loss on paper, and what a trade or a stretch of time realized) as the
+  ledger's page does (351.42 USD). With a cloud plug, a line at the top of
+  each page says what is sent to which service. Each of these is shown in "Sentences for a
   demo" or "Showing what takes more than one sentence"; what each still
   gets wrong is in `docs/known-gaps.md`, "What you will meet".
 - **Where it runs.** Built and checked on macOS until 2026-11-27, and
@@ -168,8 +169,11 @@ does not do yet:
   Assistant page to Save on the ledger page, with no figure saved wrong
   and unmarked either time (`docs/walkthrough-with-the-ledger-page.md`); a
   walk is not a measure, and every measure still uses the demo ledger.
-  The ten things the walk of 2026-11-27 found in this program were mended
-  on 2026-11-28 and not met again on the walk of that day. The exam said
+  Of the ten things the walk of 2026-11-27 found in this program, eight
+  were mended on 2026-11-28 and two only in part (some "一" are still
+  listed as numbers no trade used, and the demo ledger's own refusal to
+  save still names "fee, feeAssetId"; see `docs/known-gaps.md`, "What you
+  will meet"); none was met again on the walk of that day. The exam said
   the owner's way (`evals/sets/spoken/`) is written and measured, and one
   of its lines is not met with `qwen2.5:7b`: on its hidden halves, the
   tier said as the owner says it had 2 trades with a wrong figure and no
@@ -451,9 +455,9 @@ words, or the recording's question), any failure in one plain sentence, the
 tables the program lays out (what the ledger found, under the days, the
 asset and the side it was looked up with; the trades sent, each figure
 written in full with thousands marks and the money it is in; money the
-ledger worked out by dividing, a holding's cost and its gain or loss,
-rounded as the ledger's pages show money, two places from 1 up and six
-significant digits below 1 (351.42325119992 is shown 351.42), while a
+ledger worked out (a holding's cost and its gain or loss on paper, and
+what a trade or a stretch of time realized), rounded as the ledger's
+pages show money, two places from 1 up and six significant digits below 1 (351.42325119992 is shown 351.42), while a
 quantity, the price, total and fee you said, and a cash balance keep
 every digit; a change
 before and after, the parts that change marked), and one line saying what
@@ -1491,11 +1495,7 @@ said, a share paid for in euros) were run five times each on 2026-11-26
 against the demo ledger as it was then; the last two (three figures that
 do not agree, a time said in another zone) five times each on 2026-11-27,
 through the live tier's own call. Each got what is written under it
-every time. The fourteenth one's "Gets" was changed once, on 2026-11-28:
-its reply used to end with a reminder line, which listed the "一" of
-"一股" as a number no trade used; since that day that "一" is not listed,
-so it reads "No reminder line", and the live tier checks it as written
-now. That shows the same sentence comes out the same again; it
+every time. That shows the same sentence comes out the same again; it
 does not show that other words for the same thing would. The live tier
 says each of them once more (`tests/live/test_live_demo_sentences.py`,
 against `tests/live/demo_sentences.json`), and a quick test keeps this

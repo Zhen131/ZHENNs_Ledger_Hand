@@ -137,7 +137,9 @@ from what was said. In T3 the model's own call gave the MSFT total as
 
 The walk of 2026-11-27 wrote down ten things in this program, none of
 which sent a wrong figure unmarked. All ten were changed on 2026-11-28,
-and none was seen on this walk (where it was looked for in brackets):
+two of them only in part (see `docs/known-gaps.md`, "What you will
+meet"), and none was seen on this walk (the rounds where each was looked
+for are in brackets):
 
 - After "没有手续费" ("no fee") the fee was left empty rather than 0
   (W09b: now 0 USD, marked "assumed").

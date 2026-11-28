@@ -149,9 +149,9 @@ the eight models measured on 2026-11-27 met the line of 80% then.
   that way has not been met with a real model ("A date the model put this
   year to is let through; any other date not copied is said").
 - **Some words on the page are still not right.** None of these sends a
-  wrong figure. Of the nine listed here on 2026-11-27, seven were put
-  right on 2026-11-28 and not seen on the walk of that day; two were put
-  right only in part. The reminder of numbers no trade used no longer lists the
+  wrong figure. Of the ten things the walk of 2026-11-27 wrote down in
+  this program, eight were put right on 2026-11-28, and two only in part;
+  none was seen on the walk of that day. The reminder of numbers no trade used no longer lists the
   "一" of "一共" or of "一股" or "一个" right beside the trade's price, but
   still lists others ("一股是69.75美金", "再买一个65000"; "Some \"一\" are
   still listed"). A card's empty cells are named in plain words now ("the
@@ -1982,8 +1982,9 @@ price said in the asset's own money (`flows/paid_apart.py`,
 ## The assistant: asking the ledger
 
 - **The model's own words may give a cost with every decimal.** The table
-  under a reply rounds a holding's cost and its gain or loss as the
-  ledger's page does (351.42 USD), but the model is handed every decimal
+  under a reply rounds the money the ledger works out (a holding's cost
+  and its gain or loss, what a trade or a stretch of time realized) as
+  the ledger's page does (351.42 USD), but the model is handed every decimal
   (`assistant/results.py`), so a sentence of the model's shown beside the
   table may say 351.42325119992.
 - **What it cannot answer.** Only four kinds of question are answered: the
@@ -2123,9 +2124,10 @@ What reaching the ledger page from the Assistant page does not do yet:
 - **A trade in another money than the asset's own goes only with its
   rate.** The assistant works the rate out only for a trade that goes the
   way of "The assistant: trades paid in another money"; any other such
-  trade is not sent (see "The real ledger's plug"). On 2026-11-27 two
-  such trades were walked through on a running ledger page: one saved with
-  its rate as worked out, one with a rate far off marked suspicious
+  trade is not sent (see "The real ledger's plug"). On 2026-11-27, and
+  again on 2026-11-28 (W06, W07), two such trades were walked through on
+  a running ledger page: one saved with its rate as worked out, one with
+  a rate far off marked suspicious
   (`docs/walkthrough-with-the-ledger-page.md`).
 - **After a timeout or a reload, the assistant only says it cannot tell.**
   The ledger's rules for an assistant (its `assistant-link/README.md`,
@@ -2136,10 +2138,6 @@ What reaching the ledger page from the Assistant page does not do yet:
   be there, or that its result can no longer be looked up, and asks the
   user to look at the ledger. What is missing is that one look by the
   program; the user is never told a proposal was not saved.
-- **Small things seen on a running ledger page.** What the walk of
-  2026-11-27 wrote down in this program was mended on 2026-11-28 and not
-  seen on the walk of that day; what is left, and what was seen in the
-  ledger, is in `docs/walkthrough-with-the-ledger-page.md`.
 - **A ledger page left in the background overnight was not tried.** The
   ledger warns that the browser may pause a background tab, which drops
   the connection; the block then says the page disconnected. Whether a
