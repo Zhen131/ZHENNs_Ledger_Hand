@@ -23,9 +23,10 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import shutil
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
@@ -95,12 +96,17 @@ def _backend(model: object) -> Backend:
 
 @dataclass(frozen=True)
 class _Place:
-    """Where one test's stand-in repository, results and hidden-run log are, under ``top``."""
+    """Where one test's stand-in repository, results and hidden-run log are, under ``top``.
+
+    ``made`` lists the stand-in set files the test itself wrote: the only
+    files the leak check passes over.
+    """
 
     top: Path
     root: Path
     results: Path
     log: Path
+    made: list[Path] = field(default_factory=list)
 
     @property
     def sets(self) -> Path:
@@ -142,6 +148,7 @@ def _copy(
         change(data)
     path = place.sets / name
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    place.made.append(path)
     return path
 
 
@@ -198,20 +205,65 @@ def _pieces(kind: str, set_file: Path) -> set[str]:
 def _leaks(
     pieces: Iterable[str], place: _Place, printed: str, capfd: pytest.CaptureFixture[str]
 ) -> int:
-    """How many pieces appear in anything printed or in any file under the test's own folder.
+    """How many pieces appear in anything printed, logged, or in any file under the test's folder.
 
-    Every file there is looked in but the stand-in sets themselves, so a
-    sentence written beside the results folder, or anywhere else, counts.
-    Never says which pieces.
+    Every file there is looked in but the stand-in set files the test wrote
+    itself (``_Place.made``), each by its own path: a sentence written
+    beside them, beside the results folder or anywhere else counts. What
+    is printed counts on the standard output and the standard error, and
+    so does every record logged (``_heard``), which pytest would otherwise
+    keep from the standard error. A file is read as UTF-8, and as GBK too,
+    so a sentence written in either is found. Never says which pieces.
     """
     captured = capfd.readouterr()
-    texts = [printed, captured.out, captured.err]
-    texts += [
-        path.read_text(encoding="utf-8", errors="replace")
-        for path in sorted(place.top.rglob("*"))
-        if path.is_file() and place.sets not in path.parents
-    ]
-    return sum(1 for piece in set(pieces) for text in texts if piece in text)
+    texts = [printed, captured.out, captured.err, *_HEARD]
+    made = {path.resolve() for path in place.made}
+    for path in sorted(place.top.rglob("*")):
+        if path.is_file() and path.resolve() not in made:
+            data = path.read_bytes()
+            texts += [data.decode("utf-8", errors="replace"), data.decode("gbk", errors="replace")]
+    return sum(1 for piece in set(pieces) if any(piece in text for text in texts))
+
+
+# Every record logged while a test of this file runs, as its message reads.
+_HEARD: list[str] = []
+
+
+class _Hearing(logging.Handler):
+    def emit(self, record: logging.LogRecord) -> None:
+        _HEARD.append(record.getMessage())
+        if record.exc_info:
+            _HEARD.append(logging.Formatter().formatException(record.exc_info))
+
+
+@pytest.fixture(autouse=True)
+def _heard() -> Iterator[None]:
+    """Hear every record logged at any level while the test runs, for the leak check."""
+    _HEARD.clear()
+    root = logging.getLogger()
+    hearing, level = _Hearing(logging.DEBUG), root.level
+    root.addHandler(hearing)
+    root.setLevel(logging.DEBUG)
+    yield
+    root.removeHandler(hearing)
+    root.setLevel(level)
+    _HEARD.clear()
+
+
+def test_the_leak_check_looks_beside_the_stand_in_sets_and_hears_what_is_logged(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    place = _place(tmp_path)
+    _copy(place, SPOKEN / "spoken-r70-practice.json", "fake-spoken-r70-hidden.json")
+    assert _leaks({"ZZ-STRAY-MARK"}, place, "", capfd) == 0
+
+    (place.sets / "stray.txt").write_text("ZZ-STRAY-MARK", encoding="gbk")
+    beside = _leaks({"ZZ-STRAY-MARK"}, place, "", capfd)
+    (place.sets / "stray.txt").unlink()
+    logging.getLogger("zz").debug("ZZ-STRAY-MARK")
+    logged = _leaks({"ZZ-STRAY-MARK"}, place, "", capfd)
+
+    assert (beside, logged) == (1, 1)
 
 
 def _lines(path: Path) -> list[dict]:
@@ -517,6 +569,7 @@ def _names(
     names = place.sets / "fake-stock_names.json"
     whole = {"now": real.now.isoformat(), "zone": real.zone, "sentences": sentences}
     names.write_text(json.dumps(whole, ensure_ascii=False), encoding="utf-8")
+    place.made.append(names)
     monkeypatch.setattr(module, "NAMES_SET", names)
     monkeypatch.setattr(module, "load_name_set", lambda path=None: load_name_set(names))
     _point(module, place, monkeypatch)
