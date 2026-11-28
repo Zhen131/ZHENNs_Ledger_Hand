@@ -926,8 +926,9 @@ Two plugs:
   `ledger/link_client.py` starts the ledger's own `assistant-link/main.ts`
   as a child process and speaks JSON-RPC with it; the plug turns the
   port's shapes into the ledger's eight tools and its cash balances
-  (`get_cash_balances`; `UNKNOWN_TOOL` from an older ledger is said as
-  `NO_CASH_TOOL`) and back: assets by their
+  (`get_cash_balances`, read only when the link's list of tools has it;
+  a link that lists it not, and `UNKNOWN_TOOL` from a newer link beside
+  an older ledger page, are said as `NO_CASH_TOOL`) and back: assets by their
   internal identifier, days both ends counted, every page of trades read,
   a change sent whole with the time, platform, note and rate kept as last
   listed, the sums of one asset added up here from the money each of its
@@ -1342,7 +1343,11 @@ is settled in three places, in order:
    money of the asset's last trade (`flows/last_money.py`): the latest day
    of its trades not after now, compared by day since the real ledger may
    know a trade only to the day; one money that day, and that money USDT
-   or USD and pricing trades now. The cell is marked `Inferred.QUOTE` or
+   or USD and pricing trades now. The fee's cell takes it only when it is
+   the trade's own money, settled or guessed in the same pass
+   (`fee_money_to_follow`); otherwise the fee's money is left for the
+   user: a card sends it empty and doubted (`Doubt.FEE_MONEY_OPEN`), so
+   that the ledger keeps it in step with the money used. The cell is marked `Inferred.QUOTE` or
    `Inferred.FEE_COIN` on the draft, with the trade it came from
    (`InferredFrom`), and the check copies both to the record. The flow
    never touches the ledger: the conversation hands it one function

@@ -825,8 +825,13 @@ the ledger gave them (decided on 2026-11-26). What is still not there:
   money's balance and nothing of the deposits, withdrawals or exchanges
   that made it, so "我一共入了多少金" gets words saying so, and no table
   (a balance is not a sum of deposits).
-- **An older ledger has no such tool.** Asked, it answers `UNKNOWN_TOOL`;
-  the program then says the fixed words of before (`CASH_WORDS`), word for
+- **An older ledger has no such tool.** The program reads the link's
+  list of tools first, each time it is asked about cash (since
+  2026-11-29): a link from before 2026-11-25 does not list the tool, and
+  is not asked (asked anyway, it refuses with a JSON-RPC error, -32602
+  "Tool ... not found", never `UNKNOWN_TOOL`); a newer link beside an
+  older ledger page lists it and answers `UNKNOWN_TOOL`. Either way the
+  program then says the fixed words of before (`CASH_WORDS`), word for
   word. The fake ledger made with no `cash` is such a ledger, so the
   question about cash's own set (`evals/sets/cash.json`) and its ruler
   measure that case still; the balances are measured by
@@ -846,7 +851,8 @@ the ledger gave them (decided on 2026-11-26). What is still not there:
   balances, an empty list and `UNKNOWN_TOOL` are tried on answers written
   from the ledger's README and its own tests
   (`tests/ledger/samples/cash-balances-*-documented.json`), never captured
-  from a running ledger.
+  from a running ledger; a link that does not list the tool is a stand-in
+  written in `tests/ledger/test_link_ledger_cash.py`.
 - **`ledger/link_tools.py` still names eight tools.** The program now uses
   nine, but the list the ledger tier compares stays at eight, and
   `get_cash_balances` is still reported as a tool the program does not
@@ -1487,6 +1493,15 @@ price said in the asset's own money (`flows/paid_apart.py`,
   - a guess is said in the reply, and marked assumed on the money's cells
     of the card sent to a ledger that takes cards (and in the assistant's
     record, "marks"); a ledger that takes no cards gets no mark of it;
+  - the fee's vague word is guessed only as the trade's own money, once
+    that is settled as USDT or USD (said, answered, or guessed with it):
+    "一股410，手续费1美金" (no money for the price) or a trade paid in
+    euros sends the fee's money empty, marked suspicious, for the user to
+    pick on the ledger's page, since the ledger keeps a fee's money other
+    than the trade's as sent (2026-11-29). A ledger that takes no cards
+    asks the money used first, then guesses the fee's as that money;
+    when the last trade's money is not the one answered, the fee's money
+    is asked;
   - only the first thing said counts as the same trade: said in one go
     ("买了3股MSFT，每股400刀，手续费1 USDT"), the price follows the fee's
     USDT; said in two ("买了3股MSFT，每股400刀", then "1 USDT" when the fee

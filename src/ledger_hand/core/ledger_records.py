@@ -506,8 +506,8 @@ class TradeList:
 
 
 # The code of the failure a ledger with no tool to read its cash balances
-# gives (its link answers "UNKNOWN_TOOL"): this ledger cannot, which is not
-# the same as a ledger that could not be asked this time.
+# gives (its link does not list the tool, or answers "UNKNOWN_TOOL"): this
+# ledger cannot, which is not the same as one that could not be asked now.
 NO_CASH_TOOL = "NO_CASH_TOOL"
 
 

@@ -176,7 +176,10 @@ history at commit `87c1335`.
 - For a change of platform alone, the summary "改一笔：把 ... 改成 ..." does
   not mention the platform, so its two halves read the same; the row for
   the raw text says it will change while showing the same words twice
-  (W15). Still so.
+  (W15). Still so. (Added 2026-11-29: from the ledger's `dev@9d8c538` this
+  summary names the column changed, for example "改一笔：2026-11-10 买入
+  0.1 BTC，……（平台 OKX → Binance）", by the ledger's own round of
+  2026-11-28; not walked through on the page again.)
 - A trade's details do not show the rate of a trade paid in another money;
   only the edit form does (W06). Still so.
 - The change history listed the exchange rate typed in (1.085) as "市场价

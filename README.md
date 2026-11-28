@@ -530,7 +530,9 @@ What you need:
 - the ledger's folder, at its `dev` version `3f4223e` or later (this was
   walked through against `dev@a6ba639`, again sentence by sentence
   against `dev@050e7dd`, and against `dev@154e126` on 2026-11-28, see
-  `docs/walkthrough-with-the-ledger-page.md`;
+  `docs/walkthrough-with-the-ledger-page.md`; its link's tools were
+  checked against `dev@9d8c538` on 2026-11-29 (`scripts/check.sh ledger`,
+  its first step), and its rules for cards read there, not walked through;
   from `3f4223e` the ledger keeps a
   card whose three figures do not agree instead of turning it down, which
   this program now leans on; from `1b016ec` it lists the exchange rates it
@@ -1017,7 +1019,12 @@ currency ("... priced in USD, KO's own currency in the ledger (its last
 trade used EUR). This is a guess; ..."). When the asset's last day of
 trades used both moneys, or its last trade used another money and its own
 currency is not named or is neither (CNY), the money is left empty and
-marked suspicious, saying which. A word that names one money ("欧元", "EUR", "人民币", "福林") counts
+marked suspicious, saying which. A vague word for the fee's money is taken
+as the trade's own money only: when the trade's money is not settled as
+USDT or the US dollar ("一股410，手续费1美金", or a trade paid in euros),
+the fee's money is left empty and marked suspicious, for you to pick on
+the ledger's page, since the ledger keeps a fee's money other than the
+trade's as it was sent. A word that names one money ("欧元", "EUR", "人民币", "福林") counts
 only when the ledger has that money: "价格2200欧元" with no euro in the
 ledger is not sent, and the reply says the ledger has no currency EUR yet.
 An answer whose money is not the trade's ("2400美元" for a trade in USDT)
