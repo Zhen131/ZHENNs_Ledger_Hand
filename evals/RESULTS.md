@@ -10689,3 +10689,38 @@ the cash set), which no ruler judges. No sentence of these rulers changes
 a trade with a word for money, so the new readings of a change's new value
 are not measured here; they are tested in
 `tests/flows/test_editing_money_words.py`.
+
+## 2026-11-28: a fee said to be none is 0, and empty cells said in words, `qwen2.5:7b`
+
+Measured before and after on Windows 11, Ollama 0.40.16, `qwen2.5:7b`
+(fingerprint `845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`.
+Before is `13a3c12`; after is `be62ccd`. Both work trees were clean but
+for the results files. Only the practice halves were run; no hidden half
+was run or read.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261128T104211Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261128T111534Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261128T104230Z-stocks-assistant-5.jsonl` | `run-20261128T111553Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 | `run-20261128T104252Z-edits-assistant-5.jsonl` | `run-20261128T111616Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261128T104301Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261128T111624Z-spoken-edits-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261128T104303Z-cash-assistant-5.jsonl` | `run-20261128T111626Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | 6 / 0 / 1 (0) / 1 (1) / 6 / 0 (0); 46.2% (13) | `spoken-20261128T104056Z-…-r100-practice-…` | `spoken-20261128T111419Z-…-r100-practice-…` |
+| r80 | 4 / 0 / 6 (5) / 1 (0) / 1 / 2 (0); 30.8% (13) | 4 / 2 / 5 (4) / 1 (0) / 1 / 1 (0); 46.2% (13) | `spoken-20261128T104126Z-…-r80-practice-…` | `spoken-20261128T111447Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261128T104149Z-…-r70-practice-…` | `spoken-20261128T111512Z-…-r70-practice-…` |
+
+The sentences said with no fee now have their fee right: R80-09 (one
+trade, "没有手续费") went from ② to ①; R80-03 and R80-11 ("都没有手续费",
+two trades) and R100-09 ("然后没有手续费") no longer have the fee wrong,
+and stay where they were for another cell (the day of R80-03 and R80-11,
+the quantity of R100-09). Two sentences ended otherwise for the model,
+not for this change: R100-13 was asked buy or sell instead of being turned
+down for its money, and R80-25 was sent instead of failing on a reply the
+model wrote badly. Run again on the code before this change, straight
+after, both ended the new way, so the model wrote them otherwise that hour.
+No ruler went down; nothing silently wrong was added.
