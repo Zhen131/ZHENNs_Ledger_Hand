@@ -19,14 +19,17 @@ a table under it, one line each.
   words: what it wrote, what the user said, and an example to say instead.
 - ``this_year_line``: the line added when the user's date was looked for
   read as this year, the model having put this year to it.
+- ``vague_money_line``: the line added when a vague word for money with
+  the new number ("2美金") was taken as the money the part is in now.
 - the fixed sentences for the rest.
 
 Names defined here: ``NO_CONDITIONS``, ``CANCELLED``, ``NOTHING_TO_CHANGE``,
 ``GONE``, ``MAYBE_SENT``, ``PERIOD_AGAIN``, ``THIS_YEAR_WORDS``,
-``DATE_NOT_AS_SAID``, ``VALUE_AGAIN``, ``picking_words``,
-``too_many_words``, ``choosing_words``, ``sent_words``, ``not_found_words``,
-``refused_words``, ``failed_words``, ``date_not_as_said_words``,
-``this_year_line`` and ``not_done_words``.
+``DATE_NOT_AS_SAID``, ``VAGUE_TAKEN_WORDS``, ``VALUE_AGAIN``,
+``picking_words``, ``too_many_words``, ``choosing_words``, ``sent_words``,
+``not_found_words``, ``refused_words``, ``failed_words``,
+``date_not_as_said_words``, ``this_year_line``, ``vague_money_line`` and
+``not_done_words``.
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from ledger_hand.assistant.lookups import Conditions, conditions_lines, trade_row, when_text
-from ledger_hand.assistant.new_values import FIELD_WORDS, Fixes
+from ledger_hand.assistant.new_values import FIELD_WORDS, Fixes, TakenAs
 from ledger_hand.core.chinese import CHINESE_CHARACTER
 from ledger_hand.core.ledger_records import LedgerTrade, TradeFacts
 from ledger_hand.core.time_range import Period, read_period
@@ -89,6 +92,12 @@ _MONTHS = (
 )  # fmt: skip
 # How many years back an example date is looked for: far enough for 29 February.
 _YEARS_BACK = 8
+# Added to the reply of a change that goes on when a vague word for money
+# written with the new number was taken as the money the part is in now
+# (2026-11-28). "may mean USDT or the US dollar" is the word to look for.
+VAGUE_TAKEN_WORDS = (
+    '"{unit}" may mean USDT or the US dollar; it was taken as {code}, what the {field} is in now.'
+)
 VALUE_AGAIN = (
     "I could not tell what you want it changed to, so nothing was proposed. "
     "Please say again what the new value is, as you would write it."
@@ -249,6 +258,15 @@ def _example(yours: str, now: datetime, zone: str) -> str:
 def this_year_line(year: int) -> str:
     """The line added once the user's date, read as this year, was looked for."""
     return THIS_YEAR_WORDS.format(year=year)
+
+
+def vague_money_line(taken: TakenAs, field: str) -> str:
+    """The line added when a vague word for money was taken as the money ``field`` is in.
+
+    Example: the fee 1 USD changed to "2美金" gives '"美金" may mean USDT or
+    the US dollar; it was taken as USD, what the fee is in now.'
+    """
+    return VAGUE_TAKEN_WORDS.format(unit=taken.unit, code=taken.code, field=FIELD_WORDS[field])
 
 
 def not_done_words(left: Sequence[tuple[str, str | None, str | None]]) -> str:

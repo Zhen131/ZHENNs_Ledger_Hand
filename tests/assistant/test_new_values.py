@@ -106,9 +106,9 @@ def test_usdt_written_out_is_what_a_usdt_fee_is_in() -> None:
     assert changed == dataclasses.replace(ETH_BUY, fee=D("0.3"))
 
 
-def test_u_is_not_taken_for_usdt_until_that_is_settled() -> None:
+def test_u_is_what_a_usdt_fee_is_in_as_recording_reads_it() -> None:
     changed = changed_trade("fee", NumberValue(D("0.3"), "U"), ETH_BUY, INVENTED_ASSETS)
-    assert isinstance(changed, NotTaken)
+    assert changed == dataclasses.replace(ETH_BUY, fee=D("0.3"))
 
 
 @pytest.mark.parametrize("unit", ["个", "BTC", "比特币", "个BTC"])

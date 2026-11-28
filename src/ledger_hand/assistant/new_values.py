@@ -8,7 +8,8 @@ it, by the field it is for, and never guesses. Two steps:
 - quantity, price, total, fee: one number, read by ``core.numbers``; a
   number read with a caution ("1.500" may be one thousand five hundred)
   is not taken. It must be above zero; a fee may be zero. A unit beside it
-  is kept, and checked once the trade is known.
+  is kept, and checked once the trade is known. Every word for money that
+  recording reads may stand as the unit ("2欧元", "2 bucks").
 - time: read by ``core.timeparse``. Only a moment is taken: a day with no
   time of day, a time with a caution ("3点" with no half of the day), a
   time the clocks showed twice, one in the future and words that cannot be
@@ -17,6 +18,9 @@ it, by the field it is for, and never guesses. Two steps:
 - asset, the money it is priced in, the asset the fee is taken in: one
   asset of the ledger, by its code, name or another name the coin table
   gives it; the money it is priced in must be one that can price a trade.
+  For the last two, a word for money is read first, as recording reads it
+  ("美元" is USD, "U" is USDT); a vague one ("美金") changes nothing, and
+  the user is asked to say USDT or USD.
 - platform, note: the words as they are, within the ledger's length.
 
 ``changed_trade`` then puts the value into the trade found:
@@ -24,10 +28,16 @@ it, by the field it is for, and never guesses. Two steps:
 - a unit with a number must name what that field holds now: the trade's
   asset for the quantity (a counter such as "个" is taken there too), the
   money it is priced in for the price and the total, the asset the fee is
-  taken in for the fee. Any other unit, or one not known, changes nothing:
-  the program changes one thing at a time. Whether "U" or "美元" name USDT
-  is not settled, so only the ledger's own code, name and the coin table's
-  other names count;
+  taken in for the fee. A word for money is read by the one table of
+  words for money recording reads (``ledger_table``): "U" is USDT and
+  "美元" the US dollar (settled on 2026-11-25). Any other unit, or one not
+  known, changes nothing, and the reply says what the unit was read as and
+  what the field is in: the program changes one thing at a time;
+- a vague word for money ("美金", "刀", "bucks") fits a field whose money
+  is USDT or the US dollar now, and is taken as that money
+  (``vague_taken_as``): the same trade names the money outright, as in
+  recording (the product owner's rule of 2026-11-25). The caller says so
+  in the reply. With any other money, it changes nothing;
 - a value the trade already has changes nothing;
 - a new quantity, price or total that leaves quantity times price away
   from the total, beyond the ledger's tolerance, is not put in alone: the
@@ -42,8 +52,8 @@ recorded from are kept as they were.
 
 Names defined here: ``NumberValue``, ``TimeValue``, ``SideValue``,
 ``AssetValue``, ``TextValue``, ``NewValue``, ``NotTaken``, ``Fix``,
-``Fixes``, ``Unchanged``, ``read_new_value``, ``changed_trade`` and
-``with_fix``.
+``Fixes``, ``Unchanged``, ``TakenAs``, ``read_new_value``,
+``changed_trade``, ``vague_taken_as`` and ``with_fix``.
 """
 
 from __future__ import annotations
@@ -55,6 +65,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from ledger_hand.assistant.narrowing import assets_named
+from ledger_hand.core.assets import MoneyReading
 from ledger_hand.core.ledger_limits import (
     NOTE_MAX_LENGTH,
     PLATFORM_MAX_LENGTH,
@@ -62,6 +73,7 @@ from ledger_hand.core.ledger_limits import (
     text_length,
 )
 from ledger_hand.core.ledger_records import Asset, Pricing, TradeFacts
+from ledger_hand.core.ledger_table import VAGUE_MONEY_CODES, table_of
 from ledger_hand.core.numbers import NotANumber, Recognised, Unsure, read_number
 from ledger_hand.core.timeparse import TimeRecognised, TimeRefused, TwoCandidates, read_time
 from ledger_hand.core.trade import Amount, Side, TimePrecision
@@ -194,7 +206,11 @@ def read_new_value(
 
 def _number(field: str, words: str, assets: Sequence[Asset]) -> NumberValue | NotTaken:
     names = [name for asset in assets for name in (asset.code, asset.name)]
-    reading = read_number(words, extra_units=names)
+    table = table_of(assets)
+    # The words for money recording reads go to the reader too ("2欧元", "2 bucks");
+    # not the table's other unit words ("股"), which would change a quantity's reading.
+    money_units = table.money_units if table is not None else ()
+    reading = read_number(words, extra_units=(*names, *money_units))
     if isinstance(reading, NotANumber):
         return _not_read(words, field, "it is not a number")
     if isinstance(reading, Unsure):
@@ -229,15 +245,77 @@ def _time(words: str, now: datetime, zone: str) -> TimeValue | NotTaken:
     return TimeValue(moment, reading.time.time_zone)
 
 
+@dataclass(frozen=True)
+class _Named:
+    """What a word said for a money or an asset names, as the ledger's tables read it.
+
+    ``codes`` holds the codes it names: one, none, or several assets.
+    ``vague`` is a vague word for money ("美金"), which names none by itself;
+    ``missing`` a word for a money the ledger lacks ("欧元" with no EUR),
+    its code in ``codes``.
+    """
+
+    codes: frozenset[str] = frozenset()
+    vague: bool = False
+    missing: bool = False
+
+    def fits(self, code: str) -> bool:
+        """Whether the word may stand for ``code``, what a part of the trade is in now.
+
+        A vague word fits USDT or the US dollar, as the user's rule takes it
+        for the money the same trade names outright (2026-11-25): a fee of
+        1 USD changed to "2美金" is 2 USD. It never fits BTC.
+        """
+        if self.vague:
+            return code in VAGUE_MONEY_CODES
+        return self.codes == frozenset({code})
+
+
+def _named(word: str, assets: Sequence[Asset], *, as_money: bool) -> _Named:
+    """What ``word`` names: with ``as_money``, a money first, then an asset of the ledger.
+
+    A money is read only by the table of words for money recording reads
+    (``ledger_table``, through ``AssetTable.money`` and ``missing_money``):
+    "美元" is USD, "U" is USDT, "刀" is vague. Any other word is an asset
+    by its code, its name or another name the coin table gives it
+    (``narrowing.assets_named``), as before. Without ``as_money``, or when
+    the ledger prices trades in no money, only the assets' names count.
+    """
+    table = table_of(assets) if as_money else None
+    if table is not None:
+        found = table.money(word)
+        if found.reading is MoneyReading.VAGUE:
+            return _Named(vague=True)
+        if found.code is not None:
+            return _Named(frozenset({found.code}))
+        missing = table.missing_money(word)
+        if missing is not None:
+            return _Named(frozenset({missing}), missing=True)
+        if found.reading is not MoneyReading.NOT_MONEY:
+            # A word two moneys of the ledger answer to names neither.
+            return _Named()
+    return _Named(assets_named(word, assets))
+
+
 def _asset(field: str, words: str, assets: Sequence[Asset]) -> AssetValue | NotTaken:
-    codes = assets_named(words, assets)
-    if len(codes) != 1:
+    # The two parts that hold a money read words for money as recording does.
+    named = _named(words, assets, as_money=field != "asset")
+    if named.vague:
+        return NotTaken(
+            f"{words!r} may mean USDT or the US dollar, so nothing was changed. "
+            "Please say USDT or USD."
+        )
+    if len(named.codes) != 1:
         return NotTaken(
             f"The ledger has no asset called {words!r}, so nothing was changed."
-            if not codes
+            if not named.codes
             else f"{words!r} names more than one asset, so nothing was changed."
         )
-    (code,) = codes
+    (code,) = named.codes
+    if named.missing:
+        return NotTaken(
+            f"{words!r} is {code}, and the ledger has no {code}, so nothing was changed."
+        )
     pricing = next(asset.pricing for asset in assets if asset.code == code)
     if field == "quote_currency" and pricing is not Pricing.CAN_PRICE:
         return NotTaken(f"{code} cannot be the money a trade is priced in, so nothing was changed.")
@@ -251,15 +329,71 @@ def _holds(field: str, trade: TradeFacts) -> str:
     return trade.fee_asset if field == "fee" else trade.quote
 
 
-def _unit_names(unit: str, field: str, code: str, assets: Sequence[Asset]) -> bool:
-    """Whether ``unit`` names what ``field`` holds now, the asset ``code``."""
+def _unit_named(field: str, unit: str, assets: Sequence[Asset]) -> _Named | None:
+    """What ``unit``, written with the new number for ``field``, names; ``None`` for nothing.
+
+    A counter before a quantity's unit is passed over ("个BTC" is BTC), and
+    a counter alone ("个") names nothing, so it fits any quantity.
+    """
     rest = unit.strip()
     if field == "quantity":
         for counter in _COUNTERS:
             rest = rest.removeprefix(counter).strip()
-        if not rest:
-            return True
-    return assets_named(rest, assets) == frozenset({code})
+    return _named(rest, assets, as_money=True) if rest else None
+
+
+@dataclass(frozen=True)
+class TakenAs:
+    """A vague word for money written with a new number, and the money it was taken as."""
+
+    unit: str
+    code: str
+
+
+def vague_taken_as(
+    field: str, value: NewValue, trade: TradeFacts, assets: Sequence[Asset]
+) -> TakenAs | None:
+    """The money a vague word with the new number was taken as; ``None`` when none was.
+
+    Example: the fee of a trade is 1 USD and the new value is "2美金":
+    "美金" was taken as USD, the money the fee is in now. The caller says so.
+    """
+    if not isinstance(value, NumberValue) or value.unit is None:
+        return None
+    named = _unit_named(field, value.unit, assets)
+    code = _holds(field, trade)
+    if named is None or not named.vague or not named.fits(code):
+        return None
+    return TakenAs(value.unit, code)
+
+
+# What to change alone, for each part, when its unit names another money or asset.
+_CHANGED_ALONE = {
+    "quantity": "asset",
+    "price": "quote_currency",
+    "total": "quote_currency",
+    "fee": "fee_currency",
+}
+
+
+def _other_unit(field: str, unit: str, code: str, named: _Named) -> NotTaken:
+    """Why a unit that does not name what ``field`` is in now changes nothing.
+
+    Example: the fee is in USD and the unit is "欧元": "'欧元' is EUR, but
+    the fee is in USD now", then one change at a time.
+    """
+    words = FIELD_WORDS[field]
+    if named.vague:
+        what = f"'{unit}' may mean USDT or the US dollar, but the {words} is in {code} now."
+    elif len(named.codes) == 1:
+        what = f"'{unit}' is {next(iter(named.codes))}, but the {words} is in {code} now."
+    else:
+        what = f"'{unit}' is not {code}, what the {words} is in now."
+    return NotTaken(
+        f"{what} That would change two things, the number and what it is in, and I change one "
+        f"at a time, so nothing was changed. To change the {FIELD_WORDS[_CHANGED_ALONE[field]]}, "
+        "say that alone."
+    )
 
 
 def changed_trade(
@@ -296,12 +430,9 @@ def _with_number(
     field: str, value: NumberValue, trade: TradeFacts, assets: Sequence[Asset]
 ) -> TradeFacts | Fixes | Unchanged | NotTaken:
     code = _holds(field, trade)
-    if value.unit is not None and not _unit_names(value.unit, field, code, assets):
-        return NotTaken(
-            f"'{value.unit}' is not {code}, what the {FIELD_WORDS[field]} is in now. That would "
-            "change two things, the number and what it is in, and I change one at a time, so "
-            "nothing was changed. To change what the fee is taken in, say that alone."
-        )
+    named = _unit_named(field, value.unit, assets) if value.unit is not None else None
+    if value.unit is not None and named is not None and not named.fits(code):
+        return _other_unit(field, value.unit, code, named)
     amount = _NUMBER_FIELDS[field]
     if amount is None:
         return (

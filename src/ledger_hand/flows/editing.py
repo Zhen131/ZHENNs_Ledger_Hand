@@ -18,7 +18,10 @@ and the side), which part (a choice) and the new value (the user's words);
    trade. A value not taken, or one the trade already has, changes nothing,
    and the program says why. A new quantity, price or total that leaves
    the three out of step makes the program ask which of the other two
-   follows (``Choosing``).
+   follows (``Choosing``). A vague word for money with the new number
+   ("2美金") taken as the money the part is in now is said in a line of
+   its own, in the question and in the reply once it is sent
+   (``edit_words.vague_money_line``, 2026-11-28).
 4. Propose. A change sends the whole trade, every other part as the ledger
    holds it and the words it was recorded from untouched; a deletion sends
    its identifier. Both carry the sentence that asked for them, word for
@@ -86,6 +89,7 @@ from ledger_hand.assistant.new_values import (
     Unchanged,
     changed_trade,
     read_new_value,
+    vague_taken_as,
     with_fix,
 )
 from ledger_hand.assistant.picking import (
@@ -96,7 +100,7 @@ from ledger_hand.assistant.picking import (
     read_pick,
 )
 from ledger_hand.assistant.tools import ToolName
-from ledger_hand.core.ledger_records import LedgerTrade, TradeFacts, TradeFilter
+from ledger_hand.core.ledger_records import Asset, LedgerTrade, TradeFacts, TradeFilter
 from ledger_hand.core.proposals import TARGET_NOT_FOUND, CheckOutcome, TradeCheck
 from ledger_hand.core.trade import Amount
 from ledger_hand.flows.asking import ProgramWords, find_conditions
@@ -333,14 +337,36 @@ def _onto(
     if request.kind is EditKind.DELETE:
         return _proposed(trade, None, request, conditions, around.ledger)
     assert request.field is not None and request.value is not None
-    changed = changed_trade(request.field, request.value, trade.facts, around.ledger.list_assets())
+    assets = around.ledger.list_assets()
+    changed = changed_trade(request.field, request.value, trade.facts, assets)
     if isinstance(changed, NotTaken):
         return Edited(ending=EditEnding.TOLD, reply=changed.words, before=trade)
     if isinstance(changed, Unchanged):
         return Edited(ending=EditEnding.TOLD, reply=edit_words.NOTHING_TO_CHANGE, before=trade)
     if isinstance(changed, Fixes):
-        return _choosing(trade, changed, request, conditions)
-    return _proposed(trade, changed, request, conditions, around.ledger)
+        return _noted(_choosing(trade, changed, request, conditions), request, trade, assets)
+    return _noted(
+        _proposed(trade, changed, request, conditions, around.ledger), request, trade, assets
+    )
+
+
+def _noted(
+    edited: Edited, request: EditRequest, trade: LedgerTrade, assets: Sequence[Asset]
+) -> Edited:
+    """``edited`` with a line saying a vague word for money was taken as the part's money.
+
+    Said only when the change goes on: sent to the ledger, or waiting for
+    which amount follows. Example: the fee 1 USD changed to "2美金" ends
+    with '"美金" may mean USDT or the US dollar; it was taken as USD, ...'.
+    """
+    if edited.ending not in (EditEnding.SENT, EditEnding.CHOOSING):
+        return edited
+    assert request.field is not None and request.value is not None
+    taken = vague_taken_as(request.field, request.value, trade.facts, assets)
+    if taken is None:
+        return edited
+    line = edit_words.vague_money_line(taken, request.field)
+    return dataclasses.replace(edited, reply=f"{edited.reply}\n{line}")
 
 
 def _choosing(
@@ -453,7 +479,8 @@ def _chosen(waiting: Choosing, said: str, around: _Around) -> Edited:
         return Edited(ending=EditEnding.TOLD, reply=edit_words.GONE)
     request = waiting.request
     assert request.field is not None and request.value is not None
-    changed = changed_trade(request.field, request.value, trade.facts, around.ledger.list_assets())
+    assets = around.ledger.list_assets()
+    changed = changed_trade(request.field, request.value, trade.facts, assets)
     if not isinstance(changed, Fixes):
         # The trade changed under the question; it is taken as it stands now.
         return _onto(trade, request, waiting.conditions, around)
@@ -461,8 +488,11 @@ def _chosen(waiting: Choosing, said: str, around: _Around) -> Edited:
     fix = next((one for one in changed.fixes if one.follows is follows), None)
     if follows is None or fix is None:
         why = f"I could not tell which you mean from {said.strip()!r}."
-        return _choosing(trade, changed, request, waiting.conditions, why)
-    return _proposed(trade, with_fix(trade.facts, fix), request, waiting.conditions, around.ledger)
+        edited = _choosing(trade, changed, request, waiting.conditions, why)
+    else:
+        after = with_fix(trade.facts, fix)
+        edited = _proposed(trade, after, request, waiting.conditions, around.ledger)
+    return _noted(edited, request, trade, assets)
 
 
 def _failed(error: LedgerError) -> Edited:
