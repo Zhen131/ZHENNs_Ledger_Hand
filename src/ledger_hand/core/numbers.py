@@ -325,6 +325,11 @@ def per_one_readings(
     "一个65000一个" give nothing, and true; "65000" and "一BTC" give
     nothing, and false.
 
+    Only the cuts after the first and before the last few characters other
+    than spaces are tried, as many as the longest "a piece" holds: no other
+    cut can leave one, and a cell that copies a whole long passage is read
+    in time that grows no faster than its length.
+
     Why: the price of one share is often said "412.5美元一股" or "一个65000";
     the two ends are cut in one place, so that every caller reads them the
     same way (decided by the session that hands out the work, 2026-11-28).
@@ -333,8 +338,20 @@ def per_one_readings(
     pieces = tuple(counters)
     found: list[PerOneReading] = []
     said = is_per_one(text, pieces)
-    for cut in range(1, len(text)):
-        for per_one, rest_start, rest_end in ((text[:cut], cut, len(text)), (text[cut:], 0, cut)):
+    # The most characters other than spaces one "a piece" can hold.
+    counters_said = (len(word.casefold()) for word in (*_COUNTERS, *pieces) if word)
+    longest_lead = max(len(lead.strip()) for lead in _PER_ONE_LEADS)
+    longest = max(len(_EACH), longest_lead + max(counters_said, default=0))
+    marks = [place for place, character in enumerate(text) if not character.isspace()]
+    heads = {place + 1 for place in marks[:longest]}
+    tails = set(marks[-longest:])
+    for cut in sorted(cut for cut in heads | tails if 0 < cut < len(text)):
+        tries = []
+        if cut in heads:
+            tries.append((text[:cut], cut, len(text)))
+        if cut in tails:
+            tries.append((text[cut:], 0, cut))
+        for per_one, rest_start, rest_end in tries:
             if not is_per_one(per_one, pieces):
                 continue
             said = True
