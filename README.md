@@ -912,11 +912,12 @@ not asked: a cell not said is left empty, never 0 ("手续费" not said is an
 empty fee, not a fee of 0). A fee said to be none ("没有手续费", "免手续费",
 "no fee") is a fee of 0 in the money the trade is paid in, both cells
 marked assumed with the words quoted, seen on the ledger's page before
-Save. It is taken in two ways: when the model copies those words into
-that trade's fee, and, when the model leaves the fee empty, from the last
-clause of what was said, and only when the clause before it ends with one
-of the trade's own figures; when it is not taken, see
-`docs/known-gaps.md`, "The assistant: recording a trade". A cell said but wrong in itself (a price of 0,
+Save. It is taken when the model copies those words into that trade's
+fee, or, when the model leaves the fee empty, from the last clause of what
+was said, in some ways of saying it only (one trade, or "都没有手续费" for
+several); the whole rule, and when it is not taken, is in
+`docs/known-gaps.md`, "\"No fee\" is still left empty in some ways of
+saying it". A cell said but wrong in itself (a price of 0,
 a day after today, a fee not below the quantity bought in the same coin, a
 platform longer than the ledger takes) is left empty and marked
 suspicious with what was said and why; a quantity said in money ("用25U买了

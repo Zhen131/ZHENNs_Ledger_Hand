@@ -1064,11 +1064,13 @@ doubted with the user's own value (`Doubt`). One fee is filled in before
 that: for a trade the user said had no fee, `flows/recording._fees_said_none`
 sets the fee to 0 and its money to the trade's money, and both cells are
 marked assumed with the words quoted (`core/marks.py`). It takes the
-words in two ways: when the model copied them into that trade's fee, and,
-when the model left the fee empty, only from the last clause, when the
-clause right before it ends with one of the trade's own figures
-(`extraction/answer_phrase.said_right_after`); `card_record` itself
-still fills in no 0. `flows/proposing.py` turns
+words when the model copied them into that trade's fee, or, when the
+model left the fee empty, from the last clause, after a clause that ends
+with one of the trades' own figures
+(`extraction/answer_phrase.said_right_after`), for one trade, or for
+every trade with "都没有手续费" (the whole rule is in `docs/known-gaps.md`,
+"\"No fee\" is still left empty in some ways of saying it");
+`card_record` itself still fills in no 0. `flows/proposing.py` turns
 every record and card into a `core/trade_card.py` `TradeCard` (the cells
 of `TradeFacts`, the seven perhaps `None`), works out its marks
 (`marks_for`, or `card_marks` for a card), puts them through the guard

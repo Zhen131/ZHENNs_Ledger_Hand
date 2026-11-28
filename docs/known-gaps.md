@@ -111,8 +111,9 @@ the eight models measured on 2026-11-27 met the line of 80% then.
   taken in two ways: when the model copies the words into that trade's
   fee, whatever was said before them (a "no fee" said of a transfer too);
   and, when the model leaves the fee empty, from the last clause alone,
-  not a question, and only when the clause right before it ends with one
-  of the trade's own figures. Otherwise the fee goes empty, named in the
+  and only in some ways of saying it: one trade, or "都没有手续费" for
+  several, after a clause that ends with a trade's own figure. Otherwise
+  the fee goes empty, named in the
   reply, to be filled in on the ledger's page. The Record page still asks
   for the fee ("\"No fee\" is still left empty in some ways of saying it",
   "A \"no fee\" said of a transfer can still make the trade's fee 0" and
@@ -1578,10 +1579,20 @@ price said in the asset's own money (`flows/paid_apart.py`,
   model copies the price in number words ("两千六百 USDT"), any sentence:
   the price is then left empty, so no figure of the trade ends the clause.
   "手续费是零" and "好像没有手续费" are not read as "no fee" at all, copied
-  or not. A fee taken as 0 either way is always marked assumed, with the
-  words quoted, and seen on the ledger's page before Save. Why the clause
-  before must end with a figure: a "no fee" said after a transfer must not
-  be given to the trade (2026-11-28).
+  or not. With two trades or more in what was said, the program reads the
+  last clause only when it says "都没有手续费" or "全都没有手续费": then
+  every trade's empty fee is 0, unless one of the trades was said to have
+  a fee above 0, and then none is filled in. A lone "没有手续费" after two
+  trades fills in none: "……买了0.01个BTC，价格95000 USDT，又买了0.5个ETH，
+  价格2650 USDT，没有手续费" (invented) is sent with both fees empty, though
+  the clause before it ends with the second trade's price; said "都没有手续费",
+  both are 0. When the model copies the words into one trade's own fee,
+  that trade alone is 0. A fee taken as 0 any of these ways is always
+  marked assumed, with the words quoted, and seen on the ledger's page
+  before Save. Why the clause before must end with a figure: a "no fee"
+  said after a transfer must not be given to the trade; why a lone one
+  after two trades fills in none: it is not known which trade it is of
+  (2026-11-28). This is the whole rule; other pages point here.
 - **A "no fee" said of a transfer can still make the trade's fee 0.** Two
   ways. When the model copies "没有手续费" into the trade's fee, it is
   taken whatever it was said of: "……价格2600 USDT，然后转到了冷钱包，没有手续费"
