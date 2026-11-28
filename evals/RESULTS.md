@@ -10851,3 +10851,44 @@ Two changes in one chat, the second leaning on the first ("把9月25号那笔ADA
 平台改成Binance", then "再把9月25号那笔的备注改成 test"), the demo ledger,
 five runs each: the second changed only the note of t-03 to "test" five
 times of five before and five times of five after.
+
+## 2026-11-28: measures keep a hidden half to its totals, `qwen2.5:7b`
+
+Measured before and after on Windows 11, Ollama 0.40.16, `qwen2.5:7b`
+(fingerprint `845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`.
+Before is `52de7b2`; after is `4a6c72e`. Both work trees were clean but
+for the results files. Only the practice halves were run; no hidden half
+was run or read.
+
+The change touches only what a measure keeps of a run: what it writes,
+prints and leaves when it fails now goes through `evals/run_file.py`, and
+a hidden half keeps its conditions and totals alone. Nothing handed to the
+model changed, and a practice half's files and printout are the same, byte
+for byte, with stand-in models.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261128T173930Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261128T181205Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261128T173950Z-stocks-assistant-5.jsonl` | `run-20261128T181225Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 | `run-20261128T174012Z-edits-assistant-5.jsonl` | `run-20261128T181248Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261128T174021Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261128T181257Z-spoken-edits-practice-assistant-5.jsonl` |
+| `ask_run`, `spoken-asks-practice.json` | 3 of 6, none narrower or off | 3 of 6, none | `run-20261128T174023Z-spoken-asks-practice-assistant-5.jsonl` | `run-20261128T181259Z-spoken-asks-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261128T174027Z-cash-assistant-5.jsonl` | `run-20261128T181303Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | the same | `spoken-20261128T173806Z-…-r100-practice-…` | `spoken-20261128T181043Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | 4 / 2 / 5 (4) / 1 (0) / 1 / 1 (0); 46.2% (13) | `spoken-20261128T173839Z-…-r80-practice-…` | `spoken-20261128T181113Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261128T173905Z-…-r70-practice-…` | `spoken-20261128T181140Z-…-r70-practice-…` |
+
+Every sentence ended as before but two. R80-25's reply came back out of
+shape before (⑤, not sent) and was saved once its code was given after
+(①a); measured again with the code of `52de7b2`, it was saved as after,
+so the model, not this change, went another way. A-01 of the questions
+was answered by the program after the model's two missteps, where the
+model answered before; both were judged the same. The other differences
+are the model's words alone (R100-15, R80-03, R80-09, R80-11, R70-19; the
+steps of K13, N10, N11, E-01; the replies of A-03, K14 and twelve
+sentences of the cash set).
