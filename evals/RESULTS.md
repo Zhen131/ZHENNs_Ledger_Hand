@@ -10931,3 +10931,43 @@ Results files:
 `spoken-20261128T201212Z-spoken-r70-hidden-first-3-assistant-5.jsonl`,
 `run-20261128T201233Z-spoken-asks-hidden-assistant-5.jsonl`,
 `run-20261128T201242Z-spoken-edits-hidden-assistant-5.jsonl`.
+
+## 2026-11-29: a vague fee's money guessed only as the trade's own, `qwen2.5:7b`
+
+Measured before and after on Windows 11, Ollama 0.40.16, `qwen2.5:7b`
+(fingerprint `845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`.
+Before is `c00fc83`; after is `5a2412e`. Both work trees were clean but
+for the results files. Only the practice halves were run; no hidden half
+was run or read.
+
+The change: a vague word for the fee's money ("1美金") is taken from the
+ledger's last trade only when that is the trade's own money, settled as
+USDT or the US dollar; otherwise a card leaves the fee's money empty and
+marked suspicious. Asked about cash, the assistant reads the link's list
+of tools first.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261128T231718Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261128T234720Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261128T231737Z-stocks-assistant-5.jsonl` | `run-20261128T234739Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 13 of 17, 0 wrong (see below) | `run-20261128T231800Z-edits-assistant-5.jsonl` | `run-20261128T234802Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261128T231808Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261128T234810Z-spoken-edits-practice-assistant-5.jsonl` |
+| `ask_run`, `spoken-asks-practice.json` | 3 of 6, none narrower or off | 3 of 6, none narrower or off | `run-20261128T231810Z-spoken-asks-practice-assistant-5.jsonl` | `run-20261128T234812Z-spoken-asks-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261128T231815Z-cash-assistant-5.jsonl` | `run-20261128T234816Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | 6 / 0 / 1 (0) / 1 (1) / 6 / 0 (0); 46.2% (13) | `spoken-20261128T231602Z-…-r100-practice-…` | `spoken-20261128T234600Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | the same | `spoken-20261128T231632Z-…-r80-practice-…` | `spoken-20261128T234631Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261128T231656Z-…-r70-practice-…` | `spoken-20261128T234657Z-…-r70-practice-…` |
+
+Two sentences ended otherwise, and neither is this change's: R100-13
+was refused before ("quote_cannot_price", ⑤) and asked buy or sell
+after (④); N2 of `edits.json` was changed before and answered in words
+after, the model not calling the tool. Measured again with the code of
+`c00fc83` (in a work tree outside the repository, then removed), both
+ended as after: R100-13 asked, N2 answered in words. No sentence of these
+sets says a vague word for the fee's money beside a price with no money,
+or beside a trade paid in euros.
