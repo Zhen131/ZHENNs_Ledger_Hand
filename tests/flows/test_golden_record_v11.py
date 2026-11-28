@@ -5,7 +5,11 @@ entries made by this program's own code at version 11, and never changed
 afterwards: a trade recorded on the demo ledger, then a change of the
 platform of the ADA buy of 25 September and a deletion of that trade, on
 the invented book. Version 11 added "before" to a change's and a
-deletion's line of "trades": the trade as the ledger held it.
+deletion's line of "trades": the trade as the ledger held it, its note
+among them, and the note of the trade after a change.
+
+Remade once on 2026-11-28, before version 11 left its branch: the first
+file had no note, and no copy of it was kept anywhere else.
 
 - The file is still the bytes that were committed.
 - The change's and the deletion's "before" is the trade as it was.
@@ -34,7 +38,7 @@ EARLIER = [
     for number in range(1, 11)
 ]
 # The digest of the file as committed. A golden sample is never changed.
-GOLDEN_SHA256 = "a407552db09da07a944021fface0db58f73e7f8ec8157ac24028fc14db973bc3"
+GOLDEN_SHA256 = "79a5221dab1eefd74e3b688c9409564e75d4a3b3c5d6224a759855a52b05dd91"
 
 RECORDED = "2026年11月19号16点在Binance买了1个ETH，成交价2650 USDT，手续费1 USDT"
 CHANGED = "把9月25号那笔ADA的平台改成Binance"
@@ -51,6 +55,7 @@ ADA_BEFORE = {
     "fee": "0.64",
     "fee_asset": "ADA",
     "platform": "OKX",
+    "note": "small bet",
 }
 
 
@@ -106,6 +111,7 @@ def test_the_current_code_reads_every_entry_of_version_eleven() -> None:
     assert "before" not in recorded
     (changed,) = entries[1]["trades"]
     assert (changed["kind"], changed["trade"], changed["platform"]) == ("change", "t-03", "Binance")
+    assert changed["note"] == "small bet"
     assert changed["before"] == ADA_BEFORE
     (deleted,) = entries[2]["trades"]
     assert deleted == {"kind": "delete", "trade": "t-03", "before": ADA_BEFORE}

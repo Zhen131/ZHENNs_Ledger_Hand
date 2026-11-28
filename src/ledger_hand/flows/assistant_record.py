@@ -10,7 +10,7 @@ it, when one was asked), each tool the model asked for with its
 arguments as given (those dropped among them), a short piece of what was
 handed back, the failures and their codes, the trades proposed (for a
 change, the trade as it is after and as it was before; for a deletion, the
-trade deleted as it was), each trade not sent and why, the kinds of
+trade deleted as it was; each with its note), each trade not sent and why, the kinds of
 reminder said, each trade sent with its proposal and how it stood when
 sent (or why the ledger turned it down), each name of an asset handed to the model to pick from the
 ledger's list when recording began (what it was, the words and the code
@@ -131,9 +131,10 @@ from ledger_hand.ports import LedgerError, ModelError
 # never changed. Entries of versions 1 to 9 are still read as they are.
 # Version 11 (2026-11-28) added "before" to a change's and a deletion's line
 # of "trades": the trade as the ledger held it, each cell as text, as the
-# other cells are written. Until then the trade before a change, and the
-# trade deleted, were kept only in the reply's words, which no longer list
-# them. A new name inside "trades", so a new version, as version 10's golden
+# other cells are written, and "note" to it and to the trade after a change.
+# Until then the trade before a change, and the trade deleted, its note
+# among them, were kept only in the reply's words, which no longer list
+# them. New names inside "trades", so a new version, as version 10's golden
 # sample is committed and never changed. Entries of versions 1 to 10 are
 # still read as they are.
 RECORD_VERSION = 11
@@ -367,15 +368,22 @@ def _trades(said: Said) -> list[dict[str, Any]]:
     if edited is not None and edited.sent is not None:
         change: dict[str, Any] = {"kind": edited.sent.kind.value, "trade": edited.sent.trade}
         if edited.after is not None:
-            change.update(_facts(edited.after))
+            change.update(_facts(edited.after, with_note=True))
         before = edited.before
-        change["before"] = _facts(before.facts) if before is not None else None
+        change["before"] = _facts(before.facts, with_note=True) if before is not None else None
         kept.append(change)
     return kept
 
 
-def _facts(facts: TradeFacts | TradeCard) -> dict[str, str | None]:
-    """A trade proposed, each cell as text; a cell a card left empty is ``None`` (null)."""
+def _facts(facts: TradeFacts | TradeCard, *, with_note: bool = False) -> dict[str, str | None]:
+    """A trade, each cell as text; a cell a card left empty is ``None`` (null).
+
+    ``with_note`` adds its note, as text ("" for none): a change's trade
+    before and after, and a trade deleted, keep it, since the reply that
+    once listed it no longer does (2026-11-28). A trade recorded never had
+    it in the record nor in its reply, and keeps the names it has had since
+    version 1, which the golden samples of versions 2 to 4 hold.
+    """
     occurred = facts.occurred
     when: str | None = None
     if occurred is not None:
@@ -392,6 +400,7 @@ def _facts(facts: TradeFacts | TradeCard) -> dict[str, str | None]:
         "fee": _maybe(facts.fee),
         "fee_asset": facts.fee_asset,
         "platform": facts.platform,
+        **({"note": facts.note} if with_note else {}),
     }
 
 

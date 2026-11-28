@@ -368,7 +368,9 @@ def test_a_change_keeps_the_trade_after_and_before() -> None:
         "fee": "0.64",
         "fee_asset": "ADA",
         "platform": "OKX",
+        "note": "small bet",
     }
+    assert change["note"] == "small bet"
     assert list(change)[-1] == "before"
 
 
@@ -388,3 +390,40 @@ def test_a_deletion_keeps_the_trade_deleted() -> None:
         "0.2931",
         "OKX",
     )
+
+
+def test_a_change_of_the_note_keeps_the_old_note_and_the_new() -> None:
+    from tests.flows.test_editing import talk, update
+
+    (said,), _, _ = talk(
+        "把9月25号那笔ADA的备注改成hello",
+        steps=[update(period="9月25号", asset="ADA", field="note", new_value="hello")],
+    )
+
+    entry = entry_for(said, words="把9月25号那笔ADA的备注改成hello", at=INVENTED_NOW, model=MODEL)
+
+    (change,) = entry["trades"]
+    assert (change["kind"], change["note"], change["before"]["note"]) == (
+        "change",
+        "hello",
+        "small bet",
+    )
+
+
+def test_a_deletion_keeps_the_note_of_the_trade_deleted() -> None:
+    from tests.flows.test_editing import delete, talk
+
+    (said,), _, _ = talk("把9月25号那笔ADA删掉", steps=[delete(period="9月25号", asset="ADA")])
+
+    entry = entry_for(said, words="把9月25号那笔ADA删掉", at=INVENTED_NOW, model=MODEL)
+
+    (deletion,) = entry["trades"]
+    assert deletion["before"]["note"] == "small bet"
+    assert "note" not in deletion
+
+
+def test_a_trade_recorded_keeps_the_names_it_always_had() -> None:
+    entry = an_entry()
+
+    (trade,) = entry["trades"]
+    assert "note" not in trade
