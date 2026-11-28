@@ -5,9 +5,13 @@ That holds only while every measure goes through that one place, so this
 gate reads the source of ``evals/*.py`` and checks four rules:
 
 1. the five measures that can run a hidden half (``KEEPERS``) never open,
-   write or print anything themselves: ``run_file`` does;
-2. a measure (a module with ``main``) that imports a reader of a set that
-   can be a hidden half is one of the five;
+   write or print anything themselves, nor so much as name a function that
+   writes (``Path.write_text`` kept under another name is caught too):
+   ``run_file`` does;
+2. a measure (a module with ``main``) that reaches a reader of a set that
+   can be a hidden half is one of the five, however it reaches it: by
+   name (``from evals.spoken_set import load_spoken_set``), or through its
+   module (``import evals.spoken_set as ss`` and ``ss.load_spoken_set``);
 3. a measure that takes a set file on the command line (``--set`` with no
    fixed choices) asks ``run_file`` before reading it: one of the five
    asks ``is_locked``, any other ``refuses_locked``;
@@ -33,8 +37,11 @@ EVALS = Path(__file__).resolve().parents[2] / "evals"
 KEEPERS = frozenset({"spoken_run", "ask_run", "edit_run", "name_run", "name_table_run"})
 # The readers of the sets that can be a hidden half.
 READERS = frozenset({"load_spoken_set", "load_ask_set", "load_edit_set", "load_name_set"})
-# What a measure may not call to write or print on its own.
-WRITERS = frozenset({"open", "write_text", "write_bytes", "write"})
+# The modules those readers live in.
+SET_MODULES = frozenset({"spoken_set", "ask_set", "edit_set", "name_set"})
+# What a measure may not call, or name, to write or print on its own.
+WRITERS = frozenset({"open", "write_text", "write_bytes", "write", "writelines", "dump"})
+PRINTERS = frozenset({"print", "open"})
 
 
 def _modules() -> Iterator[tuple[str, ast.Module]]:
@@ -58,13 +65,35 @@ def _called(tree: ast.Module) -> set[str]:
     return names
 
 
-def _imported(tree: ast.Module) -> set[str]:
-    return {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-        for alias in node.names
-    }
+def _writes(tree: ast.Module) -> set[str]:
+    """Every writer ``tree`` names: an attribute among ``WRITERS``, or ``print`` or ``open``."""
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in WRITERS:
+            names.add(node.attr)
+        elif isinstance(node, ast.Name) and node.id in PRINTERS:
+            names.add(node.id)
+    return names
+
+
+def _reaches_a_reader(tree: ast.Module) -> bool:
+    """Whether ``tree`` reaches a reader of a set that can be hidden, by name or by its module."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = (node.module or "").removeprefix("evals.")
+            names = {alias.name for alias in node.names}
+            if (
+                names & READERS
+                or module in SET_MODULES
+                or (module == "evals" and names & SET_MODULES)
+            ):
+                return True
+        elif isinstance(node, ast.Import):
+            if any(alias.name.removeprefix("evals.") in SET_MODULES for alias in node.names):
+                return True
+        elif isinstance(node, ast.Attribute) and node.attr in READERS:
+            return True
+    return False
 
 
 def _takes_a_set_file(tree: ast.Module) -> bool:
@@ -102,7 +131,7 @@ def test_the_five_measures_write_and_print_only_through_run_file() -> None:
         f"{name} calls {call}"
         for name, tree in _modules()
         if name in KEEPERS
-        for call in sorted(_called(tree) & (WRITERS | {"print"}))
+        for call in sorted(_writes(tree))
     ]
     _fail("a measure that can run a hidden half writes or prints through run_file", broken)
 
@@ -111,7 +140,7 @@ def test_a_measure_reading_a_set_that_can_be_hidden_is_one_of_the_five() -> None
     broken = [
         name
         for name, tree in _modules()
-        if _has_main(tree) and _imported(tree) & READERS and name not in KEEPERS
+        if _has_main(tree) and _reaches_a_reader(tree) and name not in KEEPERS
     ]
     _fail("a measure reading a set that can be hidden keeps its run through run_file", broken)
 
