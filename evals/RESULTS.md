@@ -10763,3 +10763,44 @@ USDT转到冷钱包，没有手续费" no longer fills in 0. The two tiers again
 The same as after the first review, sentence by sentence: R80-09, R80-03
 and R80-11 keep their fee of 0 (their clauses before end "一股是69.75美金",
 "一股239.71美金", "一股440.74美金"); R100-09 stays empty, as then.
+
+## 2026-11-28: numbers said and not used, and a price said with "a piece", `qwen2.5:7b`
+
+Measured before and after on Windows 11, Ollama 0.40.16, `qwen2.5:7b`
+(fingerprint `845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`.
+Before is `fd3d224`; after is `db705c5`. Both work trees were clean but
+for the results files. Only the practice halves were run; no hidden half
+was run or read.
+
+The change: the reminder of the numbers no trade used no longer names the
+"一" of "一共" nor that of an "a piece" right beside a read price
+("一个65000", "412.5美元一股"); a quantity, price or total that is not read
+no longer counts its numbers as used, so they are named; and a price
+cell said with "a piece" is read as the price of one, or left empty when
+it reads two ways ("30万一个").
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261128T131653Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261128T140148Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261128T131712Z-stocks-assistant-5.jsonl` | `run-20261128T140207Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 | `run-20261128T131734Z-edits-assistant-5.jsonl` | `run-20261128T140230Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261128T131743Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261128T140238Z-spoken-edits-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261128T131745Z-cash-assistant-5.jsonl` | `run-20261128T140240Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | the same | `spoken-20261128T131537Z-…-r100-practice-…` | `spoken-20261128T140033Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | the same | `spoken-20261128T131607Z-…-r80-practice-…` | `spoken-20261128T140103Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261128T131631Z-…-r70-practice-…` | `spoken-20261128T140126Z-…-r70-practice-…` |
+
+Every sentence ended as before. Only the replies' reminder of the numbers
+no trade used changed: R100-07, R100-09, R80-09 and the like keep the
+"一" of "一股是…" or "落在一股…"; R70-01 and R70-17 lose the "一" of
+"一共", and R80-03 and R80-11 that of "一股" right before their prices;
+R70-05, the one ③ of r70,
+now names "150" (its "150美金" copied as the total was not read), so "3
+with a passage reminder" for r70 went from 0 to 1. In the cash set, P3's
+reply no longer names the "一" of "100美元一股"; P2's question was worded
+otherwise by the model ("What is the fee" / "what was the fee").
