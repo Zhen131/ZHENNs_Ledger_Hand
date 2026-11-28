@@ -497,7 +497,8 @@ _SAYS_GUESSES = frozenset({RecordEnding.SENT, RecordEnding.PARTLY_SENT, RecordEn
 
 # The kinds of reminder the assistant says once recording ends: every kind
 # the Record page says, for now. Take a kind off this list to stop saying
-# it, for example the numbers no trade used, which a share's "一股" raises.
+# it, for example the numbers no trade used, which a "一" such as that of
+# "一股是69.75美金" or "再买一个65000" still raises.
 SPOKEN_REMINDERS: frozenset[IssueKind] = REMINDER_KINDS
 
 # The endings after which the reminders are said: a proposal was sent,

@@ -69,8 +69,10 @@ def without_ending_zeros(value: Decimal) -> Decimal:
     10000000000000000000000000000.
 
     It works to ``WORKING_PRECISION`` (150) digits, as every calculation
-    here does: a value with more digits raises ``InvalidOperation``. The
-    product of two figures the ledger holds has at most 80.
+    here does: a value whose whole part has more than 150 digits raises
+    ``InvalidOperation`` (1E+150 does, 1E+149 does not); any other value is
+    first rounded to 150 significant digits. The product of two figures
+    the ledger holds has at most 80.
 
     Why: written with Python's default 28 digits, a whole number of 29
     digits or more raised, and a trade with such a product was not sent at
@@ -87,6 +89,7 @@ def written(value: Decimal) -> str:
     """``value`` written out in full, with no exponent and no zeros at its end. 1.0860 -> 1.086.
 
     It raises ``InvalidOperation`` only as ``without_ending_zeros`` does, for
-    a value of more than 150 digits.
+    a value whose whole part has more than 150 digits; any other value is
+    first rounded to 150 significant digits.
     """
     return format(without_ending_zeros(value), "f")

@@ -52,7 +52,7 @@ The ledger lets a coin and a stock share one code. Neither of two such
 assets goes into the table, so that none is picked for the user; which
 two they are is kept (``same_codes``, ``SameCode``), and whatever said
 names that code is neither recorded nor looked up: the program names both
-and asks nothing of the ledger. (68B2, part 10, 2026-11-25.)
+and asks nothing of the ledger. (Decided on 2026-11-25.)
 
 ``table_of`` gives ``None`` when the ledger prices trades in no money at
 all: nothing could be recorded then.
@@ -60,9 +60,16 @@ all: nothing could be recorded then.
 This module reads no clock and asks nothing of the ledger: the list is
 handed in.
 
-The words for money (``SPOKEN_MONEYS``) are written here once, and only
-here: every other module that tells a word for money takes them from here
-(``words_naming``), each word with the codes it may name.
+The assistant's words for money (``SPOKEN_MONEYS``) are written here once.
+Recording and changing a trade read them through the ``AssetTable`` that
+``table_of`` makes; the question about cash takes them through
+``SPOKEN_MONEYS`` (``core/money_asks.py``) and ``words_naming``
+(``core/cash_words.py``); ``core/stock_names.py`` reads ``MONEY_WORDS``
+and ``VAGUE_MONEY_WORDS`` to keep out an asset named like a money.
+
+Two lists are not from here: the Record page's words that all mean USDT
+(``core/coins.USDT_WORDS``), and the units the tidying of spoken words
+knows (``core/spoken_text.py``, "美金", "美元", "刀" among them).
 
 Names defined here: ``MONEY_WORDS``, ``VAGUE_MONEY_WORDS``,
 ``VAGUE_MONEY_CODES``, ``SPOKEN_MONEYS``, ``words_naming``, ``SHARE_UNITS``,
