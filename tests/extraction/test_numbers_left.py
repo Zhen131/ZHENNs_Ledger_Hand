@@ -1,8 +1,9 @@
 """Tests of the numbers left over: which numbers of a passage no trade used.
 
 Each test plays one reply of the model with the scripted model and reads the
-one issue that lists the numbers no trade used. Every passage and reply is
-invented.
+one issue that lists the numbers no trade used. The passages are invented,
+or taken from the practice half of the spoken sets and the walk-throughs;
+every reply is written by hand, as the model copied it there.
 """
 
 from __future__ import annotations
@@ -79,3 +80,863 @@ def test_the_numbers_of_an_unread_time_still_count_as_used() -> None:
     cells = row(side="buy", coin="ETH", quantity="0.5 个 ETH", time="大概 9 点多")
 
     assert left(passage, cells) == ()
+
+
+# --- "一" that is no number said: "一共", and "a piece" beside a read price ---
+
+BUILT = BUILT_IN_ASSETS
+
+# Each case: a name, the passage, the cells of each row the model hands back,
+# the asset table, and the numbers left over. Better one reminder too many
+# than a number said and lost: every "一" that may be a number stays listed.
+CASES = [
+    (
+        "W04",
+        "2026年11月20号11点在Binance买了0.1个BTC，一个65000，一共花了6000 USDT，手续费1 USDT",
+        [
+            {
+                "side": "buy",
+                "coin": "BTC",
+                "quantity": "0.1个BTC",
+                "price": "65000",
+                "total": "6000 USDT",
+                "fee": "1 USDT",
+                "time": "2026年11月20号11点",
+                "platform": "Binance",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "W05",
+        "2026年11月20号15点在OKX卖了5个ETH，一个2700，一共收了12000 USDT，手续费1 USDT",
+        [
+            {
+                "side": "sell",
+                "coin": "ETH",
+                "quantity": "5个ETH",
+                "price": "2700",
+                "total": "12000 USDT",
+                "fee": "1 USDT",
+                "time": "2026年11月20号15点",
+                "platform": "OKX",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "W06",
+        "2026年11月21号15点30分在IBKR花了130欧元买了2股KO，一股70.5美元，换汇费0.2欧元",
+        [
+            {
+                "side": "buy",
+                "coin": "KO",
+                "quantity": "2股",
+                "price": "70.5美元",
+                "total": "130欧元",
+                "fee": "0.2欧元",
+                "time": "2026年11月21号15点30分",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "W07",
+        "2026年11月21号16点在IBKR花了100欧元买了2股KO，一股70美元，换汇费0.2欧元",
+        [
+            {
+                "side": "buy",
+                "coin": "KO",
+                "quantity": "2股",
+                "price": "70美元",
+                "total": "100欧元",
+                "fee": "0.2欧元",
+                "time": "2026年11月21号16点",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "W08",
+        "2026年11月24号10点在IBKR买了1股KO，一股70美金，手续费1美金",
+        [
+            {
+                "side": "buy",
+                "coin": "KO",
+                "quantity": "1股",
+                "price": "70美金",
+                "fee": "1美金",
+                "time": "2026年11月24号10点",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "W09",
+        "2026年11月24号15点30分在IBKR买了1.5股MSFT，412.5美元一股，没有手续费",
+        [
+            {
+                "side": "buy",
+                "coin": "MSFT",
+                "quantity": "1.5股",
+                "price": "412.5美元",
+                "time": "2026年11月24号15点30分",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "W10",
+        "2026年11月25号10点在IBKR买了1股MSFT，410美元一股，手续费1美元",
+        [
+            {
+                "side": "buy",
+                "coin": "MSFT",
+                "quantity": "1股",
+                "price": "410美元",
+                "fee": "1美元",
+                "time": "2026年11月25号10点",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "T1",
+        "2026年11月25号15点在IBKR买了1股MSFT，412美元一股，手续费1美元",
+        [
+            {
+                "side": "buy",
+                "coin": "MSFT",
+                "quantity": "1股",
+                "price": "412美元",
+                "fee": "1美元",
+                "time": "2026年11月25号15点",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "T3",
+        "2026年11月25号16点在IBKR买了1股MSFT，415美元一股，又买了2股INTC，24美元一股，手续费都是1美元",
+        [
+            {
+                "side": "buy",
+                "coin": "MSFT",
+                "quantity": "1股",
+                "price": "415美元",
+                "fee": "1美元",
+                "time": "2026年11月25号16点",
+                "platform": "IBKR",
+            },
+            {
+                "side": "buy",
+                "coin": "INTC",
+                "quantity": "2股",
+                "price": "24美元",
+                "fee": "1美元",
+                "time": "2026年11月25号16点",
+                "platform": "IBKR",
+            },
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "T3-one-row",
+        "2026年11月25号16点在IBKR买了1股MSFT，415美元一股，又买了2股INTC，24美元一股，手续费都是1美元",
+        [
+            {
+                "side": "buy",
+                "coin": "MSFT",
+                "quantity": "1股",
+                "price": "415美元",
+                "fee": "1美元",
+                "time": "2026年11月25号16点",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        ("2", "24", "一"),
+    ),
+    (
+        "Y1",
+        "2026年11月20号11点在Binance买了0.1个BTC，一个65000，一共6000 USDT，手续费5 USDT",
+        [
+            {
+                "side": "buy",
+                "coin": "BTC",
+                "quantity": "0.1个BTC",
+                "price": "一个65000",
+                "total": "6000 USDT",
+                "fee": "5 USDT",
+                "time": "2026年11月20号11点",
+                "platform": "Binance",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "Y2",
+        "2026年11月20号11点在Binance买了0.1个BTC，一个65000，一共花了6000 USDT，手续费5 USDT",
+        [
+            {
+                "side": "buy",
+                "coin": "BTC",
+                "quantity": "0.1个BTC",
+                "price": "65000",
+                "total": "6000 USDT",
+                "fee": "5 USDT",
+                "time": "2026年11月20号11点",
+                "platform": "Binance",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "B1",
+        "2026年11月20号15点30分在IBKR花了150欧元买了2股 KO，一股54美元",
+        [
+            {
+                "side": "buy",
+                "coin": "KO",
+                "quantity": "2股",
+                "price": "54美元",
+                "time": "2026年11月20号15点30分",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        ("150",),
+    ),
+    (
+        "B2",
+        "2026年11月20号15点30分在IBKR花了128欧元买了2股KO，合139美元，换汇费0.19欧元",
+        [
+            {
+                "side": "buy",
+                "coin": "KO",
+                "quantity": "2股",
+                "price": "139美元",
+                "fee": "0.19欧元",
+                "time": "2026年11月20号15点30分",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        ("128",),
+    ),
+    (
+        "B3",
+        "2026年11月20号15点30分在IBKR花了128欧元（约139美元）买了2股KO，一股69.5美元",
+        [
+            {
+                "side": "buy",
+                "coin": "KO",
+                "quantity": "2股",
+                "price": "69.5美元",
+                "total": "128欧元（约139美元）",
+                "time": "2026年11月20号15点30分",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        ("128", "139"),
+    ),
+    (
+        "B4",
+        "2026年11月20号15点30分在IBKR花了150欧元买了2股 KO，一股54美元，换汇费0.2欧元",
+        [
+            {
+                "side": "buy",
+                "coin": "KO",
+                "quantity": "2股",
+                "price": "54美元",
+                "total": "150欧元",
+                "fee": "0.2欧元",
+                "time": "2026年11月20号15点30分",
+                "platform": "IBKR",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "R100-07",
+        (
+            "可口可乐我在2026年的10月6号的晚上20点02分还花了0.46欧买了"
+            "0.0061629股。当时的股价是落在一股81.13美金。但是我花的是欧"
+            "元啊，请注意。然后好像有一个 FX fee，这个好像是汇率转换的费用，是"
+            "0.01欧元。"
+        ),
+        [
+            {
+                "side": "buy",
+                "coin": "可口可乐",
+                "quantity": "0.0061629股",
+                "price": "81.13美金",
+                "total": "0.46欧",
+                "fee": "0.01欧元",
+                "time": "2026年的10月6号的晚上20点02分",
+            }
+        ],
+        EURO,
+        ("一", "一"),
+    ),
+    (
+        "R100-09",
+        (
+            "我买了微软，应该是花了100美金买了0.2754311股微软的股票。在2"
+            "026年的11月5号的下午14点05分，布达佩斯时间。然后一股当时呢是4"
+            "32.05美金。我相当于是买了0.2314547。然后没有手续费。"
+        ),
+        [
+            {
+                "side": "buy",
+                "coin": "微软",
+                "quantity": "0.2754311股微软的股票",
+                "price": "432.05美金",
+                "total": "100美金",
+                "time": "2026年的11月5号的下午14点05分",
+            }
+        ],
+        EURO,
+        ("0.2754311", "一", "0.2314547"),
+    ),
+    (
+        "R80-09",
+        "我在2026年10月16号下午17点09分，布达佩斯时间，花了250美金买了3.5842294股可口可乐的股票，一股是69.75美金，没有手续费。",
+        [
+            {
+                "side": "buy",
+                "coin": "可口可乐",
+                "quantity": "3.5842294股",
+                "price": "69.75美金",
+                "total": "250美金",
+                "time": "2026年10月16号下午17点09分",
+            }
+        ],
+        EURO,
+        ("一",),
+    ),
+    (
+        "R70-01",
+        "2026年11月13日11:35在OKX买入0.1125 SOL，一共花了20 USDT，手续费0。",
+        [
+            {
+                "side": "buy",
+                "coin": "SOL",
+                "quantity": "0.1125 SOL",
+                "total": "20 USDT",
+                "fee": "0",
+                "time": "2026年11月13日11:35",
+                "platform": "OKX",
+            }
+        ],
+        EURO,
+        (),
+    ),
+    (
+        "f04",
+        "前天卖了 3 个 ETH，2380一个，手续费 2.1U，Bybit 上卖的，那会儿大饼才 6 万出头",
+        [
+            {
+                "side": "sell",
+                "coin": "ETH",
+                "quantity": "3 个 ETH",
+                "price": "2380",
+                "fee": "2.1U",
+                "time": "前天",
+                "platform": "Bybit",
+            }
+        ],
+        BUILT,
+        ("6",),
+    ),
+    (
+        "f09",
+        "今天早上 7 点半买了 1.5 k 个 XRP，0.59 一个，手续费 0",
+        [
+            {
+                "side": "buy",
+                "coin": "XRP",
+                "quantity": "1.5 k 个 XRP",
+                "price": "0.59",
+                "fee": "0",
+                "time": "今天早上 7 点半",
+            }
+        ],
+        BUILT,
+        ("1.5", "一"),
+    ),
+    (
+        "c01",
+        "买了一个BTC，价格65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "一个BTC", "price": "65000"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c02",
+        "买了一个BTC，价格65000",
+        [{"side": "buy", "coin": "BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c03",
+        "买了0.2个BTC，一共花了一万",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.2个BTC", "total": "一万"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c04",
+        "买了0.2个BTC，一共花了一万",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.2个BTC"}],
+        BUILT,
+        ("一万",),
+    ),
+    (
+        "c05",
+        "MSFT一股都没卖，又买了2股KO，70美元一股",
+        [{"side": "buy", "coin": "KO", "quantity": "2股", "price": "70美元"}],
+        EURO,
+        ("一",),
+    ),
+    (
+        "c06",
+        "买了一些BTC，65000一个",
+        [{"side": "buy", "coin": "BTC", "price": "65000"}],
+        BUILT,
+        ("一", "一"),
+    ),
+    (
+        "c07",
+        "第一笔买了0.1个BTC，65000一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c08",
+        "2026年一月一号买了0.1个BTC，价格65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("2026", "一", "一"),
+    ),
+    (
+        "c09",
+        "2026年一月一号买了0.1个BTC，价格65000",
+        [
+            {
+                "side": "buy",
+                "coin": "BTC",
+                "quantity": "0.1个BTC",
+                "price": "65000",
+                "time": "2026年一月一号",
+            }
+        ],
+        BUILT,
+        (),
+    ),
+    (
+        "c10",
+        "十一点买了0.1个BTC，价格65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("十一",),
+    ),
+    (
+        "c11",
+        "买了一百一十个ADA，0.5一个",
+        [{"side": "buy", "coin": "ADA", "quantity": "一百一十个ADA", "price": "0.5"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c12",
+        "卖了一半BTC，价格65000",
+        [{"side": "sell", "coin": "BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c13",
+        "买了一点五个ETH，2650一个",
+        [{"side": "buy", "coin": "ETH", "quantity": "一点五个ETH", "price": "2650"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c14",
+        "买了一 BTC，价格65000",
+        [{"side": "buy", "coin": "BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    ("c15", "再买一个，65000", [{"side": "buy", "coin": "BTC", "price": "65000"}], BUILT, ("一",)),
+    ("c16", "BTC再买一个65000", [{"side": "buy", "coin": "BTC", "price": "65000"}], BUILT, ("一",)),
+    (
+        "c17",
+        "BTC再买一个65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "一个", "price": "65000"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c18",
+        "买了一个BTC，一个65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "一个BTC", "price": "65000"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c19",
+        "一个65000，买了一个BTC",
+        [{"side": "buy", "coin": "BTC", "quantity": "一个BTC", "price": "65000"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c20",
+        "买了0.1个BTC，一个65000，又买了一个ETH，一个3000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("一", "一", "3000"),
+    ),
+    (
+        "c21",
+        "买了0.1个BTC，一个65000，又买了一个ETH，一个3000",
+        [
+            {"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"},
+            {"side": "buy", "coin": "ETH", "quantity": "一个ETH", "price": "3000"},
+        ],
+        BUILT,
+        (),
+    ),
+    (
+        "c22",
+        "买了0.1个BTC，一个是65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c23",
+        "买了0.1个BTC 一个 65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c24",
+        "买了0.1个BTC，65000一个，一个转到冷钱包",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c25",
+        "买了0.1个BTC，65000一个一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("一", "一"),
+    ),
+    (
+        "c26",
+        "买了0.2个BTC，一 共花了13000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.2个BTC", "total": "13000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c27",
+        "唯一一笔：买了0.2个BTC，价格65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.2个BTC", "price": "65000"}],
+        BUILT,
+        ("一一",),
+    ),
+    ("c28", "买了BTC，一共65000", [{"side": "buy", "coin": "BTC", "total": "65000"}], BUILT, ()),
+    (
+        "c29",
+        "BTC再买一个65000",
+        [{"side": "buy", "coin": "BTC", "price": "一个65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c30",
+        "买了0.1个BTC，一BTC 65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c31",
+        "买了0.1个BTC，每个65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c32",
+        "买了2股XYZ，70一股",
+        [{"side": "buy", "coin": "XYZ", "quantity": "2股", "price": "70"}],
+        BUILT,
+        ("2", "70一"),
+    ),
+    (
+        "c33",
+        "2026年11月24号15点30分在IBKR买了1.5股MSFT，412.5美元一股",
+        [{"side": "buy", "coin": "MSFT", "quantity": "1.5股", "price": "412.5"}],
+        EURO,
+        ("2026", "11", "24", "15点30"),
+    ),
+    (
+        "c34",
+        "2026年11月24号15点30分在IBKR买了1.5股MSFT，412.5美元一股",
+        [{"side": "buy", "coin": "MSFT", "quantity": "1.5股", "price": "412.5美元一股"}],
+        EURO,
+        ("2026", "11", "24", "15点30"),
+    ),
+    (
+        "c35",
+        "买了0.1个BTC，一个65000左右",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "一个65000左右"}],
+        BUILT,
+        ("一", "65000"),
+    ),
+    (
+        "c36",
+        "买了0.1个BTC，一个65000一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "一个65000一个"}],
+        BUILT,
+        ("一", "65000", "一"),
+    ),
+    (
+        "c37",
+        "卖了5个ETH，一个2700，一共收了12000 USDT",
+        [
+            {
+                "side": "sell",
+                "coin": "ETH",
+                "quantity": "5个ETH",
+                "price": "一个2700",
+                "total": "12000 USDT",
+            }
+        ],
+        BUILT,
+        (),
+    ),
+    (
+        "c38",
+        "大概 9 点多买了 1,5 个 ETH",
+        [{"side": "buy", "coin": "ETH", "quantity": "1,5 个 ETH", "time": "大概 9 点多"}],
+        BUILT,
+        ("1,5",),
+    ),
+    (
+        "c39",
+        "买了0.1个BTC，价格65000，手续费1块多",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000", "fee": "1块多"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c40",
+        "买了0.1个BTC，价格65000，零手续费",
+        [
+            {
+                "side": "buy",
+                "coin": "BTC",
+                "quantity": "0.1个BTC",
+                "price": "65000",
+                "fee": "零手续费",
+            }
+        ],
+        BUILT,
+        (),
+    ),
+    (
+        "c41",
+        "买了0.5个BTC，再买一个65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c42",
+        "买了0.5个BTC，卖了一个65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c43",
+        "BTC买了0.5个，后来又买了一个65000的",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c44",
+        "买了2股KO，又买了一股70美元的",
+        [{"side": "buy", "coin": "KO", "quantity": "2股", "price": "70美元"}],
+        EURO,
+        ("一",),
+    ),
+    (
+        "c45",
+        "买了2股KO又买一股，70美元一股",
+        [{"side": "buy", "coin": "KO", "quantity": "2股", "price": "70美元"}],
+        EURO,
+        ("一",),
+    ),
+    (
+        "c46",
+        "买了0.5个BTC再买一个，65000一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c47",
+        "买了0.5个BTC，65000一个再买一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一", "一"),
+    ),
+    (
+        "c48",
+        "买了0.5个BTC和一个ETH，65000一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c49",
+        "0.5个BTC买的，一个65000，另外一个65000卖了",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一", "65000"),
+    ),
+    (
+        "c50",
+        "买了0.5个BTC 一个65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c51",
+        "昨天买了0.5个BTC，今天卖了一个，65000一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.5个BTC", "price": "65000"}],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "c52",
+        "一共一个BTC，65000一个",
+        [{"side": "buy", "coin": "BTC", "quantity": "一个BTC", "price": "65000"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c53",
+        "一共买了一个BTC，一个65000",
+        [{"side": "buy", "coin": "BTC", "price": "65000"}],
+        BUILT,
+        ("一", "一"),
+    ),
+    (
+        "c54",
+        "买了2股KO，一美元一股",
+        [{"side": "buy", "coin": "KO", "quantity": "2股", "price": "一美元"}],
+        EURO,
+        (),
+    ),
+    (
+        "c55",
+        "买了100个DOGE，一U一个",
+        [{"side": "buy", "coin": "DOGE", "quantity": "100个DOGE", "price": "一U"}],
+        BUILT,
+        (),
+    ),
+    (
+        "c56",
+        "一共两笔，一共花了一万，买了0.1个BTC，一个65000",
+        [{"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"}],
+        BUILT,
+        ("两", "一万"),
+    ),
+    (
+        "j6-two",
+        "买了0.1个BTC，一个65000，又买了ETH，一个3000",
+        [
+            {"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"},
+            {"side": "buy", "coin": "ETH", "price": "3000"},
+        ],
+        BUILT,
+        ("一",),
+    ),
+    (
+        "j6-two-b",
+        "买了ETH，一个3000，又买了0.1个BTC，一个65000",
+        [
+            {"side": "buy", "coin": "ETH", "price": "3000"},
+            {"side": "buy", "coin": "BTC", "quantity": "0.1个BTC", "price": "65000"},
+        ],
+        BUILT,
+        ("一",),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "passage", "rows", "assets", "expected"), CASES, ids=[case[0] for case in CASES]
+)
+def test_only_the_one_of_altogether_or_of_a_piece_beside_a_read_price_is_left_out(
+    name: str,
+    passage: str,
+    rows: list[dict[str, str]],
+    assets: AssetTable,
+    expected: tuple[str, ...],
+) -> None:
+    assert left(passage, *(row(**cells) for cells in rows), assets=assets) == expected
+
+
+def test_english_reminders_are_unchanged() -> None:
+    passage = "Bought 0.1 BTC on Binance, 65000 USDT each, fee 1 USDT"
+    cells = row(side="buy", coin="BTC", quantity="0.1 BTC", price="65000 USDT", fee="1 USDT")
+
+    assert left(passage, cells) == ()
+
+
+def test_a_one_inside_a_copied_phrase_that_is_not_read_is_kept() -> None:
+    passage = "买了0.1个BTC，一个65000左右"
+    cells = row(side="buy", coin="BTC", quantity="0.1个BTC", price="一个65000左右")
+
+    assert left(passage, cells) == ("一", "65000")
+
+
+def test_a_total_copied_with_altogether_and_not_read_keeps_its_one() -> None:
+    passage = "买了0.1个BTC，一共6000 USDT"
+    cells = row(side="buy", coin="BTC", quantity="0.1个BTC", total="一共6000 USDT")
+
+    assert left(passage, cells) == ("一", "6000")

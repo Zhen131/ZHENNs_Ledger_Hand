@@ -171,6 +171,9 @@ class RowDraft:
     the quantity uses no "1,5"), and the "一" of an "a piece" taken off a
     price when it stands as a number of its own ("一个65000" uses only
     "65000"). ``price`` says where the price was read from, when it was.
+    ``held`` are the stretches of the passage the row's phrases stand in,
+    read or not, a price's "a piece" taken off left out: a "一" inside one
+    is never taken for anything but a number of this row's.
     """
 
     draft: TradeDraft
@@ -178,6 +181,7 @@ class RowDraft:
     numbers: tuple[str, ...]
     moneys: MoneysSaid | None = None
     price: PricePlace | None = None
+    held: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass
@@ -226,19 +230,19 @@ def draft_from_row(row: ReplyRow, position: int, around: Surroundings) -> RowDra
         note=work.texts.get(Field.OPINION),
         raw_text=around.passage.text,
     )
+    held = {name: _held(piece, cells.get(name)) for name, piece in pieces.items()}
     numbers = tuple(
         number
         for name, piece in pieces.items()
         if name not in _USED_WHEN_READ or amounts[name] is not None
-        for number in _numbers_used(name, piece, cells, around.passage)
+        for number in _numbers_used(piece, held[name], around.passage)
     )
     price = None
     if amounts[Field.PRICE] is not None:
-        piece, cell = pieces[Field.PRICE], cells[Field.PRICE]
-        start, end = piece.start + cell.start, piece.start + cell.end
+        start, end = held[Field.PRICE]
         price = PricePlace(start, end, amounts[Field.PRICE], units, counters)
     moneys = _moneys_said(said, around.assets, allowed)
-    return RowDraft(draft, tuple(work.issues), numbers, moneys, price)
+    return RowDraft(draft, tuple(work.issues), numbers, moneys, price, tuple(held.values()))
 
 
 def read_price_cell(
@@ -297,19 +301,25 @@ def _read_cells(
     return cells
 
 
-def _numbers_used(
-    name: Field, piece: Piece, cells: Mapping[Field, CellReading], passage: Passage
-) -> tuple[str, ...]:
-    """The numbers of ``piece`` the field ``name`` used: all, except outside the price read.
+def _held(piece: Piece, cell: CellReading | None) -> tuple[int, int]:
+    """Where in the passage a field's phrase stands: the whole piece, or, for a price
+    read with an "a piece" taken off, the rest it was read from ("一个65000": "65000")."""
+    if cell is None:
+        return piece.start, piece.end
+    return piece.start + cell.start, piece.start + cell.end
 
-    A price read with an "a piece" taken off uses the numbers that reach
-    into the rest it was read from: "一个65000" uses "65000" and not "一";
-    "六万五一个" uses "六万五一", the one number it was read from.
+
+def _numbers_used(piece: Piece, held: tuple[int, int], passage: Passage) -> tuple[str, ...]:
+    """The numbers of ``piece`` that reach into ``held``: all of them, unless an "a piece"
+    was taken off a price.
+
+    Then the price uses the numbers that reach into the rest it was read
+    from: "一个65000" uses "65000" and not "一"; "六万五一个" uses "六万五一",
+    the one number it was read from.
     """
-    cell = cells.get(name)
-    if name is not Field.PRICE or cell is None or (cell.start, cell.end) == (0, len(piece.text)):
+    if held == (piece.start, piece.end):
         return piece.numbers
-    start, end = piece.start + cell.start, piece.start + cell.end
+    start, end = held
     return tuple(
         place.tidied
         for place in passage.number_places

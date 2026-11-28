@@ -753,9 +753,7 @@ def test_a_price_said_as_so_much_a_piece_is_kept(
     assert result.drafts[0].price == expected
     assert result.drafts[0].quantity == Decimal("2")
     assert issues_of(result, IssueKind.CUTS_A_NUMBER) == []
-    assert issues_of(result, IssueKind.NUMBERS_LEFT_OVER) == [
-        Issue(kind=IssueKind.NUMBERS_LEFT_OVER, numbers=("一",))
-    ]
+    assert issues_of(result, IssueKind.NUMBERS_LEFT_OVER) == []
 
 
 def test_part_of_a_number_the_core_reads_whole_is_still_cut() -> None:

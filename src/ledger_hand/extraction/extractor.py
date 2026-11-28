@@ -47,7 +47,6 @@ Names defined here: ``extract``, ``Extraction``, ``Extracted``,
 
 from __future__ import annotations
 
-import collections
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -62,7 +61,7 @@ from ledger_hand.extraction.passage_check import PassageProblem, passage_problem
 from ledger_hand.extraction.prompting import PromptVersion, build_messages
 from ledger_hand.extraction.prompts.first import FIRST_PROMPT
 from ledger_hand.extraction.reply_parser import ReplyProblem, ReplyRow, ReplyRows, read_reply
-from ledger_hand.extraction.row_draft import Surroundings, draft_from_row
+from ledger_hand.extraction.row_draft import RowDraft, Surroundings, draft_from_row
 from ledger_hand.ports import ModelError, ModelParameters, ModelPort, ReplyRecord
 
 # Asked again once after a reply that misses the table: a second chance for
@@ -175,7 +174,7 @@ def _extracted(
     drafts: list[TradeDraft] = []
     moneys: list[MoneysSaid | None] = []
     issues: list[Issue] = []
-    used: collections.Counter[str] = collections.Counter()
+    made_rows: list[RowDraft] = []
     first_of: dict[object, int] = {}
     for row in rows:
         if row.is_empty:
@@ -192,8 +191,8 @@ def _extracted(
         drafts.append(made.draft)
         moneys.append(made.moneys)
         issues.extend(made.issues)
-        used.update(made.numbers)
-    left_over = numbers_left_over(around.passage.numbers, used)
+        made_rows.append(made)
+    left_over = numbers_left_over(around.passage, made_rows)
     if left_over:
         issues.append(Issue(kind=IssueKind.NUMBERS_LEFT_OVER, numbers=left_over))
     said = tuple(moneys) if any(one is not None for one in moneys) else ()

@@ -47,5 +47,5 @@ def test_each_draft_names_its_kinds_of_reminder() -> None:
     by_draft, passage = reminders_of(progress)
 
     assert by_draft == [["UNIT_NOT_THE_COIN"]]
-    assert passage == ["NUMBERS_LEFT_OVER"]
+    assert passage == []
     assert len(whole_right_of(score, 1)) == 1

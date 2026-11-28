@@ -104,7 +104,7 @@ def test_an_entry_holds_the_trade_sent_its_amounts_as_text_beside_its_own_money(
     assert entry["sent"] == [
         {"number": 1, "what": "record", "proposal": "proposal-1", "status": "pending"}
     ]
-    assert entry["reminders"] == ["numbers_left_over"]
+    assert entry["reminders"] == []
     assert entry["models"] == {
         "tools": MODEL,
         "vision": None,

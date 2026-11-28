@@ -23,8 +23,11 @@ from tests.fakes.routed_model import RoutedModel
 from tests.flows.scripted_flow import copied, screened, table
 from tests.flows.test_conversation_asset_pick import RECORD, row_of, said_as
 
-# The hash ``transcript`` gave before names were matched, at commit 9337a7e.
-BEFORE_SHA256 = "05093c923cbfc82b1d78979267780431108d6debf895cc821c4cc410baf9f1ef"
+# The hash ``transcript`` gave before names were matched, at commit 9337a7e;
+# taken again on 2026-11-28, when the "一" of "100美元一股" stopped being
+# named as a number no trade used: that reminder line, gone from two
+# replies, is the only difference.
+BEFORE_SHA256 = "1040bc12a72b7cc63c995b572d30b97349985e991dfcc130302e5dd632237124"
 
 # Each sentence's name, and the answers said after it.
 SAID: tuple[tuple[str, tuple[str, ...]], ...] = (
