@@ -137,8 +137,9 @@ from collections.abc import Mapping
 from decimal import Decimal
 from types import MappingProxyType
 
+from ledger_hand.core.arithmetic import written
 from ledger_hand.core.card_record import Doubt
-from ledger_hand.core.cost_rate import RateNote, written
+from ledger_hand.core.cost_rate import RateNote
 from ledger_hand.core.ledger_rate import LedgerRateNote, LedgerRateOutcome, gap_in_a_hundred
 from ledger_hand.core.marks import (
     FAR_REASON_START,
@@ -154,7 +155,7 @@ from ledger_hand.core.trade import Inferred, PickedBy, Side
 from ledger_hand.core.trade_card import TradeCard
 from ledger_hand.extraction.issues import Issue, IssueKind
 from ledger_hand.flows.cell_words import cell_names
-from ledger_hand.flows.progress import REMINDER_KINDS
+from ledger_hand.flows.progress import REMINDER_KINDS, Progress
 from ledger_hand.flows.recorded import LeftOut, LeftOutTrade, Recorded, RecordEnding
 from ledger_hand.flows.reminder_words import reminder_text
 
@@ -916,8 +917,7 @@ def _named(recorded: Recorded) -> list[str]:
         found = outcome.found
         if not isinstance(found, NameMatched):
             continue
-        coin = progress.setting.assets.find(found.code)
-        name = coin.name if coin is not None else found.code
+        name = _name_of(progress, found.code)
         day = found.source.day.isoformat() if found.source.day is not None else ""
         words = NAMED_WORDS[found.source.by]
         lines.append(words.format(said=outcome.word, code=found.code, name=name, day=day))
@@ -931,11 +931,16 @@ def _picked(recorded: Recorded) -> list[str]:
     for found in progress.picks:
         if found.code is None:
             continue
-        coin = progress.setting.assets.find(found.code)
-        name = coin.name if coin is not None else found.code
+        name = _name_of(progress, found.code)
         said = (found.said or found.word).strip()
         lines.append(PICKED_WORDS.format(said=said, code=found.code, name=name))
     return lines
+
+
+def _name_of(progress: Progress, code: str) -> str:
+    """The name the asset table gives ``code``; the code itself when it has none."""
+    coin = progress.setting.assets.find(code)
+    return coin.name if coin is not None else code
 
 
 def _question(recorded: Recorded) -> str:

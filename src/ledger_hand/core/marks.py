@@ -55,7 +55,10 @@ Names defined here: ``MarkKind``, ``Field``, ``REASON_MOST``,
 ``FEE_MONEY_REASON_START``, ``fee_money_mark``, ``own_money_reason``,
 ``NO_FEE_REASON``, ``NO_FEE_MONEY_REASON``, ``no_fee_marks``,
 ``OTHER_ZONE_REASON_START``,
-``other_zone_mark`` and ``with_mark``.
+``other_zone_mark``, ``with_mark`` and ``named_asset``.
+
+An asset is said as its code and the ledger's name for it in one way,
+``named_asset``, for the asset cell's reason here.
 
 A fee the user said there was none of ("没有手续费"), taken as 0, is
 marked assumed on the fee and on its money, the words quoted
@@ -316,7 +319,7 @@ def _picked_reason(coin: str, picked: str, name: str | None, source: PickedFrom 
     table of common company names'. With no ``source`` the model matched
     it, in the words used before the table was added.
     """
-    named = f"{coin} ({name})" if name and name != coin else coin
+    named = named_asset(coin, name)
     if source is not None and source.by is PickedBy.ANSWER and source.day is not None:
         return cut_reason(f'"{picked}" was taken as {named} from your answer on {source.day}')
     if source is not None:
@@ -324,6 +327,22 @@ def _picked_reason(coin: str, picked: str, name: str | None, source: PickedFrom 
     return cut_reason(
         f'"{picked}" was matched to {named} from the ledger\'s list of assets by the model'
     )
+
+
+def named_asset(code: str, name: str | None) -> str:
+    """How an asset is said: its code, then the ledger's name for it in brackets.
+
+    Example: ``named_asset("MSFT", "Microsoft")`` is "MSFT (Microsoft)". A
+    name left out, or the code itself, is not said again:
+    ``named_asset("MSFT", "MSFT")`` and ``named_asset("MSFT", None)`` are
+    both "MSFT".
+
+    Why: the product owner's walkthrough of 2026-11-27 saw "MSFT (MSFT)"
+    for a ledger whose name for MSFT is MSFT. The name must equal the code
+    exactly to be left out: "msft" or " MSFT" is still said
+    ("MSFT (msft)"), as decided on 2026-11-28.
+    """
+    return f"{code} ({name})" if name and name != code else code
 
 
 def far_reason(asset: str, check: PriceCheck) -> str:

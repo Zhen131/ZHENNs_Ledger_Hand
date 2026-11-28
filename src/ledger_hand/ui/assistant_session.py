@@ -12,8 +12,8 @@ open and never on disk (the assistant's record is written apart, by
   of it (``conversation.Said``), and whether it was kept in the assistant's
   record on this machine (``flows.assistant_record``), or a note the page
   said by itself, such as a screenshot read or not read;
-- one card for every proposal sent in this chat (``Card``): its identifier,
-  which exchange sent it and what it holds. With the demo ledger, where it
+- one card for every thing sent in this chat (``Card``): which exchange
+  sent it, its kind, its proposals and what it holds. With the demo ledger, where it
   stands is not kept: the page asks the ledger each time it is drawn. With
   the ledger page, the page asks only when the person presses "Check with
   the ledger", and keeps what came back (``checked``), since a ledger page
@@ -48,6 +48,7 @@ from ledger_hand.flows.conversation import AssistantChat, Said
 from ledger_hand.flows.standing import Standing
 from ledger_hand.ledger.link_failures import LedgerLinkError
 from ledger_hand.settings import AssistantLedger
+from ledger_hand.ui.assistant_card_words import CardContent
 
 _CHAT_KEY = "ledger_hand.assistant.chat"
 _EXCHANGES_KEY = "ledger_hand.assistant.exchanges"
@@ -85,11 +86,21 @@ class Exchange:
 
 @dataclass(frozen=True, kw_only=True)
 class Card:
-    """One proposal sent in this chat: its identifier, the exchange that sent it, what it holds."""
+    """One thing sent in this chat: the exchange that sent it, and what it holds.
 
-    proposal: str
+    ``content`` says its kind, its proposals in the order said and what it
+    holds in words (``assistant_card_words.CardContent``); the kind is the
+    only way a card is told apart. ``proposal`` is its first proposal, the
+    one its controls are keyed by.
+    """
+
     exchange: int
-    holds: str
+    content: CardContent
+
+    @property
+    def proposal(self) -> str:
+        """The card's first proposal: the only one, unless several trades were recorded."""
+        return self.content.proposals[0]
 
 
 def chat() -> AssistantChat:

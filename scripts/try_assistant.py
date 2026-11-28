@@ -127,8 +127,9 @@ from ledger_hand.assistant.outcome import (
     TurnResult,
 )
 from ledger_hand.assistant.results import not_done_text
+from ledger_hand.core.arithmetic import written
 from ledger_hand.core.card_record import CardRecord
-from ledger_hand.core.cost_rate import RateNote, written
+from ledger_hand.core.cost_rate import RateNote
 from ledger_hand.core.followup import AskCell, AskSaidPrice, ConfirmCoin
 from ledger_hand.core.ledger_rate import LedgerRateOutcome
 from ledger_hand.core.ledger_records import TradeFacts, TradeFilter

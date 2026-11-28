@@ -28,8 +28,9 @@ from __future__ import annotations
 import json
 
 from ledger_hand.assistant.outcome import NotRunCall, RefusedCall, Step
-from ledger_hand.flows.cash_answers import CashSeen
+from ledger_hand.flows.cash_answers import seen_words
 from ledger_hand.flows.conversation import Route, Said, WordsBy
+from ledger_hand.ui.assistant_card_words import card_contents, named
 
 # What was handed back can run to a whole list; a line of it is enough to see
 # what it was, and the table above shows the rest.
@@ -47,18 +48,16 @@ def words_by_line(said: Said) -> str:
 
 
 def sent_line(said: Said) -> str:
-    """What reached the ledger this time, by the program's own word."""
-    if said.sent is not None:
-        trades = said.sent.trades
-        what = f"{trades} trade{'s' if trades != 1 else ''} to record"
-        return f"Sent to the ledger: {said.sent.proposal} ({what}), waiting for you to confirm"
-    edit_sent = said.edit_sent
-    if edit_sent is not None:
-        return (
-            f"Sent to the ledger: {edit_sent.proposal} ({edit_sent.kind.value} of trade "
-            f"{edit_sent.trade}), waiting for you to confirm"
-        )
-    return "Sent to the ledger: nothing"
+    """What reached the ledger this time, by the program's own word, as its card says it.
+
+    Example: "Sent to the ledger: proposal-1 (1 trade to record), waiting
+    for you to confirm"; "Sent to the ledger: nothing".
+    """
+    contents = card_contents(said)
+    if not contents:
+        return "Sent to the ledger: nothing"
+    first = contents[0]
+    return f"Sent to the ledger: {named(first)} ({first.holds}), waiting for you to confirm"
 
 
 def _short(text: str) -> str:
@@ -87,16 +86,6 @@ def _step_lines(number: int, step: Step) -> list[str]:
     return lines
 
 
-def _cash_seen(seen: CashSeen) -> str:
-    if seen.tool is False:
-        return "the ledger has no tool for them"
-    if seen.failure is not None:
-        return f"the ledger could not be asked ({seen.failure.code})"
-    if seen.balances is not None and seen.shown:
-        return f"read from the ledger, counted up to {seen.balances.day.isoformat()}"
-    return "the ledger has a tool for them"
-
-
 def how_lines(said: Said, steps: int) -> tuple[str, ...]:
     """How ``said`` was done, one line each; ``steps`` is how many one turn allows."""
     lines = [f"Way: {said.route.value}"]
@@ -107,7 +96,7 @@ def how_lines(said: Said, steps: int) -> tuple[str, ...]:
         beside = "; a trade was spoken of beside it" if said.manual.with_trade else ""
         lines.append(f"Money moved that the assistant does not record: {kinds}{beside}")
     if said.cash_seen is not None:
-        lines.append(f"Cash balances in the ledger: {_cash_seen(said.cash_seen)}")
+        lines.append(f"Cash balances in the ledger: {seen_words(said.cash_seen, said.cash)}")
     turn = said.turn
     if turn is not None:
         for number, step in enumerate(turn.steps, start=1):

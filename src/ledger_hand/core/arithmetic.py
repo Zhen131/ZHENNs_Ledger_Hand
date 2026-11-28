@@ -19,8 +19,13 @@ here is shared state.
 This module only supplies the means to calculate. Which calculations a trade
 needs is decided in ``validation``.
 
+``written`` writes a number the program worked out for the user to read:
+in full, with no exponent and no zeros at its end (``without_ending_zeros``).
+A number the user said is written as it was said, by its caller.
+
 Names defined here: ``WORKING_PRECISION``, ``working_context``,
-``ledger_context`` and ``round_half_up``.
+``ledger_context``, ``round_half_up``, ``without_ending_zeros`` and
+``written``.
 """
 
 from __future__ import annotations
@@ -55,3 +60,19 @@ def ledger_context() -> Context:
 def round_half_up(value: Decimal, places: int) -> Decimal:
     """``value`` with exactly ``places`` digits after the point, a tie rounded away from zero."""
     return value.quantize(Decimal((0, (1,), -places)), context=working_context())
+
+
+def without_ending_zeros(value: Decimal) -> Decimal:
+    """``value`` with the zeros at its end left out, never in an exponent's form.
+
+    Example: 1.0860 is 1.086, 6500.0 is 6500 and 1E+2 is 100.
+    """
+    normal = value.normalize(context=working_context())
+    if normal == normal.to_integral_value():
+        return normal.quantize(Decimal(1))
+    return normal
+
+
+def written(value: Decimal) -> str:
+    """``value`` written out in full, with no exponent and no zeros at its end. 1.0860 -> 1.086."""
+    return format(without_ending_zeros(value), "f")

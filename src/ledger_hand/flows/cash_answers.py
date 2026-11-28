@@ -39,7 +39,10 @@ tool: ``CASH_WORDS`` would no longer be true then.
 
 Every word here is the program's; no figure passes through the model.
 
-Names defined here: ``CashSeen``, ``look_up``, ``cash_words``,
+``seen_words`` says what the ledger said of its cash this time, for the
+page's "How this was done" and the try-out script alike.
+
+Names defined here: ``CashSeen``, ``look_up``, ``cash_words``, ``seen_words``,
 ``BALANCES_WORDS``, ``NO_CASH_ROWS``, ``BELOW_ZERO_WORDS``,
 ``NO_DETAIL_WORDS``, ``WITHHELD_WORDS``, ``not_in_ledger_words``,
 ``not_asked_words``, ``manual_words``, ``manual_tail``, ``NOT_RECORDED_EITHER``,
@@ -111,6 +114,25 @@ def look_up(ledger: LedgerPort) -> CashSeen:
         if error.code == NO_CASH_TOOL:
             return CashSeen(tool=False)
         return CashSeen(tool=None, failure=error)
+
+
+def seen_words(seen: CashSeen, asked: CashAsk | None) -> str:
+    """What the ledger said of its cash this time, in words, for "how it was done".
+
+    ``asked`` is the question about cash said, or ``None`` when the cash was
+    asked beside something else (a table of holdings or of sums, or the
+    model's own words held back). Examples: "read from the ledger, counted
+    up to 2026-11-24"; "the ledger has no tool for them"; "the ledger could
+    not be asked (LINK_GONE)". The page and the try-out script start the
+    line their own way.
+    """
+    if seen.tool is False:
+        return "the ledger has no tool for them"
+    if seen.failure is not None:
+        return f"the ledger could not be asked ({seen.failure.code})"
+    if seen.balances is not None and seen.shown:
+        return f"read from the ledger, counted up to {seen.balances.day.isoformat()}"
+    return "the ledger has a tool for them"
 
 
 def money_of_the_ledger(assets: Sequence[Asset]) -> tuple[tuple[str, str], ...]:

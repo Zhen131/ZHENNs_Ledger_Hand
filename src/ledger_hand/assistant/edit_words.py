@@ -13,7 +13,7 @@ a table under it, one line each.
   to put them back, numbered, and the question.
 - ``sent_words``: a proposal waits in the ledger: for a change, the trade
   before and after, side by side, the parts that change marked; for a
-  deletion, the trade.
+  deletion, the trade. Those lines alone are ``change_lines``.
 - ``not_found_words``: nothing matches, and what was looked for.
 - ``date_not_as_said_words``: a date the model wrote is not the user's
   words: what it wrote, what the user said, and an example to say instead.
@@ -26,7 +26,8 @@ a table under it, one line each.
 Names defined here: ``NO_CONDITIONS``, ``CANCELLED``, ``NOTHING_TO_CHANGE``,
 ``GONE``, ``MAYBE_SENT``, ``PERIOD_AGAIN``, ``THIS_YEAR_WORDS``,
 ``DATE_NOT_AS_SAID``, ``VAGUE_TAKEN_WORDS``, ``VALUE_AGAIN``,
-``picking_words``, ``too_many_words``, ``choosing_words``, ``sent_words``,
+``picking_words``, ``too_many_words``, ``choosing_words``, ``change_lines``,
+``sent_words``,
 ``not_found_words``, ``refused_words``, ``failed_words``,
 ``date_not_as_said_words``, ``this_year_line``, ``vague_money_line`` and
 ``not_done_words``.
@@ -182,26 +183,37 @@ def _parts(facts: TradeFacts) -> list[tuple[str, str]]:
     ]
 
 
+def change_lines(before: LedgerTrade, after: TradeFacts | None) -> list[str]:
+    """A change side by side, or the trade to delete, one line each.
+
+    For a change, a header and one line a part, the parts that change
+    marked: "  platform | OKX | Binance  <- changed". For a deletion, the
+    trade on one line: "  2026-09-25 20:37 | buy | ADA | 640 | ...".
+    """
+    if after is None:
+        return [f"  {trade_row(before)}"]
+    lines = ["  part | before | after"]
+    for (name, was), (_, now) in zip(_parts(before.facts), _parts(after), strict=True):
+        mark = "  <- changed" if was != now else ""
+        lines.append(f"  {name} | {was} | {now}{mark}")
+    return lines
+
+
 def sent_words(
     proposal: str, conditions: Conditions, before: LedgerTrade, after: TradeFacts | None
 ) -> str:
     """A proposal waits in the ledger: the change side by side, or the trade to delete."""
     if after is None:
-        lines = [
+        first = (
             f"I asked the ledger to delete this trade. It waits there as {proposal} until "
-            "you confirm it; nothing is deleted before that.",
-            f"  {trade_row(before)}",
-        ]
+            "you confirm it; nothing is deleted before that."
+        )
     else:
-        lines = [
+        first = (
             f"I asked the ledger to change this trade. It waits there as {proposal} until "
-            "you confirm it; nothing changes before that.",
-            "  part | before | after",
-        ]
-        for (name, was), (_, now) in zip(_parts(before.facts), _parts(after), strict=True):
-            mark = "  <- changed" if was != now else ""
-            lines.append(f"  {name} | {was} | {now}{mark}")
-    return "\n".join([*lines, *_found_by(conditions)])
+            "you confirm it; nothing changes before that."
+        )
+    return "\n".join([first, *change_lines(before, after), *_found_by(conditions)])
 
 
 def not_found_words(conditions: Conditions) -> str:

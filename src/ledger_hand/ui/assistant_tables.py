@@ -72,11 +72,17 @@ def _when(facts: TradeFacts) -> str:
     return when_text(facts)
 
 
-def _figure(figure: Figure | None) -> str:
+def _figure(figure: Figure | None, *, with_money: bool = True) -> str:
+    """A figure of the ledger's: the amount and its money, or why it was not worked out.
+
+    Example: "22,239 USD"; with ``with_money`` off, "43,337.11" (a sum in a
+    row that names its money already); "not worked out: ..." or "-" for none.
+    """
     if figure is None:
         return "-"
     if isinstance(figure, MoneyAmount):
-        return f"{shown(figure.amount)} {figure.currency}"
+        amount = shown(figure.amount)
+        return f"{amount} {figure.currency}" if with_money else amount
     return f"not worked out: {figure.reason}"
 
 
@@ -188,12 +194,6 @@ def _ledger_trade(trade: LedgerTrade) -> Row:
     return {**_trade_cells(trade.facts), "Realized": _realized(trade)}
 
 
-def _sum(figure: Figure) -> str:
-    if isinstance(figure, MoneyAmount):
-        return shown(figure.amount)
-    return f"not worked out: {figure.reason}"
-
-
 def _group_realized(totals: CurrencyTotals) -> str:
     said = _figure(totals.realized)
     transfers = totals.realized_from_transfers
@@ -234,8 +234,8 @@ def _summary(summary: PeriodSummary) -> list[Row]:
                 "Money": totals.currency,
                 "Buys": str(totals.buy_count),
                 "Sells": str(totals.sell_count),
-                "Spent on buys": _sum(totals.spent),
-                "Received from sells": _sum(totals.received),
+                "Spent on buys": _figure(totals.spent, with_money=False),
+                "Received from sells": _figure(totals.received, with_money=False),
                 "Realized": _group_realized(totals),
                 "Fees": ", ".join(f"{shown(fee.amount)} {fee.currency}" for fee in totals.fees)
                 or "-",

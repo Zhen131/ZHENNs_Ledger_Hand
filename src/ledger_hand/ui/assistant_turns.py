@@ -49,7 +49,7 @@ is not handed to the flows and the model is not asked: the page says so,
 and how to connect (``assistant_link_words.not_connected``). Each entry of
 the record says which kind of ledger it was said to.
 
-Names defined here: ``SentCard``, ``usable``, ``take_typed``, ``take_text``,
+Names defined here: ``usable``, ``take_typed``, ``take_text``,
 ``start_new_chat``, ``check_with_ledger``, ``save_in_demo``, ``reject_in_demo``,
 ``take_screenshot``, ``keep_box``, ``continue_screenshot``,
 ``drop_screenshot`` and ``names_file``.
@@ -57,7 +57,6 @@ Names defined here: ``SentCard``, ``usable``, ``take_typed``, ``take_text``,
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime
 
 from ledger_hand.flows.asset_names import NamesFile
@@ -75,6 +74,7 @@ from ledger_hand.flows.uploading import UploadNotRead, read_upload
 from ledger_hand.ledger.link_keeper import LinkKeeper
 from ledger_hand.settings import SERVICES
 from ledger_hand.ui import assistant_ledger, assistant_session, sayings, session
+from ledger_hand.ui.assistant_card_words import card_contents
 from ledger_hand.ui.assistant_failure_words import (
     Stop,
     demo_words,
@@ -84,19 +84,6 @@ from ledger_hand.ui.assistant_link_words import not_connected
 from ledger_hand.ui.assistant_session import Card, NoteTone
 from ledger_hand.ui.session import ASSISTANT_SPOT, Box
 from ledger_hand.wiring import Parts
-
-
-@dataclass(frozen=True, kw_only=True)
-class SentCard(Card):
-    """One thing sent to record trades: a card that holds every proposal it left waiting.
-
-    The ledger keeps each trade it takes as a proposal of its own; the card
-    is still one, its ``proposal`` the first, and ``proposals`` all of them
-    in the order said. (The session's ``Card`` is left as it is: 68B2 lets
-    this batch change only six page files.)
-    """
-
-    proposals: tuple[str, ...] = ()
 
 
 def usable(parts: Parts) -> Stop | None:
@@ -186,28 +173,17 @@ def _recorded(words: str, said: Said, now: datetime) -> Kept | NotKept:
 
 
 def _kept(words: str, said: Said, now: datetime) -> None:
-    """Keep what came of ``words``, and a card for the proposal it sent, if it sent one."""
+    """Keep what came of ``words``, and a card for each kind of thing it sent, if any.
+
+    Trades recorded at once share one card, which holds every proposal the
+    ledger left waiting for them, in the order said; a change or a deletion
+    has a card of its own.
+    """
     assistant_session.keep_chat(said.state)
     kept = _recorded(words, said, now)
     exchange = assistant_session.add_exchange(words=words, said=said, kept=kept)
-    if said.sent is not None:
-        trades = said.sent.trades
-        holds = f"{trades} trade{'s' if trades != 1 else ''} to record"
-        proposals = said.sent.proposals
-        assistant_session.add_card(
-            SentCard(
-                proposal=proposals[0],
-                exchange=exchange.number,
-                holds=holds,
-                proposals=proposals,
-            )
-        )
-    edit_sent = said.edit_sent
-    if edit_sent is not None:
-        holds = f"{edit_sent.kind.value} of trade {edit_sent.trade}"
-        assistant_session.add_card(
-            Card(proposal=edit_sent.proposal, exchange=exchange.number, holds=holds)
-        )
+    for content in card_contents(said):
+        assistant_session.add_card(Card(exchange=exchange.number, content=content))
 
 
 def start_new_chat() -> None:

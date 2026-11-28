@@ -37,7 +37,9 @@ the ledger's 256 UTF-16 units, the first part first.
 
 Nothing here reads the ledger or the clock.
 
-Names defined here: ``RATE_PLACES``, ``rate_of``, ``written``,
+A rate and the figures beside it are written by ``arithmetic.written``.
+
+Names defined here: ``RATE_PLACES``, ``rate_of``,
 ``RateReference``, ``reference_in``, ``far_from_reference``, ``RateNote``,
 ``rate_mark``, ``ledger_far_reason``, ``price_in_paid_reason`` and
 ``with_rate_marks``.
@@ -50,7 +52,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
-from ledger_hand.core.arithmetic import round_half_up, working_context
+from ledger_hand.core.arithmetic import (
+    round_half_up,
+    without_ending_zeros,
+    working_context,
+    written,
+)
 from ledger_hand.core.ledger_rate import LedgerRateNote, LedgerRateOutcome
 from ledger_hand.core.ledger_records import LedgerTrade
 from ledger_hand.core.marks import (
@@ -91,19 +98,7 @@ def rate_of(quantity: Decimal, said: Decimal, total: Decimal) -> Decimal:
     rounded = round_half_up(exact, RATE_PLACES)
     if rounded <= 0:
         raise ValueError(f"the rate of {quantity} × {said} ÷ {total} rounds to 0")
-    return _without_ending_zeros(rounded)
-
-
-def written(value: Decimal) -> str:
-    """``value`` written out in full, with no exponent and no zeros at its end. 1.0860 -> 1.086."""
-    return format(_without_ending_zeros(value), "f")
-
-
-def _without_ending_zeros(value: Decimal) -> Decimal:
-    normal = value.normalize(context=working_context())
-    if normal == normal.to_integral_value():
-        return normal.quantize(Decimal(1))
-    return normal
+    return without_ending_zeros(rounded)
 
 
 @dataclass(frozen=True, kw_only=True)
