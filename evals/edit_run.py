@@ -48,10 +48,11 @@ import json
 import sys
 import time
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
+from evals.ask_run import measure_said
 from evals.edit_set import (
     EDIT_SET,
     FIRST_THREE,
@@ -67,14 +68,11 @@ from evals.edit_set import markdown as edit_markdown
 from evals.exam_book import EXAM_TRADES, exam_ledger
 from evals.run import Backend, cloud_conditions, local_backend
 from evals.run_file import (
-    HiddenLine,
-    Keeping,
     ResultsFile,
     hidden_totals,
     is_locked,
     keep,
     named,
-    results_name,
     sha256,
     show,
 )
@@ -82,12 +80,12 @@ from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 from ledger_hand.assistant.tools import tool_specs
 from ledger_hand.core.ledger_records import TradeFacts
 from ledger_hand.flows import assisting
-from ledger_hand.flows.conversation import ASSISTANT_EXTRACT_PROMPT, AssistantChat, Said, say
+from ledger_hand.flows.conversation import AssistantChat, Said, say
 from ledger_hand.flows.editing import EditEnding
 from ledger_hand.ledger.fake_ledger import FakeLedger
 from ledger_hand.ledger.invented_book import INVENTED_TRADES
-from ledger_hand.ports import ModelError, ModelPort
-from ledger_hand.settings import SettingsError, load_assistant_steps
+from ledger_hand.ports import ModelPort
+from ledger_hand.settings import load_assistant_steps
 
 
 def _ledger(edit_set: EditSet) -> FakeLedger:
@@ -259,28 +257,17 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     return keep(
         out,
         locked=is_locked(set_file),
-        measure=lambda keeping: _measure(keeping, set_file, options.model, out),
+        measure=lambda keeping: measure_said(
+            keeping,
+            set_file,
+            out,
+            start=lambda: (local_backend(options.model), load_assistant_steps()),
+            folder=TOOL_RESULTS_DIR,
+            conditions=_conditions,
+            run=run,
+            finish=_finish,
+        ),
     )
-
-
-def _measure(keeping: Keeping, set_file: Path, model: str | None, out: TextIO) -> int:
-    """One run of the set, its results file opened through ``keeping``."""
-    with keeping.starting(SettingsError, ModelError):
-        backend = local_backend(model)
-        steps = load_assistant_steps()
-    started = datetime.now(UTC)
-    parts = [set_file.stem, assisting.DEFAULT_PROMPT.name]
-    path = TOOL_RESULTS_DIR / results_name("run", started, parts, locked=keeping.locked)
-    head = _conditions(backend, started, set_file, steps)
-    hidden = HiddenLine(
-        set_file=set_file,
-        extraction_prompt=ASSISTANT_EXTRACT_PROMPT.name,
-        prompt=str(head["prompt"]),
-    )
-    file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
-    rows = run(backend, set_file, path, steps, file=file)
-    _finish(rows, head, set_file, file, out)
-    return 0
 
 
 def _finish(

@@ -45,7 +45,7 @@ half, only the error's kind is printed); 3 a hidden half stopped on an
 error, of which only the kind is kept, in the end line, the log and the
 one line printed.
 
-Names defined here: ``found_in``, ``run`` and ``main``.
+Names defined here: ``found_in``, ``run``, ``measure_said`` and ``main``.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ import argparse
 import json
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
@@ -247,19 +247,45 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     return keep(
         out,
         locked=is_locked(set_file),
-        measure=lambda keeping: _measure(keeping, set_file, options.model, out),
+        measure=lambda keeping: measure_said(
+            keeping,
+            set_file,
+            out,
+            start=lambda: (local_backend(options.model), load_assistant_steps()),
+            folder=TOOL_RESULTS_DIR,
+            conditions=_conditions,
+            run=run,
+            finish=_finish,
+        ),
     )
 
 
-def _measure(keeping: Keeping, set_file: Path, model: str | None, out: TextIO) -> int:
-    """One run of the set, its results file opened through ``keeping``."""
+def measure_said(
+    keeping: Keeping,
+    set_file: Path,
+    out: TextIO,
+    *,
+    start: Callable[[], tuple[Backend, int]],
+    folder: Path,
+    conditions: Callable[[Backend, datetime, Path, int], dict[str, object]],
+    run: Callable[..., Sequence[tuple[object, ...]]],
+    finish: Callable[..., None],
+) -> int:
+    """One run of a set of questions or of changes, its results file opened through ``keeping``.
+
+    This measure and ``edit_run`` run alike and hand their own parts:
+    ``start`` gives the model and the steps a turn may take (an error of
+    the settings or the model means the run cannot start), ``folder`` the
+    results folder, ``conditions`` the first line, ``run`` and ``finish``
+    the sentences and the end. Handed at the call, so a test that patches
+    one measure's names is obeyed.
+    """
     with keeping.starting(SettingsError, ModelError):
-        backend = local_backend(model)
-        steps = load_assistant_steps()
+        backend, steps = start()
     started = datetime.now(UTC)
     parts = [set_file.stem, assisting.DEFAULT_PROMPT.name]
-    path = TOOL_RESULTS_DIR / results_name("run", started, parts, locked=keeping.locked)
-    head = _conditions(backend, started, set_file, steps)
+    path = folder / results_name("run", started, parts, locked=keeping.locked)
+    head = conditions(backend, started, set_file, steps)
     hidden = HiddenLine(
         set_file=set_file,
         extraction_prompt=ASSISTANT_EXTRACT_PROMPT.name,
@@ -267,7 +293,7 @@ def _measure(keeping: Keeping, set_file: Path, model: str | None, out: TextIO) -
     )
     file = keeping.begin(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
     rows = run(backend, set_file, path, steps, file=file)
-    _finish(rows, head, set_file, file, out)
+    finish(rows, head, set_file, file, out)
     return 0
 
 
