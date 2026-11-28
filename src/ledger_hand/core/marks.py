@@ -58,7 +58,8 @@ Names defined here: ``MarkKind``, ``Field``, ``REASON_MOST``,
 ``other_zone_mark``, ``with_mark`` and ``named_asset``.
 
 An asset is said as its code and the ledger's name for it in one way,
-``named_asset``, for the asset cell's reason here.
+``named_asset``, for the asset cell's reason here and for the reply's line
+that says which asset a name was taken as (``flows/record_words.py``).
 
 A fee the user said there was none of ("没有手续费"), taken as 0, is
 marked assumed on the fee and on its money, the words quoted

@@ -28,7 +28,9 @@ caller that keeps them (the assistant's record) keeps the same ones.
 
 Each asset the model picked from the ledger's list for a name the program
 did not know is said in one line (``PICKED_WORDS``): the words said, the
-code, the ledger's name for it, and that the model matched it. It is said
+code with the ledger's name for it (``marks.named_asset``: the code alone
+when the name is the code, or when the asset table has no name for it),
+and that the model matched it. It is said
 in the reply that begins the recording (``begun``) and in the one that
 ends it, once when they are the same reply; not in the replies between.
 Each name the program itself matched, from the user's earlier answer or
@@ -147,6 +149,7 @@ from ledger_hand.core.marks import (
     OTHER_ZONE_REASON_START,
     Field,
     MarkKind,
+    named_asset,
 )
 from ledger_hand.core.price_check import PriceCheck, PriceVerdict
 from ledger_hand.core.proposals import CheckOutcome, LedgerProblem, TradeCheck
@@ -246,9 +249,9 @@ LEFT_OUT_WORDS: Mapping[LeftOut, str] = MappingProxyType(
 )
 
 # The line for an asset the model picked from the ledger's list: the user's
-# words, the code and the ledger's name; the model matched it, so it is said.
+# words and the asset (``named_asset``); the model matched it, so it is said.
 PICKED_WORDS = (
-    'Took "{said}" as {code} ({name}) from the ledger\'s list of assets. '
+    'Took "{said}" as {named} from the ledger\'s list of assets. '
     "The model matched it, not the program, so please check it before you confirm."
 )
 
@@ -257,11 +260,11 @@ PICKED_WORDS = (
 NAMED_WORDS: Mapping[PickedBy, str] = MappingProxyType(
     {
         PickedBy.TABLE: (
-            'Took "{said}" as {code} ({name}) from the program\'s table of common company '
+            'Took "{said}" as {named} from the program\'s table of common company '
             "names. Please check it before you confirm."
         ),
         PickedBy.ANSWER: (
-            'Took "{said}" as {code} ({name}) from your answer on {day}. Please check it '
+            'Took "{said}" as {named} from your answer on {day}. Please check it '
             "before you confirm."
         ),
     }
@@ -917,10 +920,10 @@ def _named(recorded: Recorded) -> list[str]:
         found = outcome.found
         if not isinstance(found, NameMatched):
             continue
-        name = _name_of(progress, found.code)
+        named = named_asset(found.code, _name_of(progress, found.code))
         day = found.source.day.isoformat() if found.source.day is not None else ""
         words = NAMED_WORDS[found.source.by]
-        lines.append(words.format(said=outcome.word, code=found.code, name=name, day=day))
+        lines.append(words.format(said=outcome.word, named=named, day=day))
     return lines
 
 
@@ -931,16 +934,16 @@ def _picked(recorded: Recorded) -> list[str]:
     for found in progress.picks:
         if found.code is None:
             continue
-        name = _name_of(progress, found.code)
+        named = named_asset(found.code, _name_of(progress, found.code))
         said = (found.said or found.word).strip()
-        lines.append(PICKED_WORDS.format(said=said, code=found.code, name=name))
+        lines.append(PICKED_WORDS.format(said=said, named=named))
     return lines
 
 
-def _name_of(progress: Progress, code: str) -> str:
-    """The name the asset table gives ``code``; the code itself when it has none."""
+def _name_of(progress: Progress, code: str) -> str | None:
+    """The name the asset table gives ``code``; ``None`` when it has none."""
     coin = progress.setting.assets.find(code)
-    return coin.name if coin is not None else code
+    return coin.name if coin is not None else None
 
 
 def _question(recorded: Recorded) -> str:

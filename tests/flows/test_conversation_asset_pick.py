@@ -20,6 +20,7 @@ import pytest
 from ledger_hand.core.assets import BUILT_IN_ASSETS
 from ledger_hand.core.ledger_records import Asset, AssetKind, Pricing
 from ledger_hand.core.ledger_table import table_of
+from ledger_hand.core.marks import named_asset
 from ledger_hand.extraction.asset_picking import MOST_LISTED, PickMiss
 from ledger_hand.extraction.picture_reading import PictureRead
 from ledger_hand.flows import conversation, recording
@@ -112,7 +113,7 @@ def talk(model: RoutedModel, *words: str, ledger: FakeLedger | None = None) -> l
 
 
 def picked_line(said: str, code: str, name: str) -> str:
-    return PICKED_WORDS.format(said=said, code=code, name=name)
+    return PICKED_WORDS.format(said=said, named=named_asset(code, name))
 
 
 # --- a name picked ---------------------------------------------------------------------
