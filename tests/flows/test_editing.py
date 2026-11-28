@@ -100,7 +100,8 @@ def test_the_only_trade_of_a_day_is_proposed_for_deletion_and_the_book_is_unchan
     assert len(model.calls) == 1
     assert book(ledger) == list(INVENTED_TRADES)
     assert sent.proposal in said.reply
-    assert "640" in said.reply
+    assert "640" not in said.reply
+    assert said.edited.before is not None and said.edited.before.facts.quantity == Decimal("640")
 
 
 def test_a_change_called_without_listing_first_still_finds_the_one_trade() -> None:
@@ -117,7 +118,10 @@ def test_a_change_called_without_listing_first_still_finds_the_one_trade() -> No
     after = said.edited.after
     assert after is not None
     assert after == dataclasses.replace(BOOK["t-03"], platform="Binance")
-    assert "platform | OKX | Binance  <- changed" in said.reply
+    assert "<- changed" not in said.reply
+    assert "  platform | OKX | Binance  <- changed" in edit_words.change_lines(
+        said.edited.before, said.edited.after
+    )
 
 
 def test_the_ledger_holds_the_proposal_and_nothing_else_moves_until_it_is_saved() -> None:

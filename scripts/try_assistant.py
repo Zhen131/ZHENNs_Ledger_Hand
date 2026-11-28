@@ -53,9 +53,12 @@ rate sent ("rate: 1.0859375 USD for 1 EUR, from the 69.5 USD a share
 said (2 × 69.5 ÷ 128); compared with: ..."); then who wrote
 the last words ("words by: the model", or the program, and when the
 model's words were withheld, why), the assistant's last words and how it
-ended; just before the ending, when a question waits for its answer, what
-it asks about ("asked about: time", the cell's name; "new-coin" when it
-asks whether a word is a coin; "which-cell" when it asks which value is
+ended; a change or a deletion sent prints, after the last words, the trade
+before and after or the trade to delete (``edit_words.change_lines``),
+which the page shows as a table and the reply no longer says; just
+before the ending, when a question waits for its answer, what it asks
+about ("asked about: time", the cell's name; "new-coin" when it asks
+whether a word is a coin; "which-cell" when it asks which value is
 wrong; "price-in-USD" when it asks the price of one share in the asset's own
 money). After the steps, when it came up, a line for money moved that is
 recorded by hand ("money moved, to record by hand: deposits"), and what
@@ -117,6 +120,7 @@ from typing import TextIO
 
 import tzlocal
 
+from ledger_hand.assistant.edit_words import change_lines
 from ledger_hand.assistant.lookups import lookup_lines
 from ledger_hand.assistant.outcome import (
     Chat,
@@ -432,6 +436,10 @@ def _show_end(said: Said, out: TextIO) -> None:
     by_the_model = recorded is None and said.edited is None and turn is not None
     print(f"words by: {_words_by(turn) if by_the_model else 'the program'}", file=out)
     print(f"assistant: {said.reply or '-'}", file=out)
+    edited = said.edited
+    if edit_sent is not None and edited is not None and edited.before is not None:
+        for line in change_lines(edited.before, edited.after):
+            print(line, file=out)
     question = recorded.question if recorded is not None else None
     if question is not None:
         print(f"asked about: {asked_about(question.asked)}", file=out)

@@ -11,9 +11,13 @@ a table under it, one line each.
   to say more.
 - ``choosing_words``: a new amount leaves the three out of step; the ways
   to put them back, numbered, and the question.
-- ``sent_words``: a proposal waits in the ledger: for a change, the trade
-  before and after, side by side, the parts that change marked; for a
-  deletion, the trade. Those lines alone are ``change_lines``.
+- ``sent_words``: a proposal waits in the ledger: that sentence, and what
+  the trade was found by. The trade before and after, or the trade to
+  delete, is not said again in it: the page lays it out in a table under
+  the reply, as a recording's figures are (2026-11-28).
+- ``change_lines``: the trade before and after, side by side, the parts
+  that change marked, or the trade to delete, one line each, for the
+  try-out script, which has no table.
 - ``not_found_words``: nothing matches, and what was looked for.
 - ``date_not_as_said_words``: a date the model wrote is not the user's
   words: what it wrote, what the user said, and an example to say instead.
@@ -202,7 +206,16 @@ def change_lines(before: LedgerTrade, after: TradeFacts | None) -> list[str]:
 def sent_words(
     proposal: str, conditions: Conditions, before: LedgerTrade, after: TradeFacts | None
 ) -> str:
-    """A proposal waits in the ledger: the change side by side, or the trade to delete."""
+    """A proposal waits in the ledger until confirmed there; and what the trade was found by.
+
+    Example: "I asked the ledger to delete this trade. It waits there as
+    proposal-1 until you confirm it; nothing is deleted before that." then
+    "Found by:" and its lines. The trade itself is in the page's table.
+
+    Why: the reply said the trade before and after line by line and the
+    table under it said it again; a recording's reply never says its
+    figures, its table does (decided on 2026-11-28).
+    """
     if after is None:
         first = (
             f"I asked the ledger to delete this trade. It waits there as {proposal} until "
@@ -213,7 +226,7 @@ def sent_words(
             f"I asked the ledger to change this trade. It waits there as {proposal} until "
             "you confirm it; nothing changes before that."
         )
-    return "\n".join([first, *change_lines(before, after), *_found_by(conditions)])
+    return "\n".join([first, *_found_by(conditions)])
 
 
 def not_found_words(conditions: Conditions) -> str:
