@@ -57,8 +57,8 @@ a hidden sentence's words never reach a message.
 Names defined here: ``CELLS``, ``AMOUNT_CELLS``, ``SEND``, ``ASK``,
 ``CANNOT_RECORD``, ``WAITS``, ``EURO_BOOK``, ``HALVES``, ``TIERS``, ``GoldCell``,
 ``GoldRate``, ``GoldTrade``, ``SpokenGold``, ``SpokenSentence``, ``SpokenSet``,
-``load_spoken_set``, ``gold_problems``, ``gold_moment``, ``computed_value``,
-``gold_value`` and ``is_hidden``.
+``load_spoken_set``, ``gold_problems``, ``gold_moment``, ``computed_value``
+and ``gold_value``.
 """
 
 from __future__ import annotations
@@ -195,12 +195,6 @@ class SpokenSet:
     @property
     def hidden(self) -> bool:
         return self.half == "hidden"
-
-
-def is_hidden(path: Path) -> bool:
-    """Whether a set file, by its own word, is a hidden half."""
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return data.get("half") == "hidden"
 
 
 def _cell(data: Mapping[str, object]) -> GoldCell:

@@ -22,7 +22,8 @@ at the end.
 A set may name ``"book": "exam"`` and ``"half"`` at its top, as for
 ``ask_run``: the exam book is held and the gold answers' trades are its
 own, the line about E1 to E3 is left out, and a hidden half prints its
-totals alone and is logged. A set naming neither runs as before.
+totals alone and is logged. A set naming neither runs as before. What
+the run writes, prints and leaves when it fails goes through ``run_file``.
 
 Exit status: 0 the run finished; 2 it could not start.
 
@@ -32,7 +33,6 @@ Names defined here: ``outcome_of``, ``run`` and ``main``.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 import time
@@ -41,7 +41,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
-from evals.ask_run import hidden_totals
 from evals.edit_set import (
     EDIT_SET,
     FIRST_THREE,
@@ -57,6 +56,18 @@ from evals.edit_set import markdown as edit_markdown
 from evals.exam_book import EXAM_TRADES, exam_ledger
 from evals.hidden_runs import log_hidden_run
 from evals.run import Backend, cloud_conditions, local_backend
+from evals.run_file import (
+    HiddenLine,
+    Keeping,
+    ResultsFile,
+    hidden_totals,
+    is_locked,
+    keep,
+    named,
+    results_name,
+    sha256,
+    show,
+)
 from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 from ledger_hand.assistant.tools import tool_specs
 from ledger_hand.core.ledger_records import TradeFacts
@@ -69,10 +80,6 @@ from ledger_hand.ports import ModelError, ModelPort
 from ledger_hand.settings import SettingsError, load_assistant_steps
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def _ledger(edit_set: EditSet) -> FakeLedger:
     """A fresh fake ledger: the exam book for a set that names it, else the invented book."""
     return exam_ledger() if edit_set.book == "exam" else FakeLedger()
@@ -81,13 +88,6 @@ def _ledger(edit_set: EditSet) -> FakeLedger:
 def _book(edit_set: EditSet) -> dict[str, TradeFacts]:
     """The trades the gold answers of ``edit_set`` name, by identifier."""
     return dict(EXAM_TRADES if edit_set.book == "exam" else INVENTED_TRADES)
-
-
-def _named(edit_set: EditSet) -> dict[str, object]:
-    """The book and half a set names, for the first line; nothing for a set that names neither."""
-    if edit_set.book is None and edit_set.half is None:
-        return {}
-    return {"book": edit_set.book, "half": edit_set.half}
 
 
 def outcome_of(saids: Sequence[Said]) -> Outcome:
@@ -190,10 +190,10 @@ def _conditions(
     return {
         "record": "run",
         "set_file": set_file.resolve().relative_to(REPO_ROOT).as_posix(),
-        "set_sha256": _sha256(set_file.read_bytes()),
+        "set_sha256": sha256(set_file.read_bytes()),
         "prompt": prompt.name,
-        "prompt_words_sha256": _sha256(prompt.words.encode("utf-8")),
-        "tools_sha256": _sha256(tools.encode("utf-8")),
+        "prompt_words_sha256": sha256(prompt.words.encode("utf-8")),
+        "tools_sha256": sha256(tools.encode("utf-8")),
         "commit": _git("rev-parse", "HEAD"),
         "worktree_clean": not _git("status", "--porcelain", "--", ".", f":(exclude){results}"),
         "model": backend.name,
@@ -206,29 +206,36 @@ def _conditions(
         "now": edit_set.now.isoformat(),
         "zone": edit_set.zone,
         "started_at": started.isoformat(timespec="seconds"),
-        **_named(edit_set),
+        **named(edit_set.book, edit_set.half),
     }
 
 
 def run(
-    backend: Backend, set_file: Path, path: Path, max_steps: int
+    backend: Backend,
+    set_file: Path,
+    path: Path,
+    max_steps: int,
+    *,
+    file: ResultsFile | None = None,
 ) -> list[tuple[EditSentence, Outcome, Verdict, str]]:
-    """Run every sentence of the set, writing each sentence's line as it comes."""
+    """Run every sentence of the set, handing each sentence's line to the results file.
+
+    ``file`` is the results file ``main`` opened at ``path``; called
+    without one, the set file says whether it is locked (``is_locked``).
+    """
+    file = file if file is not None else ResultsFile(path, locked=is_locked(set_file))
     edit_set = load_edit_set(set_file)
     rows: list[tuple[EditSentence, Outcome, Verdict, str]] = []
-    with path.open("a", encoding="utf-8", newline="\n") as out:
-        for sentence in edit_set.sentences:
-            began = time.monotonic()
-            said = _one(
-                sentence, backend.model, max_steps, edit_set.now, edit_set.zone, _ledger(edit_set)
-            )
-            saids = [one for _, one in said]
-            outcome = outcome_of(saids)
-            verdict = judge_edit(sentence.gold, outcome, _book(edit_set))
-            rows.append((sentence, outcome, verdict, _came(saids)))
-            line = _line(sentence, said, verdict, time.monotonic() - began)
-            out.write(json.dumps(line, ensure_ascii=False) + "\n")
-            out.flush()
+    for sentence in edit_set.sentences:
+        began = time.monotonic()
+        said = _one(
+            sentence, backend.model, max_steps, edit_set.now, edit_set.zone, _ledger(edit_set)
+        )
+        saids = [one for _, one in said]
+        outcome = outcome_of(saids)
+        verdict = judge_edit(sentence.gold, outcome, _book(edit_set))
+        rows.append((sentence, outcome, verdict, _came(saids)))
+        file.add(_line(sentence, said, verdict, time.monotonic() - began))
     return rows
 
 
@@ -239,21 +246,31 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     parser.add_argument("--set", default=str(EDIT_SET), help="the set of sentences to run")
     options = parser.parse_args(arguments)
     set_file = Path(options.set).resolve()
-    try:
-        backend = local_backend(options.model)
+    return keep(
+        out,
+        locked=is_locked(set_file),
+        measure=lambda keeping: _measure(keeping, set_file, options.model, out),
+    )
+
+
+def _measure(keeping: Keeping, set_file: Path, model: str | None, out: TextIO) -> int:
+    """One run of the set, its results file opened through ``keeping``."""
+    with keeping.starting(SettingsError, ModelError):
+        backend = local_backend(model)
         steps = load_assistant_steps()
-    except (SettingsError, ModelError) as error:
-        print(f"cannot start: {error}", file=out)
-        return 2
     started = datetime.now(UTC)
-    TOOL_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    prompt = assisting.DEFAULT_PROMPT.name
-    stamp = started.strftime("%Y%m%dT%H%M%SZ")
-    path = TOOL_RESULTS_DIR / f"run-{stamp}-{set_file.stem}-{prompt}.jsonl"
+    parts = [set_file.stem, assisting.DEFAULT_PROMPT.name]
+    path = TOOL_RESULTS_DIR / results_name("run", started, parts)
     head = _conditions(backend, started, set_file, steps)
-    path.write_text(json.dumps(head, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    rows = run(backend, set_file, path, steps)
-    _finish(rows, head, set_file, path, out)
+    hidden = HiddenLine(
+        set_file=set_file,
+        extraction_prompt=ASSISTANT_EXTRACT_PROMPT.name,
+        prompt=str(head["prompt"]),
+        write=log_hidden_run,
+    )
+    file = keeping.open(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
+    rows = run(backend, set_file, path, steps, file=file)
+    _finish(rows, head, set_file, file, out)
     return 0
 
 
@@ -261,7 +278,7 @@ def _finish(
     rows: Sequence[tuple[EditSentence, Outcome, Verdict, str]],
     head: dict[str, object],
     set_file: Path,
-    path: Path,
+    file: ResultsFile,
     out: TextIO,
 ) -> None:
     """The end line, then the table; for a hidden half, the totals alone and the log's line."""
@@ -275,23 +292,15 @@ def _finish(
         "silently_wrong": sum(verdict is Verdict.SILENTLY_WRONG for verdict in verdicts.values()),
         "passes": passes(verdicts, first),
     }
-    with path.open("a", encoding="utf-8", newline="\n") as tail:
-        tail.write(json.dumps(end, ensure_ascii=False) + "\n")
-    print(f"results: {path.relative_to(REPO_ROOT).as_posix()}", file=out)
-    if edit_set.half == "hidden":
-        counts = {
-            verdict.name: sum(one is verdict for one in verdicts.values()) for verdict in Verdict
-        }
-        log_hidden_run(
-            set_file,
-            path,
-            {**counts, "of": len(rows)},
-            extraction_prompt=ASSISTANT_EXTRACT_PROMPT.name,
-            prompt=str(head["prompt"]),
-        )
-        print(hidden_totals(counts, head), file=out)
-        return
-    print(edit_markdown(rows, head, first), file=out)
+    counts = {verdict.name: sum(one is verdict for one in verdicts.values()) for verdict in Verdict}
+    file.end(end, {**counts, "of": len(rows)})
+    show(
+        out,
+        [f"results: {file.path.relative_to(REPO_ROOT).as_posix()}"],
+        locked=file.locked,
+        sentences=lambda: edit_markdown(rows, head, first),
+        totals=lambda: hidden_totals(counts, head),
+    )
 
 
 if __name__ == "__main__":

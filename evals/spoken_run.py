@@ -44,6 +44,8 @@ conditions, one line for each sentence, and an ``end`` line with the
 counts. A set whose file says it is the hidden half prints its counts
 alone, never a sentence, and its run is added to the hidden-run log
 (``hidden_runs``); a practice half prints one row a sentence as well.
+What the run writes, prints and leaves when it fails goes through
+``run_file``, as for every measure that can run a hidden half.
 
 The counts, the ``end`` line and the hidden-run log also hold
 ``asset_matched_wrong``: the trades whose asset the program matched by
@@ -61,8 +63,6 @@ Names defined here: ``RETRY_WAIT_SECONDS``, ``MOST_NOT_MEASURED``, ``Ports``,
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -78,6 +78,16 @@ from evals.exam_book import exam_ledger, exam_ledger_with_euro
 from evals.hidden_runs import log_hidden_run
 from evals.judged_run import CHINESE_EXTRACTS
 from evals.run import Backend, cloud_conditions, local_backend
+from evals.run_file import (
+    HiddenLine,
+    Keeping,
+    ResultsFile,
+    is_locked,
+    keep,
+    results_name,
+    sha256,
+    show,
+)
 from evals.spoken_judge import RATE_CELL, Observed, SentTrade, Waiting, judge, local_minute
 from evals.spoken_set import EURO_BOOK, SpokenSentence, SpokenSet, load_spoken_set
 from evals.spoken_tally import SentenceRow, markdown_sentences, markdown_totals, tally
@@ -141,10 +151,6 @@ _CELL_NAME = {
 }
 _GUESSED = {Inferred.QUOTE: "quote", Inferred.FEE_COIN: "fee_asset"}
 _SENT_ENDINGS = frozenset({RecordEnding.SENT, RecordEnding.PARTLY_SENT, RecordEnding.MAYBE_SENT})
-
-
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 # --- what came of it ------------------------------------------------------------------
@@ -539,17 +545,21 @@ def run(
     ports: Ports,
     path: Path,
     wait: Callable[[], None] = lambda: time.sleep(RETRY_WAIT_SECONDS),
+    *,
+    file: ResultsFile | None = None,
 ) -> list[SentenceRow]:
-    """Say every sentence of the set, writing each sentence's line as it comes."""
+    """Say every sentence of the set, handing each sentence's line to the results file.
+
+    ``file`` is the results file ``main`` opened at ``path``; called
+    without one, the set's own ``half`` says whether it is locked.
+    """
+    file = file if file is not None else ResultsFile(path, locked=spoken.hidden)
     rows: list[SentenceRow] = []
-    with path.open("a", encoding="utf-8", newline="\n") as out:
-        for sentence in spoken.sentences:
-            began = time.monotonic()
-            row, saids, tries = _one(sentence, spoken, ports, wait)
-            rows.append(row)
-            line = _line(row, saids, time.monotonic() - began, tries)
-            out.write(json.dumps(line, ensure_ascii=False) + "\n")
-            out.flush()
+    for sentence in spoken.sentences:
+        began = time.monotonic()
+        row, saids, tries = _one(sentence, spoken, ports, wait)
+        rows.append(row)
+        file.add(_line(row, saids, time.monotonic() - began, tries))
     return rows
 
 
@@ -566,12 +576,12 @@ def _conditions(
     return {
         "record": "run",
         "set_file": set_file.resolve().relative_to(REPO_ROOT).as_posix(),
-        "set_sha256": _sha256(set_file.read_bytes()),
+        "set_sha256": sha256(set_file.read_bytes()),
         "tier": spoken.tier,
         "half": spoken.half,
         "book": spoken.book,
         "prompt": prompt.name,
-        "prompt_words_sha256": _sha256(prompt.words.encode("utf-8")),
+        "prompt_words_sha256": sha256(prompt.words.encode("utf-8")),
         "screen_prompt": ASSISTANT_SCREEN_PROMPT.name,
         "extraction_prompt": chinese.name,
         "english_extraction_prompt": ENGLISH_EXTRACT_PROMPT.name,
@@ -597,6 +607,19 @@ def voided(counts: dict[str, object]) -> bool:
     return measured > 0 and Decimal(missing) > MOST_NOT_MEASURED * measured
 
 
+def _results_file(
+    path: Path, set_file: Path, head: dict[str, object], *, locked: bool
+) -> ResultsFile:
+    """The results file at ``path``; a hidden half's names its hidden-run line."""
+    hidden = HiddenLine(
+        set_file=set_file,
+        extraction_prompt=str(head["extraction_prompt"]),
+        prompt=str(head["prompt"]),
+        write=log_hidden_run,
+    )
+    return ResultsFile(path, locked=locked, hidden=hidden)
+
+
 def finish(
     rows: Sequence[SentenceRow],
     head: dict[str, object],
@@ -604,30 +627,27 @@ def finish(
     set_file: Path,
     path: Path,
     out: TextIO,
+    *,
+    file: ResultsFile | None = None,
 ) -> None:
-    """The ``end`` line, the hidden-run log for a hidden half, and the tables printed."""
+    """The ``end`` line, the hidden-run line for a hidden half, and the tables printed.
+
+    ``file`` is the results file ``main`` opened at ``path``; called
+    without one, the set's own ``half`` says whether it is locked.
+    """
+    if file is None:
+        file = _results_file(path, set_file, head, locked=spoken.hidden)
     counts = tally(rows)
     matched = sum(row.matched_wrong for row in rows)
     counts = {**counts, "asset_matched_wrong": matched}
     end = {"record": "end", **counts, "void": voided(counts)}
-    with path.open("a", encoding="utf-8", newline="\n") as tail:
-        tail.write(json.dumps(end, ensure_ascii=False) + "\n")
-    if spoken.hidden:
-        log_hidden_run(
-            set_file,
-            path,
-            counts,
-            extraction_prompt=str(head["extraction_prompt"]),
-            prompt=str(head["prompt"]),
-        )
-    print(f"results: {path.relative_to(REPO_ROOT).as_posix()}", file=out)
+    file.end(end, counts)
+    always = [f"results: {path.relative_to(REPO_ROOT).as_posix()}"]
     if end["void"]:
-        print("more than a tenth of the sentences were not measured: run it again", file=out)
-    print(markdown_totals(counts, head), file=out)
-    print(f"asset matched by the program, not the gold one: {matched}", file=out)
-    if not spoken.hidden:
-        print("", file=out)
-        print(markdown_sentences(rows), file=out)
+        always.append("more than a tenth of the sentences were not measured: run it again")
+    always.append(markdown_totals(counts, head))
+    always.append(f"asset matched by the program, not the gold one: {matched}")
+    show(out, always, locked=file.locked, sentences=lambda: "\n" + markdown_sentences(rows))
 
 
 def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
@@ -642,29 +662,32 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
         help="the extraction version for words with Chinese in them",
     )
     options = parser.parse_args(arguments)
-    chinese = CHINESE_EXTRACTS[options.extract]
     set_file = Path(options.set).resolve()
-    try:
+    return keep(
+        out,
+        locked=is_locked(set_file),
+        measure=lambda keeping: _measure(keeping, set_file, options.model, options.extract, out),
+    )
+
+
+def _measure(keeping: Keeping, set_file: Path, model: str | None, extract: str, out: TextIO) -> int:
+    """One run of the set, its results file opened through ``keeping``."""
+    chinese = CHINESE_EXTRACTS[extract]
+    with keeping.starting(SettingsError, ModelError, ValueError):
         spoken = load_spoken_set(set_file)
-        backend = local_backend(options.model)
+        backend = local_backend(model)
         steps = load_assistant_steps()
         tuning = tuning_from(load_model_settings())
-    except (SettingsError, ModelError, ValueError) as error:
-        print(f"cannot start: {error}", file=out)
-        return 2
     started = datetime.now(UTC)
-    TOOL_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = started.strftime("%Y%m%dT%H%M%SZ")
-    prompts = f"{chinese.name}-{assisting.DEFAULT_PROMPT.name}"
-    name = f"spoken-{stamp}-{set_file.stem}-{prompts}"
-    path = TOOL_RESULTS_DIR / f"{name}.jsonl"
+    parts = [set_file.stem, chinese.name, assisting.DEFAULT_PROMPT.name]
+    path = TOOL_RESULTS_DIR / results_name("spoken", started, parts)
     head = _conditions(backend, started, set_file, spoken, steps, chinese)
-    path.write_text(json.dumps(head, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    file = keeping.open(_results_file(path, set_file, head, locked=keeping.locked), head)
     ports = Ports(
         model=backend.model, ledger_of=exam_ledger, steps=steps, tuning=tuning, chinese=chinese
     )
-    rows = run(spoken, ports, path)
-    finish(rows, head, spoken, set_file, path, out)
+    rows = run(spoken, ports, path, file=file)
+    finish(rows, head, spoken, set_file, path, out, file=file)
     return 0
 
 

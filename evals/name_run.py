@@ -30,7 +30,8 @@ sentence to the results file alone.
 
 The results go into ``evals/tool_results/``: a first line with the
 conditions, one line for each sentence, and an ``end`` line with the counts
-of each group. Exit status: 0 the run finished; 2 it could not start.
+of each group, written, printed and left on a failure through
+``run_file``. Exit status: 0 the run finished; 2 it could not start.
 
 Names defined here: ``PROMPTS``, ``RETRY_WAIT_SECONDS``, ``direct_assets``,
 ``whole_assets`` and ``main``.
@@ -39,7 +40,6 @@ Names defined here: ``PROMPTS``, ``RETRY_WAIT_SECONDS``, ``direct_assets``,
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 import time
@@ -62,6 +62,7 @@ from evals.name_set import (
     load_name_set,
 )
 from evals.run import Backend, cloud_conditions, local_backend
+from evals.run_file import Keeping, ResultsFile, is_locked, keep, results_name, sha256, show
 from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 from ledger_hand.core.assets import AssetTable
 from ledger_hand.core.coins import spoken_key
@@ -200,10 +201,6 @@ def _failed(said: Said) -> bool:
     return any(found.miss is PickMiss.MODEL_FAILED for found in recorded.progress.picks)
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def _conditions(
     backend: Backend, started: datetime, prompt: AssetPickPrompt, way: str, half: Half, steps: int
 ) -> dict[str, object]:
@@ -212,11 +209,11 @@ def _conditions(
     return {
         "record": "run",
         "set_file": NAMES_SET.relative_to(REPO_ROOT).as_posix(),
-        "set_sha256": _sha256(NAMES_SET.read_bytes()),
+        "set_sha256": sha256(NAMES_SET.read_bytes()),
         "way": way,
         "half": half.value,
         "pick_prompt": prompt.name,
-        "pick_prompt_sha256": _sha256(
+        "pick_prompt_sha256": sha256(
             (prompt.instructions + json.dumps([str(one) for one in prompt.examples])).encode()
         ),
         "screen_prompt": conversation.ASSISTANT_SCREEN_PROMPT.name,
@@ -326,41 +323,33 @@ def _measure_for(
 
 
 def _run(
-    head: dict[str, object], measure: _Measure, half: Half
+    head: dict[str, object], measure: _Measure, half: Half, keeping: Keeping
 ) -> tuple[Path, list[dict[str, object]], dict[str, object]]:
-    """Measure every sentence of ``half``, writing each line as it comes; the file, lines, end."""
-    TOOL_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.fromisoformat(str(head["started_at"])).strftime("%Y%m%dT%H%M%SZ")
-    name = f"run-{stamp}-stock_names-{head['pick_prompt']}-{head['way']}-{half.value}.jsonl"
-    path = TOOL_RESULTS_DIR / name
-    path.write_text(json.dumps(head, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    """Measure every sentence of ``half``, handing each line to the file; the file, lines, end."""
+    started = datetime.fromisoformat(str(head["started_at"]))
+    parts = ["stock_names", str(head["pick_prompt"]), str(head["way"])]
+    path = TOOL_RESULTS_DIR / results_name("run", started, parts, half=half.value)
+    file = keeping.open(ResultsFile(path, locked=keeping.locked), head)
     lines: list[dict[str, object]] = []
-    with path.open("a", encoding="utf-8", newline="\n") as file:
-        for sentence in load_name_set().sentences:
-            if sentence.half is not half:
-                continue
-            line = _measured(sentence, measure, RETRY_WAIT_SECONDS)
-            lines.append(line)
-            file.write(json.dumps(line, ensure_ascii=False) + "\n")
-            file.flush()
-        end = _end(lines, str(head["way"]))
-        file.write(json.dumps(end, ensure_ascii=False) + "\n")
+    for sentence in load_name_set().sentences:
+        if sentence.half is not half:
+            continue
+        line = _measured(sentence, measure, RETRY_WAIT_SECONDS)
+        lines.append(line)
+        file.add(line)
+    end = _end(lines, str(head["way"]))
+    file.end(end, {key: value for key, value in end.items() if key != "record"})
     return path, lines, end
 
 
-def _report(
-    out: TextIO, lines: list[dict[str, object]], end: dict[str, object], head: dict[str, object]
-) -> None:
+def _counts_text(end: dict[str, object], head: dict[str, object]) -> list[str]:
+    """The lines of counts every run prints: the conditions, each group, the wrong in all."""
     way, half = str(head["way"]), Half(head["half"])
-    print(
+    return [
         f"way: {way}; half: {half.value}; prompt: {head['pick_prompt']}; model: {head['model']}",
-        file=out,
-    )
-    for group in Group:
-        print(f"{group.value}: {json.dumps(end[group.value])}", file=out)
-    print(f"wrong in all: {end['wrong']}; void: {end['void']}", file=out)
-    if half is Half.PRACTICE:
-        print(_table_text(lines, way), file=out)
+        *(f"{group.value}: {json.dumps(end[group.value])}" for group in Group),
+        f"wrong in all: {end['wrong']}; void: {end['void']}",
+    ]
 
 
 def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
@@ -371,16 +360,22 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     parser.add_argument("--prompt", choices=sorted(PROMPTS), default=ASSET_PICK_PROMPT.name)
     parser.add_argument("--model", default=None)
     options = parser.parse_args(arguments)
+    return keep(
+        out,
+        locked=is_locked(NAMES_SET, half=options.half),
+        measure=lambda keeping: _measure_half(keeping, options, out),
+    )
+
+
+def _measure_half(keeping: Keeping, options: argparse.Namespace, out: TextIO) -> int:
+    """One run of the half the command line names, its results file opened through ``keeping``."""
     half = Half(options.half)
     prompt = PROMPTS[options.prompt]
     way = "direct" if options.direct else "whole"
-    try:
+    with keeping.starting(SettingsError, ValueError):
         backend = local_backend(options.model)
         steps = load_assistant_steps()
         tuning = tuning_from(load_model_settings())
-    except (SettingsError, ValueError) as error:
-        print(f"cannot start: {error}", file=out)
-        return 2
     # The step measured is off on the assistant; the whole measure turns it on.
     conversation.ASSISTANT_PICK_PROMPT = prompt
     conversation.ASSISTANT_PICKS_ASSETS = True
@@ -389,9 +384,13 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     )
     started = datetime.now(UTC)
     head = _conditions(backend, started, prompt, way, half, steps)
-    path, lines, end = _run(head, measure, half)
-    print(f"results: {path.relative_to(REPO_ROOT).as_posix()}", file=out)
-    _report(out, lines, end, head)
+    path, lines, end = _run(head, measure, half, keeping)
+    show(
+        out,
+        [f"results: {path.relative_to(REPO_ROOT).as_posix()}", *_counts_text(end, head)],
+        locked=keeping.locked,
+        sentences=lambda: _table_text(lines, way),
+    )
     return 0
 
 

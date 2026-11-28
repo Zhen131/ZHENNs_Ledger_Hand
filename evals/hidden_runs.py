@@ -1,9 +1,10 @@
 """The log of every run of a hidden half: one line a run, only ever added to.
 
-Each time a measure runs a set whose file says it is a hidden half, it
-adds one line here (``log_hidden_run``): when, at which commit, the set
-file, the extraction and system prompt versions, the results file, and the
-totals alone. Nothing in the log is changed or taken out, so it shows how
+Each time a measure runs a set whose file says it is a hidden half, the
+results file it keeps (``run_file.ResultsFile``) adds one line here
+(``log_hidden_run``, which the measure hands it): when, at which commit,
+the set file, the extraction and system prompt versions, the results
+file, and the totals alone. Nothing in the log is changed or taken out, so it shows how
 many times the hidden half was looked at, and with what. A test sees that
 every results file of a hidden half has its line, and every line its file.
 

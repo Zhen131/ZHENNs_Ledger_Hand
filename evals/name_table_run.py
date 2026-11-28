@@ -34,7 +34,8 @@ ledger has them, and writes each to the results file. ``locked`` prints
 only the counts of each group, and writes only the conditions and the
 counts to the results file, never a sentence; its file's name holds
 "hidden", and the run gets its line in the hidden-run log
-(``hidden_runs.log_hidden_run``).
+(``hidden_runs.log_hidden_run``). What the run writes, prints and leaves
+when it fails goes through ``run_file``.
 
 The results go into ``evals/tool_results/``. Exit status: 0 the run
 finished; 2 it could not start.
@@ -46,7 +47,6 @@ Names defined here: ``RETRY_WAIT_SECONDS``, ``direct_assets``,
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 import time
@@ -68,6 +68,16 @@ from evals.name_set import (
     load_name_set,
 )
 from evals.run import Backend, cloud_conditions, local_backend
+from evals.run_file import (
+    HiddenLine,
+    Keeping,
+    ResultsFile,
+    is_locked,
+    keep,
+    sha256,
+    show,
+)
+from evals.run_file import results_name as file_name
 from evals.tool_run import REPO_ROOT, TOOL_RESULTS_DIR, _git
 from ledger_hand.core.assets import AssetTable
 from ledger_hand.core.coins import spoken_key
@@ -199,10 +209,6 @@ def _failed(said: Said) -> bool:
     return recorded is not None and recorded.ending is RecordEnding.MODEL_FAILED
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def _conditions(
     backend: Backend | None, started: datetime, way: str, half: Half, steps: int | None
 ) -> dict[str, object]:
@@ -211,11 +217,11 @@ def _conditions(
     return {
         "record": "run",
         "set_file": NAMES_SET.relative_to(REPO_ROOT).as_posix(),
-        "set_sha256": _sha256(NAMES_SET.read_bytes()),
+        "set_sha256": sha256(NAMES_SET.read_bytes()),
         "way": way,
         "half": half.value,
         "table_rows": len(COMPANY_NAMES),
-        "table_sha256": _sha256(json.dumps(COMPANY_NAMES, ensure_ascii=False).encode("utf-8")),
+        "table_sha256": sha256(json.dumps(COMPANY_NAMES, ensure_ascii=False).encode("utf-8")),
         "picks_assets": conversation.ASSISTANT_PICKS_ASSETS,
         "screen_prompt": conversation.ASSISTANT_SCREEN_PROMPT.name,
         "extraction_prompt": conversation.ASSISTANT_EXTRACT_PROMPT.name,
@@ -279,9 +285,9 @@ def _end(lines: Sequence[dict]) -> dict[str, object]:
 
 def results_name(head: dict[str, object], half: Half) -> str:
     """The results file's name; the locked half's holds "hidden", as the hidden-run log wants."""
-    stamp = datetime.fromisoformat(str(head["started_at"])).strftime("%Y%m%dT%H%M%SZ")
+    started = datetime.fromisoformat(str(head["started_at"]))
     part = "hidden" if half is Half.LOCKED else half.value
-    return f"run-{stamp}-stock_names-table-{head['way']}-{part}.jsonl"
+    return file_name("run", started, ["stock_names", "table", str(head["way"])], half=part)
 
 
 def run(
@@ -289,27 +295,34 @@ def run(
     measure: _Measure,
     half: Half,
     *,
-    folder: Path = TOOL_RESULTS_DIR,
+    folder: Path | None = None,
     wait: Callable[[], None] = lambda: time.sleep(RETRY_WAIT_SECONDS),
+    keeping: Keeping | None = None,
+    hidden: HiddenLine | None = None,
 ) -> tuple[Path, list[dict], dict[str, object]]:
     """Measure every sentence of ``half``; the results file, the lines, and the end line.
 
     For the locked half, the file holds the conditions and the end line
-    alone: no sentence is ever written.
+    alone: no sentence is ever written. ``folder`` is ``TOOL_RESULTS_DIR``
+    when none is given, read when called. ``keeping`` is the run ``main``
+    keeps, and ``hidden`` the hidden-run line it names; called without
+    them, the half says whether the run is locked, and no line is added.
     """
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / results_name(head, half)
+    folder = TOOL_RESULTS_DIR if folder is None else folder
+    keeping = (
+        keeping if keeping is not None else Keeping(locked=is_locked(NAMES_SET, half=half.value))
+    )
     lines: list[dict] = []
     for sentence in load_name_set().sentences:
         if sentence.half is half:
             lines.append(_measured(sentence, measure, wait))
     end = _end(lines)
-    written = [head, end] if half is Half.LOCKED else [head, *lines, end]
-    path.write_text(
-        "".join(json.dumps(one, ensure_ascii=False) + "\n" for one in written),
-        encoding="utf-8",
-        newline="\n",
-    )
+    path = folder / results_name(head, half)
+    file = keeping.open(ResultsFile(path, locked=keeping.locked, hidden=hidden), head)
+    if not file.locked:
+        for line in lines:
+            file.add(line)
+    file.end(end, {key: value for key, value in end.items() if key != "record"})
     return path, lines, end
 
 
@@ -340,14 +353,14 @@ def _table_text(lines: Sequence[dict], way: str) -> str:
     return "\n".join(rows)
 
 
-def _report(out: TextIO, lines: Sequence[dict], end: dict[str, object], head: dict) -> None:
+def _counts_text(end: dict[str, object], head: dict) -> list[str]:
+    """The lines of counts every run prints: the conditions, each group, the wrong in all."""
     way, half = str(head["way"]), Half(head["half"])
-    print(f"way: {way}; half: {half.value}; model: {head['model']}", file=out)
-    for group in Group:
-        print(f"{group.value}: {json.dumps(end[group.value])}", file=out)
-    print(f"wrong in all: {end['wrong']}; void: {end['void']}", file=out)
-    if half is Half.PRACTICE:
-        print(_table_text(lines, way), file=out)
+    return [
+        f"way: {way}; half: {half.value}; model: {head['model']}",
+        *(f"{group.value}: {json.dumps(end[group.value])}" for group in Group),
+        f"wrong in all: {end['wrong']}; void: {end['void']}",
+    ]
 
 
 def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
@@ -357,33 +370,41 @@ def main(arguments: Sequence[str] = (), *, out: TextIO = sys.stdout) -> int:
     parser.add_argument("--half", choices=[half.value for half in Half], default="practice")
     parser.add_argument("--model", default=None)
     options = parser.parse_args(arguments)
+    return keep(
+        out,
+        locked=is_locked(NAMES_SET, half=options.half),
+        measure=lambda keeping: _measure_half(keeping, options, out),
+    )
+
+
+def _measure_half(keeping: Keeping, options: argparse.Namespace, out: TextIO) -> int:
+    """One run of the half the command line names, its results file opened through ``keeping``."""
     half = Half(options.half)
     way = "direct" if options.direct else "whole"
     backend: Backend | None = None
     steps: int | None = None
     measure: _Measure = direct_assets
     if not options.direct:
-        try:
+        with keeping.starting(SettingsError, ValueError):
             backend = local_backend(options.model)
             steps = load_assistant_steps()
             tuning = tuning_from(load_model_settings())
-        except (SettingsError, ValueError) as error:
-            print(f"cannot start: {error}", file=out)
-            return 2
         model, many = backend.model, steps
         measure = lambda sentence: whole_assets(sentence, model, many, tuning)  # noqa: E731
     head = _conditions(backend, datetime.now(UTC), way, half, steps)
-    path, lines, end = run(head, measure, half)
-    if half is Half.LOCKED:
-        log_hidden_run(
-            NAMES_SET,
-            path,
-            {key: value for key, value in end.items() if key != "record"},
-            extraction_prompt=str(head["extraction_prompt"]),
-            prompt=str(head["prompt"]),
-        )
-    print(f"results: {path.relative_to(REPO_ROOT).as_posix()}", file=out)
-    _report(out, lines, end, head)
+    hidden = HiddenLine(
+        set_file=NAMES_SET,
+        extraction_prompt=str(head["extraction_prompt"]),
+        prompt=str(head["prompt"]),
+        write=log_hidden_run,
+    )
+    path, lines, end = run(head, measure, half, keeping=keeping, hidden=hidden)
+    show(
+        out,
+        [f"results: {path.relative_to(REPO_ROOT).as_posix()}", *_counts_text(end, head)],
+        locked=keeping.locked,
+        sentences=lambda: _table_text(lines, way),
+    )
     return 0
 
 
