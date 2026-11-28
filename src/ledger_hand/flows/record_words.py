@@ -153,6 +153,7 @@ from ledger_hand.core.stock_names import NameMatched
 from ledger_hand.core.trade import Inferred, PickedBy, Side
 from ledger_hand.core.trade_card import TradeCard
 from ledger_hand.extraction.issues import Issue, IssueKind
+from ledger_hand.flows.cell_words import cell_names
 from ledger_hand.flows.progress import REMINDER_KINDS
 from ledger_hand.flows.recorded import LeftOut, LeftOutTrade, Recorded, RecordEnding
 from ledger_hand.flows.reminder_words import reminder_text
@@ -600,20 +601,24 @@ def _card_lines(
             reason = mark.reason or ""
             if doubt is Doubt.DISAGREE or reason.startswith(FAR_REASON_START):
                 continue
-            lines.append(DOUBT_WORDS.format(number=number, field=mark.field.value, reason=reason))
+            lines.append(
+                DOUBT_WORDS.format(
+                    number=number, field=cell_names((mark.field.value,)), reason=reason
+                )
+            )
     problem = check.problem if check is not None else None
     if card.complete:
         if problem is not None:
             lines.extend(_problem_lines(number, problem))
         return lines
-    lines.append(EMPTY_WORDS.format(number=number, fields=", ".join(card.missing)))
+    lines.append(EMPTY_WORDS.format(number=number, fields=cell_names(card.missing)))
     if problem is not None:
         lines.extend(_problem_lines(number, problem))
         return lines
     unchecked = [name for name in card.missing if name in _CHECKED_ONLY_WHEN_GIVEN]
     if unchecked:
         words = NOT_CHECKED_YET_WORDS.format(
-            number=number, fields=", ".join(unchecked), verb="is" if len(unchecked) == 1 else "are"
+            number=number, fields=cell_names(unchecked), verb="is" if len(unchecked) == 1 else "are"
         )
         if card.side is Side.SELL:
             words += SELL_NOT_CHECKED_WORDS
@@ -693,7 +698,8 @@ def _fee_money(recorded: Recorded) -> list[str]:
             continue
         if FEE_MONEY_REASON_START not in mark.reason:
             continue
-        lines.append(DOUBT_WORDS.format(number=number, field=mark.field.value, reason=mark.reason))
+        field = cell_names((mark.field.value,))
+        lines.append(DOUBT_WORDS.format(number=number, field=field, reason=mark.reason))
     return lines
 
 

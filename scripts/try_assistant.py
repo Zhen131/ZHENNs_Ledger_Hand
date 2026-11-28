@@ -139,6 +139,7 @@ from ledger_hand.core.trade_card import TradeCard
 from ledger_hand.core.zones import is_zone_name
 from ledger_hand.extraction.asset_picking import AssetPick
 from ledger_hand.flows.asset_names import NamesFile
+from ledger_hand.flows.cell_words import EMPTY_CELL, cell_names, with_money
 from ledger_hand.flows.conversation import AssistantChat, Route, Said, say
 from ledger_hand.flows.progress import DEFAULT_TUNING, Asked, TradeState, Tuning
 from ledger_hand.flows.record_words import price_check_words
@@ -516,28 +517,33 @@ def _ending(said: Said) -> str:
 def trade_line(trade: TradeFacts | TradeCard) -> str:
     """One trade on one line, every figure as the proposal holds it, written out in full.
 
-    A cell a card leaves empty is written ``none``.
+    A cell a card leaves empty is written ``EMPTY_CELL``; a figure with its
+    money is said by ``with_money``.
     """
-    quantity, price, total, fee = (
-        _shown(value) for value in (trade.quantity, trade.price, trade.total, trade.fee)
+    price, total, fee = (
+        with_money(_shown(value), money)
+        for value, money in (
+            (trade.price, trade.quote),
+            (trade.total, trade.quote),
+            (trade.fee, trade.fee_asset),
+        )
     )
-    quote, fee_asset = trade.quote or "none", trade.fee_asset or "none"
     return (
-        f"{_when(trade)} {trade.side.value} {quantity} {trade.asset} "
-        f"at {price} {quote}, total {total} {quote}, "
-        f"fee {fee} {fee_asset}, platform {trade.platform or '-'}, "
+        f"{_when(trade)} {trade.side.value} {_shown(trade.quantity) or EMPTY_CELL} {trade.asset} "
+        f"at {price}, total {total}, "
+        f"fee {fee}, platform {trade.platform or '-'}, "
         f"note {trade.note or '-'}"
     )
 
 
-def _shown(value: Decimal | None) -> str:
-    return format(value, "f") if value is not None else "none"
+def _shown(value: Decimal | None) -> str | None:
+    return format(value, "f") if value is not None else None
 
 
 def _when(trade: TradeFacts | TradeCard) -> str:
-    """The trade's moment in full, its day alone when only the day is known, or ``none``."""
+    """The trade's moment in full, its day alone when only the day is known, or ``EMPTY_CELL``."""
     if trade.occurred is None:
-        return "none"
+        return EMPTY_CELL
     return trade.occurred.date().isoformat() if trade.date_only else trade.occurred.isoformat()
 
 
@@ -553,7 +559,7 @@ def empty_line(card: TradeCard, check: TradeCheck | None) -> str | None:
         said = "; the ledger: " + ("can be saved" if check.ready else "cannot be saved yet")
         if check.problem is not None:
             said += f", it found {check.problem.code} ({check.problem.message})"
-    return f"empty: {', '.join(card.missing)}{said}"
+    return f"empty: {cell_names(card.missing)}{said}"
 
 
 def money_line(trade: TradeState) -> str:

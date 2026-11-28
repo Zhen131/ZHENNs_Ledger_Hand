@@ -17,9 +17,10 @@ and so is one full stop or exclamation mark at the very end ("skip." is
 The lists hold their words already tidied.
 
 Names defined here: ``tidy``, ``SIDE_WORDS``, ``YES_WORDS``, ``NO_WORDS``,
-``NO_FEE_WORDS``, ``NOTHING_WORDS``, ``NOT_SAID_WORDS``, ``SKIP_WORDS``,
-``CANCEL_WORDS``, ``DONE_WORDS``, ``REMOVE_WORDS``, ``FIRST_WORDS``,
-``SECOND_WORDS``, ``CELL_WORDS`` and ``CONNECTING_WORDS``.
+``FEE_NAMED_NONE``, ``NONE_WORDS``, ``NO_FEE_WORDS``, ``NOTHING_WORDS``,
+``NOT_SAID_WORDS``, ``SKIP_WORDS``, ``CANCEL_WORDS``, ``DONE_WORDS``,
+``REMOVE_WORDS``, ``FIRST_WORDS``, ``SECOND_WORDS``, ``CELL_WORDS`` and
+``CONNECTING_WORDS``.
 """
 
 from __future__ import annotations
@@ -51,23 +52,16 @@ YES_WORDS = frozenset(
 )
 NO_WORDS = frozenset({"no", "n", "nope", "wrong", "不", "不是", "不对", "错", "错了"})
 
-# Said for the fee: there was none, so it is zero.
-NO_FEE_WORDS = frozenset(
-    {
-        "no",
-        "none",
-        "no fee",
-        "zero",
-        "free",
-        "没有",
-        "没",
-        "无",
-        "没有手续费",
-        "无手续费",
-        "免手续费",
-        "免费",
-    }
-)
+# Said of the fee by name: there was none. These mean "no fee" wherever they
+# are said, so they may be looked for in a passage too, not only in an answer.
+FEE_NAMED_NONE = frozenset({"no fee", "没有手续费", "无手续费", "免手续费"})
+
+# A bare word for "none". It means "no fee" only as the answer to the
+# question about the fee; in a passage it may be about anything.
+NONE_WORDS = frozenset({"no", "none", "zero", "free", "没有", "没", "无", "免费"})
+
+# Said for the fee when asked for it: there was none, so it is zero.
+NO_FEE_WORDS = FEE_NAMED_NONE | NONE_WORDS
 
 # Said for the platform or the note: leave it out.
 NOTHING_WORDS = frozenset({"none", "nothing", "no", "leave it out", "没有", "无", "不填", "不要"})

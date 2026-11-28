@@ -58,6 +58,7 @@ from ledger_hand.core.ledger_records import (
 )
 from ledger_hand.core.proposals import CheckOutcome, TradeCheck
 from ledger_hand.core.trade_card import TradeCard
+from ledger_hand.flows.cell_words import EMPTY_CELL, cell_names, with_money
 from ledger_hand.flows.record_words import MISMATCH_CODE
 from ledger_hand.ui.assistant_numbers import shown
 
@@ -65,8 +66,6 @@ type Row = dict[str, str]
 
 CHANGED_MARK = "changed"
 IN_THE_LEDGER = "In the ledger"
-# A cell a card left empty.
-_EMPTY = "none"
 
 
 def _when(facts: TradeFacts) -> str:
@@ -95,32 +94,32 @@ def _trade_cells(facts: TradeFacts) -> Row:
 
 
 def _proposed_cells(trade: TradeFacts | TradeCard) -> Row:
-    """A trade's cells as ``_trade_cells`` writes them; a card's empty cell reads ``none``."""
+    """A trade's cells as ``_trade_cells`` writes them; a card's empty cell reads
+    ``EMPTY_CELL``, and a figure with its money is said by ``with_money``."""
     if isinstance(trade, TradeFacts):
         return _trade_cells(trade)
     whole = trade.facts
     if whole is not None:
         return _trade_cells(whole)
-    quote, fee_asset = trade.quote or _EMPTY, trade.fee_asset or _EMPTY
     return {
         "Time": _card_when(trade),
         "Side": trade.side.value,
         "Asset": trade.asset,
-        "Quantity": _maybe_shown(trade.quantity),
-        "Price": f"{_maybe_shown(trade.price)} {quote}",
-        "Total": f"{_maybe_shown(trade.total)} {quote}",
-        "Fee": f"{_maybe_shown(trade.fee)} {fee_asset}",
+        "Quantity": _maybe_shown(trade.quantity) or EMPTY_CELL,
+        "Price": with_money(_maybe_shown(trade.price), trade.quote),
+        "Total": with_money(_maybe_shown(trade.total), trade.quote),
+        "Fee": with_money(_maybe_shown(trade.fee), trade.fee_asset),
         "Platform": trade.platform or "-",
     }
 
 
-def _maybe_shown(value: Decimal | None) -> str:
-    return shown(value) if value is not None else _EMPTY
+def _maybe_shown(value: Decimal | None) -> str | None:
+    return shown(value) if value is not None else None
 
 
 def _card_when(card: TradeCard) -> str:
     if card.occurred is None:
-        return _EMPTY
+        return EMPTY_CELL
     if card.date_only:
         return card.occurred.date().isoformat()
     return card.occurred.strftime("%Y-%m-%d %H:%M")
@@ -156,7 +155,7 @@ def proposed_rows(
 def _in_the_ledger(check: TradeCheck) -> str:
     if check.outcome is CheckOutcome.PASSED and check.ready is False and check.missing:
         return (
-            f"waiting ({check.proposal_id}); fill in {', '.join(check.missing)} "
+            f"waiting ({check.proposal_id}); fill in {cell_names(check.missing)} "
             "on the ledger's page before you save it"
         )
     if check.outcome is CheckOutcome.PASSED and check.ready is False:

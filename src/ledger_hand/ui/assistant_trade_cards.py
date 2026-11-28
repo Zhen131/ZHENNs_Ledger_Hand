@@ -51,6 +51,7 @@ import streamlit as st
 from ledger_hand.core.cost_rate import RateNote
 from ledger_hand.core.marks import Field, FieldMark, MarkKind, TradeMarks
 from ledger_hand.core.trade_card import TradeCard, card_of
+from ledger_hand.flows.cell_words import EMPTY_CELL, cell_names, with_money
 from ledger_hand.flows.record_words import MISMATCH_CODE, not_checked_words
 from ledger_hand.flows.recorded import Recorded
 from ledger_hand.ui.assistant_numbers import shown
@@ -75,7 +76,6 @@ FIX_FIGURES = (
 )
 # The start of the line under a card paid in another money than its asset's own.
 SAID_PRICE = "price you said in the asset's own money: "
-_NONE = "none"
 
 type _Cell = tuple[str, str, tuple[Field, ...]]
 
@@ -111,54 +111,63 @@ def draw(recorded: Recorded | None, exchange: int) -> None:
             if reason is not None:
                 st.text(NOT_CHECKED + reason)
             if not facts.complete:
-                st.text(TO_FILL_IN + ", ".join(facts.missing))
+                st.text(TO_FILL_IN + cell_names(facts.missing))
             problem = checks[place].problem if checks is not None else None
             if problem is not None and problem.code == MISMATCH_CODE:
                 st.text(FIX_FIGURES)
 
 
-def _shown(value: Decimal | None) -> str:
-    return shown(value) if value is not None else _NONE
+def _shown(value: Decimal | None) -> str | None:
+    return shown(value) if value is not None else None
 
 
 def _cells(facts: TradeCard, marks: TradeMarks, rate: RateNote | None = None) -> list[_Cell]:
     """Each cell of the card: its name, its value as shown, and the cells of the ledger it is.
 
-    A cell left empty is ``none``; so is a money left empty beside a figure.
-    The rate is a cell only for a trade paid in another money (``rate``).
+    A cell left empty is ``EMPTY_CELL``; a figure and its money are said by
+    ``with_money``. The rate is a cell only for a trade paid in another
+    money (``rate``).
     """
-    quote, fee_asset = facts.quote or _NONE, facts.fee_asset or _NONE
+    quote = facts.quote or EMPTY_CELL
     moment = facts.occurred
     cells: list[_Cell] = [
         ("Asset", facts.asset, (Field.ASSET_ID,)),
         ("Side", facts.side.value, (Field.TYPE,)),
-        ("Quantity", _shown(facts.quantity), (Field.QUANTITY,)),
-        ("Price", f"{_shown(facts.price)} {quote}", (Field.PRICE,)),
-        ("Total", f"{_shown(facts.total)} {quote}", (Field.TOTAL_VALUE,)),
+        ("Quantity", _shown(facts.quantity) or EMPTY_CELL, (Field.QUANTITY,)),
+        ("Price", with_money(_shown(facts.price), facts.quote), (Field.PRICE,)),
+        ("Total", with_money(_shown(facts.total), facts.quote), (Field.TOTAL_VALUE,)),
         ("Money used", quote, (Field.QUOTE_ASSET_ID,)),
-        ("Fee", f"{_shown(facts.fee)} {fee_asset}", (Field.FEE, Field.FEE_ASSET_ID)),
+        (
+            "Fee",
+            with_money(_shown(facts.fee), facts.fee_asset),
+            (Field.FEE, Field.FEE_ASSET_ID),
+        ),
         *(
             [
                 (
                     "Rate",
-                    f"{_shown(facts.cost_rate)} {rate.said.money} for 1 {quote}",
+                    f"{_shown(facts.cost_rate) or EMPTY_CELL} {rate.said.money} for 1 {quote}",
                     (Field.COST_RATE,),
                 )
             ]
             if rate is not None
             else []
         ),
-        ("Day", moment.date().isoformat() if moment is not None else _NONE, (Field.OCCURRED_DATE,)),
+        (
+            "Day",
+            moment.date().isoformat() if moment is not None else EMPTY_CELL,
+            (Field.OCCURRED_DATE,),
+        ),
         (
             "Time of day",
-            _NONE if moment is None or facts.date_only else moment.strftime("%H:%M"),
+            EMPTY_CELL if moment is None or facts.date_only else moment.strftime("%H:%M"),
             (Field.OCCURRED_TIME, Field.OCCURRED_TIME_ZONE),
         ),
     ]
     if facts.platform or marks.on(Field.PLATFORM) is not None:
-        cells.append(("Platform", facts.platform or _NONE, (Field.PLATFORM,)))
+        cells.append(("Platform", facts.platform or EMPTY_CELL, (Field.PLATFORM,)))
     if facts.note or marks.on(Field.NOTE) is not None:
-        cells.append(("Note", facts.note or _NONE, (Field.NOTE,)))
+        cells.append(("Note", facts.note or EMPTY_CELL, (Field.NOTE,)))
     return cells
 
 
