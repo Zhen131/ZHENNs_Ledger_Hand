@@ -62,9 +62,9 @@ whether a word is a coin; "which-cell" when it asks which value is
 wrong; "price-in-USD" when it asks the price of one share in the asset's own
 money). After the steps, when it came up, a line for money moved that is
 recorded by hand ("money moved, to record by hand: deposits"), and what
-the ledger said of its cash: "cash balances: counted up to <day>" with one
-line a money as the ledger gave it, or that it has no tool for them, or
-could not be asked.
+the ledger said of its cash, in the page's words: "cash balances: read
+from the ledger, counted up to <day>" with one line a money as the ledger
+gave it, or that it has no tool for them, or could not be asked.
 ``LEDGER_HAND_ASSISTANT_STEPS``
 says how many times the model may be asked in one turn (six by default),
 ``LEDGER_HAND_PRICE_GAP_TIMES`` how many times apart a price and the
@@ -137,13 +137,14 @@ from ledger_hand.core.cost_rate import RateNote
 from ledger_hand.core.followup import AskCell, AskSaidPrice, ConfirmCoin
 from ledger_hand.core.ledger_rate import LedgerRateOutcome
 from ledger_hand.core.ledger_records import TradeFacts, TradeFilter
-from ledger_hand.core.marks import TradeMarks
+from ledger_hand.core.marks import TradeMarks, named_asset
 from ledger_hand.core.proposals import ProposalStatus, TradeCheck
 from ledger_hand.core.trade import Inferred, InferredFrom, TradeRecord
 from ledger_hand.core.trade_card import TradeCard
 from ledger_hand.core.zones import is_zone_name
 from ledger_hand.extraction.asset_picking import AssetPick
 from ledger_hand.flows.asset_names import NamesFile
+from ledger_hand.flows.cash_answers import seen_words
 from ledger_hand.flows.cell_words import EMPTY_CELL, cell_names, with_money
 from ledger_hand.flows.conversation import AssistantChat, Route, Said, say
 from ledger_hand.flows.progress import DEFAULT_TUNING, Asked, TradeState, Tuning
@@ -391,8 +392,11 @@ def _show_recording(said: Said, recorded: Recorded, out: TextIO) -> None:
 def cash_lines(said: Said) -> list[str]:
     """The money moved said that is recorded by hand, and the ledger's cash balances laid out.
 
-    For example "cash balances: counted up to 2026-11-24", then one line a
-    money, "  USDT (Tether): 140080.18724 USDT", as the ledger gave it.
+    For example "cash balances: read from the ledger, counted up to
+    2026-11-24" (in the words of the page's "How this was done",
+    ``cash_answers.seen_words``), then one line a money,
+    "  USDT (Tether): 140080.18724 USDT", as the ledger gave it; a money the
+    ledger names by its code is said once ("  EUR: 250 EUR").
     """
     lines: list[str] = []
     if said.manual is not None:
@@ -402,18 +406,12 @@ def cash_lines(said: Said) -> list[str]:
     seen = said.cash_seen
     if seen is None:
         return lines
-    if seen.tool is False:
-        lines.append("cash balances: the ledger has no tool for them")
-    elif seen.failure is not None:
-        lines.append(f"cash balances: the ledger could not be asked ({seen.failure.code})")
-    elif seen.balances is not None and seen.shown:
-        lines.append(f"cash balances: counted up to {seen.balances.day.isoformat()}")
+    lines.append(f"cash balances: {seen_words(seen, said.cash)}")
+    if seen.balances is not None and seen.shown:
         lines += [
-            f"  {row.code} ({row.name}): {format(row.balance, 'f')} {row.code}"
+            f"  {named_asset(row.code, row.name)}: {format(row.balance, 'f')} {row.code}"
             for row in seen.balances.balances
         ]
-    else:
-        lines.append("cash balances: the ledger has a tool for them")
     return lines
 
 

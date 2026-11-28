@@ -263,7 +263,7 @@ class Route(enum.Enum):
     ANSWER = "taken as the answer to the question waiting"
     TAKEOVER = "the program took over after two wrong steps"
     SCREENSHOT = "recorded from a screenshot read, the model that chooses tools not asked"
-    CASH = "answered by the program itself: a question about cash, which it cannot look up"
+    CASH = "answered by the program itself: a question about cash"
     MANUAL = (
         "answered by the program itself: money moved that the assistant does not record, "
         "to be recorded in the ledger by hand"

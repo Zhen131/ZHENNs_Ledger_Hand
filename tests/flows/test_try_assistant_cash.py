@@ -23,7 +23,7 @@ def run(*sentences: str, ledger: FakeLedger) -> str:
 def test_the_balances_are_printed_one_line_a_money_as_the_ledger_gave_them() -> None:
     printed = run("我还有多少USDT", ledger=demo_ledger_with_cash().taking_cards())
 
-    assert "cash balances: counted up to 2026-11-24" in printed
+    assert "cash balances: read from the ledger, counted up to 2026-11-24" in printed
     assert "  USDT (Tether): 140080.18724 USDT" in printed
     assert "  USD (US dollar): 17093.94 USD" in printed
     assert "sent to the ledger: nothing" in printed

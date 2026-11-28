@@ -123,15 +123,31 @@ def seen_words(seen: CashSeen, asked: CashAsk | None) -> str:
     asked beside something else (a table of holdings or of sums, or the
     model's own words held back). Examples: "read from the ledger, counted
     up to 2026-11-24"; "the ledger has no tool for them"; "the ledger could
-    not be asked (LINK_GONE)". The page and the try-out script start the
-    line their own way.
+    not be asked (LINK_GONE)". Read for a deposit or a withdrawal asked, the
+    balances were not laid out, and that is said; read for any other
+    question and none there, that the ledger holds no cash money. Asked
+    beside something else, only that the ledger has the tool. The page and
+    the try-out script start the line their own way.
+
+    Why: the page said a question about cash was one "which it cannot look
+    up", and only "has a tool" when it had read the ledger (the product
+    owner's walkthrough of 2026-11-27).
     """
     if seen.tool is False:
         return "the ledger has no tool for them"
     if seen.failure is not None:
         return f"the ledger could not be asked ({seen.failure.code})"
-    if seen.balances is not None and seen.shown:
-        return f"read from the ledger, counted up to {seen.balances.day.isoformat()}"
+    balances = seen.balances
+    if balances is not None and seen.shown:
+        return f"read from the ledger, counted up to {balances.day.isoformat()}"
+    if balances is not None and asked in (CashAsk.DEPOSIT, CashAsk.WITHDRAWAL):
+        return (
+            "read from the ledger, not laid out: it gives each money's balance, not the "
+            "deposits or withdrawals one by one"
+        )
+    if balances is not None and asked is not None and not balances.balances:
+        day = balances.day.isoformat()
+        return f"read from the ledger, counted up to {day}: it holds no cash money"
     return "the ledger has a tool for them"
 
 
