@@ -10748,3 +10748,18 @@ total are first written earlier, so the rule leaves the fee empty, as on
 the side of caution. R100-13 and R80-25 ended as before the change again
 (turned down for its money; a reply the model wrote badly). Nothing
 silently wrong was added.
+
+After the second review of 2026-11-28, the clause right before
+"没有手续费" has to end with one of the trade's own figures, first written
+there, with at most one "a piece" after it (一股, 一个, each;
+`core.numbers.is_per_one`; the change `e2f270f`), so that "…价格2600
+USDT转到冷钱包，没有手续费" no longer fills in 0. The two tiers again:
+
+| Tier | ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | Results |
+| --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | `spoken-20261128T120949Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | `spoken-20261128T121019Z-…-r80-practice-…` |
+
+The same as after the first review, sentence by sentence: R80-09, R80-03
+and R80-11 keep their fee of 0 (their clauses before end "一股是69.75美金",
+"一股239.71美金", "一股440.74美金"); R100-09 stays empty, as then.
