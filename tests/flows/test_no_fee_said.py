@@ -671,3 +671,79 @@ def test_said_right_after_looks_at_where_a_figure_is_first_written() -> None:
     assert said_right_after("买了1个ETH，价格2,650 USDT，没有手续费", [Decimal(2650)])
     assert last_clause("买了1股KO，一股是69.75美金，没有手续费") == "没有手续费"
     assert last_clause("Bought 1.5 MSFT. No fee.") == "No fee"
+
+
+# --- the clause before has to end with the trade's figure (the second review, 2026-11-28) -------
+
+D = "2026年11月24号10点在OKX"
+
+
+@pytest.mark.parametrize(
+    ("words", "cells"),
+    [
+        (D + "买了0.1个ETH，价格2600 USDT转到冷钱包，没有手续费", OKX_ROW),
+        (D + "以2600 USDT买了0.1个ETH转到冷钱包，没有手续费", OKX_ROW),
+        (
+            D + "买了ETH，价格2600 USDT，然后转了0.1个ETH到冷钱包，没有手续费",
+            row(side="buy", coin="ETH", quantity="0.1个ETH", price="2600 USDT", platform="OKX"),
+        ),
+        (
+            D + "买了0.1个ETH，然后把260 USDT提到币安，没有手续费",
+            row(side="buy", coin="ETH", quantity="0.1个ETH", total="260 USDT", platform="OKX"),
+        ),
+        (D + "买了0.1个ETH，价格2600 USDT一个转到冷钱包，没有手续费", OKX_ROW),
+        (MSFT[:-1] + "左右，没有手续费", MSFT_ROW),
+        (D + "买了0.1个ETH，价格2600 USDT一个一个，没有手续费", OKX_ROW),
+    ],
+)
+def test_no_fee_after_a_clause_that_does_not_end_with_the_figure_leaves_it_empty(
+    words: str, cells: dict[str, str]
+) -> None:
+    said, _ = said_with(words, [cells])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+@pytest.mark.parametrize(
+    ("words", "cells"),
+    [
+        (
+            D + "花了260U买了0.1个ETH，没有手续费",
+            row(
+                side="buy",
+                coin="ETH",
+                quantity="0.1个ETH",
+                total="260U",
+                time="2026年11月24号10点",
+                platform="OKX",
+            ),
+        ),
+        (
+            D + "买了0.1个ETH，花了260U，没有手续费",
+            row(
+                side="buy",
+                coin="ETH",
+                quantity="0.1个ETH",
+                total="260U",
+                time="2026年11月24号10点",
+                platform="OKX",
+            ),
+        ),
+    ],
+)
+def test_no_fee_after_the_quantity_or_the_total_is_0(words: str, cells: dict[str, str]) -> None:
+    said, _ = said_with(words, [cells])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, "没有手续费", "USDT")
+
+
+def test_a_piece_after_the_price_still_ends_with_the_figure() -> None:
+    figures = [Decimal("1.5"), Decimal("412.5")]
+    units = ("MSFT", "股", "share", "shares")
+    assert said_right_after(MSFT + "没有手续费", figures, units)
+    assert said_right_after(EN + "no fee", figures, units)
+    assert said_right_after("买了0.5个ETH，2650 USDT一个，都没有手续费", [Decimal(2650)], ("ETH",))
+    assert not said_right_after(MSFT[:-1] + "左右，没有手续费", figures, units)
+    assert not said_right_after("买了0.1个ETH，价格2600 USDT一个一个，没有手续费", [Decimal(2600)])

@@ -58,9 +58,9 @@ number.
 or what the model copied into the fee's cell. They take only the fee named
 as none, whole, after one joining word ("然后没有手续费", "手续费：没有");
 an answer to the question about the fee goes on being read by the word
-list alone, as before. ``said_right_after`` says whether that last clause
-comes right after the clause where one of a trade's own figures is first
-written, so that "no fee" said of a transfer after the trade is not taken.
+list alone, as before. ``said_right_after`` says whether the clause before
+that last one ends with one of a trade's own figures, first written there,
+so that "no fee" said of a transfer after the trade is not taken.
 
 Nothing here reads the clock or the machine's zone, and nothing is written
 anywhere.
@@ -85,7 +85,7 @@ from ledger_hand.core.assets import AssetTable, MoneyReading, UnknownAssets
 from ledger_hand.core.coins import spoken_key
 from ledger_hand.core.followup import AskCell, AskWhichCell, Cell, ConfirmCoin
 from ledger_hand.core.ledger_limits import is_symbol
-from ledger_hand.core.numbers import Doubt, Recognised, Unsure, read_number
+from ledger_hand.core.numbers import Doubt, Recognised, Unsure, is_per_one, read_number
 from ledger_hand.core.timeparse import (
     Refusal,
     TimeRecognised,
@@ -570,27 +570,52 @@ def last_clause(passage: str) -> str | None:
     return passage[start:end].strip()
 
 
-def said_right_after(passage: str, figures: Iterable[Decimal]) -> bool:
-    """Whether the last clause of ``passage`` comes right after where one of ``figures`` is first
-    written.
+def said_right_after(passage: str, figures: Iterable[Decimal], units: tuple[str, ...] = ()) -> bool:
+    """Whether the clause before the last one of ``passage`` ends with one of ``figures``.
 
     The clause right before the last one that is not blank has to hold the
     first place in the passage where one of the figures (a trade's
-    quantity, price or total, as the user gave them) is written; with no
-    clause before the last, it does not. Example: "…买了0.1个ETH，价格2600
-    USDT，没有手续费" with 0.1 and 2600: yes, 2600 is first written in
-    "价格2600 USDT"; "…价格2600 USDT，然后转到了冷钱包，没有手续费": no.
+    quantity, price or total, as the user gave them) is written, and from
+    there to the end of that clause has to read as that figure, by the same
+    reader a cell's number is read with, given ``units`` (the unit words
+    it is read with). So only the figure's own unit, money, asset or
+    counter may follow it, and then at most one "a piece"
+    (``numbers.is_per_one``: "一股", "一个", "each"). With no clause before the last, it does not.
+    Example: "…买了0.1个ETH，价格2600 USDT，没有手续费" with 0.1 and 2600:
+    yes, "2600 USDT" reads as 2600; "…价格2600 USDT转到冷钱包，没有手续费":
+    no, "2600 USDT转到冷钱包" is not read as a number.
 
     Why: "没有手续费" said right after a transfer is about the transfer, not
-    the trade (the review of 2026-11-28 found it filled in as 0); what the
-    clause before holds tells it apart, with no list of verbs.
+    the trade, with or without a comma between them (the reviews of
+    2026-11-28 found both filled in as 0); how the clause before ends tells
+    them apart, with no list of verbs and no list of words that may follow.
     """
     clauses = _clauses(passage)
     if len(clauses) < 2:
         return False
     start, end, _ = clauses[-2]
+    end = len(passage[:end].rstrip())
     first = _first_written(passage)
-    return any(start <= first.get(figure, -1) < end for figure in figures)
+    for figure in figures:
+        place = first.get(figure)
+        if place is None or not start <= place < end:
+            continue
+        if _ends_with(passage[place:end], figure, units):
+            return True
+    return False
+
+
+def _ends_with(tail: str, figure: Decimal, units: tuple[str, ...]) -> bool:
+    """Whether ``tail``, from a figure to the end of its clause, reads as ``figure``, with at
+    most one "a piece" after it ("412.5美元一股", "412.5 USD each")."""
+    for cut in range(len(tail), 0, -1):
+        rest = tail[cut:]
+        if rest.strip() and not is_per_one(rest, units):
+            continue
+        reading = read_number(tail[:cut].rstrip(), extra_units=units)
+        if isinstance(reading, Recognised) and reading.value == figure:
+            return True
+    return False
 
 
 def _clauses(passage: str) -> list[tuple[int, int, str]]:

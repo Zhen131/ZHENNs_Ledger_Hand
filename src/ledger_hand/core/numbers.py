@@ -131,8 +131,14 @@ and no needless zero in front. Zeros after the point are kept as they are.
 This module does not decide whether a number is a price, a quantity or a fee,
 and it does not look for numbers inside a sentence.
 
-Names defined here: ``read_number``, ``write_number``, ``Reading``,
-``Recognised``, ``Unsure``, ``NotANumber``, ``Doubt`` and ``Caution``.
+``is_per_one`` says whether a short text is one "a piece" said after a
+figure ("一股", "每个", "each", "per share"): "一" or "每" before one
+counter, "each", or "per" or "a" before one counter. It reads no number and
+changes nothing about how one is read.
+
+Names defined here: ``read_number``, ``write_number``, ``is_per_one``,
+``Reading``, ``Recognised``, ``Unsure``, ``NotANumber``, ``Doubt`` and
+``Caution``.
 """
 
 from __future__ import annotations
@@ -245,6 +251,38 @@ _COUNTERS: Mapping[str, str] = {
     "TOKEN": "another word for the thing counted itself",
     "TOKENS": "the plural of the same word",
 }
+
+# The words that open "a piece" said after a figure: 一股, 每个; and in English
+# "per share", "a coin". "each" says it alone.
+_PER_ONE_LEADS = ("一", "每", "per ", "a ")
+_EACH = "each"
+
+
+def is_per_one(text: str, extra_units: Iterable[str] = ()) -> bool:
+    """Whether ``text`` is one "a piece" said after a figure, and nothing more.
+
+    It is "一" or "每" right before one counter, or in English "each", or
+    "per" or "a" before one counter. The counters are this module's own
+    (``_COUNTERS``) and the words the caller passes in (``extra_units``,
+    as ``read_number`` takes them, such as "股" and "share"). Spaces at
+    either end, full width and letter case do not count. Examples: "一股",
+    "每个", " each", "per share" with "股" and "share" passed in: yes;
+    "一股左右", "一个一个", "一个转到冷钱包", "股": no.
+
+    Why: "412.5美元一股" is the price 412.5 and then "a share", which
+    ``read_number`` does not read as part of the number; this tells that
+    tail apart without changing how any number is read (decided by the
+    session that hands out the work, 2026-11-28).
+    """
+    said = text.strip().translate(_FOLDED).casefold()
+    if said == _EACH:
+        return True
+    lead = next((lead for lead in _PER_ONE_LEADS if said.startswith(lead)), None)
+    if lead is None:
+        return False
+    counters = {word.casefold() for word in (*_COUNTERS, *extra_units) if word}
+    return said[len(lead) :].strip() in counters
+
 
 # Every character that says a number in Chinese writing, listed once. The set
 # is closed: nothing is added to it as new words come into use. A word holding

@@ -387,7 +387,9 @@ def _extracted(
         drafts, totals = _totals_from_units(drafts, extraction.issues, setting.assets)
     no_fees: tuple[tuple[int, str], ...] = ()
     if setting.unfinished:
-        drafts, no_fees = _fees_said_none(drafts, extraction.issues, progress.passage)
+        drafts, no_fees = _fees_said_none(
+            drafts, extraction.issues, progress.passage, setting.assets
+        )
     taken = {position for position, _ in totals}
     trades = tuple(
         TradeState(
@@ -421,7 +423,7 @@ _FEE_NOT_READ = frozenset({IssueKind.NOT_A_NUMBER, IssueKind.NUMBER_UNSURE})
 
 
 def _fees_said_none(
-    drafts: tuple[TradeDraft, ...], issues: tuple[Issue, ...], passage: str
+    drafts: tuple[TradeDraft, ...], issues: tuple[Issue, ...], passage: str, assets: AssetTable
 ) -> tuple[tuple[TradeDraft, ...], tuple[tuple[int, str], ...]]:
     """The drafts with the fee of each trade the user said had none set to 0, and the words.
 
@@ -435,8 +437,8 @@ def _fees_said_none(
       fee is 0, unless some trade has a fee above 0 or one the model wrote
       that is not a number; then none is.
 
-    The last two count only when the clause right before the last one is
-    where one of the trades' own figures is first written
+    The last two count only when the clause right before the last one ends
+    with one of the trades' own figures, first written there
     (``said_right_after``). Anything else is left empty: a clause before
     the last, or "没有手续费" said after a transfer
     ("…，然后转到了冷钱包，没有手续费"): either may be about the transfer;
@@ -478,7 +480,7 @@ def _fees_said_none(
         else:
             other = True
     clause = last_clause(passage)
-    if clause is None or not said_right_after(passage, _stated(drafts)):
+    if clause is None or not said_right_after(passage, _stated(drafts), _units(drafts, assets)):
         clause = None
     if clause is not None and len(drafts) == 1 and empty and says_no_fee(clause):
         said[0] = clause
@@ -489,6 +491,14 @@ def _fees_said_none(
         for position, draft in enumerate(drafts)
     )
     return filled, tuple(sorted(said.items()))
+
+
+def _units(drafts: tuple[TradeDraft, ...], assets: AssetTable) -> tuple[str, ...]:
+    """The unit words a figure of ``drafts`` is read with: each trade's asset and fee's money,
+    the words the user named its asset with, then the table's unit words and money, as a
+    cell's number is read in extraction."""
+    said = (word for draft in drafts for word in (draft.coin, draft.picked, draft.fee_coin))
+    return (*(word for word in said if word), *assets.extra_units, *assets.money_units)
 
 
 def _stated(drafts: tuple[TradeDraft, ...]) -> list[Decimal]:
