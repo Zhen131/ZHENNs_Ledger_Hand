@@ -571,6 +571,35 @@ def test_a_fee_changed_alone_sends_the_whole_trade_its_time_left_out_the_rest_as
     )
 
 
+@pytest.mark.parametrize(
+    ("line", "change", "fee_asset_id"),
+    [
+        ("14, the fee changed to 2", {"fee": Decimal(2)}, "asset-ada"),
+        ("15, the fee changed to 0", {"fee": Decimal(0)}, "asset-usdt"),
+        ("16, the fee's money changed to USDT", {"fee_asset": "USDT"}, "asset-usdt"),
+    ],
+)
+def test_a_change_keeps_the_fee_s_stored_money_unless_the_fee_is_0_or_its_money_changed(
+    line: str, change: dict[str, Any], fee_asset_id: str
+) -> None:
+    # 21B, part 6, lines 14 to 16: the ETH trade's fee stored in ADA, not in its USDT.
+    eth = "dc36a1d6-6022-4020-acd5-20f08e3786d0"
+    listing = copy.deepcopy(dict(sample("list-trades-no-filter").content))
+    (stored,) = [one for one in listing["trades"] if one["tradeId"] == eth]
+    stored.update(feeAssetCode="ADA", feeAssetId="asset-ada")
+    ledger, link = plug(
+        ("list_trades", ToolAnswer(kind=AnswerKind.RESULT, content=listing)),
+        ASSETS,
+        ("propose_trade_update", sample("propose-update-fee-only")),
+    )
+    listed = {trade.id: trade for trade in ledger.list_trades(TradeFilter()).trades}
+    assert listed[eth].facts.fee_asset == "ADA"
+
+    ledger.propose_update(eth, dataclasses.replace(listed[eth].facts, **change), "改手续费")
+
+    assert link.asked[-1][1]["trade"]["feeAssetId"] == fee_asset_id, line
+
+
 def test_a_change_keeps_the_listed_platform_and_note_and_a_new_time_sends_all_three() -> None:
     ledger, link, listed = listed_then(
         ASSETS, ("propose_trade_update", sample("propose-update-fee-only"))

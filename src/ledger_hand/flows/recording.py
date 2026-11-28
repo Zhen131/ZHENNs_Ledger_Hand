@@ -51,7 +51,9 @@ The steps, each handing back a new ``Progress``:
   is settled as ``TradeStatus.UNFINISHED`` with a card
   (``core.card_record``), its cells not said, or said wrong, left empty
   and marked. A vague word the ledger's last trade cannot settle (that
-  day used both moneys, or another money) is left empty and marked. A
+  day used both moneys, or another money) is left empty and marked; so is
+  one for the fee's money while the trade's money is not settled as USDT
+  or the US dollar. A
   quantity said in money ("25U" of ETH) is then taken as the total, not
   held back (``totals_from_units``), and a fee the user said there was
   none of ("没有手续费") is taken as 0, to be marked (``fees_said_none``).
@@ -106,6 +108,7 @@ from ledger_hand.core.book import EarlierSave
 from ledger_hand.core.card_record import (
     CardRecord,
     card_record,
+    money_doubt_fee,
     money_doubt_other,
     money_doubt_two,
 )
@@ -182,7 +185,7 @@ from ledger_hand.extraction.unit_currency import currencies_in_unit
 from ledger_hand.flows.coin_book import with_confirmed_coins
 from ledger_hand.flows.filling import confirm, fill, fill_from_ledger, settle_clash
 from ledger_hand.flows.fingerprint import passage_fingerprint
-from ledger_hand.flows.guessing import guessed, money_not_clear
+from ledger_hand.flows.guessing import fee_money_to_follow, guessed, money_not_clear
 from ledger_hand.flows.last_money import LastMoneyLookup, LastMoneyMiss
 from ledger_hand.flows.paid_apart import AskPrice, Taken, paid_apart
 from ledger_hand.flows.progress import (
@@ -1004,6 +1007,12 @@ def _vague_verdict(
 ) -> _Ask | str | None:
     """Whether a vague word for money is asked about, doubted (why), or not vague at all.
 
+    A word for the fee's money is doubted first, before the ledger's last
+    trade is looked at, when the trade's money is not settled as USDT or
+    the US dollar (``fee_money_to_follow``): it is then never guessed, so
+    the ledger's last trade has nothing to say (21B, part 5, 2a). Example:
+    "一股410，手续费1美金" sends the fee's money empty, doubted.
+
     It is asked about, as before, when the ledger has no trade of the
     asset, or could not be asked (then "no trade" cannot be ruled out),
     and in every case these rules do not name (81A section 2 item 2; the
@@ -1017,6 +1026,8 @@ def _vague_verdict(
     coin = assets.find(draft.coin) if draft.coin is not None else None
     if money_not_clear(progress, position, reply_field) or coin is None:
         return _ASK
+    if reply_field is ReplyField.FEE_CURRENCY and fee_money_to_follow(draft.quote, assets) is None:
+        return money_doubt_fee(word)
     last = dict(progress.last_moneys).get(coin.symbol)
     if last is None:
         return _ASK

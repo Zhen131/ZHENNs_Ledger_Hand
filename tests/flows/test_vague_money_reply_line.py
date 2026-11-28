@@ -3,7 +3,10 @@
 A money is guessed only for a cell that holds a vague word ("美金", "刀"),
 so the line says the money said may mean USDT or the US dollar, never that
 no money was said (2026-11-28). The money guessed, the marks and what is
-sent stay as they were. The ledger and the sentences are those of the
+sent stay as they were. A fee's word with no money said for the price is
+no longer guessed (21B, part 6, lines 10 and 13b; tested in
+``test_fee_money_follows_the_trade``); the line for a fee's money guessed
+alone is tested there too (line 12). The ledger and the sentences are those of the
 examples of the asset's own currency (``test_own_money_examples``): INTC
 last bought in USD, KO last bought in EUR and itself priced in USD. A
 scripted model stands in for every call; every figure is invented.
@@ -38,12 +41,6 @@ GUESS = "This is a guess; check it before you confirm."
             "Trade 1: the money you said may mean USDT or the US dollar, so it is priced in "
             f"USD and its fee is taken in USD, {LAST}. {GUESS}",
         ),
-        (
-            "30",
-            "1美金",
-            "Trade 1: the money you said for the fee may mean USDT or the US dollar, so it is "
-            f"taken in USD, {LAST}. {GUESS}",
-        ),
     ],
 )
 def test_a_money_guessed_from_the_last_trade_says_the_word_may_be_either(
@@ -54,12 +51,10 @@ def test_a_money_guessed_from_the_last_trade_says_the_word_may_be_either(
     )
 
     card = sent(said)
-    # A price said with no money leaves the money used empty; only the fee's is guessed.
-    assert card.quote == ("USD" if price == "30美金" else None)
-    assert card.fee_asset == "USD"
+    assert (card.quote, card.fee_asset) == ("USD", "USD")
     assert line in said.reply.splitlines()
     assert "no currency was said" not in said.reply
-    guessed = mark_on(said, Field.QUOTE_ASSET_ID if price == "30美金" else Field.FEE_ASSET_ID)
+    guessed = mark_on(said, Field.QUOTE_ASSET_ID)
     assert guessed is not None and guessed.kind is MarkKind.INFERRED
 
 
@@ -78,12 +73,6 @@ def test_a_money_guessed_from_the_last_trade_says_the_word_may_be_either(
             "Trade 1: the money you said may mean USDT or the US dollar, so it is priced in "
             f"USD and its fee is taken in USD, {OWN}. {GUESS}",
         ),
-        (
-            "70",
-            "1美金",
-            "Trade 1: the money you said for the fee may mean USDT or the US dollar, so it is "
-            f"taken in USD, {OWN}. {GUESS}",
-        ),
     ],
 )
 def test_a_money_guessed_from_the_asset_s_own_currency_says_the_word_may_be_either(
@@ -92,12 +81,10 @@ def test_a_money_guessed_from_the_asset_s_own_currency_says_the_word_may_be_eith
     said = talk(f"今天15:30买了3股KO，一股{price}，手续费{fee}", KO | {"price": price, "fee": fee})
 
     card = sent(said)
-    assert card.quote == ("USD" if price == "70美金" else None)
-    assert card.fee_asset == "USD"
+    assert (card.quote, card.fee_asset) == ("USD", "USD")
     assert line in said.reply.splitlines()
     assert "no currency was said" not in said.reply
-    if price == "70美金":
-        assumed_from_own(said, Field.QUOTE_ASSET_ID, "USD", "KO", "EUR")
+    assumed_from_own(said, Field.QUOTE_ASSET_ID, "USD", "KO", "EUR")
     if fee == "1美金":
         assumed_from_own(said, Field.FEE_ASSET_ID, "USD", "KO", "EUR")
 

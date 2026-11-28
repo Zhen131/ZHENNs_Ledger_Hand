@@ -29,7 +29,8 @@ Cell by cell:
   it from being saved until the figures are put right on its page.);
 - the money used: as the check reads it, or empty when not settled; a
   vague word the ledger's last trade could not settle is doubted by the
-  caller (``money_doubts``);
+  caller (``money_doubts``); so is a vague word for the fee's money while
+  the trade's money is not settled as USDT or the US dollar;
 - the fee: empty when not said; empty and doubted when below zero or too
   long; a fee of 0 is taken in the money used, and is empty with it;
   a fee in the asset bought that is not below the quantity: the quantity
@@ -58,7 +59,7 @@ is 6500.0 USDT"; the ledger wrote "6500 USDT" for the same card in its own
 sample (2026-11-27).
 
 Names defined here: ``Doubt``, ``CardRecord``, ``card_record``,
-``card_marks``, ``money_doubt_two``, ``money_doubt_other``,
+``card_marks``, ``money_doubt_two``, ``money_doubt_other``, ``money_doubt_fee``,
 ``TAKEN_AS_TOTAL``, ``DisagreeFigures`` and ``disagree_figures``.
 """
 
@@ -152,6 +153,10 @@ class Doubt(enum.Enum):
         '"{word}" may mean USDT or the US dollar, but the last {asset} trade in the ledger '
         "({trade}, {day}) used {money}"
     )
+    FEE_MONEY_OPEN = (
+        'you said "{word}" for the fee, which may mean USDT or the US dollar, and this '
+        "trade's money is not settled as either, so the fee's money is left for you to choose"
+    )
 
     @property
     def start(self) -> str:
@@ -203,6 +208,15 @@ def money_doubt_other(word: str, source: InferredFrom) -> str:
             money=source.money,
         )
     )
+
+
+def money_doubt_fee(word: str) -> str:
+    """Why a vague word for the fee's money is doubted when the trade's money is not settled.
+
+    Example: "1美金" for the fee of "一股410" (no money said for the
+    price), or of a trade paid in EUR. The fee's money is left empty.
+    """
+    return cut_reason(Doubt.FEE_MONEY_OPEN.value.format(word=word))
 
 
 _AMOUNT_FIELD = {
