@@ -1,17 +1,10 @@
-"""The local model, assembled from the settings.
+"""这个文件按设置造出本机 Ollama 插头，外面包一层重试。
 
-``connect_local_model`` builds the Ollama plug from the settings and wraps
-it so that the failures that may pass on their own are tried again, with the
-number of retries and the first wait the settings name. The result is all
-the rest of the program needs: something to ``chat`` with. It builds the
-local plug whatever plug the settings choose: it is for the tools that only
-ever use the local one; the program itself goes through
-``connect.connect_model``.
-
-Building it sends nothing; the first call is the first contact with the
-server.
-
-Names defined here: ``connect_local_model``.
+重试几次、第一次等多久，都照设置。
+不管设置选的是哪种插头，这里一律造本机的，只给只用本机的工具用。
+程序自己走 connect.connect_model。
+造插头时不发任何请求，第一次发话才碰到服务器。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -33,9 +26,9 @@ def connect_local_model(
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> ModelPort:
-    """The Ollama plug for ``settings``, retrying as the settings say.
+    """这个函数按设置造本机 Ollama 插头，并按设置的次数重试。
 
-    ``transport`` and ``sleep`` are for tests: no network, and no real waits.
+    transport 和 sleep 给测试用：不联网，也不真等。
     """
     return RetryingModel(
         OllamaModel(settings, transport=transport),

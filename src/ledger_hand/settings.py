@@ -1,115 +1,17 @@
-"""Settings: the one place in the package that reads environment variables.
+"""这个文件管一件事：读环境变量里的设置，它是程序里唯一读环境变量的地方。
 
-``load_model_settings`` reads the model settings from environment variables
-named ``LEDGER_HAND_MODEL_...`` (the ``Variable`` enumeration lists them) and
-returns a ``ModelSettings``. One of them chooses the plug that talks to the
-model (``Plug``): the local Ollama by default, or a cloud service. Another
-says whether the local plug asks the model to think before it answers
-(``Thinking``), another names the model that reads a screenshot, and
-another the largest screenshot taken, in MB. A variable that is not set,
-or is set to nothing but blanks, takes its default. A value that is not in
-the expected form, or is out of range, is refused with a ``SettingsError``
-that names the variable; so is a variable that has the prefix but is not
-one of the known names, because a misspelt name would otherwise be ignored
-without a word.
-
-The key, if there is one, is kept in a ``Secret``: printing it, or printing
-the settings, shows a placeholder, and no error message here ever repeats it.
-There are two keys, kept apart: the general one (``LEDGER_HAND_MODEL_KEY``),
-for a service at an address you set, and DeepSeek's own
-(``DEEPSEEK_API_KEY``, the one variable without the prefix), sent to
-DeepSeek only. So a key set for one service is never sent to another.
-
-A plug may name a service whose address, key and way of asking are fixed
-(``SERVICES``): today DeepSeek alone. ``effective_settings`` fills in its
-address and model where the settings left them at their defaults; it is
-the one place that does, and the rest of the program uses what it gives.
-
-``apply_changes`` puts changes made on the interface's settings page into
-settings already read: each value is read and checked exactly as the same
-variable is read from the environment, a blank value takes the default, and
-the key cannot be changed that way. Nothing is written back to the
-environment or anywhere else, so a change lasts only as long as whoever
-holds the settings it returns.
-
-``load_data_places`` reads where the program keeps its data: the folder
-named by ``LEDGER_HAND_DATA_DIR``, or ``data`` in the current working
-directory when it is not set. The book (the SQLite file of saved trades) and
-the folder of export files are inside it. This variable does not start with
-the model settings' prefix, so it is not one of them, and the other
-``LEDGER_HAND_`` variables the scripts read are left alone as before. Reading
-it makes nothing: the folders are made by whatever first writes there.
-
-``load_assistant_steps`` reads how many times the assistant may ask the
-model in one turn: ``LEDGER_HAND_ASSISTANT_STEPS``, six when it is not set.
-Like the data folder, it is not a model setting and is not shown on the
-settings page; its default, its bounds and why are kept beside it below.
-
-``load_price_gap_times`` reads how many times apart a trade's price and
-the ledger's market price must be for the price to be marked suspicious:
-``LEDGER_HAND_PRICE_GAP_TIMES``, five when it is not set. It is not a
-model setting either, and is not shown on the settings page.
-
-``load_rate_gap_percent`` reads how far, in hundredths, the rate of a
-trade paid in another money (``costRate``) may be from the rate of the
-latest such trade in the ledger before it is marked suspicious:
-``LEDGER_HAND_RATE_GAP_PERCENT``, ten when it is not set. It is not a
-model setting either, and is not shown on the settings page.
-
-``load_ledger_link_settings`` reads what is needed to start the ledger's
-assistant link (the small Node.js program in the ledger's own folder that
-passes the assistant's tool calls to the ledger page): the ledger's folder
-(``LEDGER_HAND_LEDGER_DIR``, which the ledger tier of the checks already
-reads), the port the link listens on and the port the ledger page is opened
-on, and the few environment variables the link is started with. Like the
-data folder, none of them is a model setting.
-
-``load_name_table`` and ``load_remember_names`` read the two switches of
-how the assistant matches the name of an asset the ledger's own list does
-not know ("微软"): ``LEDGER_HAND_NAME_TABLE`` (by the program's table of
-common company names) and ``LEDGER_HAND_REMEMBER_NAMES`` (by the user's
-earlier answers, kept in ``asset-names.json`` in the data folder). Each is
-``on`` or ``off``; not set, the table is off and the answers are on.
-Neither is a model setting.
-
-``load_assistant_ledger`` reads which ledger the assistant page reaches
-first in a new browser tab: ``LEDGER_HAND_ASSISTANT_LEDGER``, ``demo`` (the
-invented book in memory) when it is not set, or ``page`` (the person's own
-ledger page, through the assistant link). The page can switch either way
-at once; this only sets where a new tab starts.
-
-Every default is a named constant below. Tests compare against these
-names, never against the numbers, so a default is tuned here and nowhere
-else. What each variable sets and the reason for its default are kept as
-data, in ``ABOUT``, and only there: the settings page and the README's table
-of settings show them as written there.
-
-This module only reads and checks settings, each variable on its own. It
-does not talk to the model, store anything or know about the other parts of
-the package. Whether the settings fit together for the plug they choose (a
-cloud service needs an address of its own, and off this machine https and a
-key) is checked where the plug is built, not here: so setting one variable
-alone never makes reading the settings fail because of another.
-
-Names defined here: ``ENV_PREFIX``, ``Variable``, ``Plug``, ``ReplyFormat``, ``Thinking``, the
-``DEFAULT_...`` constants, ``DEEPSEEK_ADDRESS``, ``DEEPSEEK_MODEL``, ``MAX_RETRIES``,
-``MAX_SCREENSHOT_MB``, ``Secret``, ``SettingsError``, ``ModelSettings``, ``About``, ``ABOUT``,
-``KEY_VARIABLES``, ``Service``, ``SERVICES``, ``effective_settings``, ``key_in_use``,
-``key_variable``, ``every_key``, ``load_model_settings``, ``apply_changes``,
-``DATA_DIRECTORY_VARIABLE``, ``BOOK_FILE_NAME``, ``EXPORTS_DIRECTORY_NAME``,
-``ASSISTANT_RECORD_FILE_NAME``, ``DataPlaces``, ``load_data_places``, ``ASSISTANT_STEPS_VARIABLE``,
-``DEFAULT_ASSISTANT_STEPS``, ``FEWEST_ASSISTANT_STEPS``, ``MOST_ASSISTANT_STEPS``,
-``load_assistant_steps``, ``PRICE_GAP_TIMES_VARIABLE``, ``DEFAULT_PRICE_GAP_TIMES``,
-``LEAST_PRICE_GAP_TIMES``, ``MOST_PRICE_GAP_TIMES``, ``load_price_gap_times``,
-``RATE_GAP_PERCENT_VARIABLE``, ``DEFAULT_RATE_GAP_PERCENT``, ``LEAST_RATE_GAP_PERCENT``,
-``MOST_RATE_GAP_PERCENT``, ``load_rate_gap_percent``, ``ASSET_NAMES_FILE_NAME``,
-``NAME_TABLE_VARIABLE``, ``REMEMBER_NAMES_VARIABLE``, ``Switch``,
-``DEFAULT_NAME_TABLE``, ``DEFAULT_REMEMBER_NAMES``, ``load_name_table``,
-``load_remember_names``,
-``LEDGER_DIRECTORY_VARIABLE``, ``LEDGER_LINK_PORT_VARIABLE``,
-``LEDGER_PAGE_PORT_VARIABLE``, ``DEFAULT_LEDGER_LINK_PORT``, ``DEFAULT_LEDGER_PAGE_PORT``,
-``LedgerLinkSettings``, ``load_ledger_link_settings``, ``ASSISTANT_LEDGER_VARIABLE``,
-``AssistantLedger`` and ``load_assistant_ledger``.
+load_model_settings 读 LEDGER_HAND_MODEL_ 开头的变量，返回 ModelSettings。
+没设、或只有空格，就用默认值。格式不对或超出范围，抛 SettingsError 并点名变量。
+带这个前缀却不是已知名字的变量也拒绝，因为拼错的名字否则会被悄悄忽略。
+密钥放在 Secret 里，打印它只显示占位符，错误信息里也从不重复它。
+两把密钥分开放：通用的 LEDGER_HAND_MODEL_KEY，和 DeepSeek 自己的 DEEPSEEK_API_KEY。
+所以给一个服务设的密钥，永远不会发给另一个服务。
+SERVICES 是地址、密钥、问法都固定的服务，目前只有 DeepSeek。
+每个默认值都是一个有名字的常量，测试对名字、不对数字。
+每个变量设什么、默认值为什么，只记在 ABOUT 里，设置页和 README 的表照它显示。
+这个文件不连模型、不存东西，每个变量各读各的。
+设置合不合所选的插头，在造插头的地方查，不在这里查。
+这样只设一个变量，就不会因为另一个变量而读不出设置。
 """
 
 from __future__ import annotations
@@ -130,7 +32,7 @@ ENV_PREFIX = "LEDGER_HAND_MODEL_"
 
 
 class Variable(enum.Enum):
-    """The environment variables this module reads."""
+    """这个类列出这个文件读的所有环境变量。"""
 
     PLUG = ENV_PREFIX + "PLUG"
     URL = ENV_PREFIX + "URL"
@@ -147,12 +49,17 @@ class Variable(enum.Enum):
     VISION_NAME = ENV_PREFIX + "VISION_NAME"
     THINK = ENV_PREFIX + "THINK"
     SCREENSHOT_MAX_MB = ENV_PREFIX + "SCREENSHOT_MAX_MB"
-    # The one variable without the prefix: the name DeepSeek's own documents use.
+    # 唯一不带前缀的变量，用的是 DeepSeek 自己的文档里的名字。
     DEEPSEEK_KEY = "DEEPSEEK_API_KEY"
 
 
 class Plug(enum.StrEnum):
-    """Which plug talks to the model; the values are what the variable is set to."""
+    """这个类说明哪个插头和模型说话，值就是变量要设成的字。
+
+    LOCAL：Ollama 自己的聊天接口，默认在这台机器上。
+    CLOUD：大多数云服务都有的 OpenAI 式聊天接口，地址由你设。
+    DEEPSEEK：DeepSeek 自己的服务，同一种接口，地址和密钥是固定的。
+    """
 
     LOCAL = "local"
     """Ollama's own chat endpoint, on this machine by default."""
@@ -163,9 +70,11 @@ class Plug(enum.StrEnum):
 
 
 class ReplyFormat(enum.StrEnum):
-    """How a cloud service is asked for a reply in the shape of a table.
+    """这个类说明怎么向云服务要「表格式」的回复，值是实验工具写进结果文件的字。
 
-    The values are what the experiment tools write in a results file.
+    JSON_SCHEMA：发整张表，服务会要求模型照着写。
+    JSON_OBJECT：只要「某个 JSON 对象」，程序自己拿回复去对表。
+    NOT_SENT：什么也不发，只靠提示词要表，程序自己对回复。
     """
 
     JSON_SCHEMA = "json_schema"
@@ -177,7 +86,11 @@ class ReplyFormat(enum.StrEnum):
 
 
 class Thinking(enum.StrEnum):
-    """Whether the local plug asks the model to think first; the values are the variable's."""
+    """这个类说明本机插头要不要让模型先想，值就是变量要设成的字。
+
+    ON：把 think 发成 true。OFF：把 think 发成 false。
+    MODEL：什么也不发，模型按它自己的默认来。
+    """
 
     ON = "on"
     """Sends ``think`` as true."""
@@ -187,7 +100,7 @@ class Thinking(enum.StrEnum):
     """Sends nothing, so the model does as its own default says."""
 
 
-# The defaults. The reason for each is in ``ABOUT`` below, and only there.
+# 各个默认值。每个为什么这样定，只写在下面的 ABOUT 里。
 DEFAULT_PLUG = Plug.LOCAL
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "qwen2.5:7b"
@@ -202,25 +115,25 @@ DEFAULT_QUESTION_TEMPERATURE = 0.7
 DEFAULT_VISION_MODEL = "qwen3-vl:8b"
 DEFAULT_THINK = Thinking.MODEL
 DEFAULT_SCREENSHOT_MAX_MB = 20
-# DeepSeek's address and the model asked there when no other is named: its
-# own documents (api-docs.deepseek.com, read 2026-11-27) and its list of
-# models, which on that day held deepseek-flash and deepseek-v4-pro.
+# DeepSeek 的地址，和没指名别的模型时去问的模型。
+# 出处是它自己的文档（api-docs.deepseek.com，2026-11-27 读的）。
+# 那天它的模型清单里有 deepseek-flash 和 deepseek-v4-pro。
 DEEPSEEK_ADDRESS = "https://api.deepseek.com"
 DEEPSEEK_MODEL = "deepseek-v4-pro"
-# The most retries a setting may ask for, so that the waits stay finite.
+# 设置最多可以要求重试 10 次，这样总等待时间有限。
 MAX_RETRIES = 10
-# The highest screenshot limit a setting may ask for, in MB: Streamlit's own
-# upload limit as it stands, so that the program's check is the one that speaks.
+# 设置最多可以把截图上限设到 200 MB。
+# 这是 Streamlit 自己现在的上传上限，这样出声拒绝的是程序自己的检查。
 MAX_SCREENSHOT_MB = 200
 
 _WHOLE_NUMBER = re.compile(r"[0-9]{1,9}")
 _PLAIN_NUMBER = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9})?")
-# Printable ASCII without spaces: what an address, a model name or a key may hold.
+# 能打印、不含空格的 ASCII：地址、模型名、密钥里只许有这些。
 _VISIBLE_ASCII = re.compile(r"[!-~]{1,2048}")
 
 
 class Secret:
-    """A value that must never be shown. Printing it shows a placeholder."""
+    """这个类装一个绝不能显示出来的值，打印它只显示占位符。"""
 
     __slots__ = ("_value",)
 
@@ -228,7 +141,7 @@ class Secret:
         self._value = value
 
     def reveal(self) -> str:
-        """The value itself, for the one place that has to send it."""
+        """这个方法交出真值，只给必须把它发出去的那一个地方用。"""
         return self._value
 
     def __repr__(self) -> str:
@@ -245,21 +158,21 @@ class Secret:
 
 
 class SettingsError(ValueError):
-    """A setting is missing its form or out of range; the message names the variable."""
+    """这个类是「设置的格式不对或超出范围」的错误，信息里点名变量。"""
 
 
 @dataclass(frozen=True, kw_only=True)
 class ModelSettings:
-    """Which plug, where the model is, which one, its key, and the defaults for calling it.
+    """这个类装所有模型设置：哪个插头、模型在哪、哪个模型、密钥，和调用的默认值。
 
-    ``retries`` is how many times a call that may pass on its own is tried
-    again; ``retry_wait_seconds`` is the wait before the first retry, and each
-    later wait is twice the one before. ``question_temperature`` is the
-    temperature for wording a follow-up question; every other call uses
-    ``temperature``. ``vision_model`` is the model that reads a screenshot,
-    and ``think`` whether the local plug asks the model to think first.
-    ``screenshot_max_mb`` is the largest screenshot taken, in MB of
-    1,048,576 bytes.
+    retries 是可能自己好的失败最多重试几次。
+    retry_wait_seconds 是第一次重试前等几秒，之后每次等的是前一次的两倍。
+    question_temperature 是写追问时用的 temperature，别的调用都用 temperature。
+    vision_model 是念截图的模型，think 是本机插头要不要让模型先想。
+    screenshot_max_mb 是最大的截图，单位 MB，1 MB 是 1,048,576 字节。
+    举例：retries 是 2、retry_wait_seconds 是 1，两次重试等的是 1 秒、2 秒。
+
+    什么时候出错：任何一项类型不对或超出范围，抛 SettingsError，并点名变量。
     """
 
     plug: Plug = DEFAULT_PLUG
@@ -327,7 +240,7 @@ class ModelSettings:
 
 @dataclass(frozen=True)
 class About:
-    """One variable: the ``ModelSettings`` field it sets, what it sets, and why its default."""
+    """这个类说明一个变量：它设哪个 ModelSettings 字段，设什么，默认值为什么这样定。"""
 
     field: str
     sets: str
@@ -476,19 +389,18 @@ ABOUT: Mapping[Variable, About] = MappingProxyType(
 )
 
 
-# The two keys: set in the environment only, never changed on the settings page.
+# 两把密钥：只在环境里设，从不在设置页改。
 KEY_VARIABLES = frozenset({Variable.KEY, Variable.DEEPSEEK_KEY})
 
 
 @dataclass(frozen=True)
 class Service:
-    """A cloud service the plug setting names: everything about it that is fixed.
+    """这个类是设置里指名的一个云服务，装它所有固定的东西。
 
-    ``name`` is how it is said on the pages; ``address`` and ``model`` are
-    used when the address and the model's name are left at their defaults;
-    ``key`` is the one variable its key is read from; ``reply_format`` how a
-    reply in the shape of a table is asked for; ``fields`` what is added to
-    every request's body.
+    name 是页面上怎么叫它。
+    address 和 model 在地址和模型名留着默认值时使用。
+    key 是读它的密钥用的那一个变量。
+    reply_format 是怎么向它要表格式的回复，fields 是每个请求正文里要加的字段。
     """
 
     name: str
@@ -499,10 +411,9 @@ class Service:
     fields: Mapping[str, object]
 
 
-# One row for each service with fixed settings; another service is one more row.
-# DeepSeek takes no JSON schema, only a JSON object, and thinks first unless
-# told not to (its own documents, read 2026-11-27). Thinking is turned off
-# because a model that thinks must be handed its thinking back at each step.
+# 每个设置固定的服务占一行，多一个服务就多一行。
+# DeepSeek 不收 JSON 格式表，只收 JSON 对象，不叫它别想，它就先想（它自己的文档，2026-11-27 读的）。
+# 这里把思考关掉，因为会想的模型，每一步都得把它想的内容交回去。
 SERVICES: Mapping[Plug, Service] = MappingProxyType(
     {
         Plug.DEEPSEEK: Service(
@@ -518,15 +429,15 @@ SERVICES: Mapping[Plug, Service] = MappingProxyType(
 
 
 def effective_settings(settings: ModelSettings) -> ModelSettings:
-    """The settings as the model is asked with them: a service's address and model filled in.
+    """这个函数把设置变成模型实际用的样子：把指名服务的地址和模型填上。
 
-    This function fills in the address and the model of the service the plug
-    names (``SERVICES``) where the settings left them at their defaults.
-    Example: deepseek with nothing else set gives https://api.deepseek.com
-    and deepseek-v4-pro; with the model set to deepseek-flash, that model.
-    Any other plug is given back unchanged. It is called once, after the
-    settings page's changes are put in, and everything that shows or sends
-    the address or the model uses what it gives.
+    插头指名的服务（SERVICES）有固定的地址和模型，设置里还是默认值的就用它的。
+    举例：只设 plug 是 deepseek，答地址 https://api.deepseek.com、模型 deepseek-v4-pro。
+    举例：模型另设成 deepseek-flash，就用 deepseek-flash。别的插头原样返回。
+    它在设置页的改动放进去之后调用一次。
+    所有显示或发送地址、模型的地方，用的都是它的结果。
+
+    什么时候出错：settings 不是 ModelSettings，抛 TypeError。
     """
     if not isinstance(settings, ModelSettings):
         raise TypeError(f"settings must be ModelSettings, not {type(settings).__name__}")
@@ -539,23 +450,26 @@ def effective_settings(settings: ModelSettings) -> ModelSettings:
 
 
 def key_in_use(settings: ModelSettings) -> Secret | None:
-    """The key the plug sends: DeepSeek's own for deepseek, the general one otherwise."""
+    """这个函数给出这个插头要发的密钥：deepseek 用 DeepSeek 自己的，别的用通用的。"""
     return settings.deepseek_key if settings.plug is Plug.DEEPSEEK else settings.api_key
 
 
 def key_variable(settings: ModelSettings) -> Variable:
-    """The variable the key the plug sends is read from."""
+    """这个函数给出这个插头要发的密钥，是从哪个变量读来的。"""
     service = SERVICES.get(settings.plug)
     return Variable.KEY if service is None else service.key
 
 
 def every_key(settings: ModelSettings) -> tuple[Secret, ...]:
-    """Both keys the settings hold, so that both can be hidden wherever text is shown."""
+    """这个函数给出设置里的两把密钥，这样显示文字的地方可以把两把都藏起来。"""
     return tuple(key for key in (settings.api_key, settings.deepseek_key) if key is not None)
 
 
 def load_model_settings(environ: Mapping[str, str] | None = None) -> ModelSettings:
-    """The model settings from ``environ``, or from the process's environment when ``None``."""
+    """这个函数从 environ 读出模型设置，environ 是 None 时读本进程的环境。
+
+    什么时候出错：有带前缀却不认识的变量，或某个变量的值不合格，抛 SettingsError。
+    """
     source = os.environ if environ is None else environ
     _refuse_unknown_variables(source)
     given = {variable: _given(source, variable) for variable in Variable}
@@ -569,12 +483,14 @@ def load_model_settings(environ: Mapping[str, str] | None = None) -> ModelSettin
 
 
 def apply_changes(settings: ModelSettings, changes: Mapping[Variable, str]) -> ModelSettings:
-    """``settings`` with ``changes`` put in, each read and checked as the environment's would be.
+    """这个函数把 changes 放进 settings，每个值的读法和检查，和从环境读一模一样。
 
-    A value of nothing but blanks takes the variable's default, as an empty
-    environment variable does. Neither key can be changed this way. A value
-    in the wrong form or out of range raises ``SettingsError``, naming the
-    variable and its rule; ``settings`` itself never changes.
+    只有空格的值，取变量的默认值，和空的环境变量一样。
+    两把密钥都不能这样改。settings 本身永远不变，返回的是一份新的。
+
+    什么时候出错：变量不认识、想改密钥、值不是文字，抛 SettingsError。
+    值格式不对或超出范围，也抛 SettingsError。
+    错误信息里点名变量和它的规则。
     """
     if not isinstance(settings, ModelSettings):
         raise TypeError(f"settings must be ModelSettings, not {type(settings).__name__}")
@@ -600,7 +516,7 @@ def _known() -> str:
 
 
 def _read(variable: Variable, text: str) -> object:
-    """``text``, already stripped and not empty, read as ``variable``'s value; not yet checked."""
+    """这个函数把已去掉空格、不为空的 text，读成 variable 的值，这时还没检查。"""
     if variable is Variable.PLUG:
         return _plug(text)
     if variable is Variable.URL:
@@ -634,7 +550,7 @@ def _refuse_unknown_variables(source: Mapping[str, str]) -> None:
 
 
 def _given(source: Mapping[str, str], variable: Variable) -> str | None:
-    """The variable's value without surrounding blanks; ``None`` when unset or blank."""
+    """这个函数取变量去掉前后空格的值，没设或全是空格就返回 None。"""
     value = source.get(variable.value)
     if value is None or not value.strip():
         return None
@@ -696,7 +612,7 @@ def _whole(variable: Variable) -> Callable[[str], int]:
 
 
 def _shown(text: str) -> str:
-    """A value, quoted and shortened, for an error message. Never used for the key."""
+    """这个函数把一个值加引号并截短，好放进错误信息。绝不能用在密钥上。"""
     return repr(text if len(text) <= 40 else text[:40] + "...")
 
 
@@ -733,7 +649,7 @@ def _check_visible(variable: Variable, value: object) -> None:
 
 
 def _check_key(key: Secret, variable: Variable = Variable.KEY) -> None:
-    # Says what is wrong without ever repeating the key.
+    # 只说错在哪里，绝不重复密钥。
     value = key.reveal()
     if not isinstance(value, str) or _VISIBLE_ASCII.fullmatch(value) is None:
         raise SettingsError(
@@ -762,60 +678,68 @@ def _check_whole(
         )
 
 
-# What a blank value on the settings page stands for, as a blank variable does.
-# Made last, once every check it runs is defined.
+# 设置页上留空的值代表什么，和留空的变量一样。
+# 放在最后造，因为它要用到的每个检查都已经定义好了。
 _DEFAULTS = ModelSettings()
 
 
-# --- where the data is kept --------------------------------------------------
+# --- 数据放在哪里 ---------------------------------------------------------
 
 DATA_DIRECTORY_VARIABLE = "LEDGER_HAND_DATA_DIR"
-# Beside the program, where the repository's own ignore file keeps it out of Git.
+# 放在程序旁边，仓库自己的忽略文件把它挡在 Git 之外。
 DEFAULT_DATA_DIRECTORY = "data"
-# The book: the SQLite file of saved trades.
+# 小账：存买卖的 SQLite 文件。
 BOOK_FILE_NAME = "ledger-hand-book.sqlite3"
-# The folder export files are written into.
+# 导出文件写进的文件夹。
 EXPORTS_DIRECTORY_NAME = "exports"
-# The assistant's record on this machine: one line of JSON for each thing
-# said to it, in plain text, never in Git and never in the book.
+# 助手在这台机器上的记录：对它说的每件事写成一行 JSON。
+# 是明文，从不进 Git，也不进小账。
 ASSISTANT_RECORD_FILE_NAME = "assistant-record.jsonl"
-# The names of assets the user answered with a code, in plain JSON, never in
-# Git and never in the book; deleting it forgets them.
+# 用户用代码回答过的资产名，存成明文 JSON，从不进 Git，也不进小账。
+# 删掉这个文件，它们就被忘掉。
 ASSET_NAMES_FILE_NAME = "asset-names.json"
 
 
 @dataclass(frozen=True)
 class DataPlaces:
-    """Where the data is kept: the folder, the book inside it, the folder of exports, the
-    assistant's record, and the names of assets the user answered."""
+    """这个类说明数据放在哪里。
+
+    有数据文件夹、里面的小账、导出文件夹、助手的记录，和用户回答过的资产名。"""
 
     directory: Path
 
     @property
     def book(self) -> Path:
+        """这个属性是小账的文件，里面存确认过的买卖。"""
         return self.directory / BOOK_FILE_NAME
 
     @property
     def exports(self) -> Path:
+        """这个属性是放导出 JSON 的文件夹。"""
         return self.directory / EXPORTS_DIRECTORY_NAME
 
     @property
     def assistant_record(self) -> Path:
+        """这个属性是助手在这台机器上的记录文件。"""
         return self.directory / ASSISTANT_RECORD_FILE_NAME
 
     @property
     def asset_names(self) -> Path:
+        """这个属性是存用户回答过的资产名的文件。"""
         return self.directory / ASSET_NAMES_FILE_NAME
 
 
 def load_data_places(
     environ: Mapping[str, str] | None = None, *, working_directory: Path | None = None
 ) -> DataPlaces:
-    """Where the data is kept, from ``environ`` or the process's environment when ``None``.
+    """这个函数读数据放在哪里，从 environ 读，是 None 时读本进程的环境。
 
-    A relative folder, and the default, are taken from ``working_directory``,
-    or the current one when ``None``; a leading ``~`` is the home folder.
-    Nothing is made here.
+    文件夹由 LEDGER_HAND_DATA_DIR 指定，没设就是当前工作目录下的 data。
+    这个变量不带模型设置的前缀，所以它不是模型设置，脚本读的别的 LEDGER_HAND_ 变量也不受影响。
+    相对路径和默认值，从 working_directory 算起，是 None 就从当前目录算；开头的 ~ 是用户主目录。
+    这里什么也不建，文件夹由第一个往里写的人去建。
+
+    什么时候出错：文件夹名里有 NUL 字符，抛 SettingsError。
     """
     source = os.environ if environ is None else environ
     base = Path.cwd() if working_directory is None else working_directory
@@ -830,27 +754,28 @@ def load_data_places(
     return DataPlaces(base / Path(named).expanduser())
 
 
-# --- how far the assistant may go in one turn --------------------------------
+# --- 助手一轮最多走几步 ---------------------------------------------------
 
 ASSISTANT_STEPS_VARIABLE = "LEDGER_HAND_ASSISTANT_STEPS"
-# Six: a change takes the most steps of any task the assistant is meant to
-# do (look the trade up, propose the change, answer), and six leaves room
-# for that and one wrong step on the way, while a model going round in
-# circles is stopped after about half a minute on this machine.
+# 6：改一笔买卖是助手要做的事里步数最多的（查这笔、提议改、回答）。
+# 6 步够这三步，再留出走错一步的余地。
+# 而模型原地打转时，在这台机器上约半分钟就会被停下。
 DEFAULT_ASSISTANT_STEPS = 6
-# Two: one step to call a tool and one to answer from what came back.
+# 2：一步调用工具，一步照回来的结果回答。
 FEWEST_ASSISTANT_STEPS = 2
-# Twenty: each step is one call to the model, a few seconds each here; more
-# than twenty would leave the person waiting over a minute for one sentence.
+# 20：每一步是一次调用模型，在这里各要几秒。
+# 超过 20 步，人为等一句话就要等一分钟以上。
 MOST_ASSISTANT_STEPS = 20
 
 
 def load_assistant_steps(environ: Mapping[str, str] | None = None) -> int:
-    """How many times the assistant may ask the model in one turn, from ``environ``.
+    """这个函数读助手一轮最多可以问几次模型，从 environ 读，是 None 时读本进程的环境。
 
-    The process's environment when ``None``. Not set, or blank: the default.
-    A value that is not a whole number from ``FEWEST_ASSISTANT_STEPS`` to
-    ``MOST_ASSISTANT_STEPS`` is a ``SettingsError`` naming the variable.
+    变量是 LEDGER_HAND_ASSISTANT_STEPS，没设就是 6。它不是模型设置，设置页不显示。
+    没设或只有空格，用默认值 6。
+
+    什么时候出错：不是 FEWEST_ASSISTANT_STEPS 到 MOST_ASSISTANT_STEPS 之间的整数，
+    抛 SettingsError，并点名变量。举例："2" 和 "20" 合格，"1" 和 "21" 被拒。
     """
     source = os.environ if environ is None else environ
     value = source.get(ASSISTANT_STEPS_VARIABLE)
@@ -867,28 +792,27 @@ def load_assistant_steps(environ: Mapping[str, str] | None = None) -> int:
     return int(written)
 
 
-# --- how far a price may be from the market price -----------------------------
+# --- 成交价离市场价多远算可疑 ---------------------------------------------
 
 PRICE_GAP_TIMES_VARIABLE = "LEDGER_HAND_PRICE_GAP_TIMES"
-# Five: decided on 2026-11-25 by the session that hands out the work, with
-# no source behind it; the product owner may change it (81A, part 5, item 7).
-# A price at least five times the market price, or at most a fifth of it, is
-# marked suspicious; exactly five times counts.
+# 5：2026-11-25 由派活会话定，没有出处，产品负责人可以改（81A 第 5 部分第 7 条）。
+# 成交价至少是市场价的 5 倍，或至多是它的五分之一，就标可疑；正好 5 倍也算。
 DEFAULT_PRICE_GAP_TIMES = Decimal("5")
-# Above 1: at 1 or below every price would be marked. At most 1000: beyond
-# that it is the same as not comparing. Both are taken for now, and wait for
-# a reason (decided on 2026-11-25).
+# 要大于 1：等于或小于 1，每个成交价都会被标。最多 1000：超过它就等于不比。
+# 两个界限先这样取，等有了理由再定（2026-11-25 定）。
 LEAST_PRICE_GAP_TIMES = Decimal("1")
 MOST_PRICE_GAP_TIMES = Decimal("1000")
 
 
 def load_price_gap_times(environ: Mapping[str, str] | None = None) -> Decimal:
-    """How many times apart a price and the market price are far, from ``environ``.
+    """这个函数读成交价和市场价差几倍，才标成可疑，从 environ 读，是 None 时读本进程的环境。
 
-    The process's environment when ``None``. Not set, or blank: the default.
-    A value that is not a decimal above ``LEAST_PRICE_GAP_TIMES`` and at
-    most ``MOST_PRICE_GAP_TIMES`` ("5", "2.5") is a ``SettingsError``
-    naming the variable.
+    变量是 LEDGER_HAND_PRICE_GAP_TIMES，没设就是 5。它不是模型设置，设置页不显示。
+    举例：默认 5，市场价是 100，成交价 500 或 20 都标可疑，成交价 300 不标。
+    正好 5 倍也算。
+
+    什么时候出错：不是大于 LEAST_PRICE_GAP_TIMES、不超过 MOST_PRICE_GAP_TIMES 的小数，
+    抛 SettingsError，并点名变量。举例："5" 和 "2.5" 合格，"1" 和 "abc" 被拒。
     """
     source = os.environ if environ is None else environ
     value = source.get(PRICE_GAP_TIMES_VARIABLE)
@@ -910,30 +834,29 @@ def load_price_gap_times(environ: Mapping[str, str] | None = None) -> Decimal:
     return times
 
 
-# --- how far a rate between two moneys may be from the last one ------------------
+# --- 两种钱之间的汇率离上一次多远算可疑 ------------------------------------
 
 RATE_GAP_PERCENT_VARIABLE = "LEDGER_HAND_RATE_GAP_PERCENT"
-# Ten in a hundred: decided on 2026-11-25 by the session that hands out the
-# work, with no source behind it; the product owner may change it (87B, part
-# 4, item 6; 88 item 29). A rate further than that from the rate of the latest
-# trade paid in the same money for an asset priced in the same money is
-# marked suspicious; exactly that far is not.
+# 百分之 10：2026-11-25 由派活会话定，没有出处，产品负责人可以改。
+# 出处在 87B 第 4 部分第 6 条，和 88 第 29 条。
+# 同样用这种钱付、资产也用同一种钱计价的买卖，最近一笔的汇率是比较对象。
+# 汇率比它差得超过这个数，就标可疑；正好差这么多不算。
 DEFAULT_RATE_GAP_PERCENT = Decimal("10")
-# Above 0: at 0 every rate but the very same would be marked. At most 1000:
-# beyond that a figure said ten times wrong is never marked. Both are taken
-# for now, and wait for a reason (decided on 2026-11-26).
+# 要大于 0：等于 0 时，只有一模一样的汇率才不被标。最多 1000：超过它，说错了十倍的数也永远不被标。
+# 两个界限先这样取，等有了理由再定（2026-11-26 定）。
 LEAST_RATE_GAP_PERCENT = Decimal("0")
 MOST_RATE_GAP_PERCENT = Decimal("1000")
 
 
 def load_rate_gap_percent(environ: Mapping[str, str] | None = None) -> Decimal:
-    """How far apart, in hundredths, a rate and the last one are far, from ``environ``.
+    """这个函数读汇率和上一次差百分之几，才标成可疑，从 environ 读，是 None 时读本进程的环境。
 
-    The process's environment when ``None``. Not set, or blank: the default.
-    A value that is not a decimal above ``LEAST_RATE_GAP_PERCENT`` and at
-    most ``MOST_RATE_GAP_PERCENT`` ("10", "2.5") is a ``SettingsError``
-    naming the variable. Example: "10" gives 10, so 1.2 against 1.0859 is
-    far and 1.1 is not.
+    指的是用另一种钱付的买卖，它的汇率（costRate）和账本里最近一笔同样的买卖比。
+    变量是 LEDGER_HAND_RATE_GAP_PERCENT，没设就是 10。它不是模型设置，设置页不显示。
+    举例：默认 10，上一次汇率是 1.0859，这次是 1.2 就差得远，是 1.1 就不远。
+
+    什么时候出错：不是大于 LEAST_RATE_GAP_PERCENT、不超过 MOST_RATE_GAP_PERCENT 的小数，
+    抛 SettingsError，并点名变量。举例："10" 和 "2.5" 合格，"0" 和 "abc" 被拒。
     """
     source = os.environ if environ is None else environ
     value = source.get(RATE_GAP_PERCENT_VARIABLE)
@@ -955,37 +878,35 @@ def load_rate_gap_percent(environ: Mapping[str, str] | None = None) -> Decimal:
     return percent
 
 
-# --- how the ledger's assistant link is started ------------------------------
+# --- 账本助手连接怎么启动 -------------------------------------------------
 
 LEDGER_DIRECTORY_VARIABLE = "LEDGER_HAND_LEDGER_DIR"
 LEDGER_LINK_PORT_VARIABLE = "LEDGER_HAND_LEDGER_LINK_PORT"
 LEDGER_PAGE_PORT_VARIABLE = "LEDGER_HAND_LEDGER_PAGE_PORT"
-# The ledger's own defaults (assistant-link/README.md in the ledger, "Starting
-# the assistant link"), so that with nothing set both sides agree.
+# 这是账本自己的默认值（账本里 assistant-link/README.md 的「启动助手连接」一节）。
+# 这样什么都不设时，两边也对得上。
 DEFAULT_LEDGER_LINK_PORT = 47651
 DEFAULT_LEDGER_PAGE_PORT = 3000
-# The only variables of this process the link is started with, besides the
-# token: PATH finds Node.js, HOME is where Node.js looks for its own settings.
+# 启动连接时，除口令外，只带本进程的这两个变量。
+# PATH 用来找到 Node.js，HOME 是 Node.js 找它自己设置的地方。
 _LINK_INHERITED_VARIABLES = ("PATH", "HOME")
-# On Windows three more are handed on. Without SYSTEMROOT, Node.js cannot get
-# random numbers from the system and stops at once with exit status 134
-# (measured on Windows 11 with Node.js 24, 2026-11-27; with each other one of
-# WINDIR, SYSTEMDRIVE, TEMP, TMP, USERPROFILE, APPDATA, LOCALAPPDATA, PATHEXT
-# and COMSPEC taken out, the link still started and answered a tool). Without
-# TEMP and TMP the link still starts, but tsx keeps its cache in the Windows
-# folder's own Temp; with them it keeps it in the user's own temporary folder,
-# and nothing is written into a folder of the system (decided 2026-11-27).
+# 在 Windows 上多带三个。
+# 没有 SYSTEMROOT，Node.js 拿不到系统的随机数，马上以退出码 134 停下。
+# 这是 2026-11-27 在 Windows 11、Node.js 24 上量的。
+# 同一次量里，把 WINDIR、SYSTEMDRIVE、TEMP、TMP、USERPROFILE、APPDATA、
+# LOCALAPPDATA、PATHEXT、COMSPEC 逐个拿掉，连接都还能启动、能答一个工具调用。
+# 没有 TEMP 和 TMP，连接也能启动，但 tsx 会把缓存放进 Windows 文件夹自己的 Temp。
+# 带上它们，缓存就放进用户自己的临时文件夹，不往系统文件夹里写任何东西（2026-11-27 定）。
 _LINK_INHERITED_ON_WINDOWS = ("SYSTEMROOT", "TEMP", "TMP")
 _HIGHEST_PORT = 65535
 
 
 @dataclass(frozen=True)
 class LedgerLinkSettings:
-    """What the ledger's assistant link is started with.
+    """这个类装启动账本助手连接要用的东西。
 
-    ``directory`` is the ledger's folder, ``None`` when it is not named.
-    ``environment`` holds only the variables the link is started with; the
-    token is not among them, it is made where the link is built.
+    directory 是账本的文件夹，没写明就是 None。
+    environment 只装启动连接时要带的变量，口令不在其中，口令在造连接的地方现造。
     """
 
     directory: Path | None
@@ -997,15 +918,17 @@ class LedgerLinkSettings:
 def load_ledger_link_settings(
     environ: Mapping[str, str] | None = None, *, platform: str | None = None
 ) -> LedgerLinkSettings:
-    """The assistant link's settings, from ``environ`` or the process's environment when ``None``.
+    """这个函数读启动账本助手连接要用的设置，从 environ 读，是 None 时读本进程的环境。
 
-    The folder may be left unset (``directory`` is then ``None``); a leading
-    ``~`` is the home folder. A port that is not a whole number from 1 to
-    65535 is a ``SettingsError`` naming the variable. Nothing is checked on
-    disk here and nothing is started. ``platform`` is the system's name as
-    ``sys.platform`` gives it, this one's when ``None``: on ``win32`` the
-    variables handed on are PATH, HOME, SYSTEMROOT, TEMP and TMP, elsewhere PATH and
-    HOME alone; one that is not set is not handed on.
+    助手连接是账本自己文件夹里的一个小 Node.js 程序，把助手的工具调用交给账本页。
+    读的有账本文件夹（LEDGER_HAND_LEDGER_DIR）。
+    还有连接监听的端口、账本页打开的端口，和启动连接时带的几个环境变量。它们都不是模型设置。
+    文件夹可以不设，那 directory 就是 None；开头的 ~ 是用户主目录。
+    platform 是系统名，写法同 sys.platform，None 就用本机的。
+    win32 上带的变量是 PATH、HOME、SYSTEMROOT、TEMP、TMP，别的系统只带 PATH 和 HOME；没设的不带。
+    这里不查磁盘，也不启动任何东西。
+
+    什么时候出错：端口不是 1 到 65535 的整数，或文件夹名里有 NUL 字符，抛 SettingsError。
     """
     source = os.environ if environ is None else environ
     system = sys.platform if platform is None else platform
@@ -1026,7 +949,10 @@ def load_ledger_link_settings(
 
 
 def _port(source: Mapping[str, str], variable: str, default: int) -> int:
-    """The port ``variable`` names in ``source``, or ``default`` when it is unset or blank."""
+    """这个函数读 variable 指的端口，没设或全是空格就用 default。
+
+    举例：值是 "47651"，答 47651。值是 "70000"，超过 65535，抛 SettingsError。
+    """
     value = source.get(variable, "").strip()
     if not value:
         return default
@@ -1035,27 +961,33 @@ def _port(source: Mapping[str, str], variable: str, default: int) -> int:
     return int(value)
 
 
-# --- which ledger the assistant page reaches first ---------------------------
+# --- 助手页先找哪个账本 ---------------------------------------------------
 
 ASSISTANT_LEDGER_VARIABLE = "LEDGER_HAND_ASSISTANT_LEDGER"
 
 
 class AssistantLedger(enum.Enum):
-    """Which ledger the assistant page reaches; the value is what the variable is set to."""
+    """这个类说明助手页找哪个账本，值就是变量要设成的字。
 
-    # The default (68B3, part two, 1, 2026-11-25): the checks, the measured
-    # results and the nine sentences for a demo all run against it, and a
-    # machine without the ledger's folder still has it.
+    DEMO 是内存里编出来的演示账本，PAGE 是用户自己的账本页（经助手连接）。
+    DEMO 是默认值（68B3 第二部分第 1 条，2026-11-25 定）。
+    原因：检查、量过的结果、演示用的九句话都对着它跑，没有账本文件夹的机器上也有它。
+    """
+
+    # 默认值（68B3 第二部分第 1 条，2026-11-25 定）。
+    # 检查、量过的结果、演示用的九句话都对着它跑。
+    # 没有账本文件夹的机器上也有它。
     DEMO = "demo"
     PAGE = "page"
 
 
 def load_assistant_ledger(environ: Mapping[str, str] | None = None) -> AssistantLedger:
-    """Which ledger a new tab of the assistant page reaches first, from ``environ``.
+    """这个函数读助手页新开一页先找哪个账本，从 environ 读，是 None 时读本进程的环境。
 
-    The process's environment when ``None``. Not set, or blank: the demo
-    ledger. Any value other than ``demo`` or ``page`` is a ``SettingsError``
-    naming the variable.
+    变量是 LEDGER_HAND_ASSISTANT_LEDGER。页面随时可以来回切换，这里只管新开的一页从哪个开始。
+    没设或只有空格，答演示账本。
+
+    什么时候出错：值不是 demo 也不是 page，抛 SettingsError，并点名变量。
     """
     source = os.environ if environ is None else environ
     value = source.get(ASSISTANT_LEDGER_VARIABLE, "").strip()
@@ -1068,49 +1000,53 @@ def load_assistant_ledger(environ: Mapping[str, str] | None = None) -> Assistant
     raise SettingsError(f"{ASSISTANT_LEDGER_VARIABLE}: {allowed}, not {value!r}")
 
 
-# --- how the assistant matches the name of an asset ---------------------------
+# --- 助手怎么配资产的名字 -------------------------------------------------
 
 NAME_TABLE_VARIABLE = "LEDGER_HAND_NAME_TABLE"
 REMEMBER_NAMES_VARIABLE = "LEDGER_HAND_REMEMBER_NAMES"
 
 
 class Switch(enum.StrEnum):
-    """A setting that is on or off; the values are what the variable is set to."""
+    """这个类是一个开关，值就是变量要设成的字：on 或 off。"""
 
     ON = "on"
     OFF = "off"
 
 
-# Off: measured on 2026-11-27 on the practice half of the names set, the
-# whole assistant sent two shares for "2股微软和英特尔", the extraction having
-# split the words into two trades and the table matching each name; so the
-# table is off until a way passes the names set. Off, a name such as "微软"
-# is asked about, as before; on, it is matched by the table.
+# 关：2026-11-27 在名字集的练习那一半上量过。
+# 整个助手对「2股微软和英特尔」发了两股。
+# 因为提取把这句拆成了两笔买卖，对照表又各配上一个名字。
+# 所以对照表先关着，等有办法通过名字集再说。
+# 关着时，「微软」这样的名字照旧去问用户；开着时，按对照表配。
 DEFAULT_NAME_TABLE = Switch.OFF
-# On: only a name the user said and then answered with a code of the ledger
-# is kept, so it cannot be one the model made up (decided on 2026-11-27).
+# 开：只记用户说过、又用账本代码回答过的名字，所以不会是模型编出来的（2026-11-27 定）。
 DEFAULT_REMEMBER_NAMES = Switch.ON
 
 
 def load_name_table(environ: Mapping[str, str] | None = None) -> bool:
-    """Whether the assistant matches names by the program's table of company names.
+    """这个函数读助手要不要按程序里的公司名对照表去配名字。
 
-    From ``environ``, or the process's environment when ``None``. Not set,
-    or blank: the default. A value other than ``on`` or ``off`` is a
-    ``SettingsError`` naming the variable.
+    从 environ 读，是 None 时读本进程的环境。
+
+    名字指账本自己的名单不认识的资产名，比如「微软」。变量是 LEDGER_HAND_NAME_TABLE。
+    没设或只有空格，用默认值（关）。
+
+    什么时候出错：值不是 on 也不是 off，抛 SettingsError，并点名变量。
     """
     return _switch(environ, NAME_TABLE_VARIABLE, DEFAULT_NAME_TABLE)
 
 
 def load_remember_names(environ: Mapping[str, str] | None = None) -> bool:
-    """Whether the assistant matches names by the user's earlier answers, and keeps them.
+    """这个函数读助手要不要按用户以前的回答去配名字，并记住它们。
 
-    As ``load_name_table`` reads its variable.
+    读法和 load_name_table 一样，变量是 LEDGER_HAND_REMEMBER_NAMES，默认开。
+    记下的回答存在数据文件夹里的 asset-names.json。
     """
     return _switch(environ, REMEMBER_NAMES_VARIABLE, DEFAULT_REMEMBER_NAMES)
 
 
 def _switch(environ: Mapping[str, str] | None, variable: str, default: Switch) -> bool:
+    """这个函数读一个开关变量，没设或全是空格就用 default，返回它是不是开。"""
     source = os.environ if environ is None else environ
     value = source.get(variable)
     if value is None or not value.strip():

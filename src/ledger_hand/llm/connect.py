@@ -1,46 +1,16 @@
-"""The model, assembled from the settings: the plug they choose, with retries.
+"""这个文件按设置挑出模型插头，并包上重试。
 
-``connect_model`` builds the plug the settings choose (``Plug``): the local
-Ollama plug, or the cloud plug for an OpenAI-style chat endpoint. Either is
-wrapped so that the failures that may pass on their own are tried again,
-with the number of retries and the first wait the settings name. The result
-is all the rest of the program needs: something to ``chat`` with.
+connect_model 按设置里的 Plug 造插头：本机 Ollama 插头，或云端插头。
+两种都包一层重试，重试几次、第一次等多久都照设置。
+程序别处只要一个能 chat 的东西，就是这里返回的。
+造插头不发任何请求，第一次发话才碰到服务器。
 
-Before a cloud plug is built, ``check_plug`` checks that the settings fit
-it, and raises ``SettingsError`` naming the variable when they do not:
+造云端插头之前，check_plug 先检查设置合不合，不合就抛 SettingsError 并说是哪个变量。
+这些检查放在挑插头的地方，不放在读设置的地方，这样每个变量还是各读各的。
+只设密钥或只设地址，都不会切到云端，只有 plug 设置才会。
 
-- the address must be set, not left at the local Ollama's own address;
-- an address off this machine (any host but ``LOOPBACK_HOSTS``) must use
-  https, because the key and every passage typed are sent there;
-- and an address off this machine needs a key.
-
-For a service with fixed settings (``settings.SERVICES``, today DeepSeek)
-the checks are its own: the address must be the service's own, its key
-(``DEEPSEEK_API_KEY``) must be set, and thinking may not be asked for, since
-this program turns it off there. The settings checked are the effective
-ones (``settings.effective_settings``), with the service's address and
-model filled in; so an address left at its default passes, and any other
-is refused, naming the address variable, with a pointer to the cloud plug.
-
-A server on this machine that offers the same endpoint may go without https
-and without a key. These checks are made here, where the plug is chosen,
-and not where the settings are read, so that every variable is still read
-on its own. The local plug takes the settings as they are, and a key or an
-address set alone never switches to the cloud: only the plug setting does.
-
-Building sends nothing; the first call is the first contact with the
-server. ``local.connect_local_model`` still builds the local plug alone,
-for the tools that only ever use it.
-
-``connect_vision_model`` builds the plug that reads a screenshot: the local
-plug, with the model the settings name for it (``vision_model``) in place of
-the one that extracts, and the address, the thinking setting, the time
-allowed and the retries as the settings say. Pictures are read through the
-local plug only, so settings that choose the cloud plug are refused with a
-``SettingsError`` naming the plug setting, before anything is built or sent.
-
-Names defined here: ``LOOPBACK_HOSTS``, ``check_plug``, ``connect_model``,
-``connect_vision_model``.
+connect_vision_model 造念截图的本机插头，只走本机。
+本机插头的另一个入口是 local.py 的 connect_local_model。
 """
 
 from __future__ import annotations
@@ -68,13 +38,24 @@ from ledger_hand.settings import (
     key_in_use,
 )
 
-# The names of this machine an address may use: the only ones a cloud plug
-# may reach without https and without a key.
+# 这台机器自己的几个名字：云端插头只有对这几个地址，才可以不用 https、不用密钥。
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def check_plug(settings: ModelSettings) -> None:
-    """Refuse settings that do not fit the plug they choose, naming the variable to set."""
+    """这个函数拒绝和所选插头不配的设置，并说出该设哪个变量。
+
+    举例：plug 是 cloud，地址还是本机 Ollama 的 http://localhost:11434，抛 SettingsError。
+    举例：地址是 http://example.com/v1，不在本机又不是 https，抛 SettingsError。
+    举例：地址是 https://api.example.com/v1，没有密钥，抛 SettingsError。
+
+    云端插头的规矩有三条：
+    地址必须设了，不能还是本机 Ollama 自己的地址。
+    不在本机的地址（LOOPBACK_HOSTS 以外）必须是 https，因为密钥和每句话都会发过去。
+    不在本机的地址还必须有密钥。在本机、提供同样接口的服务，可以不用 https 和密钥。
+
+    什么时候出错：settings 不是 ModelSettings，抛 TypeError。设置和插头不配，抛 SettingsError。
+    """
     if not isinstance(settings, ModelSettings):
         raise TypeError(f"settings must be ModelSettings, not {type(settings).__name__}")
     if settings.plug is Plug.LOCAL:
@@ -105,7 +86,14 @@ def check_plug(settings: ModelSettings) -> None:
 
 
 def _check_service(settings: ModelSettings, service: Service) -> None:
-    """Refuse settings that do not fit a service whose address and key are fixed."""
+    """这个函数拒绝和固定服务不配的设置：地址不对、要求思考、或没有密钥。
+
+    固定服务指 settings.SERVICES 里的服务，现在是 DeepSeek。
+    地址必须是服务自己的，密钥（DEEPSEEK_API_KEY）必须有。
+    不许要求思考，因为这个程序在那里关了思考。
+    检查的是生效后的设置（effective_settings），已经填好了服务的地址和模型。
+    所以地址留默认值就通过，别的地址都拒绝，报错点名地址变量，并指到云端插头。
+    """
     plug = f"{Variable.PLUG.value} is {settings.plug.value}"
     if settings.base_url != service.address:
         raise SettingsError(
@@ -132,9 +120,11 @@ def connect_model(
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> ModelPort:
-    """The plug ``settings`` choose, retrying as they say; ``SettingsError`` when they do not fit.
+    """这个函数按设置造出插头，并按设置的次数重试。
 
-    ``transport`` and ``sleep`` are for tests: no network, and no real waits.
+    transport 和 sleep 给测试用：不联网，也不真等。
+
+    什么时候出错：设置和所选插头不配，抛 SettingsError。
     """
     check_plug(settings)
     if settings.plug is Plug.LOCAL:
@@ -153,10 +143,12 @@ def connect_vision_model(
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> ModelPort:
-    """The local plug for the model that reads a screenshot, retrying as the settings say.
+    """这个函数造出念截图用的本机插头，并按设置的次数重试。
 
-    Raises ``SettingsError``, naming the plug setting, when the settings
-    choose the cloud plug. ``transport`` and ``sleep`` are for tests.
+    transport 和 sleep 给测试用。
+
+    什么时候出错：设置选了云端插头，抛 SettingsError，并点名 plug 设置。
+    settings 不是 ModelSettings，抛 TypeError。
     """
     if not isinstance(settings, ModelSettings):
         raise TypeError(f"settings must be ModelSettings, not {type(settings).__name__}")

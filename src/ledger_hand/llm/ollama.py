@@ -1,31 +1,14 @@
-"""The local plug for the model port: Ollama's own chat endpoint.
+"""这个文件是本机插头：对着 Ollama 自己的聊天接口说话的模型接口。
 
-``OllamaModel`` sends each call to ``POST /api/chat`` of the Ollama server
-named in the settings, waits for the whole reply (no streaming), and returns
-it with a record of the call, or raises ``ModelError`` with one of the six
-kinds. It tries once: trying again is ``retry``'s job, and
-``local.connect_local_model`` puts the two together. A call with pictures
-goes to the same endpoint, the pictures in the last message
-(``ollama_request.picture_body``), and its answer is read the same way: a
-model that cannot see pictures is refused by the server, as a server error.
-A call that hands the model tools goes to the same endpoint too, the tools
-in ``tools`` (``ollama_request.tool_body``), and its answer is read for the
-tools the model asked for as well as its text (``ollama_tool_reply``).
+OllamaModel 把每次调用发到设置里那台 Ollama 服务器的 POST /api/chat。
+它等整个回复到齐（不流式），连同这次调用的记录一起返回，失败就抛六种 ModelError 之一。
+它只试一次，重试是 retry.py 的事，local.connect_local_model 把两者接在一起。
+带图片、带工具的调用也发到同一个接口，发什么写在 ollama_request.py。
+读回答分别在 ollama_reply.py 和 ollama_tool_reply.py。
 
-The default parameters come from the settings; a call can hand in others.
-Whether the model is asked to think first comes from the settings too
-(``think``), read once when the plug is built, and is sent the same way with
-every call, with pictures or without.
-The time spent is measured on this side, from sending to having the whole
-answer, so it includes loading the model when it was not yet in memory.
-
-Ollama's own chat endpoint is used rather than its OpenAI-style one because
-only its own takes the length the model reads at once (``num_ctx``).
-
-This module keeps nothing between calls: each call opens its own connection
-and closes it. It writes nothing to disk and records nothing that was said.
-
-Names defined here: ``OllamaModel``, ``parameters_from``.
+用 Ollama 自己的接口，不用它的 OpenAI 式接口，因为只有自己的接口收 num_ctx，
+也就是模型一次读多长。
+这个文件不写磁盘，也不记人说过什么。每次调用自己连、自己断。
 """
 
 from __future__ import annotations
@@ -54,7 +37,10 @@ from ledger_hand.settings import ModelSettings
 
 
 def parameters_from(settings: ModelSettings) -> ModelParameters:
-    """The default parameters the settings name."""
+    """这个函数把设置里的默认参数取出来，打包成 ModelParameters。
+
+    取的是 temperature、top_p、max_reply_tokens、context_tokens、timeout_seconds 这五样。
+    """
     return ModelParameters(
         temperature=settings.temperature,
         top_p=settings.top_p,
@@ -65,11 +51,19 @@ def parameters_from(settings: ModelSettings) -> ModelParameters:
 
 
 class OllamaModel:
-    """A model port that talks to an Ollama server; one try per call.
+    """这个类是对着 Ollama 服务器说话的模型接口，每次调用只试一次。
 
-    ``transport``, ``clock`` and ``wall_clock`` are for tests: a fake
-    transport instead of the network, a clock that does not have to tick,
-    and the date a Retry-After date is counted from.
+    默认参数来自设置，一次调用可以另传。
+    要不要让模型先想（think）也来自设置。
+    造插头时读一次，之后每次调用都一样地发，带不带图片都一样。
+    用掉的时间在这边量，从发出去量到整个回答到齐。
+    所以模型还没进内存时，加载的时间也算在内。
+    带图片的调用，图片放在最后一条消息里。不会看图的模型，会被服务器拒绝，算服务器出错。
+
+    transport、clock、wall_clock 给测试用：假的传输层、不必走字的钟，
+    和读 Retry-After 日期时用的现在时间。
+
+    什么时候出错：settings 不是 ModelSettings，抛 TypeError。
     """
 
     def __init__(
@@ -134,7 +128,7 @@ class OllamaModel:
         )
 
     def _send(self, content: bytes, chosen: ModelParameters) -> ModelReply:
-        """Send one body and read the answer to it."""
+        """这个方法发出一个请求正文，并读它的回答。"""
         answer, elapsed = self._exchange(content, chosen)
         return read_chat_answer(
             answer,
@@ -144,7 +138,7 @@ class OllamaModel:
         )
 
     def _exchange(self, content: bytes, chosen: ModelParameters) -> tuple[Answer, float]:
-        """Send one body; the answer, and the seconds from sending to having it whole."""
+        """这个方法发出一个请求正文，返回回答，和从发出到回答到齐用了几秒。"""
         clock = self._endpoint.clock
         started = clock()
         answer = exchange(

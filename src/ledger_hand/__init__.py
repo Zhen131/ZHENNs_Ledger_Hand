@@ -1,8 +1,8 @@
-"""Ledger Hand: plain-language trade notes in, reviewed ledger entries out.
+"""这个文件只给「手」这个包起名字、写版本号。
 
-This file only names the package and states its version. It imports nothing,
-so reading the version never pulls in a model client, a database or a user
-interface.
+「手」把一句话变成账本买卖记录，等人确认后再交给账本。
+这个文件不引入任何东西，所以读版本号不会连带加载模型、小账或界面。
+没有特别的决定。
 """
 
 __version__ = "0.1.0"

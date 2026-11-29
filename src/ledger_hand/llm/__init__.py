@@ -1,20 +1,13 @@
-"""Plugs for the model port: the local Ollama server, and a cloud service.
+"""这个文件夹放模型接口的两种插头：本机 Ollama，和云端服务。
 
-``connect_model`` (in ``connect``) builds the plug the settings choose,
-after checking that the settings fit it, wrapped so that the failures that
-may pass on their own are tried again; ``connect_local_model`` (in
-``local``) builds the local plug alone. The parts: ``ollama`` is the local
-plug, ``ollama_request`` writes what it sends and ``ollama_reply`` reads
-what comes back; ``cloud`` is the cloud plug, for an OpenAI-style chat
-endpoint, with ``cloud_request`` and ``cloud_reply``; ``request_body`` and
-``reply_json`` hold what both plugs share in writing and reading;
-``exchange`` carries out one HTTP exchange and sorts its failures into the
-six kinds; ``error_text`` makes what a server sent safe to show;
-``retry_after`` reads how long a server asks to wait; ``retry`` tries again;
-``ollama_identity`` asks the local server for its version and the model's
-fingerprint, for the records of an experiment.
+connect.py 按设置挑插头，检查设置合不合，再包一层重试。
+local.py 只造本机插头。ollama*.py 是本机插头：发什么、读什么、问版本。
+cloud*.py 是云端插头，对的是 OpenAI 式的聊天接口。
+request_body.py 和 reply_json.py 放两种插头共用的写法和读法。
+exchange.py 真正发一次 HTTP 请求，把失败分成六种。
+error_text.py、key_forms.py 把服务器回的文字洗干净、藏起密钥。
+retry_after.py 读服务器叫等多久，retry.py 负责再试。
 
-This package is the only one that may import ``httpx``. It imports the ports
-file, the settings and nothing else of the package. It writes nothing to
-disk and keeps no record of what was said.
+只有这个文件夹可以引入 httpx。它不往磁盘写东西，也不记人说过什么。
+没有特别的决定。
 """

@@ -1,24 +1,17 @@
-"""Who is behind the plug: the Ollama version and the model's fingerprint.
+"""这个文件问本机 Ollama 服务器：你是哪个版本，设置里的模型指纹是什么。
 
-An experiment's results only mean something together with what produced
-them. ``ask_identity`` asks the Ollama server named in the settings for its
-version (``GET /api/version``) and for the list of models it has
-(``GET /api/tags``), and returns the version together with the fingerprint
-(the ``digest``) of the model the settings name. The same model name can
-stand for different weights over time; the fingerprint cannot.
+量分的结果要和「是谁跑出来的」放在一起才有意义。
+ask_identity 向设置里的 Ollama 服务器要版本（GET /api/version）和模型清单（GET /api/tags），
+返回版本，加上设置所指模型的指纹（digest）。同一个模型名过一阵可能换了权重，指纹不会。
 
-It is not part of the model port: only this plug has such a thing to tell.
+它不属于模型接口，只有本机插头才有这种话可说。
+认得的回答有三样。
+版本由字母、数字、点、加号、减号组成。
+清单里有一条的 name 或 model 等于所要的模型。名字不带标签时，也认带 latest 标签的同名模型。
+指纹是 64 位十六进制数，前面带不带 sha256: 都行。
 
-Recognised answers: a version made of letters, digits, dots, plus and minus
-signs; a model list holding an entry whose ``name`` or ``model`` is the
-model asked for (a name given without a tag also matches the same name with
-the tag ``latest``, as Ollama reads it); a fingerprint of 64 hexadecimal
-digits, with or without ``sha256:`` in front. A model that is not in the
-list is ``MODEL_NOT_FOUND``; any other shape is ``MALFORMED_REPLY``; failed
-connections and statuses are sorted as for a chat call.
-
-Names defined here: ``VERSION_PATH``, ``MODELS_PATH``, ``BackendIdentity``,
-``ask_identity``.
+这个文件不聊天，只问身份。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -44,7 +37,7 @@ _FINGERPRINT = re.compile(r"(?:sha256:)?[0-9a-f]{64}")
 
 @dataclass(frozen=True)
 class BackendIdentity:
-    """The server's version, the model asked for, and that model's fingerprint."""
+    """服务器的版本、所要的模型名，和这个模型的指纹。"""
 
     server_version: str
     model: str
@@ -57,7 +50,11 @@ def ask_identity(
     transport: httpx.BaseTransport | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> BackendIdentity:
-    """Ask the server named in ``settings`` who it is; ``ModelError`` when it cannot say."""
+    """这个函数问设置里的服务器它是谁，回答不出就抛 ModelError。
+
+    什么时候出错：清单里没有这个模型，抛 MODEL_NOT_FOUND。
+    版本或指纹的样子不认识，抛 MALFORMED_REPLY。连接失败和状态码按聊天时的办法分类。
+    """
     endpoint = Endpoint(
         base_url=settings.base_url, api_key=settings.api_key, transport=transport, clock=clock
     )
@@ -96,5 +93,5 @@ def _entry_for(model: str, answer: Answer, endpoint: Endpoint) -> dict[str, obje
 
 
 def _plain(entry: dict[str, object]) -> bool:
-    """Whether the entry's two names are text or absent, so that they can be compared."""
+    """这个函数判断清单条目的两个名字是文字或没有，能不能拿来比较。"""
     return all(isinstance(entry.get(key), str | None) for key in ("name", "model"))

@@ -1,68 +1,15 @@
-"""The three ports: what the program may ask of a language model, of storage and of the ledger.
+"""这个文件说明程序可以向模型、小账、账本三样东西要什么，只写形状，不做事。
 
-The rest of the program only ever talks to a ``ModelPort``. Behind it sits a
-plug: the local model server today, perhaps a cloud service later, or a
-scripted stand-in in the tests. One call sends a list of messages, optionally
-a JSON schema the reply has to follow, and the sampling parameters; it gets
-back the reply's text and a short record of the call. Every failure, whatever
-the plug, is one ``ModelError`` carrying one of six kinds.
+程序别处只认三个接口：ModelPort（问模型）、StoragePort（存小账）、LedgerPort（找账本）。
+接口后面接的是哪个插头，由 wiring.py 按设置接上；测试里接的是演示用的假插头。
+三个接口各自出错，都只抛一种错：ModelError、StorageError、LedgerError。
+每种错有一个 kind，说明是哪一类失败。
 
-A second kind of call shows the model pictures: the same messages, with one
-or more pictures (``Picture``: the bytes of a PNG or JPEG file and which of
-the two it is) attached to the last message, which must be the user's. It
-takes no reply schema: what is asked of a picture is its text as it stands.
-A plug that cannot send pictures refuses such a call before sending
-anything, as the caller's mistake rather than as a model failure.
-
-A third kind of call hands the model a list of tools it may ask for
-(``ToolSpec``: a name, what it does, and the JSON schema of what it takes).
-Its reply is either text or one or more tool calls (``ToolReply``,
-``ToolCall``). The conversation it is sent may hold, besides plain messages,
-the model's own earlier tool calls (``ToolCallTurn``) and what the program
-handed back for each (``ToolResult``); only this call takes them. A tool
-call is untrusted input like any reply: whether its tool is on the list and
-its arguments follow the tool's schema is for the caller to judge.
-
-Saved trades are kept behind a ``StoragePort``: a SQLite file today, or an
-in-memory stand-in in the tests. It saves the trades recorded from one
-passage together, with the coins the user confirmed for them; says whether a
-passage with the same fingerprint was saved before; lists the saved trades,
-all of them or those not exported yet; marks trades as exported; and lists
-the confirmed coins. Every failure, whatever the plug, is one
-``StorageError`` carrying one of eight kinds. The shapes it takes and gives
-carry moments, so they are declared in ``core.book`` and only named here.
-
-The ledger itself, the one the person keeps their trades in, is reached
-through a ``LedgerPort``: list its assets and trades, sum a stretch of time
-up, say what is held and at what market price, say how much of each cash
-money it holds (a ledger with no tool for that says so with its own code,
-``NO_CASH_TOOL``), list the exchange rates it keeps between two moneys (one
-with no tool for that says ``NO_RATE_TOOL``), and propose to record,
-change or delete trades. A
-proposal writes nothing: it waits in the ledger for the person to save or
-reject it there, one proposal for each trade. A ledger that takes a trade
-with cells left empty (``takes_unfinished``) is sent cards
-(``propose_cards``, ``core.trade_card``), each with its marks; it says
-for each card it took whether it can be saved as it is, which cells are
-empty, and what its checks found in the cells given. Every failure is one
-``LedgerError`` carrying one of seven kinds, a fixed code and a sentence; a
-trade that fails the ledger's check is not a failure, but part of the
-proposal's answer. Its shapes are declared in ``core.ledger_records`` and
-``core.proposals``.
-
-This module only declares shapes. It sends nothing, stores nothing, reads no
-settings and holds no prompt. Whether the text of a reply is valid JSON that
-follows the schema is for the caller to check: a model reply is untrusted
-input. Which plug is used, and with which defaults, is decided where the plug
-is built from the settings.
-
-Names defined here: ``Role``, ``Message``, ``JsonSchema``,
-``PictureKind``, ``Picture``, ``picture_kind``, ``ModelParameters``,
-``FinishReason``, ``ReplyRecord``, ``ModelReply``, ``ModelErrorKind``,
-``ModelError``, ``ToolSpec``, ``ToolCall``, ``ToolCallTurn``, ``ToolResult``,
-``ChatItem``, ``ToolReply``, ``ModelPort``, ``StorageErrorKind``,
-``StorageError``, ``StoragePort``, ``LedgerErrorKind``, ``LedgerError`` and
-``LedgerPort``.
+这个文件不发请求、不存东西、不读设置、不放提示词。
+模型回的文字是不是合法 JSON、合不合格式，由调用方查：模型的回复不可信。
+用哪个插头、默认值是多少，是在 wiring.py 按设置造插头时定的。
+买卖、小账、账本的数据形状，分别在 core.book、core.ledger_records、core.proposals 里定义，
+这里只点名。没有特别的决定。
 """
 
 from __future__ import annotations
@@ -98,7 +45,7 @@ from ledger_hand.core.trade_card import TradeCard
 
 
 class Role(enum.Enum):
-    """Who speaks in a message; the values are the names model servers use."""
+    """这个类说明一条消息是谁说的，值就是模型服务器用的名字。"""
 
     SYSTEM = "system"
     USER = "user"
@@ -107,7 +54,7 @@ class Role(enum.Enum):
 
 @dataclass(frozen=True)
 class Message:
-    """One message of a conversation."""
+    """这个类是对话里的一条消息：谁说的，说了什么。"""
 
     role: Role
     content: str
@@ -124,13 +71,13 @@ type JsonSchema = Mapping[str, object]
 
 
 class PictureKind(enum.Enum):
-    """The kinds of picture a model may be shown; the values are their media types."""
+    """这个类是能给模型看的图片种类，值是它们的媒体类型。"""
 
     PNG = "image/png"
     JPEG = "image/jpeg"
 
 
-# The bytes every file of each kind starts with.
+# 每一种图片文件开头的固定字节。
 _SIGNATURES = {
     PictureKind.PNG: b"\x89PNG\r\n\x1a\n",
     PictureKind.JPEG: b"\xff\xd8\xff",
@@ -138,7 +85,13 @@ _SIGNATURES = {
 
 
 def picture_kind(data: bytes) -> PictureKind | None:
-    """The kind of picture ``data`` starts as, by its first bytes; ``None`` when neither."""
+    """这个函数按开头的几个字节，认出 data 是哪种图片，两种都不是就返回 None。
+
+    举例：data 以 b"\x89PNG\r\n\x1a\n" 开头，答 PictureKind.PNG。
+    举例：data 以 b"\xff\xd8\xff" 开头，答 PictureKind.JPEG。
+
+    什么时候出错：data 不是 bytes，抛 TypeError。
+    """
     if not isinstance(data, bytes):
         raise TypeError(f"a picture is bytes, not {type(data).__name__}")
     for kind, signature in _SIGNATURES.items():
@@ -149,11 +102,13 @@ def picture_kind(data: bytes) -> PictureKind | None:
 
 @dataclass(frozen=True)
 class Picture:
-    """A picture to show the model: the bytes of the file, and which kind they are.
+    """这个类是给模型看的一张图片：文件的字节，和它是哪一种。
 
-    The bytes must start the way a file of that kind does; only the start is
-    checked, not whether the rest is a whole picture: the model server reads
-    the rest.
+    字节必须以那一种文件该有的开头开头。
+    这里只查开头，不查后面是不是一张完整的图，后面由模型服务器去读。
+
+    什么时候出错：data 不是 bytes、kind 不是 PictureKind，抛 TypeError。
+    data 是空的，或开头对不上 kind，抛 ValueError。
     """
 
     data: bytes
@@ -175,14 +130,18 @@ class Picture:
 
 @dataclass(frozen=True, kw_only=True)
 class ModelParameters:
-    """How the model samples its reply, and how long the caller waits for it.
+    """这个类说明模型怎么写回复，以及调用方肯等多久。
 
-    ``temperature`` is how adventurous the model is (0 is the same answer to
-    the same text). ``top_p`` keeps only the likeliest words whose chances add
-    up to it (1 keeps them all). ``max_reply_tokens`` caps the length of the
-    reply and ``context_tokens`` the length the model reads at once, both in
-    tokens, the pieces of words a model counts in. ``timeout_seconds`` is how
-    long the caller waits for the whole reply; it is not sent to the model.
+    temperature 是模型有多爱冒险：0 表示同一段话永远得到同一个回答。
+    top_p 只留最可能的那些词，它们的概率加起来到这个数为止：1 表示全留。
+    max_reply_tokens 限制回复多长，context_tokens 限制模型一次读多长。
+    两个都用 token 数，token 是模型数数用的词块。
+    timeout_seconds 是调用方等整个回复多少秒，不发给模型。
+
+    举例：temperature 是 0、top_p 是 1、max_reply_tokens 是 2048、timeout_seconds 是 120，
+    这是一组合法的值。
+    什么时候出错：类型不对抛 TypeError；temperature 小于 0、top_p 不在 0 到 1 之间（含 1）、
+    两个 token 数小于 1、timeout_seconds 不大于 0，抛 ValueError。
     """
 
     temperature: float
@@ -208,10 +167,13 @@ class ModelParameters:
 
 
 def _require_number(name: str, value: object) -> None:
-    """Refuse anything but a finite int or float; a bool is not a number here."""
+    """这个函数只收有限的 int 或 float，别的都拒绝，布尔值不算数。
+
+    举例：传 float("inf") 或 NaN，抛 ValueError。传 True，抛 TypeError。
+    """
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise TypeError(f"{name} must be a number, not {type(value).__name__}")
-    # Infinity minus itself, and NaN minus anything, are NaN, which is not 0.
+    # 无穷大减自己、NaN 减任何数，结果都是 NaN，不等于 0。
     if value - value != 0:
         raise ValueError(f"{name} must be a finite number")
 
@@ -222,7 +184,12 @@ def _require_whole_number(name: str, value: object) -> None:
 
 
 class FinishReason(enum.Enum):
-    """Why the model stopped writing."""
+    """这个类说明模型为什么停笔。
+
+    STOPPED：模型自己写完了回复。
+    LENGTH_LIMIT：回复到了 max_reply_tokens 上限被截断，文字不完整。
+    NOT_REPORTED：服务器没说原因，或说的原因这个程序不认识。
+    """
 
     STOPPED = "stopped"
     """The model ended the reply itself."""
@@ -234,15 +201,13 @@ class FinishReason(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class ReplyRecord:
-    """A short record of one call.
+    """这个类是一次调用的简短记录。
 
-    ``model`` is the model that answered, as the server names it.
-    ``elapsed_seconds`` is measured by the caller's side, from sending to
-    having the whole reply. The two token counts are what the model read and
-    wrote, and are ``None`` when the server does not say.
-    ``service_fingerprint`` is what a cloud service says identifies the
-    model behind the name, when it says (OpenAI-style ``system_fingerprint``);
-    a local model server never does, and it is ``None``.
+    model 是回答的模型，用服务器报的名字。
+    elapsed_seconds 由调用方这边量，从发出去量到整个回复到齐。
+    两个 token 数是模型读了多少、写了多少，服务器没说就是 None。
+    service_fingerprint 是云端服务说的「这个名字背后是哪个模型」，服务说了才有。
+    本机模型服务器从不说这个，它就是 None。
     """
 
     model: str
@@ -255,14 +220,22 @@ class ReplyRecord:
 
 @dataclass(frozen=True, kw_only=True)
 class ModelReply:
-    """The text the model wrote, and the record of the call."""
+    """这个类是模型写的文字，加上这次调用的记录。"""
 
     text: str
     record: ReplyRecord
 
 
 class ModelErrorKind(enum.Enum):
-    """The six kinds of failure. Every plug sorts every failure into one of them."""
+    """这个类是六种失败。每个插头都把每种失败归到其中一种。
+
+    UNREACHABLE：地址上没有东西回话，比如服务没开、拒绝连接、地址解析不了。
+    TIMED_OUT：在允许的时间内没收到完整的回复。
+    MODEL_NOT_FOUND：服务器回话说，它没有要的那个模型。
+    RATE_LIMITED：服务器因为被调得太勤而拒绝。
+    SERVER_ERROR：服务器说它内部出错，或失败的样子不属于别的种类，这时错误里带着原始状态码。
+    MALFORMED_REPLY：回话来了但不是约好的格式，比如不是 JSON、缺字段、文字为空、太长。
+    """
 
     UNREACHABLE = "unreachable"
     """Nothing answered at the address: the server is not running, refused the
@@ -282,14 +255,17 @@ class ModelErrorKind(enum.Enum):
 
 
 class ModelError(Exception):
-    """A call to the model failed; ``kind`` says how.
+    """这个类是「调用模型失败了」的错误，kind 说明是哪一种。
 
-    ``message`` says what happened in words. ``status`` is the HTTP status
-    when the server answered with one, and ``snippet`` the start of what it
-    sent, made printable, when that helps to see what went wrong. None of
-    these ever holds a key. ``retry_after_seconds`` is how long the server
-    asked to wait before the next call, when it said (a rate-limited call
-    may); it is a finite number, 0 or more.
+    message 用话说发生了什么。
+    status 是服务器回了状态码时的 HTTP 状态码。
+    snippet 是服务器回的内容的开头，已处理成能打印的，有助于看出哪里错了。
+    这几样里都不会有密钥。
+    retry_after_seconds 是服务器叫我们等多久再调，被限流的调用可能有。
+    它是 0 或更大的有限数。
+
+    举例：服务器回 429 并说等 2 秒，retry_after_seconds 是 2.0。
+    什么时候出错：retry_after_seconds 不是数，抛 TypeError；是负数，抛 ValueError。
     """
 
     def __init__(
@@ -331,7 +307,11 @@ class ModelError(Exception):
 
 @dataclass(frozen=True, kw_only=True)
 class ToolSpec:
-    """A tool the model may ask for: its name, what it does, and the schema of its arguments."""
+    """这个类是模型可以要的一个工具：名字、它做什么、它收的参数的格式。
+
+    什么时候出错：name 不是非空文字，抛 ValueError。
+    description 不是文字、parameters 不是映射，抛 TypeError。
+    """
 
     name: str
     description: str
@@ -348,9 +328,11 @@ class ToolSpec:
 
 @dataclass(frozen=True, kw_only=True)
 class ToolCall:
-    """One tool the model asked for, by name, and the arguments it gave, as plain JSON values.
+    """这个类是模型要的一次工具调用：工具名，和它给的参数，都是普通的 JSON 值。
 
-    Neither has been checked against the list of tools: that is the caller's job.
+    两样都还没对过工具清单，那是调用方的事。
+
+    什么时候出错：name 不是文字、arguments 不是键为文字的映射，抛 TypeError。
     """
 
     name: str
@@ -367,7 +349,11 @@ class ToolCall:
 
 @dataclass(frozen=True, kw_only=True)
 class ToolCallTurn:
-    """The model's turn in which it asked for tools: any text it wrote, and its calls."""
+    """这个类是模型要工具的那一轮：它写的文字，和它要的几个调用。
+
+    什么时候出错：text 不是文字、calls 里有不是 ToolCall 的，抛 TypeError。
+    calls 不是元组或是空的，抛 ValueError。
+    """
 
     text: str
     calls: tuple[ToolCall, ...]
@@ -383,7 +369,10 @@ class ToolCallTurn:
 
 @dataclass(frozen=True, kw_only=True)
 class ToolResult:
-    """What the program handed back for one tool call: the tool's name and the text of it."""
+    """这个类是程序为一次工具调用交回去的东西：工具名，和结果文字。
+
+    什么时候出错：name 或 content 不是文字，抛 TypeError。
+    """
 
     name: str
     content: str
@@ -399,9 +388,11 @@ type ChatItem = Message | ToolCallTurn | ToolResult
 
 @dataclass(frozen=True, kw_only=True)
 class ToolReply:
-    """The model's answer when it was handed tools: text, tool calls, or both, and the record.
+    """这个类是模型拿到工具后的回答：文字、工具调用、或两者都有，加上调用记录。
 
-    With no call, the text is not blank.
+    没有工具调用时，文字不能是空白。
+
+    什么时候出错：类型不对抛 TypeError。没有调用而文字是空白，抛 ValueError。
     """
 
     text: str
@@ -418,7 +409,10 @@ class ToolReply:
 
 
 class ModelPort(Protocol):
-    """Anything the program can ask for a reply."""
+    """这个类是程序能向它要回复的任何东西：三种问法，聊天、带图片聊天、带工具聊天。
+
+    不带 parameters 时，插头用造它时定的默认值。
+    """
 
     def chat(
         self,
@@ -427,10 +421,9 @@ class ModelPort(Protocol):
         reply_schema: JsonSchema | None = None,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
-        """Send ``messages`` and return the reply, or raise ``ModelError``.
+        """这个方法发出 messages 并返回回复，失败抛 ModelError。
 
-        With ``reply_schema`` the model is asked to write JSON that follows
-        it. Without ``parameters`` the plug uses the defaults it was built with.
+        给了 reply_schema，就要求模型写出照它格式的 JSON。
         """
         ...
 
@@ -441,13 +434,11 @@ class ModelPort(Protocol):
         *,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
-        """Send ``messages`` with ``pictures`` on the last, and return the reply, or raise.
+        """这个方法发出 messages，并把 pictures 挂在最后一条上，返回回复。
 
-        The last message must be the user's, and there must be at least one
-        picture; a call in another shape is the caller's mistake, refused
-        with ``TypeError`` or ``ValueError`` before anything is sent. The
-        reply is read as ``chat`` reads it, and fails as ``chat`` fails, with
-        ``ModelError``. Without ``parameters`` the plug uses its defaults.
+        最后一条消息必须是用户说的，图片至少一张。
+        形状不对是调用方的错，在发出任何东西之前抛 TypeError 或 ValueError。
+        回复的读法和失败的样子，都和 chat 一样，失败抛 ModelError。
         """
         ...
 
@@ -458,21 +449,28 @@ class ModelPort(Protocol):
         *,
         parameters: ModelParameters | None = None,
     ) -> ToolReply:
-        """Send ``items`` with ``tools`` the model may ask for; return its text or its calls.
+        """这个方法发出 items 和模型可以要的 tools，返回它写的文字或它要的工具调用。
 
-        ``items`` may hold the model's earlier tool calls and the results
-        handed back for them. A reply that comes back in a shape that cannot
-        be read (a tool's name that is not text, arguments that are not a
-        JSON object) is ``MALFORMED_REPLY``, as for ``chat``. A plug that
-        cannot send tools refuses the call before sending anything, as the
-        caller's mistake (``ValueError``). Without ``parameters`` the plug
-        uses its defaults.
+        items 里可以有模型以前要过的工具调用，和为它们交回去的结果。
+        回来的格式读不了（工具名不是文字、参数不是 JSON 对象），抛 MALFORMED_REPLY，和 chat 一样。
+        插头不会发工具，就在发出任何东西之前抛 ValueError，这是调用方的错。
         """
         ...
 
 
 class StorageErrorKind(enum.Enum):
-    """The eight kinds of storage failure. Every plug sorts every failure into one of them."""
+    """这个类是八种小账失败。每个插头都把每种失败归到其中一种。
+
+    NEWER_VERSION：小账是这个程序更新的版本写的，不往里面写任何东西。
+    NOT_A_DATABASE：这个文件根本不是数据库，不往里面写任何东西。
+    NOT_THIS_PROGRAMS：是数据库，但不是这个程序的小账，或表和这个版本该有的不一样。
+    上面三种有同一个例外：SQLite 先撤销了一次写到一半断掉的写入时，信息里会说明。
+    DAMAGED：小账坏了，比如被截短，或里面有读不回来的东西。
+    LOCKED：别人正在用小账，忙的时间超过了允许等的时间。
+    INACCESSIBLE：小账或它的文件夹建不了、读不了或写不了，比如没权限、磁盘满了。
+    CONFLICT：要做的事和小账里已有的对不上，比如标识符已经存过，或要标记的买卖已导出过。
+    UNEXPECTED：不属于别的种类的失败，信息里说明存储方报了什么。
+    """
 
     NEWER_VERSION = "newer_version"
     """The book was written by a newer version of this program. Nothing is written to
@@ -501,10 +499,9 @@ class StorageErrorKind(enum.Enum):
 
 
 class StorageError(Exception):
-    """A storage operation failed; ``kind`` says how and ``message`` says it in words.
+    """这个类是「操作小账失败了」的错误，kind 说明是哪一种，message 用话说出来。
 
-    Nothing is changed by an operation that fails: a save, or a marking, is
-    whole or not at all.
+    失败的操作不改动任何东西：一次保存、一次标记，要么全做，要么全不做。
     """
 
     def __init__(self, kind: StorageErrorKind, message: str) -> None:
@@ -520,43 +517,52 @@ class StorageError(Exception):
 
 
 class StoragePort(Protocol):
-    """Where saved trades are kept. Every method raises ``StorageError`` when it fails.
+    """这个类是存买卖记录的地方，每个方法失败都抛 StorageError。
 
-    Moments come back in UTC; they are the same instants that were handed in.
+    时间都以 UTC 返回，和交进来的是同一个时刻。
     """
 
     def save(self, passage: PassageSave) -> tuple[StoredTrade, ...]:
-        """Save the trades of ``passage`` and its confirmed coins, all together or not at all.
+        """这个方法把一段话里的买卖和确认过的币一起存下，要么全存，要么全不存。
 
-        Gives back the trades as saved. A coin already in the book keeps the
-        moment it was first confirmed. An identifier already in the book is
-        a ``CONFLICT``, and nothing is saved.
+        返回存好的买卖。小账里已有的币，保留它第一次被确认的时刻。
+        有一个标识符小账里已经有了，抛 CONFLICT，什么也不存。
         """
         ...
 
     def earlier_saves(self, fingerprint: str) -> tuple[EarlierSave, ...]:
-        """Every earlier save of a passage with ``fingerprint``, oldest first; none if never."""
+        """这个方法列出同一指纹的那段话以前的每次保存，最旧的在前，没存过就是空。"""
         ...
 
     def trades(self, listing: Listing) -> tuple[ListedTrade, ...]:
-        """The saved trades ``listing`` asks for, in the order they were saved."""
+        """这个方法按 listing 的要求列出存过的买卖，按存的先后排。"""
         ...
 
     def mark_exported(self, mark: ExportMark) -> None:
-        """Mark every trade ``mark`` names as exported at its moment, all of them or none.
+        """这个方法把 mark 点名的每笔买卖标成「在那个时刻导出过」，要么全标，要么全不标。
 
-        A trade that is not in the book, or was exported already, is a
-        ``CONFLICT``, and nothing is marked.
+        有一笔不在小账里，或已经导出过，抛 CONFLICT，什么也不标。
         """
         ...
 
     def confirmed_coins(self) -> tuple[ConfirmedCoin, ...]:
-        """Every coin the user confirmed and saved a trade with, in the order of their symbols."""
+        """这个方法列出用户确认过、并用它存过买卖的每个币，按代号排序。"""
         ...
 
 
 class LedgerErrorKind(enum.Enum):
-    """The kinds of ledger failure. Every plug sorts every failure into one of them."""
+    """这个类是七种账本失败。每个插头都把每种失败归到其中一种。
+
+    UNREACHABLE：联系不上账本，比如没有页面连着、没有打开账本，或页面在回话前就没了。
+    UNKNOWN_ASSET：账本不认识被问到的那个资产。
+    ASSET_IS_CURRENCY：用一种钱（现金）去查买卖，而账本不按钱列买卖。
+    NOT_FOUND：被问到的买卖或提议，账本里没有。
+    TIMED_OUT：账本没有及时回话。提议可能已经到了账本，所以不会再发第二次。
+    这时请用户去看账本里的待确认清单。
+    RESULT_UNKNOWN：账本已经不认得被问到的提议，页面重新加载会忘掉所有提议。
+    这不能说明它有没有被保存。
+    OTHER：不属于别的种类的失败，信息里说明账本报了什么。
+    """
 
     UNREACHABLE = "unreachable"
     """The ledger could not be reached: no page connected, no ledger open, or the page
@@ -578,11 +584,10 @@ class LedgerErrorKind(enum.Enum):
 
 
 class LedgerError(Exception):
-    """A call to the ledger failed; ``kind`` says how, ``code`` is the ledger's fixed
-    code for it, and ``message`` says it in one plain sentence.
+    """这个类是「调用账本失败了」的错误。
 
-    A trade that fails the ledger's check when it is proposed is not a
-    failure: the proposal's answer says so for each trade.
+    kind 说明是哪一种，code 是账本给这种失败的固定代号，message 用一句话说出来。
+    提议里的买卖没通过账本自己的检查，不算失败，提议的回答里会逐笔说明。
     """
 
     def __init__(self, kind: LedgerErrorKind, code: str, message: str) -> None:
@@ -599,96 +604,99 @@ class LedgerError(Exception):
 
 
 class LedgerPort(Protocol):
-    """The person's ledger. Every method raises ``LedgerError`` when it fails.
+    """这个类是用户的账本，每个方法失败都抛 LedgerError。
 
-    Nothing here writes to the ledger: a proposal waits there until the
-    person saves or rejects it on the ledger's own page. Every proposal
-    carries ``said``, what the user said this time, word for word: for a
-    change or a deletion that is what was said now, not what the trade was
-    recorded from.
+    这里没有任何东西会写进账本。
+    提议在账本里等着，用户在账本自己的页面上保存或拒绝。
+    每个提议都带 said，也就是用户这一次说的原话。
+    改一笔或删一笔时，它是现在说的话，不是当初记这笔买卖时的话。
     """
 
     def list_assets(self) -> tuple[Asset, ...]:
-        """Every asset the ledger knows."""
+        """这个方法列出账本认识的每个资产。"""
         ...
 
     def list_trades(self, trade_filter: TradeFilter) -> TradeList:
-        """The trades ``trade_filter`` asks for, oldest first: at most ``MOST_TRADES_LISTED``,
-        the latest, and whether older ones were left out. An asset the ledger does not
-        know is ``UNKNOWN_ASSET``; a money is ``ASSET_IS_CURRENCY``."""
+        """这个方法按 trade_filter 列出买卖，最旧的在前。
+
+        最多 MOST_TRADES_LISTED 笔，取最新的，并说明更旧的有没有被略掉。
+        账本不认识的资产，抛 UNKNOWN_ASSET。按钱（现金）查，抛 ASSET_IS_CURRENCY。
+        """
         ...
 
     def period_summary(self, request: PeriodRequest) -> PeriodSummary:
-        """The sums of the stretch of days ``request`` names."""
+        """这个方法给出 request 点名的那几天的合计。"""
         ...
 
     def positions(self) -> tuple[Position, ...]:
-        """What is held now, one holding for each asset; none that is sold out."""
+        """这个方法列出现在手里有什么，每个资产一行，卖光了的不列。"""
         ...
 
     def market_prices(self) -> tuple[MarketPrice, ...]:
-        """The ledger's market price of each asset that has one, sold-out assets included.
+        """这个方法列出账本里每个有市场价的资产的市场价，卖光了的也列。
 
-        Only read. An asset with a market price in two moneys has one for
-        each; a code two assets share has none, since neither is picked.
+        只读。同一个资产有两种钱的市场价，就各给一行。
+        两个资产共用同一个代号时，哪个都不挑，所以没有它的市场价。
         """
         ...
 
     def cash_balances(self) -> CashBalances:
-        """How much of each cash money the ledger holds today, one row a money, as it says.
+        """这个方法给出账本今天每种现金各有多少，一种钱一行，照账本说的。
 
-        Only read. A ledger with no tool for it (an older one) raises
-        ``LedgerError`` with the code ``NO_CASH_TOOL`` (kind ``OTHER``),
-        so that "this ledger cannot" is told apart from "it could not be
-        asked this time". Nothing is ever worked out from the trades.
+        只读。老账本没有这个工具，就抛 LedgerError，代号 NO_CASH_TOOL（kind 是 OTHER），
+        这样才能分清「这个账本做不到」和「这次没问成」。
+        这个数从不靠买卖算出来。
         """
         ...
 
     def exchange_rates(self, request: RateRequest) -> RateList:
-        """The exchange rates the ledger keeps between the two moneys ``request`` names.
+        """这个方法列出账本存的、request 点名的两种钱之间的汇率。
 
-        Only read; each row as the ledger stored it, newest first, never
-        turned round or worked out. A ledger with no tool for it (an older
-        one) raises ``LedgerError`` with the code ``NO_RATE_TOOL`` (kind
-        ``OTHER``). The program asks it itself; the model is never handed it.
+        只读。每行照账本存的样子，最新的在前，从不倒过来、也不自己算。
+        老账本没有这个工具，就抛 LedgerError，代号 NO_RATE_TOOL（kind 是 OTHER）。
+        这个查询由程序自己发，从不交给模型。
         """
         ...
 
     def propose_add(self, trades: tuple[TradeFacts, ...], said: str) -> ProposalResult:
-        """Propose to record ``trades``; the answer holds the check of each, in order."""
+        """这个方法提议记下 trades，回答里按顺序带着每笔的检查结果。"""
         ...
 
     def takes_unfinished(self) -> bool:
-        """Whether the ledger takes a trade with cells left empty, and marks on its cells.
+        """这个方法问账本收不收有空格的买卖，以及收不收格子上的标记。
 
-        Only read, once: what the ledger's tools say they take, not a call
-        about the person's trades. ``False`` for a ledger that never
-        said so, which is then sent every trade whole, as before.
+        只读，只问一次：问的是账本的工具说它收什么，不是在碰用户的买卖。
+        从没说过的账本答 False，那就照老办法，每笔都整笔交过去。
         """
         ...
 
     def propose_cards(self, cards: tuple[TradeCard, ...], said: str) -> ProposalResult:
-        """Propose to record ``cards``, cells left empty allowed, each with its marks.
+        """这个方法提议记下 cards，允许有空格，每张牌带着标记。
 
-        The answer holds the check of each, in order; each card taken says
-        whether it can be saved as it is (``TradeCheck.ready``), its empty
-        cells and what the ledger found in the cells given. A card whose
-        every cell is given is checked as by ``propose_add``. Only for a
-        ledger that ``takes_unfinished``.
+        回答里按顺序带每张牌的检查结果。收下的牌会说：能不能原样保存（TradeCheck.ready）、
+        哪些格子空着、账本在已填的格子里查出什么。
+        格子全填了的牌，检查办法和 propose_add 一样。
+        只对 takes_unfinished 的账本用。
         """
         ...
 
     def propose_update(self, trade_id: str, facts: TradeFacts, said: str) -> ProposalResult:
-        """Propose that the trade ``trade_id`` becomes ``facts``. A trade not in the ledger
-        is a failed check (or ``NOT_FOUND``)."""
+        """这个方法提议把买卖 trade_id 改成 facts。
+
+        这笔买卖不在账本里，是检查失败（或 NOT_FOUND）。
+        """
         ...
 
     def propose_delete(self, trade_id: str, said: str) -> ProposalResult:
-        """Propose to delete the trade ``trade_id``. A trade not in the ledger is a failed
-        check (or ``NOT_FOUND``)."""
+        """这个方法提议删掉买卖 trade_id。
+
+        这笔买卖不在账本里，是检查失败（或 NOT_FOUND）。
+        """
         ...
 
     def proposal_status(self, proposal_id: str) -> ProposalState:
-        """Where the proposal ``proposal_id`` stands. One the ledger never kept is
-        ``NOT_FOUND``; one it forgot is ``RESULT_UNKNOWN``."""
+        """这个方法问提议 proposal_id 现在到哪一步。
+
+        账本从没留过的提议，抛 NOT_FOUND。账本忘掉的提议，抛 RESULT_UNKNOWN。
+        """
         ...

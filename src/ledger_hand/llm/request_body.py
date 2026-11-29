@@ -1,26 +1,15 @@
-"""What every plug checks about a call before sending it, and how a body is written.
+"""这个文件管两件事：发请求之前先检查这次调用，以及把请求正文写成字节。
 
-``check_call`` refuses a call in the wrong shape before anything is sent:
-messages that are not a non-empty sequence of ``Message``, a reply schema
-that is not a mapping, parameters that are not ``ModelParameters``. These
-are mistakes of the caller, raised as ``TypeError`` or ``ValueError``; they
-are not model failures and are never turned into one.
+两种插头都用它。
+check_call 在发出去之前，拒绝形状不对的调用。
+消息不是非空的 Message 列表、回复格式不是映射、参数不是 ModelParameters，都算不对。
+这些是调用方写错了，抛 TypeError 或 ValueError。它们不算模型失败，也不会被改成模型失败。
+check_pictures 管带图片的调用。图片要是非空的 Picture 列表，最后一条消息要是用户说的。
+check_tools 管带工具的调用。对话要是非空列表，工具要是非空的 ToolSpec 列表，名字不能重复。
+encode 把正文写成 UTF-8 的 JSON 字节，消息文字保持原样。
 
-``check_pictures`` does the same for a call that shows the model pictures:
-the pictures must be a non-empty sequence of ``Picture``, and the last
-message, which they are attached to, must be the user's.
-
-``check_tools`` does the same for a call that hands the model tools: the
-conversation must be a non-empty sequence of messages, the model's earlier
-tool-call turns and the results handed back for them, and the tools a
-non-empty sequence of ``ToolSpec`` with no name twice.
-
-``encode`` turns a body into the bytes that are sent: UTF-8 JSON text, with
-the text of the messages kept as written. A schema or a message that cannot
-be written as JSON text is the caller's mistake and is refused with
-``ValueError`` before anything is sent.
-
-Names defined here: ``check_call``, ``check_pictures``, ``check_tools``, ``encode``.
+这个文件不真正发请求，那是 exchange.py 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -44,7 +33,11 @@ from ledger_hand.ports import (
 def check_call(
     messages: Sequence[Message], reply_schema: JsonSchema | None, parameters: ModelParameters
 ) -> None:
-    """Refuse a call in the wrong shape; return nothing when it is in the right one."""
+    """这个函数拒绝形状不对的调用，形状对就什么也不返回。
+
+    什么时候出错：messages 不是 Message 的列表、reply_schema 不是映射、
+    parameters 不是 ModelParameters，抛 TypeError。messages 是空的，抛 ValueError。
+    """
     if isinstance(messages, str | bytes) or not isinstance(messages, Sequence):
         raise TypeError("messages must be a sequence of Message")
     if not messages:
@@ -59,9 +52,10 @@ def check_call(
 
 
 def check_pictures(messages: Sequence[Message], pictures: Sequence[Picture]) -> None:
-    """Refuse pictures in the wrong shape, or a last message that is not the user's.
+    """这个函数拒绝形状不对的图片，或者最后一条不是用户说的消息。
 
-    It reads the last message, so ``check_call`` is called on the messages first.
+    它要读最后一条消息，所以要先对 messages 跑过 check_call。
+    什么时候出错：图片不是 Picture 列表抛 TypeError，是空的或最后一条不是用户说的抛 ValueError。
     """
     if isinstance(pictures, str | bytes) or not isinstance(pictures, Sequence):
         raise TypeError("pictures must be a sequence of Picture")
@@ -80,7 +74,11 @@ def check_pictures(messages: Sequence[Message], pictures: Sequence[Picture]) -> 
 def check_tools(
     items: Sequence[ChatItem], tools: Sequence[ToolSpec], parameters: ModelParameters
 ) -> None:
-    """Refuse a call with tools in the wrong shape; return nothing when it is in the right one."""
+    """这个函数拒绝形状不对的带工具调用，形状对就什么也不返回。
+
+    什么时候出错：对话里混进不认识的东西抛 TypeError。
+    对话是空的、工具不是非空列表、两个工具重名，抛 ValueError。
+    """
     if isinstance(items, str | bytes) or not isinstance(items, Sequence):
         raise TypeError("the conversation must be a sequence of messages, calls and results")
     if not items:
@@ -99,7 +97,7 @@ def check_tools(
 
 
 def encode(body: Mapping[str, object]) -> bytes:
-    """The body as UTF-8 JSON text; ``ValueError`` when it cannot be written as JSON."""
+    """这个函数把请求正文写成 UTF-8 的 JSON 字节，写不成 JSON 就抛 ValueError。"""
     try:
         text = json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         return text.encode("utf-8")

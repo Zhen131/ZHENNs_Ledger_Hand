@@ -1,41 +1,14 @@
-"""What is sent to Ollama's chat endpoint: the body of one request.
+"""这个文件管一件事：写出发给 Ollama 聊天接口（POST /api/chat）的一个请求正文。
 
-``chat_body`` lays out one call in the fields of Ollama's own chat endpoint
-(``POST /api/chat``): the model, the messages, the schema in ``format``, the
-sampling parameters in ``options``, and ``stream`` set to false, so that the
-whole reply comes back at once. ``OPTION_FIELDS`` says which parameter goes
-into which field. ``timeout_seconds`` is not among them: it is how long this
-side waits, and is never sent.
+chat_body 把一次调用写成字段。
+字段有模型、消息、format 里的回复格式、options 里的采样参数。
+还有 stream 设成 false，让整个回复一次回来。
+timeout_seconds 不在其中：它是这边等多久，从不发出去。
+picture_body 写带图片的调用，tool_body 写带工具的调用。
+要不要让模型先想，不是调用的参数，是插头的设置（settings.Thinking）。
 
-Whether the model is asked to think first is not a parameter of the call but
-a setting of the plug (``settings.Thinking``). It goes into Ollama's own
-top-level ``think`` field, true or false (``THINK_VALUES``); for "model",
-the field is left out and the body is what it is without the setting. A
-model that cannot think refuses true, with status 400.
-
-``picture_body`` lays out a call that shows the model pictures: the same
-body with no schema, and the pictures in the ``images`` field of the last
-message, each as the standard base64 of its bytes (not the URL-safe kind,
-and with no ``data:`` prefix). Their media type is not sent: Ollama tells
-the kind from the bytes.
-
-``tool_body`` lays out a call that hands the model tools, as Ollama's own
-chat endpoint takes them (checked against Ollama 0.34.3 and its tool-calling
-documentation): each tool as ``{"type": "function", "function": {"name",
-"description", "parameters"}}`` in ``tools``; the model's earlier tool-call
-turn as an assistant message with its ``tool_calls``, each
-``{"function": {"name", "arguments"}}``; and each result handed back as a
-message whose role is ``tool``, with the tool's name in ``tool_name``. No
-schema is sent for the reply: the tools are what shape it.
-
-A call in the wrong shape is refused before anything is sent, by the
-checks every plug shares (``request_body.check_call``, and
-``request_body.check_pictures`` for the pictures). ``encode``, also shared
-and kept in ``request_body``, turns the body into the bytes that are sent;
-it can be imported from here as well.
-
-Names defined here: ``CHAT_PATH``, ``OPTION_FIELDS``, ``THINK_VALUES``,
-``chat_body``, ``picture_body``, ``tool_body``.
+这个文件不发请求（exchange.py 管），形状对不对由 request_body.py 的检查管。
+encode 也可以从这里引入，它的原身在 request_body.py。
 """
 
 from __future__ import annotations
@@ -58,7 +31,7 @@ from ledger_hand.settings import Thinking
 
 CHAT_PATH = "/api/chat"
 
-# Each sampling parameter and the field of Ollama's ``options`` it goes into.
+# 每个采样参数，和它在 Ollama 的 options 里对应的字段名。
 OPTION_FIELDS = {
     "temperature": "temperature",
     "top_p": "top_p",
@@ -66,7 +39,7 @@ OPTION_FIELDS = {
     "context_tokens": "num_ctx",
 }
 
-# What the think field is sent as, for each thinking setting that sends it.
+# 思考设置要发的几种，各自发成什么值。
 THINK_VALUES = {Thinking.ON: True, Thinking.OFF: False}
 
 
@@ -78,7 +51,16 @@ def chat_body(
     *,
     thinking: Thinking = Thinking.MODEL,
 ) -> dict[str, object]:
-    """The request body for one call, as plain JSON values."""
+    """这个函数把一次调用写成请求正文，里面都是普通的 JSON 值。
+
+    举例：parameters.max_reply_tokens 是 2048，正文 options 里的 num_predict 就是 2048。
+
+    要不要让模型先想，写进 Ollama 自己的顶层 think 字段，值是 true 或 false（THINK_VALUES）。
+    设置是「由模型定」时，不写这个字段。不会想的模型收到 true，会以状态码 400 拒绝。
+
+    什么时候出错：调用形状不对，抛 TypeError 或 ValueError（request_body.check_call）。
+    thinking 不是 Thinking，抛 TypeError。
+    """
     check_call(messages, reply_schema, parameters)
     if not isinstance(thinking, Thinking):
         raise TypeError(f"thinking must be a Thinking, not {type(thinking).__name__}")
@@ -105,7 +87,14 @@ def picture_body(
     *,
     thinking: Thinking = Thinking.MODEL,
 ) -> dict[str, object]:
-    """The request body for one call with ``pictures`` on the last message, as plain JSON values."""
+    """这个函数把带图片的调用写成请求正文，里面都是普通的 JSON 值。
+
+    做法：正文同 chat_body，但不带回复格式，图片放在最后一条消息的 images 字段里。
+    每张图是它字节的标准 base64（不是网址安全的那种，也不带 data: 前缀）。
+    图片的类型不发，Ollama 自己从字节认出来。
+
+    什么时候出错：图片形状不对，或最后一条消息不是用户说的，抛 TypeError 或 ValueError。
+    """
     body = chat_body(model, messages, None, parameters, thinking=thinking)
     check_pictures(messages, pictures)
     *earlier, last = messages
@@ -125,7 +114,16 @@ def tool_body(
     *,
     thinking: Thinking = Thinking.MODEL,
 ) -> dict[str, object]:
-    """The request body for one call that hands the model ``tools``, as plain JSON values."""
+    """这个函数把一次给模型工具的调用写成请求正文，里面都是普通的 JSON 值。
+
+    写法照 Ollama 自己的聊天接口（对照过 Ollama 0.34.3 和它的工具调用文档）：
+    工具写成 tools 里的 {"type": "function", "function": {...}}。
+    模型上一轮的工具调用写成助手消息的 tool_calls，每个是 {"function": {"name", "arguments"}}。
+    每个结果写成角色为 tool 的消息，工具的名字放在 tool_name。
+    不发回复格式，因为工具已经决定了回复长什么样。
+
+    什么时候出错：调用形状不对，抛 TypeError 或 ValueError（request_body.check_tools）。
+    """
     check_tools(items, tools, parameters)
     if not isinstance(thinking, Thinking):
         raise TypeError(f"thinking must be a Thinking, not {type(thinking).__name__}")
@@ -152,7 +150,7 @@ def tool_body(
 
 
 def _item(item: ChatItem) -> dict[str, object]:
-    """One item of the conversation as one message of Ollama's chat endpoint."""
+    """这个函数把对话里的一项，写成 Ollama 聊天接口的一条消息。"""
     if isinstance(item, Message):
         return {"role": item.role.value, "content": item.content}
     if isinstance(item, ToolCallTurn):

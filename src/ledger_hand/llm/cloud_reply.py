@@ -1,59 +1,14 @@
-"""What comes back from an OpenAI-style chat endpoint: a reply, or the kind of failure.
+"""这个文件管一件事：读 OpenAI 式聊天接口回来的东西，是一条回复，或者是哪一种失败。
 
-``read_completion`` takes the answer to one chat request and returns the
-reply, or raises ``ModelError``. Only answers in a recognised shape count;
-whatever is not recognised falls to the kind that fits it, with the raw
-status and the start of the body attached:
+read_completion 读一次聊天的回答，返回回复，或抛 ModelError。
+只有格式认得的回答才算数。
+认不得的，归到最合适的那种失败，并带上原始状态码和正文开头。
+read_tool_completion 读带工具那次调用的回答，工具调用在 message.tool_calls 里。
+两个函数各自的规矩，写在它们自己的说明里。
 
-- status 200 with a JSON object whose ``choices`` is a list, the first of
-  them an object holding ``message.content`` as non-blank, valid text: the
-  reply;
-- status 200 in any other shape (not UTF-8, not JSON, not an object, no
-  choices or an empty list of them, a choice that is not an object, no
-  message, no text, blank text, text that is not valid Unicode, or a body
-  that could not be read): ``MALFORMED_REPLY``;
-- status 404 whose JSON ``error`` is an object that says the model is not
-  there: its ``code`` is ``model_not_found``, or its ``message`` names a
-  model and says "not found" or "does not exist" (in any case):
-  ``MODEL_NOT_FOUND``;
-- status 400 or 404 whose error message names the model that was asked for
-  and says it is not one the service has: "not found" or "does not
-  exist", or "supported" with "you passed", as DeepSeek answers a model
-  name it does not know (measured 2026-11-27, with status 400: "The
-  supported API model names are ..., but you passed <name>."):
-  ``MODEL_NOT_FOUND``, with the status it came with;
-- any other status: as ``exchange.failure_for_status`` sorts it. So 429 is
-  ``RATE_LIMITED``, with the wait its Retry-After header asks for; 500 to 599
-  is ``SERVER_ERROR``; and every other status (a key refused with 401 or
-  403, a request refused with 400, no money left with 402, a 404 of
-  something else) is ``SERVER_ERROR`` with the raw status and the start of
-  the body, for the interface to say by its status.
-
-The record of the call takes the model's name (``model``), the two token
-counts (``usage.prompt_tokens``, ``usage.completion_tokens``), the reason
-the model stopped (the first choice's ``finish_reason``: ``stop``,
-``length``, or ``tool_calls`` for a reply that calls tools) and the
-service's ``system_fingerprint``, which changes when the service changes
-the model behind the name, when they are there and well formed. When they
-are not, the record says so (the requested model's name, ``None``,
-``NOT_REPORTED``, ``None``) rather than failing the call.
-
-A body may start with blank lines: DeepSeek sends them while a call waits
-its turn. JSON allows them, so they are read past.
-
-``read_tool_completion`` reads the answer to a call that handed the model
-tools. The calls are in ``message.tool_calls``: a list, each an object whose
-``function`` holds a ``name`` that is text and ``arguments`` that are JSON
-text of an object; empty text or no arguments at all is no arguments. The
-service's ids are not kept: this side makes its own (``cloud_request``).
-With calls, the text may be empty or ``null``; without, it must be what a
-chat reply's text must be. Anything else is ``MALFORMED_REPLY``. The
-service's ``reasoning_content``, if it sends one, is not kept.
-
-Whether the text is valid JSON that follows a schema is not checked here; a
-model reply is untrusted input, and the caller checks it.
-
-Names defined here: ``read_completion`` and ``read_tool_completion``.
+回答的内容是不是合法 JSON、合不合表格，这里不查：模型的回复不可信，由调用方查。
+有的服务（DeepSeek）在排队时会先发空行，JSON 允许，所以读的时候跳过。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -91,7 +46,18 @@ _NOT_THERE = ("not found", "does not exist")
 def read_completion(
     answer: Answer, endpoint: Endpoint, *, requested_model: str, elapsed_seconds: float
 ) -> ModelReply:
-    """The reply in ``answer``, or the ``ModelError`` that says why there is none."""
+    """这个函数读一次聊天的回答，返回回复，读不出就抛 ModelError 说明原因。
+
+    回复要求：状态码 200，是 JSON 对象，choices 是列表，第一个是对象，
+    message.content 是非空白、合法的文字。
+    回复的记录取模型名、两个词数、停下的原因、system_fingerprint。
+    这几样没报或格式不对，就写「没报」（NOT_REPORTED 或 None），不让调用失败。
+
+    什么时候出错：状态码 200 但别的形状，抛 MALFORMED_REPLY。
+    错误说模型不存在，抛 MODEL_NOT_FOUND，判断办法见 _says_model_not_found。
+    其他状态码按 exchange.failure_for_status 分类：429 是 RATE_LIMITED，
+    500 到 599 是 SERVER_ERROR，密钥被拒、没钱了也是 SERVER_ERROR，带原始状态码。
+    """
     data, choice, message = _read_message(answer, endpoint, requested_model)
     text = message.get("content")
     if not isinstance(text, str):
@@ -106,7 +72,15 @@ def read_completion(
 def read_tool_completion(
     answer: Answer, endpoint: Endpoint, *, requested_model: str, elapsed_seconds: float
 ) -> ToolReply:
-    """The text and the calls in ``answer``, or the ``ModelError`` that says why there are none."""
+    """这个函数读带工具那次调用的回答，返回文字和工具调用，读不出就抛 ModelError。
+
+    工具调用在 message.tool_calls 里，是一个列表。
+    每个调用的 function 有文字的 name，和用 JSON 文字写的参数。
+    参数必须是对象；空文字或没有参数，都算没有参数。
+    服务给的 id 不留，这边自己编（cloud_request.call_id）。
+    有工具调用时，文字可以是空或 null；没有工具调用时，文字要和普通回复一样合格。
+    别的情况抛 MALFORMED_REPLY。服务如果发了 reasoning_content，不留。
+    """
     data, choice, message = _read_message(answer, endpoint, requested_model)
     calls = _calls(message.get("tool_calls"), answer, endpoint)
     text = message.get("content")
@@ -125,7 +99,7 @@ def read_tool_completion(
 def _read_message(
     answer: Answer, endpoint: Endpoint, requested_model: str
 ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
-    """The body, its first choice and that choice's message; or the failure there is."""
+    """这个函数取出回答正文、第一个 choice 和它的 message，取不出就抛对应的失败。"""
     if answer.status in (400, 404) and _says_model_not_found(answer, requested_model):
         raise ModelError(
             ModelErrorKind.MODEL_NOT_FOUND,
@@ -173,7 +147,7 @@ def _record(
 
 
 def _calls(value: object, answer: Answer, endpoint: Endpoint) -> tuple[ToolCall, ...]:
-    """The tool calls of a message; none when it has none."""
+    """这个函数读一条消息里的工具调用，没有就返回空。"""
     if value is None:
         return ()
     if not isinstance(value, list):
@@ -192,7 +166,7 @@ def _calls(value: object, answer: Answer, endpoint: Endpoint) -> tuple[ToolCall,
 
 
 def _arguments(value: object, answer: Answer, endpoint: Endpoint) -> dict[str, object]:
-    """A call's arguments: JSON text of an object; none for empty text or no arguments."""
+    """这个函数读一个调用的参数：是对象的 JSON 文字，空文字或没有就是没有参数。"""
     if value is None or (isinstance(value, str) and not value.strip()):
         return {}
     if not isinstance(value, str) or not is_valid_unicode(value):
@@ -207,6 +181,15 @@ def _arguments(value: object, answer: Answer, endpoint: Endpoint) -> dict[str, o
 
 
 def _says_model_not_found(answer: Answer, requested_model: str) -> bool:
+    """这个函数判断一个 400 或 404 的回答，是不是在说我们请求的模型不存在。
+
+    状态码 404：错误里 code 是 model_not_found，
+    或 message 点名模型并说 not found 或 does not exist。
+    状态码 400 或 404：错误信息点名我们请求的模型，并说 not found、does not exist，
+    或同时有 supported 和 you passed。
+    DeepSeek 对不认识的模型名就这样回：状态码 400，写着 supported API model names 和 you passed。
+    这是 2026-11-27 实测的。
+    """
     data = json_object_or_none(answer)
     error = None if data is None else data.get("error")
     if not isinstance(error, dict):

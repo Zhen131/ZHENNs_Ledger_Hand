@@ -1,95 +1,17 @@
-"""Wiring: the one place that builds the program's parts from the settings and the machine.
+"""这个文件管一件事：按设置和这台机器的情况，把程序的各个零件接在一起。
 
-``assemble`` gives back ``Parts``: the model (the plug the model settings
-choose, local or cloud, trying again as they say), the tuning they name, the book
-(the SQLite plug where the data settings keep it), the asset table, a
-function that reads the current moment from the machine's clock, the name
-of the machine's time zone, read with ``tzlocal``, and the settings and the
-data places the parts were built from, for the interface to show. The
-interface takes these and hands them to the flows, which never read the
-settings, the clock or the machine's zone themselves.
+assemble 返回 Parts：模型、小账、资产表、时钟、时区，和造它们用的设置。
+界面拿到 Parts，交给各个 flows。flows 自己从不读设置、时钟和时区。
+造零件时不发请求、不打开文件。
+模型第一次被调用才碰服务器，小账第一次用才打开或新建。
+设置或改动被拒、机器时区没有程序认的名字，都抛 AssemblyError。
+ledger_link、link_ledger、link_keeper 管和真账本的助手连接。
+只有这个文件可以引入 tzlocal，也只有界面可以引入这个文件。
 
-For a screenshot, the parts hold two more things, when the settings choose
-the local plug: the vision model (``llm.connect.connect_vision_model``: the
-local plug with the model ``vision_model`` names, the address, the thinking
-setting, the time allowed and the retries as the settings say), and a way to
-ask the model server whether it has that model (``vision_check``). Asking
-uses ``llm.ollama_identity.ask_identity`` with the vision model's name in
-place of the model's: a model that is not in the server's list is
-``VisionModelPresence.MISSING``, and any other failure is raised as its
-``ModelError``. The cloud plug sends no pictures, so with it both are
-``None``; so are they for parts handed in without them.
-
-For the assistant page, the parts hold the ledger the assistant reaches
-(``ledger``: the demo ledger, a ``ledger.fake_ledger.FakeLedger`` holding
-the demo book of ``ledger.demo_book``, the cash of ``ledger.demo_cash`` and
-the euro of ``ledger.demo_euro``, a new one each time the parts are
-built), which kind of ledger it is (``ledger_kind``,
-``flows.standing.LedgerKind``), and how many times the assistant may ask
-the model in one turn (``assistant_steps``, from
-``settings.load_assistant_steps``), and how many times apart a price and
-the ledger's market price are far (``price_gap``, from
-``settings.load_price_gap_times``). Parts handed in without a ledger hold
-``None`` for both, and the page then sends nothing.
-
-The interface's settings page hands in the changes made on it (variable to
-text). The model settings are read from the environment first, then the
-changes are put in with ``settings.apply_changes``, which reads and checks
-them exactly as the environment's values are read; so whatever the page
-does not change, the key among it, stays as the environment set it. The
-whole set of parts is built again from the result, so every part that
-comes from a setting follows the change. Nothing is written back to the
-environment or anywhere else.
-
-The settings the parts hold are the effective ones
-(``settings.effective_settings``): with a plug that names a service, such
-as deepseek, its address and model are filled in once, here, so the model,
-the sentences that name the address or the model, the record on this
-machine and the model's name the ledger writes into its change history all
-say the same. Since every build starts from the environment again,
-switching the plug back to local on the settings page goes back to the
-environment's address and model.
-
-Building sends nothing and opens nothing: the model is first contacted by
-the first call to it, the server is asked about the vision model only when
-a screenshot comes, and the book is opened, or made, by its first use.
-A setting in the environment that is refused, a change that is refused,
-or a machine zone without a name the program takes, is an ``AssemblyError``
-that says which (``AssemblyProblem``). Settings that do not fit the plug
-they choose (a cloud plug without an address of its own, or off this
-machine without https or a key) are refused the same way: as a setting
-when the environment's settings do not fit, as a change when the changes
-make them not fit.
-
-``ledger_link`` builds, and does not start, the client of the ledger's
-assistant link (``ledger.link_client.LedgerLink``) from the settings
-``settings.load_ledger_link_settings`` reads: the ledger's folder, both
-ports, the variables the link is started with, and this program's version
-for the handshake. The token the link and the ledger page share is made
-here, fresh each time (``make_link_token``: 24 random bytes written as
-base64url, 32 characters), and kept only in memory. ``link_ledger`` builds
-the real ledger's plug (``ledger.link_ledger.LinkLedger``) over a started
-link, with the model's name and the machine's date for "today".
-``link_keeper`` builds the one ``ledger.link_keeper.LinkKeeper`` the
-assistant page shares between its browser tabs: each start builds a fresh
-link with ``ledger_link`` (so a fresh token), and each plug is a
-``link_ledger``. It is stopped when this program leaves (``atexit``); the
-link would leave by itself anyway once its input closes. Without the
-ledger's folder, or with a port that is refused, it is a ``LinkNotSet``
-that says which.
-
-The parts also say which ledger a new tab of the assistant page reaches
-first (``first_ledger``, from ``settings.load_assistant_ledger``); a value
-that is refused leaves the demo ledger first and says why
-(``first_ledger_refused``).
-
-This is the only module of the package that may import ``tzlocal``, and only
-the interface may import this one. It does not draw anything or keep
-anything between uses.
-
-Names defined here: ``Parts``, ``AssemblyProblem``, ``AssemblyError``,
-``assemble``, ``read_clock``, ``machine_zone``, ``make_link_token``,
-``ledger_link``, ``link_ledger``, ``LinkNotSet``, ``NoLink`` and ``link_keeper``.
+一个决定：Parts 里的设置是 effective_settings 算过的。
+指名服务（比如 deepseek）的地址和模型，在这里填好一次。
+这样各处说到地址和模型，说的都是同一个。
+每次造都从环境重新开始。所以设置页把插头切回本机，就回到环境里的地址和模型。
 """
 
 from __future__ import annotations
@@ -152,38 +74,19 @@ from ledger_hand.storage.sqlite_store import SqliteStore
 
 @dataclass(frozen=True)
 class Parts:
-    """What the interface hands to the flows.
+    """这个类是界面交给 flows 的全部零件。
 
-    ``assets`` is the asset table every passage is recorded with, and its
-    coins are those an export may write; today it is always the built-in
-    one. ``clock`` gives the current moment with its offset; ``zone`` is the name
-    of the time zone a passage is read in. ``settings`` are the model
-    settings the model and the tuning were built from, and ``places`` where
-    the data is kept, the folder exports go into among it; both are there
-    to be shown and used by the interface. ``places`` is ``None`` only for
-    parts handed in without a data folder, which then offer no export.
-    ``vision_model`` reads a screenshot and ``vision_check`` asks the server
-    whether it has the model that does; both are ``None`` for the cloud plug,
-    and for parts handed in without them. ``ledger`` is the ledger the
-    assistant reaches and ``ledger_kind`` which kind it is, both ``None``
-    for parts handed in without one; ``assistant_steps`` is how many times
-    the assistant may ask the model in one turn, and ``steps_refused`` why
-    that setting was refused, when it was (the assistant page then sends
-    nothing and says why; the other pages do not use it). ``price_gap`` is
-    how many times apart a price and the market price are far, and
-    ``price_gap_refused`` why that setting was refused, when it was (the
-    assistant page then sends nothing and says why). ``rate_gap`` and
-    ``rate_gap_refused`` are the same for how far apart, in a hundred, the
-    rate of a trade paid in another money and the last such rate are.
-    ``name_table`` and ``remember_names`` say whether the assistant matches
-    a name the ledger's list does not know by the program's table of company
-    names, and by the user's earlier answers (kept in
-    ``places.asset_names``); ``names_refused`` why either setting was
-    refused, when one was (the assistant page then sends nothing and says
-    why).
-    ``first_ledger``
-    is which ledger a new tab of the assistant page reaches first, and
-    ``first_ledger_refused`` why the setting was refused, when it was.
+    模型和小账：model、tuning、book；assets 是记每段话用的资产表，目前一直是内置那张。
+    时间：clock 给带偏移的现在时刻，zone 是读一段话时用的时区名。
+    settings 是造模型和 tuning 用的设置，places 是数据放哪里（导出文件夹在其中）。
+    places 是 None 时没有数据文件夹，也就不提供导出。
+    念截图：vision_model 念图，vision_check 问服务器有没有这个模型。云端插头下两个都是 None。
+    助手页：ledger 是助手找的账本，ledger_kind 是哪一种账本，没交进来就都是 None。
+    assistant_steps 是助手一轮最多问几次模型，price_gap 是成交价和市场价差几倍算差得远。
+    rate_gap 是另一种钱付的买卖，汇率和上次差百分之几算差得远。
+    name_table 和 remember_names：账本名单不认识的名字，是否按公司名对照表、按用户以前的回答去配。
+    带 _refused 的是这项设置被拒的原因，有就说明被拒了，助手页不发任何东西并说明原因。
+    first_ledger 是助手页新开一页先找哪个账本。
     """
 
     model: ModelPort
@@ -212,7 +115,7 @@ class Parts:
 
 
 class AssemblyProblem(enum.Enum):
-    """Why the parts could not be built."""
+    """这个类说明零件为什么造不出来。"""
 
     SETTING_REFUSED = "a setting was refused"
     CHANGE_REFUSED = "a change made on the settings page was refused"
@@ -220,7 +123,7 @@ class AssemblyProblem(enum.Enum):
 
 
 class AssemblyError(Exception):
-    """The parts could not be built; ``problem`` says why and ``detail`` says more."""
+    """这个类是「零件造不出来」的错误，problem 说明是哪一种，detail 多说几句。"""
 
     def __init__(self, problem: AssemblyProblem, detail: str = "") -> None:
         self.problem = problem
@@ -229,10 +132,17 @@ class AssemblyError(Exception):
 
 
 def assemble(changes: Mapping[Variable, str] | None = None) -> Parts:
-    """The parts the settings, ``changes`` to them and the machine name.
+    """这个函数按设置、changes 里的改动和机器的时区，造出全部零件。
 
-    Raises ``AssemblyError`` when they cannot be built: a setting in the
-    environment refused, a change refused, or no zone name.
+    changes 是设置页交来的改动（变量到文字）。
+    先从环境读模型设置，再用 apply_changes 把改动放进去，读法和检查和环境里的值完全一样。
+    所以设置页没改的东西（比如密钥）仍然是环境里设的样子。
+    整套零件从结果重新造，改动就传到每个由设置来的零件。
+    改动不会写回环境，也不写到别的地方。
+
+    什么时候出错：环境里的设置被拒，或设置和所选插头不配，抛 AssemblyError（SETTING_REFUSED）。
+    改动被拒，或改动使设置和插头不配，抛 AssemblyError（CHANGE_REFUSED）。
+    机器的时区没有程序认的名字，抛 AssemblyError（NO_ZONE_NAME）。
     """
     try:
         read = load_model_settings()
@@ -265,10 +175,10 @@ def assemble(changes: Mapping[Variable, str] | None = None) -> Parts:
         places=places,
         vision_model=connect_vision_model(settings) if local else None,
         vision_check=_vision_model_check(settings) if local else None,
-        # The demo ledger takes cards with cells left empty, as the real one does now,
-        # has the ledger's tool for cash balances (``demo_cash``), and a euro, with the
-        # money each of its own assets is priced in, and the ledger's tool for exchange
-        # rates with two made-up rates (``demo_euro``).
+        # 演示账本和真账本一样收有空格的牌。
+        # 它有查现金余额的工具（demo_cash）。
+        # 它也有欧元，每个资产标明用哪种钱计价。
+        # 它还有查汇率的工具，里面是两个编出来的汇率（demo_euro）。
         ledger=demo_ledger_with_euro_rates(),
         ledger_kind=LedgerKind.DEMO,
         assistant_steps=steps,
@@ -286,7 +196,7 @@ def assemble(changes: Mapping[Variable, str] | None = None) -> Parts:
 
 
 def _first_ledger() -> tuple[AssistantLedger, str | None]:
-    """Which ledger a new tab reaches first, or the demo ledger and why the setting was refused."""
+    """这个函数读新开一页先找哪个账本，设置被拒就用演示账本，并带回原因。"""
     try:
         return load_assistant_ledger(), None
     except SettingsError as error:
@@ -294,10 +204,9 @@ def _first_ledger() -> tuple[AssistantLedger, str | None]:
 
 
 def _steps() -> tuple[int, str | None]:
-    """How many steps the assistant may take, or why the setting was refused.
+    """这个函数读助手一轮最多问几次模型，设置被拒就用默认值，并带回原因。
 
-    A refused step limit stops only the assistant page, which says why; the
-    Record and Settings pages are built as before.
+    步数被拒只会让助手页停发，它会说明原因，记买卖页和设置页照常。
     """
     try:
         return load_assistant_steps(), None
@@ -306,9 +215,9 @@ def _steps() -> tuple[int, str | None]:
 
 
 def _price_gap() -> tuple[Decimal, str | None]:
-    """How many times apart a price is far, or the default and why the setting was refused.
+    """这个函数读成交价和市场价差几倍算差得远，设置被拒就用默认值，并带回原因。
 
-    Like a refused step limit, it stops only the assistant page, which says why.
+    和步数一样，被拒只会让助手页停发，它会说明原因。
     """
     try:
         return load_price_gap_times(), None
@@ -317,9 +226,9 @@ def _price_gap() -> tuple[Decimal, str | None]:
 
 
 def _rate_gap() -> tuple[Decimal, str | None]:
-    """How far apart, in a hundred, a rate is far, or the default and why it was refused.
+    """这个函数读汇率差百分之几算差得远，设置被拒就用默认值，并带回原因。
 
-    Like a refused price gap, it stops only the assistant page, which says why.
+    和价差一样，被拒只会让助手页停发，它会说明原因。
     """
     try:
         return load_rate_gap_percent(), None
@@ -328,8 +237,11 @@ def _rate_gap() -> tuple[Decimal, str | None]:
 
 
 def _names() -> tuple[bool, bool, str | None]:
-    """Whether names are matched by the table and by the user's answers, or the defaults and
-    why a setting was refused. Like a refused price gap, it stops only the assistant page."""
+    """这个函数读名字要不要按对照表配、按用户以前的回答配。
+    设置被拒就用默认值，并带回原因。
+
+    和价差一样，被拒只会让助手页停发。
+    """
     try:
         return load_name_table(), load_remember_names(), None
     except SettingsError as error:
@@ -337,7 +249,11 @@ def _names() -> tuple[bool, bool, str | None]:
 
 
 def _vision_model_check(settings: ModelSettings) -> VisionModelCheck:
-    """A way to ask the server ``settings`` name whether it has their vision model."""
+    """这个函数造出一个检查：问设置里那台服务器，有没有念截图用的模型。
+
+    问的办法是 ollama_identity.ask_identity，只是把模型名换成 vision_model。
+    模型不在服务器的清单里，答 MISSING；有，答 PRESENT；别的失败原样抛 ModelError。
+    """
     vision = replace(settings, model=settings.vision_model)
 
     def check() -> VisionModelPresence:
@@ -353,12 +269,15 @@ def _vision_model_check(settings: ModelSettings) -> VisionModelCheck:
 
 
 def read_clock() -> datetime:
-    """The current moment from the machine's clock, in UTC."""
+    """这个函数读这台机器的钟，返回现在的时刻，用 UTC。"""
     return datetime.now(timezone.utc)
 
 
 def machine_zone() -> str | None:
-    """The machine's zone name as tzlocal reads it, if the program takes it as it stands."""
+    """这个函数读这台机器的时区名，程序认这个名字才返回，不认或读不出就返回 None。
+
+    举例：机器在上海，答 "Asia/Shanghai"。
+    """
     try:
         name = tzlocal.get_localzone_name()
     except (LookupError, OSError, ValueError):
@@ -367,15 +286,18 @@ def machine_zone() -> str | None:
 
 
 def make_link_token() -> LinkToken:
-    """A fresh token for the assistant link: 24 random bytes as base64url, 32 characters."""
+    """这个函数造一个新的助手连接口令：24 个随机字节写成 base64url，共 32 个字符。
+
+    每次都是新的，只放在内存里。口令由连接和账本页共用。
+    """
     return LinkToken(secrets.token_urlsafe(24))
 
 
 def link_ledger(link: LedgerLink, model_name: str) -> LinkLedger:
-    """The real ledger's plug over a started ``link``; today is the machine's date.
+    """这个函数在已经启动的 link 上，造出真账本的插头。
 
-    ``model_name`` is what the ledger writes into its change history as the
-    model behind the assistant.
+    「今天」用这台机器的日期。
+    model_name 是账本在改动历史里写的、助手背后的模型名。
     """
     return LinkLedger(
         link, model_name=model_name, today=lambda: datetime.now().date(), timer=time.monotonic
@@ -383,10 +305,12 @@ def link_ledger(link: LedgerLink, model_name: str) -> LinkLedger:
 
 
 def ledger_link(settings: LedgerLinkSettings | None = None) -> LedgerLink | None:
-    """The client of the ledger's assistant link, built and not started; ``None`` without a folder.
+    """这个函数造出助手连接的客户端，只造不启动；没设账本文件夹就返回 None。
 
-    ``settings`` are read from the environment when not handed in. A port
-    that is refused is the ``SettingsError`` the settings module raises.
+    设置没传就从环境读。
+    读的有账本文件夹、两个端口、启动连接用的变量，和握手时用的这个程序的版本。
+    口令每次现造（make_link_token）。
+    端口被拒，抛设置模块的 SettingsError。
     """
     read = load_ledger_link_settings() if settings is None else settings
     if read.directory is None:
@@ -404,7 +328,7 @@ def ledger_link(settings: LedgerLinkSettings | None = None) -> LedgerLink | None
 
 
 class LinkNotSet(enum.Enum):
-    """Why there is no assistant link to start."""
+    """这个类说明为什么没有助手连接可启动。"""
 
     NO_FOLDER = f"{LEDGER_DIRECTORY_VARIABLE} is not set"
     SETTING_REFUSED = "a setting of the assistant link was refused"
@@ -412,16 +336,20 @@ class LinkNotSet(enum.Enum):
 
 @dataclass(frozen=True)
 class NoLink:
-    """Why there is no assistant link to start, and the settings' own words when one was refused."""
+    """这个类说明没有助手连接的原因，设置被拒时带上设置自己说的话。"""
 
     reason: LinkNotSet
     detail: str = ""
 
 
 def link_keeper() -> LinkKeeper | NoLink:
-    """The keeper of this program's one assistant link, or why there can be none.
+    """这个函数造出整个程序唯一的助手连接保管者，造不了就说明原因。
 
-    Build it once for the whole program: its port is fixed.
+    助手页的各个浏览器标签共用它：每次启动都用 ledger_link 造一条新连接（新口令），
+    每个插头都是 link_ledger。程序退出时（atexit）把它停掉。
+    就算不停，输入一关，连接自己也会走。整个程序只造一次，因为它的端口是固定的。
+
+    没有账本文件夹，或端口被拒，返回 NoLink 并说明是哪一种。
     """
     try:
         settings = load_ledger_link_settings()
@@ -432,7 +360,7 @@ def link_keeper() -> LinkKeeper | NoLink:
 
     def make_link() -> LedgerLink:
         built = ledger_link(settings)
-        assert built is not None  # the folder was checked just above
+        assert built is not None  # 账本文件夹刚才已经查过了
         return built
 
     def make_plug(caller: ToolCaller, model_name: str) -> LedgerPort:

@@ -1,22 +1,14 @@
-"""How long a server asks to wait before the next call: its Retry-After header.
+"""这个文件读服务器回的 Retry-After 头，也就是它叫我们再等多久才能重新发。
 
-``seconds_to_wait`` reads the header's value in either of the two ways HTTP
-allows: a number of seconds (``Retry-After: 2``), or a date
-(``Retry-After: Wed, 21 Oct 2026 07:28:00 GMT``), counted from the moment
-handed in, in seconds since the epoch. A date already past is no wait at
-all. A value in neither form, or no header, gives ``None``: the server did
-not say, and the caller waits as it would anyway.
+这个头有两种写法：几秒（Retry-After: 2），或者一个日期。
+日期按传进来的当前时间算，已经过去的日期算不用等。
+两种都不是，或者没有这个头，就返回 None：服务器没说，调用方照自己的办法等。
 
-HTTP writes whole seconds, but a number with a point (``1.5``) is taken
-too: some services send one, and nothing is lost by reading it. A number
-with more than nine digits before the point (over 31 years) is read as
-``LONGEST_READ_SECONDS``: no one means it, but it surely means "not soon".
+带小数点的秒数（1.5）也收：有的服务会这么发，读了没有损失。
+小数点前超过 9 位（约 31 年以上）的，一律读成 LONGEST_READ_SECONDS。
+没人真想等那么久，但它肯定表示「短时间内别来」。
 
-This module only reads the header. Whether to wait that long is for
-``retry`` to decide.
-
-Names defined here: ``RETRY_AFTER_HEADER``, ``LONGEST_READ_SECONDS``,
-``seconds_to_wait``.
+这个文件只读这个头，要不要真等那么久，由 retry.py 定。
 """
 
 from __future__ import annotations
@@ -32,7 +24,13 @@ _SECONDS = re.compile(r"0*([0-9]+)(?:\.[0-9]+)?")
 
 
 def seconds_to_wait(value: str | None, now: float) -> float | None:
-    """The wait ``value`` asks for, in seconds from ``now``; ``None`` when it says none."""
+    """这个函数算出 Retry-After 的值要我们等几秒，没说就返回 None。
+
+    举例：value 是 "2"，答 2.0 秒。
+    举例：value 是 "1.5"，答 1.5 秒。
+    举例：value 是一个已经过去的日期，答 0.0 秒。
+    举例：value 是 "soon"，读不懂，答 None。
+    """
     if value is None:
         return None
     text = value.strip()
@@ -44,6 +42,6 @@ def seconds_to_wait(value: str | None, now: float) -> float | None:
     except (TypeError, ValueError, IndexError, OverflowError):
         return None
     if when.tzinfo is None:
-        # HTTP dates are always in GMT; the old asctime form does not say so.
+        # HTTP 日期一律是 GMT，但老式写法不带时区，所以这里补上。
         when = when.replace(tzinfo=UTC)
     return max(0.0, when.timestamp() - now)

@@ -1,36 +1,17 @@
-"""Where a key stands in a text, in whatever known way a server wrote it back.
+"""这个文件在一段文字里找出密钥的位置，不管服务器把它换成了哪种写法。
 
-``key_spans`` gives the stretches of a text that are the key, as pairs of
-offsets, for ``error_text`` to hide. A server that repeats the key does not
-always repeat it as it was sent. It may write it inside a JSON string, where
-a quote or a backslash gets a backslash in front (twice over, when that JSON
-is itself put in a string), any character may become ``\\uXXXX`` and a
-slash may become ``\\/``; in an address, where characters become ``%XX`` in
-either case; or in an HTML page, where ``&``, ``<``, ``>`` and quotes become
-entities, named or numbered.
+服务器回话时，不一定把密钥原样写回。
+它可能写进 JSON 字符串，或写成 \\uXXXX，或在网址里变成 %XX，或在 HTML 里变成实体。
+这个文件找出这些位置，交给 error_text.py 去藏。
 
-How it is found. The key is looked for as it was sent. Then the text is read
-once for each way of writing in ``WAYS``, in a single pass from left to
-right that never goes back: each pass reads a run of backslashes as
-nothing, and reads its own escapes (``\\uXXXX``, ``%XX``, or an entity) as
-the character they stand for. The key, with its own backslashes left out,
-is looked for in what the pass read, with an ordinary search, and each place
-found is mapped back to the stretch of the text it was read from. A pass
-runs only when the text holds what its escapes start with. So the time taken
-grows in step with the length of the text, whatever the text holds: nothing
-here tries the same characters over and over.
+找法：先按原样找一遍。再按 WAYS 里每一种写法，从左到右只读一遍。
+每一遍把连续的反斜杠读成「没有」，把这一种转义读成它代表的字符。
+去掉密钥自己的反斜杠后，在读出来的文字里普通查找，再把位置对回原文。
+文字里没有这一种转义的开头，这一遍就不跑。所以时间只随文字长度增长。
 
-What that costs. The key's own backslashes are left out of the comparison,
-so the key written with more backslashes, or with none, is hidden too; and
-so are backslashes just before a key, and, for a key that ends in a
-backslash, just after it. Within one pass the characters written as they are
-and those written in that pass's escapes may be mixed; escapes of two
-different passes within one key are not looked for. All of it errs on the
-side of hiding more.
-
-This module only finds; it changes no text.
-
-Names defined here: ``Way``, ``WAYS``, ``key_spans``.
+代价：密钥自己的反斜杠不参与比较，多几个或少几个也会被藏。
+同一个密钥里混着两种转义，不找。所有取舍都偏向「多藏一点」。
+这个文件只找位置，不改文字。没有特别的决定。
 """
 
 from __future__ import annotations
@@ -46,12 +27,10 @@ _LARGEST_CHARACTER = 0x10FFFF
 
 @dataclass(frozen=True)
 class Way:
-    """One way of writing text: the units it writes some characters as, and how to read one.
+    """这个类描述一种写法：它把哪些字符写成什么形状，以及怎么读回来。
 
-    ``starts`` are the strings at least one of which a text must hold for the
-    way to be worth reading. ``read`` gives the character a unit stands for,
-    nothing for a backslash, or the unit itself when it stands for no
-    character (then it is read as it is written).
+    starts 里至少有一个出现在文字里，这种写法才值得读。
+    read 给出一个单位代表的字符：反斜杠读成空，代表不了字符的就原样读。
     """
 
     name: str
@@ -61,7 +40,7 @@ class Way:
 
 
 def _backslash_or(character: str) -> str:
-    """A character as a pass reads it: a backslash is left out, like the key's own."""
+    """这个函数把一个字符按一遍读法读出来：反斜杠不要，和密钥自己的一样。"""
     return "" if character == _BACKSLASH else character
 
 
@@ -79,7 +58,7 @@ def _read_percent(unit: re.Match[str]) -> str:
     if code is None:
         return ""
     value = int(code, 16)
-    # A byte above 127 is part of a longer character; a key holds none.
+    # 大于 127 的字节是更长字符的一部分，密钥里没有这种字符。
     return unit.group(0) if value > 0x7F else _backslash_or(chr(value))
 
 
@@ -93,8 +72,8 @@ def _read_html(unit: re.Match[str]) -> str:
     return unit.group(0) if value > _LARGEST_CHARACTER else _backslash_or(chr(value))
 
 
-# Each pattern matches a run of backslashes whole, so no unit is ever tried
-# again from inside a run; every other unit has a fixed longest length.
+# 每个模式把一串反斜杠整段吃掉，所以不会从串中间重新试。
+# 其他单位的最长长度都是固定的。
 WAYS = (
     Way("escaped", (_BACKSLASH,), re.compile(r"\\+"), _read_escaped),
     Way("json", ("\\u", "\\U"), re.compile(r"\\+(?:[uU]([0-9a-fA-F]{4}))?"), _read_json),
@@ -109,7 +88,10 @@ WAYS = (
 
 
 def key_spans(text: str, key: str) -> list[tuple[int, int]]:
-    """Every stretch of ``text`` that is ``key`` in a known way of writing, merged, in order."""
+    """这个函数找出文字里所有是密钥的位置，按顺序、重叠的合在一起。
+
+    位置用一对下标表示。key 是空的就返回空列表。
+    """
     if not key:
         return []
     spans = list(_as_sent(text, key))
@@ -128,9 +110,9 @@ def _as_sent(text: str, key: str) -> Iterator[tuple[int, int]]:
 
 
 def _written(text: str, way: Way, key: str) -> list[tuple[int, int]]:
-    """The stretches of ``text`` that ``way`` reads as ``key`` without its backslashes."""
+    """这个函数找出文字里按 way 的读法读成密钥（去掉反斜杠）的位置。"""
     wanted = key.replace(_BACKSLASH, "")
-    # A key that ends in backslashes takes the units read as nothing after it too.
+    # 密钥以反斜杠结尾时，后面读成「没有」的单位也一起算进去。
     ends_in_backslash = key.endswith(_BACKSLASH)
     read = way.units.sub(way.read, text)
     found = list(_as_sent(read, wanted))
@@ -148,7 +130,7 @@ def _written(text: str, way: Way, key: str) -> list[tuple[int, int]]:
     spans = []
     for start, _ in found:
         end = start + last
-        # The unit before the key ends where the backslashes in front of it begin.
+        # 密钥前面的反斜杠也算进去，起点取前一个单位的结尾。
         begin = places[start - 1][1] if start > 0 else 0
         if not ends_in_backslash:
             finish = places[end][1]
@@ -159,7 +141,7 @@ def _written(text: str, way: Way, key: str) -> list[tuple[int, int]]:
 
 
 def _places(text: str, way: Way, indices: list[int]) -> dict[int, tuple[int, int]]:
-    """For each index of what ``way`` reads, the stretch of ``text`` it was read from."""
+    """这个函数对读出来的每个下标，给出它在原文里来自哪一段。"""
     places: dict[int, tuple[int, int]] = {}
     pending = iter(indices)
     want = next(pending, None)
@@ -190,7 +172,7 @@ def _copied(
     begin: int,
     end: int,
 ) -> tuple[int | None, int]:
-    """Place the wanted indices that fall in a stretch read as it is written."""
+    """这个函数给落在「原样读」那一段里的下标定位。"""
     while want is not None and want < count + (end - begin):
         offset = begin + (want - count)
         places[want] = (offset, offset + 1)

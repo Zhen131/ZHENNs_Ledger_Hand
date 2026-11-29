@@ -1,56 +1,14 @@
-"""What comes back from Ollama's chat endpoint: a reply, or the kind of failure.
+"""这个文件管一件事：读 Ollama 聊天接口回来的东西，是一条回复，或者是哪一种失败。
 
-``read_chat_answer`` takes the answer to one chat request and returns the
-reply, or raises ``ModelError``. Only answers in a recognised shape count;
-whatever is not recognised falls to the kind that fits it, with the raw
-status and the start of the body attached:
+read_chat_answer 读一次聊天的回答，返回回复，或抛 ModelError。
+只有格式认得的回答才算数。认不得的，归到最合适的那种失败，并带上原始状态码和正文开头。
+read_message 和 call_record 是读回答的两个零件，带工具的回答（ollama_tool_reply.py）也用。
 
-- status 200 with a JSON object that holds ``message.content`` as non-blank
-  text and ``done`` as true: the reply;
-- status 200 in any other shape (not UTF-8, not JSON, not an object, no
-  message, no text, blank text, text that is not valid Unicode, not marked
-  done, or a body that could not be read): ``MALFORMED_REPLY``;
-- status 404 with a JSON object whose ``error`` text says "not found" and
-  names a model (both in any case): this is how Ollama says it does not have
-  the model; ``MODEL_NOT_FOUND``. A 404 that says only "Not Found" comes
-  from something else at the address, and falls to the next line;
-- any other status: as ``exchange.failure_for_status`` sorts it.
+回答的内容是不是合法 JSON、合不合表格，这里不查：模型的回复不可信，由调用方查。
+读正文成 JSON，和每种聊天回复都有的几个字段，在 reply_json.py。
 
-A model that thinks before it answers writes its thinking apart, in
-``message.thinking``. A reply with blank text but some thinking is still an
-empty reply; its message says that the model wrote only its thinking, and,
-when the answer says ``length``, that it reached the longest reply. The
-words "has an empty reply" are kept as they are in every such message: the
-results of earlier runs are counted by them.
-
-The record of the call takes the model's name, the two token counts
-(``prompt_eval_count``, ``eval_count``) and the reason the model stopped
-(``done_reason``: ``stop`` or ``length``) from the answer when they are
-there and well formed. When they are not, the record says so (the requested
-model's name, ``None``, ``NOT_REPORTED``) rather than failing the call: the
-text is what matters.
-
-The record says what the server said, and Ollama counts a thinking model's
-thinking among the tokens it wrote. So ``reply_tokens`` holds the thinking
-and the reply together. Measured with Ollama 0.34.3 and qwen3-vl:8b:
-without a schema, the longest reply (``num_predict``) caps the thinking and
-the reply together, and a call that reaches it says ``length``, with its
-text cut short or empty. With a schema (``format``), once the thinking ends
-the reply may run past the longest reply and the answer still says
-``stop``: a call asked for 290 tokens at most wrote 297 and stopped by
-itself, its text whole. A record whose ``reply_tokens`` is more than the
-longest reply, marked ``STOPPED``, is such a call. It is kept as the server
-said it, not marked as cut off: the text is whole, and marking it cut off
-would turn a whole reply away.
-
-Whether the text is valid JSON that follows a schema is not checked here; a
-model reply is untrusted input, and the caller checks it. Reading the body
-as JSON, and the fields every chat reply shares, are in ``reply_json``.
-
-``read_message`` and ``call_record`` are the parts of reading an answer that
-the reading of a reply with tools (``ollama_tool_reply``) shares.
-
-Names defined here: ``read_chat_answer``, ``read_message`` and ``call_record``.
+一个决定：思考多出来的词数，照服务器说的记，不标成「被截断」。
+实测依据在 call_record 的说明里。
 """
 
 from __future__ import annotations
@@ -72,7 +30,19 @@ _FINISH_REASONS = {"stop": FinishReason.STOPPED, "length": FinishReason.LENGTH_L
 def read_chat_answer(
     answer: Answer, endpoint: Endpoint, *, requested_model: str, elapsed_seconds: float
 ) -> ModelReply:
-    """The reply in ``answer``, or the ``ModelError`` that says why there is none."""
+    """这个函数读一次聊天的回答，返回回复，读不出就抛 ModelError 说明原因。
+
+    回复要求：状态码 200，是 JSON 对象，message.content 是非空白的合法文字，done 是 true。
+
+    什么时候出错：状态码 200 但别的形状，抛 MALFORMED_REPLY。
+    状态码 404 且错误里同时有 not found 和模型，抛 MODEL_NOT_FOUND。
+    其他状态码按 exchange.failure_for_status 分类。
+
+    会想的模型把思考单独写在 message.thinking 里。
+    文字是空白、只有思考的回复，仍算空回复，信息里说明模型只写了思考。
+    回答说 length 时，还说明已经到了回复长度上限。
+    「has an empty reply」这几个字在每条这样的信息里都原样保留：以前几轮的结果是按它数的。
+    """
     data, message = read_message(answer, endpoint, requested_model=requested_model)
     text = message.get("content")
     if not isinstance(text, str):
@@ -89,9 +59,13 @@ def read_chat_answer(
 def read_message(
     answer: Answer, endpoint: Endpoint, *, requested_model: str
 ) -> tuple[dict[str, object], dict[object, object]]:
-    """The answer as a JSON object and its message, or the ``ModelError`` that says why not.
+    """这个函数把回答读成 JSON 对象和它的 message，读不出就抛 ModelError 说明原因。
 
-    Its text is not looked at here: a reply with tools may have none.
+    这里不看文字，因为带工具的回复可以没有文字。
+
+    什么时候出错：状态码 404 且 error 文字里同时有 not found 和模型，抛 MODEL_NOT_FOUND。
+    只写「Not Found」的 404 是这个地址上别的东西回的，按其他状态码分类。
+    没有 message，抛 MALFORMED_REPLY。
     """
     if answer.status == 404 and _says_not_found(answer):
         raise ModelError(
@@ -112,7 +86,21 @@ def read_message(
 def call_record(
     data: dict[str, object], requested_model: str, elapsed_seconds: float
 ) -> ReplyRecord:
-    """The record of a call, from what the answer says of it."""
+    """这个函数从回答里取出这次调用的记录：模型名、两个词数、停下的原因。
+
+    取的是 prompt_eval_count、eval_count、done_reason（stop 或 length）。
+    这几样没报或格式不对，就写「没报」（请求的模型名、None、NOT_REPORTED），不让调用失败。
+    文字才是要紧的。
+
+    Ollama 把思考的词也数进它写的词数，所以 reply_tokens 是思考加回复。
+    用 Ollama 0.34.3 和 qwen3-vl:8b 实测：
+    不带回复格式时，回复长度上限（num_predict）管思考加回复，到了就说 length，文字被截短或为空。
+    带回复格式（format）时，思考结束后回复可以超过上限，回答仍说 stop。
+    举例：上限 290 个词，实际写了 297 个词就自己停了，文字完整。
+    reply_tokens 超过上限、又标 STOPPED 的记录，就是这种调用。
+    它照服务器说的留着，不标成被截断。
+    文字是完整的，标成被截断会把完整的回复退回去。
+    """
     return ReplyRecord(
         model=model_name(data.get("model"), requested_model),
         elapsed_seconds=elapsed_seconds,
@@ -123,7 +111,7 @@ def call_record(
 
 
 def _why_empty(message: dict[object, object], data: dict[str, object]) -> str:
-    """Why a reply with blank text is empty: blank, or only the model's thinking."""
+    """这个函数说明空白回复为什么是空的：是真空白，还是模型只写了思考。"""
     said = "has an empty reply"
     thinking = message.get("thinking")
     if not isinstance(thinking, str) or not thinking.strip():

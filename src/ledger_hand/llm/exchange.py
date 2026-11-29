@@ -1,42 +1,15 @@
-"""One HTTP exchange with a model server, and what its failures mean.
+"""这个文件管一件事：和模型服务器做一次 HTTP 来回，并把失败分类。
 
-``exchange`` sends one request and reads the whole answer, under a deadline
-and a cap on its size, and returns an ``Answer``: the status and the body.
-When the connection itself fails it raises ``ModelError`` instead, sorted by
-what is recognised:
+exchange 发一个请求，在期限和大小上限之内读完回答，返回 Answer（状态码加正文）。
+连接本身失败时抛 ModelError，不返回。
+超时的秒数由调用方用 timeout_seconds 传进来，期限在这个文件里算。
 
-- the connection could not be made (refused, or the name does not resolve),
-  or the address is one httpx cannot use: ``UNREACHABLE``;
-- a wait passed the time allowed, or the whole answer was not in by the
-  deadline: ``TIMED_OUT``;
-- any other failure httpx reports (the connection broke off in the middle of
-  the answer, the server spoke broken HTTP, too many redirects...): it fits
-  no kind, so it is ``SERVER_ERROR``, with the raw error in the message.
-
-The time allowed is counted from sending. Connecting, sending and each wait
-for the next piece of the answer are each cut off at the time allowed, and
-an answer still arriving once that time has passed is abandoned at its next
-piece, however steadily its pieces keep coming.
-
-A body longer than ``MAX_ANSWER_BYTES`` does not raise here: the answer
-says so, and what that means depends on the status. Bodies are never
-expanded: the request asks for no compression, and a body compressed anyway
-is kept as the bytes that came, which are then not JSON. So a small
-compressed body cannot swell into a huge one in memory before the cap sees
-it. ``failure_for_status`` sorts an answer whose status
-is not the success the caller expected: 429 is ``RATE_LIMITED``, carrying
-the wait its Retry-After header asks for when it has one (read by
-``retry_after``, against the endpoint's wall clock); 500 to 599 is
-``SERVER_ERROR``, and any other status is ``SERVER_ERROR`` with the raw
-status and the start of the body. ``malformed`` builds the error for an
-answer that came back in the wrong shape.
-
-httpx is used with ``trust_env=False``: no proxy, certificate or password
-setting is picked up from the environment, so a request for the model on
-this machine never leaves it through a proxy.
-
-Names defined here: ``MAX_ANSWER_BYTES``, ``Endpoint``, ``Answer``,
-``exchange``, ``failure_for_status``, ``malformed``.
+回答正文超过 MAX_ANSWER_BYTES 不在这里抛错，只在 Answer 里写明。
+正文从不解压：请求写明不要压缩，对方硬压了也只留原始字节。
+这样一个很小的压缩正文，不会在内存里膨胀成巨大的东西。
+httpx 用 trust_env=False：不从环境里取网络中转、证书、密码的设置。
+所以打本机模型的请求，不会绕道别的服务器离开这台机器。
+这个文件不读回答的内容，那是 reply_json.py 的事。
 """
 
 from __future__ import annotations
@@ -52,17 +25,16 @@ from ledger_hand.llm.retry_after import RETRY_AFTER_HEADER, seconds_to_wait
 from ledger_hand.ports import ModelError, ModelErrorKind
 from ledger_hand.settings import Secret
 
-# Far above any real answer: a reply of 32768 tokens is about 0.2 MB of JSON.
-# The cap stops a server that never stops sending from filling the memory.
+# 回答最多收 4 MiB，约 4.2 MB，远大于真实回答：32768 个 token 的回复约 0.2 MB。
+# 设上限是防一个不停地发的服务器把内存撑满。
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True, kw_only=True)
 class Endpoint:
-    """Where to send, with which key; and, for tests, the transport and the clocks.
+    """这个类说明请求发到哪里、用哪把密钥；测试时还可以换传输层和钟。
 
-    ``clock`` measures time spent; ``wall_clock`` is the date and time, in
-    seconds since the epoch, that a Retry-After date is counted from.
+    clock 量花了多少时间；wall_clock 是现在的日期时间（秒数），用来读 Retry-After 里的日期。
     """
 
     base_url: str
@@ -74,9 +46,9 @@ class Endpoint:
 
 @dataclass(frozen=True)
 class Answer:
-    """What came back: the status, and the body or why it could not be read.
+    """这个类是服务器回来的东西：状态码，加上正文，或者正文读不了的原因。
 
-    ``retry_after`` is the Retry-After header as it came, when there was one.
+    retry_after 是 Retry-After 头的原文，有就带着。
     """
 
     status: int
@@ -93,7 +65,18 @@ def exchange(
     content: bytes | None,
     timeout_seconds: float,
 ) -> Answer:
-    """Send one request to ``endpoint.base_url + path`` and read the whole answer."""
+    """这个函数向 endpoint.base_url 加 path 发一个请求，读完整个回答。
+
+    举例：timeout_seconds 是 30，发出后 31 秒回答还没到齐，抛 TIMED_OUT。
+
+    允许的时间从发出去算起。连接、发送、每一次等下一块回答，各自受这个时间限制。
+    期限一过，就算回答还在一块一块地来，也在下一块放弃。
+
+    什么时候出错，分三种：
+    连不上（被拒绝、域名解析不了），或地址 httpx 用不了：UNREACHABLE。
+    等的时间超过允许值，或整个回答在期限前没到齐：TIMED_OUT。
+    httpx 报的别的失败，比如回答到一半断了、重定向太多：SERVER_ERROR，信息里带原始错误。
+    """
     deadline = endpoint.clock() + timeout_seconds
     try:
         with _client(endpoint, timeout_seconds) as client:
@@ -122,7 +105,15 @@ def exchange(
 
 
 def failure_for_status(answer: Answer, endpoint: Endpoint) -> ModelError:
-    """The error for an answer whose status is not the success the caller expected."""
+    """这个函数给状态码不是调用方想要的成功的回答，造出对应的错误。
+
+    举例：状态码 429，Retry-After 是 "2"，答 RATE_LIMITED，要等 2.0 秒。
+    举例：状态码 503，答 SERVER_ERROR。
+    举例：状态码 404，答 SERVER_ERROR，信息写明是没想到的状态码。
+
+    429 的 Retry-After 由 retry_after.py 读，日期按 endpoint 的 wall_clock 算。
+    错误里带状态码和正文开头，正文开头已洗干净。
+    """
     shown = snippet(answer.body, endpoint.api_key)
     if answer.status == 429:
         wait = seconds_to_wait(answer.retry_after, endpoint.wall_clock())
@@ -142,7 +133,7 @@ def failure_for_status(answer: Answer, endpoint: Endpoint) -> ModelError:
 
 
 def malformed(why: str, answer: Answer, endpoint: Endpoint) -> ModelError:
-    """The error for an answer that came back, but not in the agreed shape."""
+    """这个函数给「回来了，但格式不对」的回答造出 MALFORMED_REPLY 错误。"""
     return ModelError(
         ModelErrorKind.MALFORMED_REPLY,
         f"the model server's answer {why}",
@@ -200,5 +191,5 @@ def _timed_out(endpoint: Endpoint, timeout_seconds: float) -> ModelError:
 
 
 def _said(error: Exception, endpoint: Endpoint) -> str:
-    """What an exception says, made safe to show; its type when it says nothing."""
+    """这个函数把一个异常说的话洗干净，它什么都没说就用异常的类型名。"""
     return detail(str(error) or type(error).__name__, endpoint.api_key)

@@ -1,62 +1,14 @@
-"""The cloud plug for the model port: an OpenAI-style chat endpoint.
+"""这个文件是云端插头：对着 OpenAI 式聊天接口说话的模型接口。
 
-``CloudModel`` sends each call to ``POST <address>/chat/completions`` of the
-service named in the settings, with the key as a bearer token, waits for the
-whole reply (no streaming), and returns it with a record of the call, or
-raises ``ModelError`` with one of the six kinds. It tries once: trying
-again is ``retry``'s job, and ``connect.connect_model`` puts the two
-together. ``cloud_request`` writes what is sent and ``cloud_reply`` reads
-what comes back.
+CloudModel 把每次调用发到设置里那个服务的 POST <地址>/chat/completions，密钥放在 Bearer 头里。
+它等整个回复到齐（不流式），连同这次调用的记录一起返回，失败就抛六种 ModelError 之一。
+它只试一次，重试是 retry.py 的事，connect.py 把两者接在一起。
+发什么写在 cloud_request.py，读什么写在 cloud_reply.py。
 
-The settings it is handed are the effective ones
-(``settings.effective_settings``): the address and the model are those the
-call goes to. The key sent is the one the plug reads (``key_in_use``):
-DeepSeek's own for the deepseek plug, the general one otherwise. A service
-with fixed settings (``settings.SERVICES``) also fixes how a reply in the
-shape of a table is asked for and the fields added to every body.
-
-When a service that is asked for a JSON object turns a call down because
-the prompt does not hold the word "json" (status 400, the error saying
-"json" in any case, and the call carried ``response_format``), that way of
-asking is dropped for the rest of this process (``reply_format_now`` says
-which way is in use), and the call is sent once more without it. Nothing is
-added to the prompt instead: every plug sends the same words.
-
-The default parameters come from the settings, as for the local plug
-(``ollama.parameters_from``); a call can hand in others. The time spent is
-measured on this side, from sending to having the whole answer.
-
-What the local plug does with the connection is done here the same way,
-because both go through ``exchange``: the cap on the answer's size, the time
-allowed, no proxy taken from the environment, no redirect followed, and the
-key hidden in every error. On top of that, with the cloud or the deepseek
-plug, nothing of what the service answered goes into an error, not even
-from a reply it could not read (``snippet`` is left empty), and a failed
-connection is said
-without its own words: a service may write the key back in a
-form the hiding does not know (DeepSeek, measured 2026-11-27, writes the
-last four characters of a key it refuses), and errors are shown, recorded
-and written into results files.
-
-Whether the settings fit a cloud service (an address of its own, https and a
-key when it is not on this machine) is checked where the plug is chosen, in
-``connect``; this class takes the settings it is given.
-
-This plug sends no pictures. A call with pictures is refused before anything
-is sent, with ``ValueError`` naming the plug setting: it is the caller's
-mistake, not a failure of the model, so it is never tried again and never
-sorted into one of the six kinds, none of which says "this plug does not
-send pictures". Pictures are read through the local plug only.
-
-It hands the model tools the OpenAI way (``cloud_request.tool_body``) and
-reads the calls back (``cloud_reply.read_tool_completion``).
-
-This module keeps nothing between calls but the ways of asking dropped as
-above: each call opens its own connection and closes it. It writes nothing
-to disk and records nothing that was said.
-
-Names defined here: ``CloudModel``, ``NO_PICTURES``, ``reply_format_now`` and
-``forget_dropped_formats``.
+设置合不合云端服务，在 connect.py 挑插头时查，这个类拿到什么设置就用什么。
+这个插头不发图片，图片只走本机插头。它不写磁盘，也不记人说过什么。
+一个决定：不把服务回的任何字写进错误，连读不懂的回复也不写。
+2026-11-27 实测 DeepSeek 会把被拒密钥的末四位写回来，详见 _quiet。
 """
 
 from __future__ import annotations
@@ -93,13 +45,13 @@ from ledger_hand.settings import (
     key_in_use,
 )
 
-# Why a call with pictures is refused, naming the setting that chooses the plug.
+# 带图片的调用为什么被拒，并点名选插头的那个设置。
 NO_PICTURES = (
     "the cloud plug sends no pictures; pictures are read through the local plug only. "
     f"Set {Variable.PLUG.value} to {Plug.LOCAL.value} to read a picture."
 )
 
-# What a failed connection is said as with a cloud plug, in place of its own words.
+# 云端插头下，连接失败只说这几句，不用连接自己的话。
 _CONNECTION_WORDS = {
     ModelErrorKind.UNREACHABLE: "cannot reach the model server at {address}",
     ModelErrorKind.SERVER_ERROR: (
@@ -107,13 +59,17 @@ _CONNECTION_WORDS = {
     ),
 }
 
-# The plugs whose service turned ``response_format`` down for want of the word
-# "json", in this process; their calls are sent without it from then on.
+# 本进程里，服务因提示词没有 json 这个词而拒绝 response_format 的插头。
+# 它们以后的调用都不带 response_format。
 _DROPPED: set[Plug] = set()
 
 
 def reply_format_now(plug: Plug) -> ReplyFormat:
-    """How a reply in the shape of a table is asked for with ``plug``, in this process now."""
+    """这个函数说明现在这个进程里，对这个插头怎么要「表格式」的回复。
+
+    没有固定设置的服务，一律用 JSON_SCHEMA。
+    有固定设置的服务用它自己的写法，但被拒过一次的，改成 NOT_SENT（不发）。
+    """
     service = SERVICES.get(plug)
     if service is None:
         return ReplyFormat.JSON_SCHEMA
@@ -123,16 +79,22 @@ def reply_format_now(plug: Plug) -> ReplyFormat:
 
 
 def forget_dropped_formats() -> None:
-    """Go back to every service's own way of asking; for tests."""
+    """这个函数让每个服务回到它自己的提问写法，给测试用。"""
     _DROPPED.clear()
 
 
 class CloudModel:
-    """A model port that talks to an OpenAI-style chat endpoint; one try per call.
+    """这个类是对着 OpenAI 式聊天接口说话的模型接口，每次调用只试一次。
 
-    ``transport``, ``clock`` and ``wall_clock`` are for tests: a fake
-    transport instead of the network, a clock that does not have to tick,
-    and the date a Retry-After date is counted from.
+    传进来的是生效后的设置（settings.effective_settings），地址和模型就是调用要去的。
+    发出去的密钥是 key_in_use 读到的：deepseek 插头用 DeepSeek 自己那把，别的用通用那把。
+    默认参数来自设置，和本机插头一样（ollama.parameters_from），一次调用可以另传。
+    用掉的时间在这边量，从发出去量到整个回答到齐。
+
+    transport、clock、wall_clock 给测试用：假的传输层、不必走字的钟，
+    和读 Retry-After 日期时用的现在时间。
+
+    什么时候出错：settings 不是 ModelSettings，抛 TypeError。
     """
 
     def __init__(
@@ -165,6 +127,13 @@ class CloudModel:
         reply_schema: JsonSchema | None = None,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
+        """这个方法发一次聊天，返回回复和这次调用的记录，失败抛 ModelError。
+
+        有的服务只收 JSON 对象，提示词里没有 json 这个词就拒绝。
+        拒绝的样子是：状态码 400，报错里有 json，而且这次调用带了 response_format。
+        这时本进程不再用这种提问写法，这次调用去掉它再发一次。
+        不往提示词里补字：每个插头发的都是同样的话。
+        """
         chosen = self._defaults if parameters is None else parameters
         asked = reply_format_now(self._plug)
 
@@ -193,7 +162,11 @@ class CloudModel:
         *,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
-        """Refused before anything is sent: this plug sends no pictures."""
+        """这个方法在发出任何东西之前就拒绝：这个插头不发图片。
+
+        抛的是 ValueError，并点名 plug 设置。这是调用方的错，不是模型失败，
+        所以不会被重试，也不属于六种失败里的任何一种。
+        """
         raise ValueError(NO_PICTURES)
 
     def chat_with_tools(
@@ -203,6 +176,11 @@ class CloudModel:
         *,
         parameters: ModelParameters | None = None,
     ) -> ToolReply:
+        """这个方法发一次带工具的聊天，按 OpenAI 的写法给模型工具，并读回它的工具调用。
+
+        写法在 cloud_request.tool_body，读法在 cloud_reply.read_tool_completion。
+        什么时候出错：失败抛 ModelError。
+        """
         chosen = self._defaults if parameters is None else parameters
         body = tool_body(self._model, items, tools, chosen, fields=self._fields)
         started = self._endpoint.clock()
@@ -228,14 +206,13 @@ class CloudModel:
             raise self._quiet(error) from None
 
     def _quiet(self, error: ModelError) -> ModelError:
-        """``error`` without what the service answered, with the cloud or the deepseek plug.
+        """这个方法在云端和 deepseek 插头下，把错误里服务回的内容去掉。
 
-        That holds for a reply with status 200 the program could not read as
-        well: its beginning would be printed by the try-out script and kept
-        in results files, and a service's own words may repeat the key.
-
-        A failed connection's own words are left out too: they may repeat
-        what was sent, and they are not needed to say what happened.
+        状态码 200 却读不懂的回复也一样。
+        试用脚本会把它的开头打印出来、存进结果文件，而服务的话里可能写回了密钥。
+        连接失败时，连接自己的话也去掉。
+        它可能重复发出去的东西，而且说明发生了什么也用不着它。
+        本机插头原样返回错误。
         """
         if self._plug is Plug.LOCAL:
             return error
@@ -253,7 +230,10 @@ class CloudModel:
 
 
 def _wants_json(answer: Answer) -> bool:
-    """Whether a call was turned down for want of the word json in the prompt."""
+    """这个函数判断一次调用是不是因为提示词里没有 json 这个词被拒。
+
+    举例：状态码是 400，报错信息里有 "json"，答 True。状态码是 401，答 False。
+    """
     if answer.status != 400:
         return False
     data = json_object_or_none(answer)

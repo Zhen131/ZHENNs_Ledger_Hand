@@ -1,56 +1,14 @@
-"""What is sent to an OpenAI-style chat endpoint: the body of one request.
+"""这个文件管一件事：写出发给 OpenAI 式聊天接口的一个请求正文。
 
-Most cloud services offer the same chat endpoint, first made by OpenAI:
-``POST <address>/chat/completions``, where the address the settings name
-ends with the service's version, such as ``https://api.example.com/v1``.
-``chat_body`` lays out one call in its fields: the model, the messages and
-the sampling parameters (``PARAMETER_FIELDS`` says which parameter goes into
-which field). A reply schema goes into ``response_format`` as a JSON schema
-the service is asked to hold the model to strictly, under the name
-``SCHEMA_NAME``. That is the way for a service at an address you set. A
-service with fixed settings (``settings.SERVICES``) says its own way
-(``ReplyFormat``): DeepSeek takes only ``{"type": "json_object"}``, which
-asks for some JSON object and not the table, so the program checks the
-reply against the table as it always does; or nothing is sent at all. The
-fields such a service adds to every body (DeepSeek: thinking turned off)
-go in last, the same for every call.
+大多数云端服务都有同一个聊天接口：POST <地址>/chat/completions。
+设置里的地址以服务的版本结尾，比如 https://api.example.com/v1。
+chat_body 把一次普通调用写成字段：模型、消息、采样参数。
+tool_body 写带工具的调用，工具、上一轮的工具调用、工具结果都按 OpenAI 的写法。
+call_id 给每个工具调用起 id，因为程序自己不记 id。
 
-``tool_body`` lays out a call that hands the model tools, the OpenAI way:
-each tool as ``{"type": "function", "function": {"name", "description",
-"parameters"}}`` in ``tools``; the model's earlier tool-call turn as an
-assistant message whose ``tool_calls`` each hold an ``id``, ``"type":
-"function"`` and the ``function``'s ``name`` and ``arguments``, the latter
-as JSON text; and each result as a message whose role is ``tool``, with the
-``tool_call_id`` of its call. The program keeps no ids, so this side makes
-them (``call_id``): ``call_<turn>_<call>``, the place of the tool-call turn
-among all the turns of the conversation and the place of the call in it,
-both counted from 0. A call's id stays the same however the conversation
-goes on.
-
-Each result is matched to the nearest tool-call turn before it, to its
-first call of the same name not matched yet; the program always hands the
-results back in order, right after their turn. A call left without a
-result (the ledger failed part way through a step) is not sent, because
-the endpoint refuses a call whose result does not follow it; a turn left
-with no call and no text is not sent at all, and a result matched to no
-call is not sent either. Nothing is written in their place. The local plug
-sends such calls as they are; this is a known difference.
-
-The arguments are written as ``json.dumps`` writes them, keeping the keys
-in their order and Chinese as it is (``ensure_ascii=False``); no arguments
-are written ``{}``.
-
-Two parameters are not sent. ``timeout_seconds`` is how long this side
-waits. ``context_tokens``, how much the model reads at once, has no field
-in this endpoint: the service decides it. The longest reply goes into
-``max_tokens``, the field every such service takes; some services' newer
-endpoints name it ``max_completion_tokens`` instead.
-
-A call in the wrong shape is refused before anything is sent, by the checks
-every plug shares (``request_body.check_call``, ``request_body.check_tools``).
-
-Names defined here: ``CHAT_PATH``, ``PARAMETER_FIELDS``, ``SCHEMA_NAME``,
-``chat_body``, ``tool_body`` and ``call_id``.
+这个文件不发请求（exchange.py 管），形状对不对由 request_body.py 的检查管。
+一个决定：timeout_seconds 不发，它是这边等多久。
+context_tokens 也不发：这个接口没有这个字段，由服务定。
 """
 
 from __future__ import annotations
@@ -72,14 +30,14 @@ from ledger_hand.settings import ReplyFormat
 
 CHAT_PATH = "/chat/completions"
 
-# Each sampling parameter that is sent, and the field it goes into.
+# 要发的采样参数，和它放进的字段名。
 PARAMETER_FIELDS = {
     "temperature": "temperature",
     "top_p": "top_p",
     "max_reply_tokens": "max_tokens",
 }
 
-# The name the reply schema is sent under; the service only echoes it.
+# 回复格式发出去时用的名字，服务只是原样回显。
 SCHEMA_NAME = "reply"
 
 
@@ -92,10 +50,19 @@ def chat_body(
     reply_format: ReplyFormat = ReplyFormat.JSON_SCHEMA,
     fields: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    """The request body for one call, as plain JSON values.
+    """这个函数把一次调用写成请求正文，里面都是普通的 JSON 值。
 
-    ``reply_format`` says how a reply schema is asked for; ``fields`` are
-    added at the top level of the body.
+    举例：parameters.max_reply_tokens 是 2048，正文里 max_tokens 就是 2048。
+
+    回复格式怎么要，看 reply_format。
+    JSON_SCHEMA：回复格式放进 response_format，要服务严格照着它来，名字用 SCHEMA_NAME。
+    这是对着自己设地址的服务的做法。
+    JSON_OBJECT：只发 {"type": "json_object"}，只要求回一个 JSON 对象，不要求照表格。
+    DeepSeek 只收这个，所以程序仍像平时一样，自己拿回复去对表格。
+    NOT_SENT：什么也不发。
+    有固定设置的服务要加的字段（DeepSeek：关思考）放在最后，每次调用都一样。
+
+    什么时候出错：调用形状不对，抛 TypeError 或 ValueError（request_body.check_call）。
     """
     check_call(messages, reply_schema, parameters)
     body: dict[str, object] = {
@@ -125,7 +92,18 @@ def tool_body(
     *,
     fields: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    """The request body for one call that hands the model ``tools``, as plain JSON values."""
+    """这个函数把一次给模型工具的调用写成请求正文，里面都是普通的 JSON 值。
+
+    工具写成 tools 里的 {"type": "function", "function": {...}}。
+    模型上一轮的工具调用写成助手消息的 tool_calls。
+    每个调用带 id、类型、函数的名字和参数，参数是 JSON 文字。
+    每个结果写成角色为 tool 的消息，带它那次调用的 tool_call_id。
+    没有结果的调用不发，因为接口会拒绝后面没有结果的调用。
+    只剩空壳的一轮、对不上任何调用的结果，也都不发，不在原处补什么。
+    本机插头把这些原样发出去，这是已知的差别。
+
+    什么时候出错：调用形状不对，抛 TypeError 或 ValueError（request_body.check_tools）。
+    """
     check_tools(items, tools, parameters)
     body: dict[str, object] = {
         "model": model,
@@ -149,12 +127,16 @@ def tool_body(
 
 
 def call_id(turn: int, call: int) -> str:
-    """The id this side gives a call: ``call_3_1`` is the second call of the fourth turn."""
+    """这个函数给一次工具调用起 id：这边自己编，因为程序不记服务给的 id。
+
+    举例：turn 是 3、call 是 1，答 "call_3_1"，也就是第 4 轮的第 2 个调用。
+    两个数都从 0 数起。不管对话后来怎么长，同一个调用的 id 不变。
+    """
     return f"call_{turn}_{call}"
 
 
 class _Matched:
-    """Which calls have a result (by turn and call), and the id each result answers."""
+    """这个类记下哪些调用有了结果（按轮和调用号），以及每个结果回答的是哪个 id。"""
 
     def __init__(self) -> None:
         self.calls: set[tuple[int, int]] = set()
@@ -162,7 +144,10 @@ class _Matched:
 
 
 def _match(items: Sequence[ChatItem]) -> _Matched:
-    """Each result matched to the first call of its name, not matched yet, in the turn before it."""
+    """这个函数把每个结果对到它前面最近一轮里、名字相同又还没配过的第一个调用。
+
+    程序总是在一轮调用之后，按顺序把结果交回来，所以这样对。
+    """
     matched = _Matched()
     turn_number = -1
     turn: ToolCallTurn | None = None
@@ -180,7 +165,7 @@ def _match(items: Sequence[ChatItem]) -> _Matched:
 
 
 def _messages(items: Sequence[ChatItem]) -> list[dict[str, object]]:
-    """The conversation as messages, each result carrying the id of its call."""
+    """这个函数把对话写成消息列表，每个结果带上它那次调用的 id。"""
     answered = _match(items)
     messages: list[dict[str, object]] = []
     turn_number = -1
@@ -202,7 +187,10 @@ def _messages(items: Sequence[ChatItem]) -> list[dict[str, object]]:
 def _turn_message(
     turn: ToolCallTurn, turn_number: int, answered: _Matched
 ) -> dict[str, object] | None:
-    """The assistant message of one tool-call turn, with only its calls that have results."""
+    """这个函数写一轮工具调用的助手消息，只带有结果的那些调用。
+
+    调用和文字都没有，就返回 None，这一轮不发。
+    """
     calls = [
         {
             "id": call_id(turn_number, number),
@@ -221,12 +209,12 @@ def _turn_message(
 
 
 def _arguments(arguments: Mapping[str, object]) -> str:
-    """The arguments as JSON text: keys in their order, Chinese as it is, none as ``{}``."""
+    """这个函数把参数写成 JSON 文字：键保持原来的顺序，中文不转义，没有参数写成 {}。"""
     return json.dumps(dict(arguments), ensure_ascii=False)
 
 
 def _plain_fields(fields: Mapping[str, object] | None) -> dict[str, object]:
-    """``fields`` with every mapping in them made a plain dict, so they can be written as JSON."""
+    """这个函数把字段里的映射都换成普通 dict，这样才能写成 JSON。"""
     return {str(key): _plain(value) for key, value in (fields or {}).items()}
 
 

@@ -1,24 +1,13 @@
-"""Text for error messages: what a server sent, made safe to show.
+"""这个文件把服务器回的文字洗干净，才放进报错信息。
 
-What a server sends back, and what a failed connection says, can end up in
-an error message that is printed. Before that happens it is cut short, every
-character that is not printable is written as an escape (so a reply cannot,
-for one, move the cursor or clear a terminal), and the key, if there is one,
-is replaced by a placeholder wherever it occurs. The key is hidden before
-the text is cut short, so that a key straddling the cut cannot leave half of
-itself behind.
+服务器回的话、连接失败的话，都可能进报错信息被打印出来。
+打印前先截短，不能显示的字符写成转义，密钥换成占位符。
+先藏密钥再截短，免得密钥正好卡在截断处，露出半截。
+服务器回的密钥不一定原样：可能被转义、百分号编码或写成 HTML 实体。
+key_forms.py 负责把这些写法都找出来，整段藏掉。多藏一点是安全的一边。
 
-A server that repeats the key does not always repeat it as it was sent: it
-may write it escaped as JSON (once or more), as ``\\uXXXX``, percent-encoded
-or as HTML entities. ``key_forms`` finds the key in each of these ways, in
-time that grows in step with the length of the text, and every stretch it
-finds is hidden whole. Hiding a little more than the key (a stray backslash
-in front of it, say) is the safe side.
-
-This module only rewrites text. It decides nothing about kinds of failure.
-
-Names defined here: ``SNIPPET_CHARACTERS``, ``DETAIL_CHARACTERS``,
-``HIDDEN``, ``hide``, ``snippet``, ``detail``.
+这个文件只改写文字，不管失败属于哪一种。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -26,15 +15,15 @@ from __future__ import annotations
 from ledger_hand.llm.key_forms import key_spans
 from ledger_hand.settings import Secret
 
-# Enough of a reply to see what it was, short enough to read in one line.
+# 服务器回话最多留 200 个字符：够看出是什么，一行读得完。
 SNIPPET_CHARACTERS = 200
-# Enough of an error raised by the connection to see its cause.
+# 连接报错最多留 300 个字符：够看出原因。
 DETAIL_CHARACTERS = 300
 HIDDEN = "<hidden>"
 
 
 def hide(text: str, secret: Secret | None) -> str:
-    """``text`` with every occurrence of the secret, written in any of the known ways, hidden."""
+    """这个函数把文字里的密钥全藏起来，不管它是哪种写法。"""
     if secret is None or not secret.reveal():
         return text
     pieces: list[str] = []
@@ -47,14 +36,14 @@ def hide(text: str, secret: Secret | None) -> str:
 
 
 def snippet(body: bytes, secret: Secret | None) -> str | None:
-    """The start of a reply's bytes, made safe to show; ``None`` when there were none."""
+    """这个函数取服务器回话的开头并洗干净，回话是空的就返回 None。"""
     if not body:
         return None
     return _shorten(hide(body.decode("utf-8", errors="replace"), secret), SNIPPET_CHARACTERS)
 
 
 def detail(text: str, secret: Secret | None) -> str:
-    """A message from the connection or a server, made safe to show."""
+    """这个函数把连接或服务器给的一句报错洗干净，能放心显示。"""
     return _shorten(hide(text, secret), DETAIL_CHARACTERS)
 
 
