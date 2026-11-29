@@ -21,7 +21,9 @@ from tests.ledger.test_link_ledger import MODEL, TODAY, sample, written_from_the
 
 
 class CardLink:
-    """这个类是假连接：答资产清单和持仓，收牌，别的提议一律拒绝，并记下问过它的每一次。"""
+    """这个类是假连接：答资产清单和持仓，工具清单说收牌，但提议都答「页面忙」的错。
+    问过它的每一次都记下来。
+    """
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, dict[str, Any]]] = []
@@ -43,7 +45,7 @@ class CardLink:
 
 
 def test_a_name_of_the_table_goes_to_the_link_with_the_asset_marked_and_why() -> None:
-    """用户说「英伟达的股票」，对照表认出它是 NVDA：不用向模型追问。
+    """用户说「英伟达的股票」，对照表认出它是 NVDA：没有让模型去写追问用户的问句。
     发给账本的 `propose_trade_add` 里有一张牌，牌的资产（`assetId`）这一格带着标记。
     标记种类是 `inferred`，理由是一句英文，意思是按程序的常见公司名表，把「英伟达的股票」认作 NVDA。
     """

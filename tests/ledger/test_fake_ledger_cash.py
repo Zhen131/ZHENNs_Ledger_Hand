@@ -121,7 +121,7 @@ def test_opening_amounts_are_moved_by_every_trade_the_ledgers_way() -> None:
     """期初 USDT 1000、美元 500，过四笔买卖后，余额是 USDT 937、美元 480。"""
     # USDT：先买花 100 加手续费 1，剩 899；再卖收 50 减手续费 2，剩 947。
     # 第三笔买 10，手续费用 BTC 付，不动现金，只花 10，剩 937。
-    # 美元：买花 20，剩 480；那笔 3 的手续费用 USDT 付，不动美元。
+    # 美元：买花 20，剩 480；那笔手续费 3 USDT 不是用美元付的，美元和 USDT 都不动。
     trades = (
         ("t-1", buy("BTC", "100", "USDT", "1", "USDT")),
         ("t-2", buy("BTC", "50", "USDT", "2", "USDT", side=Side.SELL)),

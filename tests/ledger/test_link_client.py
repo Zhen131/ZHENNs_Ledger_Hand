@@ -62,8 +62,10 @@ def node(tmp_path: Path) -> str:
 def windows_node(tmp_path: Path) -> str:
     """这个函数造 Windows 上的假 Node.js，因为 Windows 不能直接跑 shell 脚本。
     它是 pip 自带的 Windows 启动器，后面接一个小 zip，zip 里的程序去跑假连接。
-    Python 用基础的那个，不用虚拟环境的。
-    这样安排的原因，旧注释说是让客户端杀掉它时假连接一起死。（这是猜的，要核。）
+    启动器把 Python 放进一个 Windows「作业」里跑，杀掉启动器时假连接一起死。
+    这和 macOS、Linux 上 shell 脚本用 `exec` 的效果一样。
+    Python 用基础的那个，不用虚拟环境的。旧注释说虚拟环境的也是启动器，
+    它再开的子进程会逃出那个作业。（这半句是猜的，要核。）
     """
     from pip._vendor import distlib  # noqa: PLC0415 - Windows only
 
@@ -82,7 +84,7 @@ def windows_node(tmp_path: Path) -> str:
 
 
 def setup(folder: Path, node: str, scenario: str = "normal", **extra: str) -> LinkSetup:
-    """这个函数造启动连接的条件：令牌是编的 `TOKEN`，接口 47999，页面接口 3068。
+    """这个函数造启动连接的条件：令牌是编的 `TOKEN`，端口 47999，页面端口 3068。
     `scenario` 选假连接的剧本，`extra` 是多传的环境变量；等启动 5 秒，等答复 1 秒。
     """
     return LinkSetup(
@@ -321,7 +323,7 @@ def test_a_handshake_never_answered_times_out_and_the_link_is_closed(
     ledger_folder: Path, node: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`silent_hello` 剧本：握手没人答，启动报 `TIMED_OUT`。
-    连接随即被关掉：子进程已退出，`repr` 里是 `running=False`，端口空了出来。
+    连接随即被关掉：子进程已退出，`repr` 里是 `running=False`。
     """
     made = spawned(monkeypatch)
     link = LedgerLink(setup(ledger_folder, node, "silent_hello"))

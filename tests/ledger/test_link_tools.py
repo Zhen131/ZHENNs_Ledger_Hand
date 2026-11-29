@@ -78,7 +78,8 @@ def test_a_renamed_or_missing_tool_is_a_difference() -> None:
 
 def test_a_trade_field_no_longer_required_is_no_difference_and_is_said() -> None:
     """买卖的必填字段缩成只剩 `assetId` 和 `type`：不算差别。
-    `no_longer_required` 说出一条 `propose_trade_add.trades[]` 开头的话，里面有 `feeAssetId`。
+    `no_longer_required` 说出一条 `propose_trade_add.trades[]` 开头的话。
+    话里有 `feeAssetId`，没有仍然必填的 `assetId`。
     """
     tools = listed()
     trade = tools[4]["inputSchema"]["properties"]["trades"]["items"]

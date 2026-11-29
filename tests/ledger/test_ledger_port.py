@@ -116,7 +116,7 @@ def test_25_september_holds_exactly_one_ada_buy(ledger: LedgerPort) -> None:
 
 
 def test_a_filter_by_asset_and_side_narrows_the_list(ledger: LedgerPort) -> None:
-    """只查 ETH 的卖出，列出来的买卖都是 ETH、都是卖出。"""
+    """只查 ETH 的卖出：列出来正好一笔，是 ETH 的卖出。"""
     sells = listed(ledger, TradeFilter(asset="ETH", side=Side.SELL))
 
     assert [trade.facts.asset for trade in sells] == ["ETH"]
