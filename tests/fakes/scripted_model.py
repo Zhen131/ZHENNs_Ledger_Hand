@@ -1,29 +1,11 @@
-"""A scripted stand-in for the model port, for tests that must not touch a real model.
+"""这个文件造一个照剧本回答的假模型，给别处的测试用。它假装成模型接口，绝不碰真模型。
 
-``ScriptedModel`` is given its script up front: one step per expected call.
-A step is the text of a reply, a whole ``ModelReply``, or a ``ModelError`` to
-raise. Each call takes the next step, in order, and is recorded with what it
-was sent, so a test can check both what the code under test did with the
-replies and what it asked. A call after the last step raises
-``ScriptExhaustedError``: the test expected fewer calls than the code made.
-
-A call with pictures (``chat_with_pictures``) takes the next step of the
-same script, and is recorded the same way, with the pictures it was shown
-and no reply schema. Like the real plugs, it first refuses a call in the
-wrong shape (no pictures, or a last message that is not the user's), with
-``TypeError`` or ``ValueError``, taking no step.
-
-A call with tools (``chat_with_tools``) also takes the next step of the
-same script. A step for it may be a ``ToolReply`` (text, tool calls or both)
-as well as text, a reply or an error; text, or a reply's text, comes back
-as a reply with no call. It is recorded with the conversation it was sent
-(``items``) and the tools it was handed, and it first refuses a call in the
-wrong shape, as the real plugs do.
-
-It needs no network and no settings, and it never waits.
-
-Names defined here: ``Step``, ``RecordedCall``, ``ScriptExhaustedError``,
-``ScriptedModel``, ``SCRIPTED_MODEL_NAME``, ``scripted_record``.
+`ScriptedModel` 事先拿到剧本，每次预期的调用占一步。
+一步可以是回复的文字、完整的 `ModelReply`，或者要抛出的 `ModelError`。
+每次调用按顺序取下一步，并记下收到了什么。测试因此既能查程序怎么用回复，也能查它问了什么。
+剧本用完还调用，就抛 `ScriptExhaustedError`，意思是测试预期的调用比程序实际做的少。
+带图片和带工具的调用，取的也是同一份剧本的下一步。形状不对时先拒绝，不取步。
+它不联网、不读设置，从不等待。
 """
 
 from __future__ import annotations
@@ -53,24 +35,24 @@ type Step = str | ModelReply | ModelError | ToolReply
 
 @dataclass(frozen=True)
 class RecordedCall:
-    """What one call to the scripted model was sent."""
+    """这个类记下对假模型的一次调用发来了什么。"""
 
     messages: tuple[Message, ...]
     reply_schema: JsonSchema | None
     parameters: ModelParameters | None
-    # The pictures of a call with pictures; none for any other call.
+    # 带图片的调用发来的图片；别的调用没有。
     pictures: tuple[Picture, ...] = ()
-    # The conversation and the tools of a call with tools; none for any other call.
+    # 带工具的调用发来的对话和工具；别的调用没有。
     items: tuple[ChatItem, ...] = ()
     tools: tuple[ToolSpec, ...] = ()
 
 
 class ScriptExhaustedError(AssertionError):
-    """The code under test called the model more often than the script has steps."""
+    """这个错误表示：被测的程序调用模型的次数，比剧本的步数多。"""
 
 
 class ScriptedModel:
-    """A model port that plays back its script, one step per call."""
+    """这个类是照剧本一步步回答的假模型，每次调用取一步。"""
 
     def __init__(self, steps: Iterable[Step]) -> None:
         self._steps = list(steps)
@@ -81,6 +63,7 @@ class ScriptedModel:
 
     @property
     def steps_left(self) -> int:
+        """这个属性返回剧本还剩几步没用。"""
         return len(self._steps) - len(self.calls)
 
     def chat(
@@ -90,6 +73,7 @@ class ScriptedModel:
         reply_schema: JsonSchema | None = None,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
+        """这个方法取剧本的下一步当回复，并记下这次调用；那一步是错误就抛出它。"""
         if self.steps_left == 0:
             raise ScriptExhaustedError(
                 f"the script is used up: it has {len(self._steps)} step(s) and "
@@ -110,6 +94,10 @@ class ScriptedModel:
         *,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
+        """这个方法回答带图片的调用，取下一步，并记下图片。
+
+        没有图片，或最后一条消息不是用户发的，就先拒绝，不取步。
+        """
         check_call(messages, None, parameters or _ANY_PARAMETERS)
         check_pictures(messages, pictures)
         if self.steps_left == 0:
@@ -132,6 +120,10 @@ class ScriptedModel:
         *,
         parameters: ModelParameters | None = None,
     ) -> ToolReply:
+        """这个方法回答带工具的调用，取下一步，并记下对话和工具。
+
+        那一步若是纯文字或完整回复，回复里不带工具调用；形状不对先拒绝。
+        """
         check_tools(items, tools, parameters or _ANY_PARAMETERS)
         if self.steps_left == 0:
             raise ScriptExhaustedError(
@@ -150,14 +142,14 @@ class ScriptedModel:
         return ToolReply(text=text, calls=(), record=_record())
 
 
-# Stands in for the parameters a call without any would be sent with, for the checks only.
+# 没带参数的调用用它顶替参数，只为让形状检查能跑。
 _ANY_PARAMETERS = ModelParameters(
     temperature=0.0, top_p=1.0, max_reply_tokens=1, context_tokens=1, timeout_seconds=1.0
 )
 
 
 def scripted_record() -> ReplyRecord:
-    """The record every scripted reply carries."""
+    """这个函数造出每条剧本回复都带的那份记录：模型名是 `scripted`，用时 0，没有 token 数。"""
     return _record()
 
 

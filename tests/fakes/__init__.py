@@ -1,1 +1,4 @@
-"""Stand-ins for the outside world that tests of other parts plug in, and their own tests."""
+"""这个文件是假服务所在的文件夹。
+
+别处的测试把这里的假服务接上去，代替外面的真东西。文件夹里也有这些假服务自己的测试。
+"""

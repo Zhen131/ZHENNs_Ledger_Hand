@@ -1,4 +1,7 @@
-"""Tests of the scripted stand-in for the model port."""
+"""这个文件测照剧本回答的假模型自己。
+
+它存在是为了防假模型自己出错，让别处靠它的测试跟着错、却看不出来。
+"""
 
 from __future__ import annotations
 
@@ -30,11 +33,12 @@ PARAMETERS = ModelParameters(
 
 
 def ask(model: ModelPort, text: str) -> str:
-    """Code under test only knows the port; this checks the fake fits it."""
+    """这个函数只通过模型接口问一句话，顺便证明假模型对得上这个接口。"""
     return model.chat([Message(Role.USER, text)]).text
 
 
 def test_three_steps_come_back_in_order_and_a_fourth_call_is_refused() -> None:
+    """三步剧本依次回「one」「two」「three」，第四次调用被拒，并记下前三次问的话。"""
     model = ScriptedModel(["one", "two", "three"])
 
     assert [ask(model, "first"), ask(model, "second"), ask(model, "third")] == [
@@ -49,6 +53,7 @@ def test_three_steps_come_back_in_order_and_a_fourth_call_is_refused() -> None:
 
 
 def test_every_call_is_recorded_with_what_it_was_sent() -> None:
+    """每次调用都记下发来的消息、回复格式和参数，没传的记为空。"""
     model = ScriptedModel(["a", "b"])
 
     model.chat(HELLO, reply_schema=SCHEMA, parameters=PARAMETERS)
@@ -61,6 +66,7 @@ def test_every_call_is_recorded_with_what_it_was_sent() -> None:
 
 
 def test_a_text_step_comes_back_with_a_plain_record() -> None:
+    """文字的一步，回复里带一份朴素的记录：模型名是 `scripted`，正常停止，没有 token 数。"""
     reply = ScriptedModel(["text"]).chat(HELLO)
 
     assert reply.text == "text"
@@ -70,6 +76,7 @@ def test_a_text_step_comes_back_with_a_plain_record() -> None:
 
 
 def test_an_error_step_is_raised_and_the_call_is_still_recorded() -> None:
+    """错误的一步，抛出的就是那个错误对象；这次调用照样记下，下一步照常回复。"""
     error = ModelError(ModelErrorKind.RATE_LIMITED, "slow down")
     model = ScriptedModel([error, "after the wait"])
 
@@ -81,6 +88,7 @@ def test_an_error_step_is_raised_and_the_call_is_still_recorded() -> None:
 
 
 def test_a_whole_reply_step_comes_back_as_it_is() -> None:
+    """剧本里放的是完整回复，调用得到的就是同一个对象，不重新包装。"""
     record = ReplyRecord(
         model="m",
         elapsed_seconds=1.5,
@@ -94,6 +102,7 @@ def test_a_whole_reply_step_comes_back_as_it_is() -> None:
 
 
 def test_an_empty_script_refuses_the_first_call() -> None:
+    """剧本是空的，第一次调用就被拒，错误信息写「0 step」，也没有记下调用。"""
     model = ScriptedModel([])
 
     with pytest.raises(ScriptExhaustedError, match="0 step"):
@@ -102,11 +111,13 @@ def test_an_empty_script_refuses_the_first_call() -> None:
 
 
 def test_a_step_of_another_type_is_refused_up_front() -> None:
+    """剧本里混进一个数字 42，建假模型时就抛 `TypeError`，不等到调用。"""
     with pytest.raises(TypeError):
         ScriptedModel(["fine", 42])  # type: ignore[list-item]
 
 
 def test_a_used_up_script_is_an_assertion_failure_not_a_model_error() -> None:
+    """剧本用完的错是断言失败（`AssertionError`），不是模型的错（`ModelError`）。"""
     model = ScriptedModel([])
 
     with pytest.raises(AssertionError):

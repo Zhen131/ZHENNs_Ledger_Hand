@@ -1,25 +1,11 @@
-"""A stand-in for the model port that answers each kind of call from its own script.
+"""这个文件造一个按调用种类分开回答的假模型，给别处的测试用，假装成模型接口。
 
-The recording flow calls the model for four things: judging a passage,
-extraction, wording a question and reading an answer. Each is told apart by
-the JSON schema it sends, and each takes its replies from its own list, in
-order, so that a test does not have to know how the calls interleave. A
-kind whose list is used up fails the test, except the questions: with no
-scripted question left, wording one fails as the model being unreachable,
-so the program's own sentence is used and the transcript stays readable.
-
-A call with pictures, reading a screenshot, sends no schema; every such call
-takes its reply from a list of its own, ``pictures``, and a call after the
-last one scripted fails the test.
-
-A call with tools takes its reply from a list of its own, ``tools``, too.
-
-Picking an asset from the ledger's list takes its replies from ``picks``;
-with none scripted left, it fails as the model being unreachable, so the
-trade goes on as if nothing had been picked, as it did before the step
-was there.
-
-Names defined here: ``RoutedModel``.
+记账流程向模型要五样东西。判断一段话、抽取、写追问、读回答、从资产表里挑资产。
+假模型靠调用发来的 JSON 格式分清是哪一样。每一样各有自己的剧本，按顺序取回复。
+这样测试不必知道各种调用怎么穿插。哪一样的剧本用完了，测试就失败。
+两样例外：追问和挑资产没剧本时，当成模型连不上。程序改用自己的句子，或让买卖照常往下走。
+带图片的调用（读截图）不发格式，取 `pictures` 这份；带工具的调用取 `tools` 这份。
+这两份用完再调用，测试失败。
 """
 
 from __future__ import annotations
@@ -47,7 +33,7 @@ from tests.fakes.scripted_model import ScriptedModel, Step
 
 
 class RoutedModel:
-    """A model port with one scripted model per kind of call."""
+    """这个类是按调用种类分开回答的假模型：每一种调用各配一个照剧本回答的假模型。"""
 
     def __init__(
         self,
@@ -67,7 +53,7 @@ class RoutedModel:
         self.pictures = ScriptedModel(pictures)
         self.tools = ScriptedModel(tools)
         self.picks = ScriptedModel(picks)
-        # The parameters of every attempt to word a question, scripted or not.
+        # 每一次写追问的尝试用的参数，不管有没有剧本都记下。
         self.question_parameters: list[ModelParameters | None] = []
 
     def chat(
@@ -77,6 +63,10 @@ class RoutedModel:
         reply_schema: JsonSchema | None = None,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
+        """这个方法按 `reply_schema` 认出调用的种类，从那一种的剧本取回复。
+
+        格式不认识就当场报错；追问和挑资产的剧本用完时，抛「连不上」。
+        """
         routes = {
             id(SCREEN_TABLE): self.screen,
             id(REPLY_TABLE): self.extraction,
@@ -102,6 +92,7 @@ class RoutedModel:
         *,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
+        """这个方法回答带图片的调用，回复取自 `pictures` 那份剧本。"""
         return self.pictures.chat_with_pictures(messages, pictures, parameters=parameters)
 
     def chat_with_tools(
@@ -111,4 +102,5 @@ class RoutedModel:
         *,
         parameters: ModelParameters | None = None,
     ) -> ToolReply:
+        """这个方法回答带工具的调用，回复取自 `tools` 那份剧本。"""
         return self.tools.chat_with_tools(items, tools, parameters=parameters)

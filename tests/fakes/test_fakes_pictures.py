@@ -1,9 +1,8 @@
-"""Tests of the two stand-ins for the model port answering calls with pictures.
+"""这个文件测两个假模型怎么回答带图片的调用。
 
-The scripted model takes the next step of its one script for a call with
-pictures too, and records the pictures; the routed model answers every
-call with pictures from a script of its own, and a call after the last one
-scripted fails the test. Calls without pictures are as before.
+照剧本回答的假模型，遇到带图片的调用也取同一份剧本的下一步，并记下图片。
+按种类分开回答的假模型，带图片的调用都取自己的一份剧本。这份用完再调用，测试就失败。
+不带图片的调用和以前一样。它存在是为了防假模型把读截图的调用接错、记漏。
 """
 
 from __future__ import annotations
@@ -33,11 +32,15 @@ PARAMETERS = ModelParameters(
 
 
 def read(model: ModelPort, *pictures: Picture) -> str:
-    """Code under test only knows the port; this checks the fakes fit it."""
+    """这个函数只通过模型接口去读图片，顺便证明假模型对得上这个接口。"""
     return model.chat_with_pictures(ASKED, list(pictures)).text
 
 
 def test_the_scripted_model_records_the_pictures_and_takes_the_same_script() -> None:
+    """带图片的调用和普通调用共用一份剧本，依次取到「read」和「chatted」。
+
+    带图片的那次记下了两张图片和参数，普通那次的图片是空的。
+    """
     model = ScriptedModel(["read", "chatted"])
 
     assert model.chat_with_pictures(ASKED, [PNG, JPEG], parameters=PARAMETERS).text == "read"
@@ -52,6 +55,7 @@ def test_the_scripted_model_records_the_pictures_and_takes_the_same_script() -> 
 
 
 def test_the_scripted_model_raises_a_scripted_error_for_a_call_with_pictures() -> None:
+    """剧本这一步是错误时，带图片的调用抛出的就是那个错误对象。"""
     error = ModelError(ModelErrorKind.TIMED_OUT, "slow")
     model = ScriptedModel([error])
 
@@ -62,6 +66,7 @@ def test_the_scripted_model_raises_a_scripted_error_for_a_call_with_pictures() -
 
 
 def test_a_call_with_pictures_past_the_script_fails_the_test() -> None:
+    """剧本只有一步，第二次带图片的调用抛出「剧本用完」的错，错误信息里写着「with pictures」。"""
     model = ScriptedModel(["one"])
     read(model, PNG)
 
@@ -70,6 +75,10 @@ def test_a_call_with_pictures_past_the_script_fails_the_test() -> None:
 
 
 def test_the_scripted_model_refuses_a_call_in_the_wrong_shape_without_taking_a_step() -> None:
+    """形状不对的带图片调用要被拒，而且不取剧本的步。
+
+    两种：最后一条消息不是用户发的；图片是空的。拒绝后什么都没记，剧本还剩 1 步。
+    """
     model = ScriptedModel(["kept"])
 
     with pytest.raises(ValueError):
@@ -82,6 +91,10 @@ def test_the_scripted_model_refuses_a_call_in_the_wrong_shape_without_taking_a_s
 
 
 def test_the_routed_model_answers_calls_with_pictures_from_their_own_script() -> None:
+    """带图片的调用取 `pictures` 那份剧本，和穿插进来的抽取调用互不影响。
+
+    两次带图片的调用依次得到「read one」「read two」，抽取调用得到「[]」。
+    """
     model = RoutedModel(pictures=["read one", "read two"], extraction=["[]"])
 
     assert read(model, PNG) == "read one"
@@ -94,6 +107,7 @@ def test_the_routed_model_answers_calls_with_pictures_from_their_own_script() ->
 
 
 def test_the_routed_model_with_no_pictures_scripted_fails_a_call_with_pictures() -> None:
+    """没有给图片剧本时，带图片的调用抛出「剧本用完」的错，测试失败。"""
     model = RoutedModel()
 
     with pytest.raises(ScriptExhaustedError):
