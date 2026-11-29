@@ -14,10 +14,13 @@ from ledger_hand.core.validation import Missing
 from ledger_hand.extraction.answer_phrase import AnswerSetting, Filled, read_answer
 from ledger_hand.extraction.answer_words import (
     ALL_WORDS,
+    CONNECTING_WORDS,
+    CORRECTING_WORDS,
     FEE_NAMED_NONE,
     LEADING_WORDS,
     NO_FEE_WORDS,
     NONE_WORDS,
+    STATING_WORDS,
 )
 from ledger_hand.ports import ModelError, ModelErrorKind
 from tests.fakes.scripted_model import ScriptedModel
@@ -56,6 +59,25 @@ def test_the_joining_words_hold_no_word_that_asks() -> None:
     assert "还有" not in LEADING_WORDS
     assert all(word.endswith(" ") for word in LEADING_WORDS if word.isascii())
     assert ALL_WORDS == ("全都", "全部", "都")
+
+
+def test_the_words_joining_a_name_to_its_value_are_the_stating_and_the_correcting_ones() -> None:
+    before_the_split = {
+        "should be",
+        "is",
+        "was",
+        "=",
+        ":",
+        "应该是",
+        "应为",
+        "改成",
+        "改为",
+        "是",
+        "为",
+    }
+    assert set(CONNECTING_WORDS) == before_the_split
+    assert len(CONNECTING_WORDS) == len(before_the_split)
+    assert not set(STATING_WORDS) & set(CORRECTING_WORDS)
 
 
 def test_a_fee_taken_as_0_is_assumed_on_the_fee_and_on_its_money_with_the_words_quoted() -> None:

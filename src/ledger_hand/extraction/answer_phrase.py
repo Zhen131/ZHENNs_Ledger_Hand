@@ -505,10 +505,11 @@ def _named_cell(tidied: str, cells: tuple[Cell, ...]) -> tuple[Cell, str] | None
     return cell, tidied[end:]
 
 
-def _value_part(rest: str) -> str:
-    """What follows a cell's name, without the word that joins the two ("is", "是")."""
+def _value_part(rest: str, joining: tuple[str, ...] = CONNECTING_WORDS) -> str:
+    """What follows a cell's name, without the word of ``joining`` that joins the two ("is",
+    "是"); every joining word unless told otherwise."""
     text = rest.strip().lstrip(",:=").strip()
-    for word in sorted(CONNECTING_WORDS, key=len, reverse=True):
+    for word in sorted(joining, key=len, reverse=True):
         if text.startswith(word):
             return text[len(word) :].strip()
     return text

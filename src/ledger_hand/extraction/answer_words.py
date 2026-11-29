@@ -20,7 +20,8 @@ Names defined here: ``tidy``, ``SIDE_WORDS``, ``YES_WORDS``, ``NO_WORDS``,
 ``FEE_NAMED_NONE``, ``LEADING_WORDS``, ``ALL_WORDS``, ``NONE_WORDS``,
 ``NO_FEE_WORDS``, ``NOTHING_WORDS``, ``NOT_SAID_WORDS``, ``SKIP_WORDS``,
 ``CANCEL_WORDS``, ``DONE_WORDS``, ``REMOVE_WORDS``, ``FIRST_WORDS``,
-``SECOND_WORDS``, ``CELL_WORDS`` and ``CONNECTING_WORDS``.
+``SECOND_WORDS``, ``CELL_WORDS``, ``STATING_WORDS``, ``CORRECTING_WORDS``
+and ``CONNECTING_WORDS``.
 """
 
 from __future__ import annotations
@@ -138,17 +139,14 @@ CELL_WORDS: Mapping[Cell, tuple[str, ...]] = {
     Cell.FEE: ("fee", "手续费"),
 }
 
-# Words that may stand between a cell's name and its value: "price is 94900".
-CONNECTING_WORDS = (
-    "should be",
-    "is",
-    "was",
-    "=",
-    ":",
-    "应该是",
-    "应为",
-    "改成",
-    "改为",
-    "是",
-    "为",
-)
+# Words that state a cell's value: "price is 94900", "手续费：没有". A passage
+# is read with these alone: it says what was, it corrects nothing.
+STATING_WORDS = ("is", "was", "=", ":", "是", "为")
+
+# Words that correct a cell's value: "price should be 94900", "手续费改为无".
+# Only an answer to a follow-up question corrects a cell.
+CORRECTING_WORDS = ("should be", "应该是", "应为", "改成", "改为")
+
+# Words that may stand between a cell's name and its value in an answer:
+# either kind.
+CONNECTING_WORDS = CORRECTING_WORDS + STATING_WORDS
