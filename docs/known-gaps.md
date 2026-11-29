@@ -63,11 +63,11 @@ the eight models measured on 2026-11-27 met the line of 80% then.
   sent as two trades, and a name the model copied short ("小微软" as
   "微软") is matched to the share the shorter name means ("A share's
   Chinese name is matched by a table and by answers kept").
-- **A price written "30万一个" reads two ways and is left empty.** It may
-  be 300000 each or 301000 pieces, so the price is not taken: the reminder
-  lists "30万一", and the price is worked out from the total when there is
-  one, else left empty ("A price written \"30万一个\" reads two ways and is
-  left empty").
+- **A number written "30万一个" reads two ways and is left empty.** It may
+  be 300000 each or 301000, so no cell takes it, the quantity, total and
+  fee as well as the price: the reminder lists "30万一", and the price is
+  worked out from the total when there is one, else left empty ("A number
+  written \"30万一个\" reads two ways and is left empty").
 - **A time said in another zone that the program knows is written in the
   ledger's zone, marked, not converted.** "按北京时间算，2026年11月20号下午3点……"
   (by Beijing time) is sent as 2026-11-20 15:00 Budapest time, its time
@@ -1361,15 +1361,18 @@ price said in the asset's own money (`flows/paid_apart.py`,
   number no cell used, it could move a time, a fee or another trade's
   number into the cell, and it took that number off the reminder that a
   trade may be missing.
-- **A price written "30万一个" reads two ways and is left empty.**
-  "30万一个" is 300000 each or 301000 pieces, and "十一个" 10 each or 11
-  pieces. In the price cell such words are not taken: their number is
-  listed in the reminder ("30万一"), and the price is left empty, or worked
-  out from the total when there is one ("……买了0.1个BTC，30万一个，一共30000
+- **A number written "30万一个" reads two ways and is left empty.**
+  "30万一个" is 300000 each or 301000, and as a price "十一个" is 10 each
+  or 11. A "一" or "1" right after 万, 千, 百 or 亿 with a counter right
+  after it ("30万一个", "30万1个", "两万一个", "三千一股", "30万一个BTC")
+  is taken in no cell: quantity, price, total and fee alike, its number
+  listed in the reminder ("30万一"). The price is left empty, or worked out
+  from the total when there is one ("……买了0.1个BTC，30万一个，一共30000
   USDT" (invented) gives 300000, marked "worked out by the program"). The
-  other cells (quantity, total, fee), and an answer to a question of the
-  Record page, still read "30万一个" as 301000. Why: the program does not
-  pick one reading for the user (2026-11-28).
+  Record page asks such an answer again, and a change said with it changes
+  nothing. As a quantity "十一个" is 11, and "一百一个" said for 101 is
+  asked again too. Why: the program does not pick one reading for the
+  user (2026-11-28, all cells 2026-11-29).
 - **A number written right before "一" is not cut.** In "65000一共6500
   USDT" and "70一股" the number reader takes "65000一" and "70一" as one
   number it cannot read, so the price the model copied (65000, 70) is
