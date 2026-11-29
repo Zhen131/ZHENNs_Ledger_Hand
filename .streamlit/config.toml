@@ -36,7 +36,7 @@ borderColor = "#eadfcd"
 showWidgetBorder = true
 # 链接用深一档的橙色，对应账本的 --ledger-accent-strong。
 linkColor = "#b96516"
-# 圆角取账本里最常见的 rounded-lg（8px）。
+# 圆角取 8px：账本里按钮和输入框多用 6px，卡片多用 12px，这里取中间。
 baseRadius = "0.5rem"
 # 字体只用电脑自带的，顺序同账本 body 的 font-family。
 font = "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif"

@@ -48,6 +48,8 @@ NAMES_WORDS = (
     "ledger and the ledger page; it is plain JSON you can open, change or delete, and "
     "deleting it forgets every answer."
 )
+# 标题下的一行说明，说这一页干什么（2026-11-29，产品负责人要求每页都有）。
+PAGE_ABOUT = "Choose the model, set its options and see where your data is kept."
 SCOPE = (
     "Changes made here last for this browser tab only. Opening the page again, or starting "
     "the program again, goes back to the environment variables and the defaults. Nothing is "
@@ -70,6 +72,7 @@ def rows(settings: ModelSettings | None) -> dict[str, list[str]]:
 def main() -> None:
     """这个函数画整个设置页。"""
     st.header("Settings")
+    st.caption(PAGE_ABOUT)
     st.caption(SCOPE)
     try:
         parts = session.parts()

@@ -173,7 +173,7 @@ def page_with(failure: str, data: Path) -> AppTest:
         ledger=FakeLedger(),
         ledger_kind=LedgerKind.DEMO,
     )
-    return page.run()
+    return page.run().switch_page("record_page.py").run()
 
 
 @pytest.mark.parametrize("failure", list(FAILURES))

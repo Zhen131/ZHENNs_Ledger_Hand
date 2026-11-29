@@ -29,9 +29,16 @@ from ledger_hand.ui import (
 from ledger_hand.ui.cloud_notice import RECORD_NOTICE_KEY
 from ledger_hand.wiring import AssemblyError
 
+# 标题下的一行说明，说这一页干什么（2026-11-29，产品负责人要求每页都有）。
+PAGE_ABOUT = (
+    "Type a few words or upload a screenshot. The program asks for what is missing. "
+    "You save the trades, then export them as a file."
+)
+
 
 def main() -> None:
     """这个函数画整个记账页。"""
+    st.caption(PAGE_ABOUT)
     try:
         parts = session.parts()
     except AssemblyError as error:

@@ -78,7 +78,7 @@ def open_with_vision(
         vision_model=vision_model,
         vision_check=check,
     )
-    return page.run()
+    return page.run().switch_page("record_page.py").run()
 
 
 def upload_box(page: AppTest) -> FileUploader:

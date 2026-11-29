@@ -21,7 +21,12 @@ from tests.ui.app_harness import APP_FILE, INPUT_KEY, PARTS_KEY, SAVE_KEY
 
 
 def bare_page() -> AppTest:
-    return AppTest.from_file(str(APP_FILE), default_timeout=30).run()
+    return (
+        AppTest.from_file(str(APP_FILE), default_timeout=30)
+        .run()
+        .switch_page("record_page.py")
+        .run()
+    )
 
 
 def test_the_page_builds_its_parts_with_the_wiring_module_and_opens_nothing(

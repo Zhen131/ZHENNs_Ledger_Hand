@@ -110,7 +110,7 @@ def parts_for(settings: ModelSettings, model: object, data: Path, local: NoLocal
 def opened(settings: ModelSettings, model: object, data: Path, local: NoLocalModel) -> AppTest:
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = parts_for(settings, model, data, local)
-    return page.run()
+    return page.run().switch_page("record_page.py").run()
 
 
 def notice(page: AppTest, key: str) -> list[str]:

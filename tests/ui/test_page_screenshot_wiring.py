@@ -28,7 +28,12 @@ KEY = "sk-invented-page-wiring-0123456789"
 def test_the_built_page_offers_the_upload_box_and_asks_nothing(
     bare_machine: Path, tmp_path: Path
 ) -> None:
-    page = AppTest.from_file(str(APP_FILE), default_timeout=30).run()
+    page = (
+        AppTest.from_file(str(APP_FILE), default_timeout=30)
+        .run()
+        .switch_page("record_page.py")
+        .run()
+    )
 
     assert not page.exception
     assert not page.error

@@ -41,6 +41,11 @@ NOTICE_KEY = "assistant_notice"
 INPUT_KEY = "assistant_chat_input"
 LOG_KEY = "assistant_chat_log"
 NEW_CHAT_KEY = "assistant_new_chat"
+# 标题下的一行说明，说这一页干什么（2026-11-29，产品负责人要求每页都有）。
+PAGE_ABOUT = (
+    "Chat with your ledger: record a trade, ask about your trades, change one or delete one. "
+    "The assistant only proposes. You confirm."
+)
 _EXAMPLE = (
     "Ask about your trades, record one, or change one; for example: What do I hold? / "
     "Bought 2 MSFT at 410 dollars each today at 15:30 on IBKR, fee 1 dollar"
@@ -77,6 +82,7 @@ def _draw_ledger_line(parts: Parts) -> None:
 
 def main() -> None:
     """这个函数画整个助手页。"""
+    st.caption(PAGE_ABOUT)
     try:
         kept = session.parts()
     except AssemblyError as error:

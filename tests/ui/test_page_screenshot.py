@@ -24,7 +24,7 @@ from ledger_hand.flows.screenshot import joined_passage
 from ledger_hand.ports import StorageErrorKind
 from ledger_hand.settings import ModelSettings
 from ledger_hand.storage.sqlite_store import SqliteStore
-from ledger_hand.ui import sayings, turns
+from ledger_hand.ui import record_page, sayings, turns
 from ledger_hand.ui.failure_words import STORAGE_FAILURES
 from ledger_hand.ui.screenshot_panel import CONTINUE_KEY, DROP_KEY, NOTE_KEY, READ_KEY
 from tests.fakes.memory_store import MemoryStore
@@ -331,8 +331,10 @@ def test_the_screenshot_area_draws_no_caption_and_no_error(tmp_path: Path) -> No
 
     page = fill(upload(page, PNG), note=NOTE).run()
 
-    # Only the two under the table: the first is the legend, the last the word beside Save.
-    first, last = (str(caption.value) for caption in page.caption)
+    # The line under the title comes first, then the two under the table: the legend and the
+    # word beside Save.
+    about, first, last = (str(caption.value) for caption in page.caption)
+    assert about == record_page.PAGE_ABOUT
     assert first.startswith("An amount marked * was worked out by the program")
     assert last == sayings.save_hint(None)
     assert not page.error

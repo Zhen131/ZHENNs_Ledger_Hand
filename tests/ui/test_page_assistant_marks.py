@@ -214,7 +214,7 @@ def test_a_refused_price_gap_stops_the_assistant_page_alone(
     model = RoutedModel()
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[BUILDER_KEY] = ScriptedBuilds(model)
-    page = page.run()
+    page = page.run().switch_page("record_page.py").run()
 
     assert list(page.error) == []
     assert [box.key for box in page.chat_input] == ["chat_input"]

@@ -54,7 +54,7 @@ def open_page(model: ModelPort, book: StoragePort) -> AppTest:
         clock=lambda: NOW,
         zone=ZONE,
     )
-    return page.run()
+    return page.run().switch_page("record_page.py").run()
 
 
 def send(page: AppTest, text: str) -> AppTest:

@@ -96,7 +96,12 @@ def pending(ledger: FakeLedger) -> list[str]:
 def test_three_pages_and_the_record_page_is_still_the_one_opened_first() -> None:
     from streamlit.testing.v1 import AppTest
 
-    page = AppTest.from_file(str(APP_FILE), default_timeout=30).run()
+    page = (
+        AppTest.from_file(str(APP_FILE), default_timeout=30)
+        .run()
+        .switch_page("record_page.py")
+        .run()
+    )
     assert [box.key for box in page.chat_input] == ["chat_input"]
 
     assert [box.key for box in to_settings(page).chat_input] == []

@@ -119,14 +119,14 @@ def open_with(
         settings=chosen,
         places=DataPlaces(data),
     )
-    return page.run()
+    return page.run().switch_page("record_page.py").run()
 
 
 def open_built(builds: Builds) -> AppTest:
     """The page, run once, building its parts with ``builds``."""
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[BUILDER_KEY] = builds
-    return page.run()
+    return page.run().switch_page("record_page.py").run()
 
 
 def to_settings(page: AppTest) -> AppTest:
