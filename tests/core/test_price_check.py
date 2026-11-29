@@ -1,10 +1,8 @@
-"""Tests of comparing a trade's price with the ledger's market price.
-
-The line of five times is checked from both sides, with the demo book's
-figures (BTC 64880 USDT: far at 12976 and below, and at 324400 and
-above); a market price of 0 or below is none; another money is never
-compared; and with the trade's money not known nothing stands in for it.
-All figures are invented.
+"""这个文件测一笔买卖的成交价，和账本里这个资产的市场价比一比，差得远不远。
+它存在是为了防「差几倍算远」那条线算偏，也防拿不同的钱硬比。
+线两边都测到：BTC 市场价 64880 USDT，成交价 12976 以下、324400 以上算远。
+市场价是 0 或负数当作没有，钱不同不比，不知道用哪种钱时也不拿别的钱顶替。
+所有数字都是编的。
 """
 
 from __future__ import annotations
@@ -21,6 +19,7 @@ FIVE = Decimal(5)
 
 
 def market(amount: str, money: str = "USDT", asset: str = "BTC") -> MarketPrice:
+    """这个函数造一条账本里的市场价：某个资产在某一天值多少钱（日期固定是 2026-11-24）。"""
     return MarketPrice(
         asset=asset,
         price=MoneyAmount(currency=money, amount=Decimal(amount)),
@@ -43,10 +42,17 @@ BTC = market("64880")
     ],
 )
 def test_the_line_of_five_times_counts_exactly_five(price: str, verdict: PriceVerdict) -> None:
+    """BTC 市场价 64880 USDT、差 5 倍算远时，刚好 5 倍算远，差一点点就算近。
+    成交价 12976 和 324400 是远，12977 和 324399 是近，950 是远，64880 是近。
+    """
     assert check_price(Decimal(price), "USDT", [BTC], FIVE).verdict is verdict
 
 
 def test_times_apart_are_shown_whole_from_ten_and_to_one_place_below() -> None:
+    """差 10 倍以上写成整数，不到 10 倍留一位小数。
+    成交价 950 对市场价 64880，差 68 倍，成交价更低。
+    成交价 20000、差 3 倍算远时，倍数是 3.2。
+    """
     lower = check_price(Decimal("950"), "USDT", [BTC], FIVE)
     near = check_price(Decimal("20000"), "USDT", [BTC], Decimal(3))
 
@@ -55,6 +61,7 @@ def test_times_apart_are_shown_whole_from_ten_and_to_one_place_below() -> None:
 
 
 def test_a_higher_price_says_so() -> None:
+    """成交价 324400 比市场价 64880 高时，说明是更高，倍数是 5.0。"""
     check = check_price(Decimal("324400"), "USDT", [BTC], FIVE)
 
     assert (check.times, check.higher) == (Decimal("5.0"), True)
@@ -62,6 +69,7 @@ def test_a_higher_price_says_so() -> None:
 
 @pytest.mark.parametrize("amount", ["0", "-3"])
 def test_a_market_price_of_zero_or_below_is_no_market_price(amount: str) -> None:
+    """市场价是 0 或 -3 时，当作账本没有市场价，不算倍数。"""
     check = check_price(Decimal("950"), "USDT", [market(amount)], FIVE)
 
     assert check.verdict is PriceVerdict.NO_MARKET_PRICE
@@ -69,10 +77,14 @@ def test_a_market_price_of_zero_or_below_is_no_market_price(amount: str) -> None
 
 
 def test_no_market_price_is_not_compared() -> None:
+    """账本一条市场价也没有时，结果是没有市场价，不比。"""
     assert check_price(Decimal("5"), "USDT", [], FIVE).verdict is PriceVerdict.NO_MARKET_PRICE
 
 
 def test_a_market_price_in_another_money_is_never_compared() -> None:
+    """成交价用 USDT、市场价用 USD 时，不比也不换算，结果是钱不同。
+    没拿来比的那条 USD 市场价还留在结果里，倍数是空的。
+    """
     check = check_price(Decimal("2600"), "USDT", [market("2700", "USD", "ETH")], FIVE)
 
     assert check.verdict is PriceVerdict.OTHER_MONEY
@@ -81,6 +93,9 @@ def test_a_market_price_in_another_money_is_never_compared() -> None:
 
 
 def test_of_two_market_prices_the_one_in_the_trades_money_is_compared() -> None:
+    """有 USD 和 USDT 两条市场价时，只拿和成交价同一种钱（USDT）的那条比。
+    成交价 950 对 64880，算远，用的是 BTC 那一条。
+    """
     both = [market("9999999", "USD"), BTC]
 
     check = check_price(Decimal("950"), "USDT", both, FIVE)
@@ -90,6 +105,9 @@ def test_of_two_market_prices_the_one_in_the_trades_money_is_compared() -> None:
 
 
 def test_with_the_money_not_known_nothing_stands_in_for_it() -> None:
+    """不知道成交价用哪种钱时，即使账本有 USDT 和 USD 的市场价，也不拿来顶替。
+    结果是不知道用哪种钱，也没有市场价。
+    """
     check = check_price(Decimal("950"), None, [BTC, market("64000", "USD")], FIVE)
 
     assert check.verdict is PriceVerdict.NO_MONEY
@@ -97,6 +115,7 @@ def test_with_the_money_not_known_nothing_stands_in_for_it() -> None:
 
 
 def test_a_ledger_not_asked_carries_its_sentence() -> None:
+    """账本问不到市场价时，结果带着账本说的那句话，并且算没比过。"""
     check = not_asked(Decimal("950"), "USDT", "The ledger did not answer.")
 
     assert check.verdict is PriceVerdict.NOT_ASKED
@@ -106,5 +125,8 @@ def test_a_ledger_not_asked_carries_its_sentence() -> None:
 
 @pytest.mark.parametrize(("price", "gap"), [("0", "5"), ("950", "1"), ("950", "0.5")])
 def test_a_price_not_above_zero_or_a_gap_not_above_one_is_refused(price: str, gap: str) -> None:
+    """成交价 0、或差几倍算远的那个数是 1 和 0.5 时，都抛错。
+    前一种是成交价不大于 0，后两种是倍数不大于 1。
+    """
     with pytest.raises(ValueError):
         check_price(Decimal(price), "USDT", [BTC], Decimal(gap))

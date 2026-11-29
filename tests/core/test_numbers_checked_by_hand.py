@@ -1,14 +1,10 @@
-"""Texts tried by hand against the reading of numbers, kept as fixed cases.
-
-Most of them have a multiplier or a smaller unit somewhere in or next to the
-unit word, written in every way that might get the bare number handed back as
-if it were recognised: glued on, set apart, in the plural, in another
-alphabet, in letters that only look like ordinary ones. The plain texts they
-were compared with are kept as well. One rule covers them all: a text is read
-to exactly the value and the unit written down in this file, or it is not
-recognised.
-
-Every amount here is invented.
+"""这个文件测一批手工逐条核过的文字，读成数时的结果，当作固定的例子留着。
+多数文字在单位词里或旁边带着乘数（k、w、万）或更小的单位，写法五花八门。
+有紧贴的、隔开的、复数的、别的字母表的，还有长得像普通字母的字。
+和它们对照的普通写法也留着。
+它存在是为了防出错的写法被当成读准，把没有乘数的裸数交回去。
+一条规矩管所有例子：读出的值和单位和这里写的一模一样，否则就是不读。
+所有数额都是编的。
 """
 
 from __future__ import annotations
@@ -29,7 +25,9 @@ from ledger_hand.core.numbers import (
 
 
 def in_another_form(text: str, capital_a: str, small_a: str) -> str:
-    """``text`` with its ordinary letters replaced by those of an alphabet listed in order."""
+    """这个函数把 `text` 里的普通英文字母，换成另一种字母表里对应的字母。
+    `capital_a` 和 `small_a` 是那个字母表里的大写 A 和小写 a，其余字母按顺序排在后面。
+    """
     return "".join(
         chr(ord(capital_a) + ord(letter) - ord("A"))
         if "A" <= letter <= "Z"
@@ -41,16 +39,19 @@ def in_another_form(text: str, capital_a: str, small_a: str) -> str:
 
 
 def bold(text: str) -> str:
+    """这个函数把 `text` 里的英文字母换成数学用的粗体字母。"""
     return in_another_form(text, "\N{MATHEMATICAL BOLD CAPITAL A}", "\N{MATHEMATICAL BOLD SMALL A}")
 
 
 def sans_serif(text: str) -> str:
+    """这个函数把 `text` 里的英文字母换成数学用的无衬线字母。"""
     return in_another_form(
         text, "\N{MATHEMATICAL SANS-SERIF CAPITAL A}", "\N{MATHEMATICAL SANS-SERIF SMALL A}"
     )
 
 
 def monospace(text: str) -> str:
+    """这个函数把 `text` 里的英文字母换成数学用的等宽字母。"""
     return in_another_form(
         text, "\N{MATHEMATICAL MONOSPACE CAPITAL A}", "\N{MATHEMATICAL MONOSPACE SMALL A}"
     )
@@ -67,11 +68,11 @@ RAISED_LETTERS = {
 
 
 def raised(text: str) -> str:
-    """``text`` in the small letters written above the line."""
+    """这个函数把 `text` 里的字母换成写在行上方的小字母（`text` 只能含 U、s、D、T、u、k）。"""
     return "".join(RAISED_LETTERS[letter] for letter in text)
 
 
-# Text, value, unit. Each value was compared by hand with what the text says.
+# 每条是：文字、读出的值、单位。每个值都手工对照过文字的意思。
 READ_TO_EXACTLY_THIS = [
     ("3w刀", "30000", "刀"),
     ("94.900", "94.900", None),
@@ -1076,7 +1077,7 @@ NEVER_RECOGNISED = [
     "5£",
     "5 ¥",
     "5¥",
-    # A known name with one letter in a form of its own among ordinary ones.
+    # 一个认得的名字里，有一个字母换成了自成一体的别种写法。
     "5 \N{FEMININE ORDINAL INDICATOR}DA",
     "5 \N{FEMININE ORDINAL INDICATOR}",
     "5\N{FEMININE ORDINAL INDICATOR}",
@@ -1104,7 +1105,7 @@ NEVER_RECOGNISED = [
 
 F978 = "\N{CJK COMPATIBILITY IDEOGRAPH-F978}"
 
-# Words a caller allows for one call, a text, and what the text is then read as.
+# 每条是：调用方这一次允许的单位词、一段文字、这段文字读成什么。
 READ_WITH_WORDS_FROM_THE_CALLER: list[tuple[tuple[str, ...], str, Reading]] = [
     (("BONK",), "500 BONK", Recognised(Decimal("500"), "BONK")),
     (("BONK",), "500 bonk", Recognised(Decimal("500"), "bonk")),
@@ -1134,20 +1135,21 @@ READ_WITH_WORDS_FROM_THE_CALLER: list[tuple[tuple[str, ...], str, Reading]] = [
     (("kBONK",), "5kBONK", Recognised(Decimal("5"), "kBONK")),
     (("kBONK",), "5 BONK", Unsure(Doubt.UNKNOWN_UNIT)),
     (("kBONK", "BONK"), "5kBONK", Unsure(Doubt.UNCLEAR_MULTIPLIER)),
-    # A multiplier letter of this program is not taken from the caller: "5k"
-    # is five thousand with or without it, and "5 k" is five of nothing known.
+    # 这个程序自己的乘数字母不听调用方的。
+    # 有没有允许它，「5k」都是五千。
+    # 「5 k」都是五个不认得的东西。
     (("k",), "5 k", Unsure(Doubt.UNKNOWN_UNIT)),
     (("k",), "5 k BTC", Unsure(Doubt.UNKNOWN_UNIT)),
     (("k",), "5k", Recognised(Decimal("5000"))),
     (("k",), "5 kBTC", Unsure(Doubt.UNKNOWN_UNIT)),
     (("w",), "5 w", Unsure(Doubt.UNKNOWN_UNIT)),
     (("w",), "5w", Recognised(Decimal("50000"))),
-    # Other words that change a number are the caller's to answer for.
+    # 别的会改变数的词，由调用方自己负责。
     (("thousand",), "5 thousand", Recognised(Decimal("5"), "thousand")),
     (("sats",), "5 sats", Recognised(Decimal("5"), "sats")),
     (("ks",), "5ks", Recognised(Decimal("5"), "ks")),
     (("sats", "ks"), "5 ksats", Unsure(Doubt.UNKNOWN_UNIT)),
-    # A number character is read as part of the number, or makes the text no number.
+    # 表示数的字，要么读成数的一部分，要么让整段不是数。
     (("万",), "5个万", NotANumber()),
     (("千",), "5 个千", NotANumber()),
     (("万",), "5 万", Recognised(Decimal("50000"))),
@@ -1157,7 +1159,7 @@ READ_WITH_WORDS_FROM_THE_CALLER: list[tuple[tuple[str, ...], str, Reading]] = [
     ((F978,), f"5 {F978}", NotANumber()),
 ]
 
-# Characters that say a number, each tried in a dozen places around a number.
+# 表示数的字，每个都放进数周围的十二个位置试一遍。
 NUMBER_CHARACTERS_TRIED = (
     "兆京垓秭穰沟涧正载极溝澗載極"
     "壹贰貳叁參叄参肆伍陆陸柒捌玖拾佰仟陌阡"
@@ -1183,6 +1185,10 @@ PLACES_TRIED = [
 def test_checked_text_that_names_one_number_is_read_to_exactly_that_number(
     text: str, value: str, unit: str | None
 ) -> None:
+    """每一条手工核过的文字，读出的值和单位都和表里写的一模一样。
+    例如「两万三」读出 23000，「3w刀」读出 30000、单位「刀」。
+    只有表里标出的四条（如「94.900」）带「小数点可能是千分位」的提醒，别的都不带。
+    """
     reading = read_number(text)
 
     assert isinstance(reading, Recognised)
@@ -1194,11 +1200,17 @@ def test_checked_text_that_names_one_number_is_read_to_exactly_that_number(
 
 @pytest.mark.parametrize("text", NEVER_RECOGNISED)
 def test_checked_text_that_does_not_is_not_recognised(text: str) -> None:
+    """手工核过、不该读准的文字，都不能读成读准的数。
+    例如「半个」「5 k BTC」「5k-BTC」「5 £」，它们可以是定不下，也可以不是数。
+    """
     assert not isinstance(read_number(text), Recognised)
 
 
 @pytest.mark.parametrize("character", NUMBER_CHARACTERS_TRIED)
 def test_number_character_tried_as_a_unit_is_not_recognised_in_any_place(character: str) -> None:
+    """每个表示数的生僻字（如「兆」「壹」「兩」），放在数周围的十二个位置，都不读成读准的数。
+    位置有「3兆」「三兆」「$3兆」「3万兆」「3 USDT兆」等。
+    """
     recognised = [
         place.format(character)
         for place in PLACES_TRIED
@@ -1212,10 +1224,17 @@ def test_number_character_tried_as_a_unit_is_not_recognised_in_any_place(charact
 def test_checked_text_with_words_from_the_caller_is_read_to_exactly_this(
     allowed: tuple[str, ...], text: str, reading: Reading
 ) -> None:
+    """调用方允许了一些单位词时，每条文字读成表里写的结果。
+    结果有读准（带原样写的单位）、定不下（原因不同）、不是数三种。
+    例如允许「BONK」时，「5k BONK」是 5000 BONK，「500 BONKs」是单位不认得。
+    """
     assert read_number(text, extra_units=allowed) == reading
 
 
 def test_no_checked_text_is_listed_twice() -> None:
+    """读准的表和不读的表里，同一段文字不重复出现。
+    那 51 个表示数的字也没有重复。
+    """
     texts = [text for text, _, _ in READ_TO_EXACTLY_THIS] + NEVER_RECOGNISED
 
     assert len(texts) == len(set(texts))
