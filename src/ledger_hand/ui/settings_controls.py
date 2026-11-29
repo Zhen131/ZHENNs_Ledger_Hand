@@ -161,6 +161,7 @@ def thinking(settings: ModelSettings) -> None:
         help=help_text(Variable.THINK),
         on_change=changed_control,
         args=(Variable.THINK, _thinking_text),
+        wrap=True,
     )
 
 

@@ -33,6 +33,8 @@ from ledger_hand.ui.settings_form import SERVICE_KEY, draft_key
 CARD_KEY = "settings_model_card"
 PLUG_KEY = "settings_plug"
 PROBLEM_KEY = "settings_service_problem"
+# DeepSeek 还用不了时，那个灰着的模型框的 key；和别的云服务的模型框分开。
+DEEPSEEK_DRAFT_KEY = "draft_deepseek_name"
 # 本机模型的选项：docs/choosing-a-model.md 在 2026-11-27 比较过的本机模型，默认的排第一。
 LOCAL_MODELS = (
     DEFAULT_MODEL,
@@ -67,6 +69,7 @@ def draw(settings: ModelSettings) -> None:
             help=help_text(Variable.PLUG),
             on_change=settings_form.pick_service,
             width="stretch",
+            wrap=True,
         )
         if wanted is not None:
             _not_usable(settings, wanted)
@@ -143,7 +146,7 @@ def _not_usable(settings: ModelSettings, wanted: Plug) -> None:
     if wanted is Plug.CLOUD:
         _cloud_draft()
     elif wanted is Plug.DEEPSEEK:
-        st.selectbox("Model", DEEPSEEK_MODELS, disabled=True, key=draft_key(Variable.NAME))
+        st.selectbox("Model", DEEPSEEK_MODELS, disabled=True, key=DEEPSEEK_DRAFT_KEY)
 
 
 def _why_not(settings: ModelSettings, wanted: Plug) -> str:
