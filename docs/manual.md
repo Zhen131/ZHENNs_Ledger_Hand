@@ -392,7 +392,7 @@ the most used first. Every control takes effect as soon as it is moved:
 there is no Apply button. What happened is said in one line at the top,
 with each setting's plain name ("Applied: Temperature is now 0.3."); a
 change that is refused names the setting and its rule, changes nothing, and
-the control goes back to the value in use. "Reset", at the top right, drops
+the control goes back to the value in use. "Reset all", at the top right, drops
 every change made on the page and goes back to the environment variables
 and the defaults the program started with.
 
@@ -2264,7 +2264,7 @@ only whether each is set. With the key set before the program starts,
 DeepSeek can also be chosen on the settings page, for the browser tab only:
 press DeepSeek in the Model card. Without the key, the card says so and the
 model on this machine keeps answering. Pressing This machine (Ollama), or
-Reset, goes back to the model on this machine.
+Reset all, goes back to the model on this machine.
 
 What is sent with each call: the model's name, the messages, `temperature`,
 `top_p`, `max_tokens` (the longest reply) and `"thinking": {"type":

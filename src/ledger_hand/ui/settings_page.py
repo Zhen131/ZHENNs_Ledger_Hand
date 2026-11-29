@@ -1,6 +1,6 @@
 """这个文件是设置页 Settings：从上到下六个区，主次分明，点一下就生效。
 
-1. 页头：标题、一行说明、「改动立刻生效，只管这个标签页」，右边「Reset」按钮。
+1. 页头：标题、一行说明、「改动立刻生效，只管这个标签页」，右边「Reset all」按钮。
    每次操作后的那句话（成功、没变、被拒）也显示在这里。
 2. Model 主卡：谁在回答、换服务、和所选服务有关的设置（``settings_model_card``）。
 3. Screenshots 卡，4. Fine tuning 折叠区（``settings_tuning``）。
@@ -110,7 +110,7 @@ def _head(*, usable: bool) -> None:
     if usable:
         with button:
             st.button(
-                "Reset",
+                "Reset all",
                 key=settings_form.RESET_KEY,
                 icon=":material/restart_alt:",
                 help="Undo every change made on this page: back to the environment "

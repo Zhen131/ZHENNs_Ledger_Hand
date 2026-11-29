@@ -40,6 +40,17 @@ STYLE = """
   color: #a54135;
 }
 .st-key-settings_service_problem p { color: #a54135; }
+.st-key-settings_table table { table-layout: fixed; width: 100%; }
+.st-key-settings_table th,
+.st-key-settings_table td,
+.st-key-settings_table td * {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: top;
+}
+.st-key-settings_table td:first-child,
+.st-key-settings_table td:first-child * { word-break: break-all; }
 .st-key-settings_fine_tuning details,
 .st-key-settings_page > div > details { background: #fffdf8; }
 </style>
