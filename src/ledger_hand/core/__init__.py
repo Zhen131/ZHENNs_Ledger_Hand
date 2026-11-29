@@ -1,12 +1,10 @@
-"""Core rules: what a trade is and what makes one valid.
+"""这个文件夹管核心规矩：一笔买卖长什么样、怎样才算一笔合格的买卖。
 
-Everything in here is pure computation over values handed in by the caller.
+这里只做计算，用到的值都由调用方传进来。
 
-The core never touches the network, the file system, a database or a user
-interface. It imports only a short list of standard-library modules and other
-core modules: no third-party code, no other part of this package. It never
-reads the clock or the machine's time zone; the caller passes the current
-moment and the zone in as arguments.
+这里不碰网络、文件、数据库和界面，只引用少数标准库和本文件夹里的其他文件。
+不引用第三方代码，也不引用这个包的其他部分。
+这里不读时钟和本机时区，当前时刻和时区都由调用方传进来。
 
-The layering check enforces all of this every time the checks run.
+分层检查每次跑检查时都会核对这几条。
 """

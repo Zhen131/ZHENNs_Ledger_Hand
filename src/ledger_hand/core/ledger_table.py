@@ -1,80 +1,17 @@
-"""The asset table made from the ledger's own list of assets, and the names of its assets.
+"""这个文件管一件事：用账本自己的资产清单做资产表，并列出每个资产的各种叫法。
 
-The assistant records into the ledger, so what may be traded and which money
-a trade may be priced in come from the ledger's list (``list_assets``), not
-from the coin table built into this program. ``table_of`` makes an
-``AssetTable`` of that list; ``names_of`` gives every name an asset of the
-list goes by, for finding the assets a question names. Both are worked out
-here, once, so that recording, asking and changing a trade recognise an
-asset the same way.
+助手往账本里记。所以什么能买卖、买卖用哪种钱定价，都取自账本的清单（``list_assets``），
+不取内置的币表。``table_of`` 用清单做出 ``AssetTable``。
+``names_of`` 给出清单里每个资产的所有叫法，用来找一句话里说到的资产。
+这两样只在这里算一次，记录、追问、修改买卖才会用同一种办法认资产。
 
-The names (``AssetNames``):
+钱的说法（``SPOKEN_MONEYS``）只在这里写一遍，别处都从这里取。
+记录和修改买卖，通过 ``table_of`` 做的表读它。
+问现金的追问，通过 money_asks.py 和 cash_words.py 读它。
+stock_names.py 读 ``MONEY_WORDS`` 和 ``VAGUE_MONEY_WORDS``，把名字像钱的资产挡在外面。
+有两份清单不在这里：``coins.USDT_WORDS``，和 spoken_text.py 里整理口语认识的单位。
 
-- an asset goes by its code and its name, letter case aside;
-- a coin of the built-in coin table lends its other names ("比特币",
-  "大饼" for BTC) only to an asset of the ledger with the same code: with no
-  BTC in the ledger, "比特币" names nothing;
-- the built-in names of the coins the ledger lacks are kept apart, to cover
-  only (``shields``): a longer name such as "比特币现金" still hides the
-  shorter "比特币" inside it, and recording says such a coin is not in the
-  ledger instead of asking which coin was meant.
-
-The table (``table_of``):
-
-- the money: every asset of the kind "cash", and every asset the ledger
-  prices trades in; those the ledger prices trades in are the money a
-  trade may be priced in. Each goes by its code, its name and the
-  words of ``MONEY_WORDS`` that point to its code;
-- the vague words for money (``VAGUE_MONEY_WORDS``) name no one money:
-  the table reads each as vague, whatever money the ledger has;
-- a word of ``MONEY_WORDS`` whose money the ledger lacks is kept apart,
-  with that money's code, so that the trade is told as one in a money
-  the ledger does not have yet;
-- every word of the two lists is handed to the number reader as a unit
-  it may read ("60000欧元", "30 bucks");
-- the assets traded: every other asset, by its names as above;
-- an asset the ledger lacks cannot be recorded: the user adds it there
-  first (``UnknownAssets.REFUSE``);
-- with a stock in the ledger, "股", "share" and "shares" may stand after a
-  number as its unit;
-- each asset traded keeps its kind ("stock", "crypto"), so that the words
-  said to the user call a share a share and a coin a coin;
-- each asset traded keeps the money the ledger says it is itself priced in
-  (``priceCurrencyCode``, KO in USD), when the ledger says one, so that a
-  trade paid in another money can be told (2026-11-26).
-
-An asset that cannot go into the table is left out of it, and the rest are
-kept: a code that cannot be written as a ledger symbol (such as "BRK.B"),
-and an asset one of whose names is also a word for money (a stock whose code
-is "U"). Such an asset cannot be recorded by the assistant.
-
-The ledger lets a coin and a stock share one code. Neither of two such
-assets goes into the table, so that none is picked for the user; which
-two they are is kept (``same_codes``, ``SameCode``), and whatever said
-names that code is neither recorded nor looked up: the program names both
-and asks nothing of the ledger. (Decided on 2026-11-25.)
-
-``table_of`` gives ``None`` when the ledger prices trades in no money at
-all: nothing could be recorded then.
-
-This module reads no clock and asks nothing of the ledger: the list is
-handed in.
-
-The assistant's words for money (``SPOKEN_MONEYS``) are written here once.
-Recording and changing a trade read them through the ``AssetTable`` that
-``table_of`` makes; the question about cash takes them through
-``SPOKEN_MONEYS`` (``core/money_asks.py``) and ``words_naming``
-(``core/cash_words.py``); ``core/stock_names.py`` reads ``MONEY_WORDS``
-and ``VAGUE_MONEY_WORDS`` to keep out an asset named like a money.
-
-Two lists are not from here: the Record page's words that all mean USDT
-(``core/coins.USDT_WORDS``), and the units the tidying of spoken words
-knows (``core/spoken_text.py``, "美金", "美元", "刀" among them).
-
-Names defined here: ``MONEY_WORDS``, ``VAGUE_MONEY_WORDS``,
-``VAGUE_MONEY_CODES``, ``SPOKEN_MONEYS``, ``words_naming``, ``SHARE_UNITS``,
-``AssetNames``, ``SameCode``, ``same_codes``, ``same_code_words``,
-``names_of`` and ``table_of``.
+这个文件不读时钟，也不问账本，清单是传进来的。
 """
 
 from __future__ import annotations
@@ -90,68 +27,64 @@ from ledger_hand.core.ledger_records import Asset, AssetKind, Pricing
 _USDT = "USDT"
 _USD = "USD"
 
-# The words that name exactly one money, each with that money's code. A
-# word names its money only when the ledger's list has it; otherwise it is
-# a word for a money the ledger lacks, and a trade priced in it is not sent.
-# To take another word, add a line. (Settled on 2026-11-25.)
+# 只指一种钱的词，每个词配上那种钱的代码。
+# 账本清单里有这种钱，词才指它。没有的话，它就是账本里还没有的钱的词。
+# 用这种钱定价的买卖不发出去。想多认一个词，加一行就行。（2026-11-25 定。）
 MONEY_WORDS: tuple[tuple[str, str], ...] = (
-    # Traders write "U" for USDT ("100U").
+    # 交易的人写 "U" 指 USDT（"100U"）。
     ("U", _USDT),
     ("USDT", _USDT),
-    # The name of the company behind USDT, in English and in Chinese.
+    # USDT 背后那家公司的名字，英文和中文。
     ("Tether", _USDT),
     ("泰达币", _USDT),
-    # "dollar(s)" and "美元" name the US dollar itself, never USDT.
+    # "dollar(s)" 和 "美元" 指美元本身，从不指 USDT。
     ("USD", _USD),
     ("dollar", _USD),
     ("dollars", _USD),
     ("美元", _USD),
-    # The euro. "欧" is how the product owner says it ("0.46 欧"); it is a
-    # word of its own, so a platform such as "欧易" never reads as a euro.
+    # 欧元。"欧" 是产品负责人的说法（"0.46 欧"）。它自己是一个词，
+    # 所以 "欧易" 这样的平台名不会被读成欧元。
     ("EUR", "EUR"),
     ("euro", "EUR"),
     ("euros", "EUR"),
     ("€", "EUR"),
     ("欧元", "EUR"),
     ("欧", "EUR"),
-    # The Chinese yuan. "块", "元" and "¥" are left out: each is also said
-    # of other moneys (the US dollar, the Hong Kong dollar, the yen).
+    # 人民币。"块"、"元"、"¥" 不收：它们也用来说别的钱（美元、港元、日元）。
     ("CNY", "CNY"),
     ("RMB", "CNY"),
     ("人民币", "CNY"),
-    # The Hungarian forint, since the product owner lives in Hungary.
+    # 匈牙利福林，因为产品负责人住在匈牙利。
     ("HUF", "HUF"),
     ("forint", "HUF"),
     ("forints", "HUF"),
     ("福林", "HUF"),
 )
 
-# The vague words for money: each may mean USDT or the US dollar, and is
-# never read as either by itself. Which is meant follows the money the same
-# trade names outright, then the money of the asset's last trade in the
-# ledger (marked as a guess); otherwise the user is asked.
-# (The product owner's rule of 2026-11-25.)
+# 含糊的钱的词：每个都可能指 USDT 或美元，自己从不被读成其中一个。
+# 指哪个，先看同一笔买卖里明说的钱。
+# 再看这个资产在账本里最近一笔用的钱（标成猜的）。都没有就问用户。
+# （2026-11-25 产品负责人定。）
 VAGUE_MONEY_WORDS: tuple[str, ...] = (
-    # Named as vague in the product owner's rule.
+    # 产品负责人的规矩里点名的含糊词。
     "美金",
-    # Spoken Chinese uses "刀" and "美刀" for the dollar and for USDT alike.
+    # 说中文时，"刀" 和 "美刀" 指美元，也指 USDT。
     "刀",
     "美刀",
-    # Traders write "$" for USDT as often as for the dollar.
+    # 交易的人写 "$"，指 USDT 和指美元一样常见。
     "$",
-    # Spoken English, as vague as "刀".
+    # 说英文，和 "刀" 一样含糊。
     "buck",
     "bucks",
 )
 
-# The two moneys a vague word may mean.
+# 含糊的词可能指的两种钱。
 VAGUE_MONEY_CODES = frozenset({_USDT, _USD})
 
-# Every word for money with the codes it may name, in the order of the two
-# lists above: a word of ``MONEY_WORDS`` its one code, a vague word both USDT
-# and the US dollar. Recording, the question about cash (``cash_words``) and
-# a money asked about (``money_asks``) all take their words from here, so
-# none of them knows a word the others do not. (2026-11-28.)
+# 所有钱的说法，配上它们可能指的代码，顺序同上面两份清单。
+# ``MONEY_WORDS`` 里的词配它的一个代码，含糊的词配 USDT 和美元两个。
+# 记录、问现金的追问（``cash_words``）、问到某种钱（``money_asks``）都从这里取词。
+# 这样谁也不会认识别人不认识的词。（2026-11-28 定。）
 SPOKEN_MONEYS: tuple[tuple[str, frozenset[str]], ...] = (
     *((word, frozenset({code})) for word, code in MONEY_WORDS),
     *((word, VAGUE_MONEY_CODES) for word in VAGUE_MONEY_WORDS),
@@ -159,26 +92,33 @@ SPOKEN_MONEYS: tuple[tuple[str, frozenset[str]], ...] = (
 
 
 def words_naming(codes: frozenset[str]) -> tuple[str, ...]:
-    """Every word for money that names none but ``codes``, in the order of ``SPOKEN_MONEYS``.
+    """这个函数给出只指 ``codes`` 里的钱的所有说法，顺序同 ``SPOKEN_MONEYS``。
 
-    For example, USDT and USD give "U", "USDT", "美元" and the vague words
-    ("美金", "刀"), but not "欧元"; USD alone gives "USD", "dollar",
-    "dollars" and "美元", not "美金", which may mean USDT.
+    举例：codes 是 USDT 和 USD，答 "U"、"USDT"、"美元" 和含糊的词（"美金"、"刀"），
+    不含 "欧元"。
+    举例：codes 只有 USD，答 "USD"、"dollar"、"dollars"、"美元"，
+    不含 "美金"，因为它可能指 USDT。
     """
     return tuple(word for word, named in SPOKEN_MONEYS if named <= codes)
 
 
-# The words that may stand after a number of shares, read with a stock in the ledger.
+# 读到账本里有股票时，数字后面可以跟的、表示股数的词。
 SHARE_UNITS = ("股", "share", "shares")
 
 
 @dataclass(frozen=True)
 class AssetNames:
-    """Every name of the built-in coins and of the ledger's assets, each to its code.
+    """内置币和账本资产的所有叫法，每个叫法配上它的代码。
 
-    ``built_in`` holds each built-in coin's symbol, name and other names,
-    in the coin table's order; ``ledger`` each asset's code and name, in the
-    ledger's order; ``codes`` the ledger's codes.
+    ``built_in`` 是每个内置币的符号、全名和别名，顺序同币表。
+    ``ledger`` 是每个资产的代码和名字，顺序同账本。``codes`` 是账本的所有代码。
+
+    规矩：资产用代码和名字叫，不分大小写。
+    内置币的别名（"比特币"、"大饼"）只借给账本里代码相同的资产。
+    账本里没有 BTC，"比特币" 就什么也不指。
+    账本没有的内置币，名字单独收着，只用来遮盖（``shields``）。
+    "比特币现金" 这样更长的名字，仍会遮住里面更短的 "比特币"。
+    这样记录时会说这个币不在账本里，而不是问用户指的是哪个币。
     """
 
     built_in: tuple[tuple[str, str], ...]
@@ -186,25 +126,24 @@ class AssetNames:
     codes: frozenset[str]
 
     def sayings(self) -> tuple[tuple[str, str], ...]:
-        """The names the ledger's assets go by: the built-in ones for its codes, then its own."""
+        """这个方法给出账本资产的叫法：账本有的代码借来内置的叫法，再加账本自己的。"""
         lent = tuple(pair for pair in self.built_in if pair[1] in self.codes)
         return (*lent, *self.ledger)
 
     def shields(self) -> tuple[tuple[str, str], ...]:
-        """The built-in names of the coins the ledger lacks: to cover with, never an asset."""
+        """这个方法给出账本没有的内置币的名字：只用来遮盖，从不当资产。"""
         return tuple(pair for pair in self.built_in if pair[1] not in self.codes)
 
     def in_lookup_order(self) -> tuple[tuple[str, str], ...]:
-        """Every name: the built-in ones in the coin table's order, then the ledger's own.
+        """这个方法给出所有叫法：先内置币的，按币表的顺序，再账本自己的。
 
-        A later pair wins where two claim one name, so the ledger's own
-        names win over the coin table's.
+        两个叫法抢同一个名字时，后面的赢，所以账本自己的叫法压过币表的。
         """
         return (*self.built_in, *self.ledger)
 
 
 def names_of(assets: Sequence[Asset]) -> AssetNames:
-    """The names of the built-in coins and of the ``assets`` the ledger listed."""
+    """这个函数给出内置币和账本列出的 ``assets`` 的所有叫法。"""
     built_in = tuple(
         (form, coin.symbol)
         for coin in BUILT_IN_COINS
@@ -218,14 +157,14 @@ def names_of(assets: Sequence[Asset]) -> AssetNames:
 
 @dataclass(frozen=True)
 class SameCode:
-    """Two or more assets of the ledger that share one code, in the ledger's order."""
+    """账本里共用一个代码的两个或更多资产，顺序同账本。"""
 
     code: str
     assets: tuple[Asset, ...]
 
 
 def same_codes(assets: Sequence[Asset]) -> tuple[SameCode, ...]:
-    """Every code more than one of ``assets`` goes by, with those assets; in code order."""
+    """这个函数给出不止一个资产共用的每个代码，连同这些资产，按代码排序。"""
     by_code: dict[str, list[Asset]] = {}
     for asset in assets:
         by_code.setdefault(asset.code, []).append(asset)
@@ -237,7 +176,7 @@ def same_codes(assets: Sequence[Asset]) -> tuple[SameCode, ...]:
 
 
 def same_code_words(same: SameCode) -> str:
-    """The program's words for a code two assets share: both named, and nothing picked."""
+    """这个函数给出两个资产共用一个代码时程序说的话：两个都点名，不替用户选。"""
     named = " and ".join(f"{asset.name} ({asset.kind.value})" for asset in same.assets)
     return (
         f"The ledger has more than one asset with the code {same.code}: {named}. "
@@ -247,7 +186,19 @@ def same_code_words(same: SameCode) -> str:
 
 
 def table_of(assets: Sequence[Asset]) -> AssetTable | None:
-    """The asset table the ledger's ``assets`` make; ``None`` when none of them prices trades."""
+    """这个函数用账本的 ``assets`` 做资产表；清单里没有一个能定价的钱，就返回 ``None``。
+
+    表是这样做的：
+    - 钱：种类为 "cash" 的资产，加上账本能用来给买卖定价的资产。
+      各用代码、名字和 ``MONEY_WORDS`` 里指它代码的词来叫。
+    - 含糊的词（``VAGUE_MONEY_WORDS``）不指任何一种钱，不管账本有什么钱都读成含糊。
+    - ``MONEY_WORDS`` 里账本没有那种钱的词，连同代码单收着。
+      这笔买卖就说成用账本里还没有的钱。
+    - 买卖的资产：其余所有资产。账本没有的资产记不了，用户要先去那里加。
+    - 账本有股票时，"股"、"share"、"shares" 可以跟在数字后面当单位。
+    - 每个资产带种类（"stock"、"crypto"），和账本说的它自己用哪种钱定价。
+      比如 KO 用 USD（2026-11-26）。这样才认得出用别种钱付的买卖。
+    """
     names = names_of(assets)
     moneys = _moneys(assets)
     if not any(money.use is MoneyUse.CAN_PRICE for money in moneys):
@@ -256,8 +207,13 @@ def table_of(assets: Sequence[Asset]) -> AssetTable | None:
     absent = _absent(moneys)
     taken = {key for money in moneys for key in money.spoken_keys()} | set(USDT_WORDS)
     taken |= vague | {key for key, _ in absent}
+    # 币和股票共用一个代码时，两个都不进表，免得替用户选一个。哪两个另外记在 same_codes。
+    # 一句话里说到这个代码，既不记也不查：程序把两个都点名，不问账本。（2026-11-25 定。）
     shared = {same.code for same in same_codes(assets)}
     coins: list[Coin] = []
+    # 放不进表的资产被剔掉，其余照留。放不进的有两种：
+    # 代码写不成账本符号（如 "BRK.B"），或者名字同时是钱的词（代码是 "U" 的股票）。
+    # 这样的资产助手记不了。
     for asset in assets:
         if _is_money(asset) or asset.code in shared:
             continue
@@ -302,13 +258,13 @@ def _moneys(assets: Sequence[Asset]) -> tuple[Money, ...]:
 
 
 def _absent(moneys: Sequence[Money]) -> tuple[tuple[str, str], ...]:
-    """Each word of ``MONEY_WORDS`` whose money is not among ``moneys``, in lookup form."""
+    """这个函数给出 ``MONEY_WORDS`` 里账本没有那种钱的词，用查表的形式。"""
     had = {money.code for money in moneys}
     return tuple((spoken_key(word), code) for word, code in MONEY_WORDS if code not in had)
 
 
 def _coin(asset: Asset, names: AssetNames) -> Coin | None:
-    """The asset as a coin of the table, or ``None`` when its code or name cannot be one."""
+    """这个函数把资产做成表里的币；代码或名字做不成币就返回 ``None``。"""
     lent = tuple(form for form, code in names.built_in if code == asset.code)
     aliases = tuple(dict.fromkeys(form for form in lent if form not in (asset.code, asset.name)))
     if not is_symbol(asset.code):
@@ -320,12 +276,12 @@ def _coin(asset: Asset, names: AssetNames) -> Coin | None:
 
 
 def _kind(code: str, assets: Sequence[Asset]) -> str:
-    """The kind of the asset ``code`` names: its own kind's word; one code names one asset here."""
+    """这个函数给出代码 ``code`` 指的资产的种类。这里一个代码只指一个资产。"""
     return next(asset.kind.value for asset in assets if asset.code == code)
 
 
 def _priced_in(coins: Sequence[Coin], assets: Sequence[Asset]) -> tuple[tuple[str, str], ...]:
-    """Each asset of the table and the money the ledger says it is priced in, where it says."""
+    """这个函数给出表里每个资产和账本说它用哪种钱定价，账本没说的不给。"""
     kept = _codes(coins)
     return tuple(
         (asset.code, asset.price_currency)

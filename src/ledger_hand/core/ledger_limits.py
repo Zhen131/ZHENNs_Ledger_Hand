@@ -1,21 +1,13 @@
-"""The ledger's limits, in one place, and the ledger's way of measuring against them.
+"""这个文件管一件事：把账本的各种上限集中放在一处，并给出账本量这些上限的办法。
 
-Entries leave this program as a file for the Local-First Trading Ledger, and
-the ledger refuses a file that breaks any limit below. Every value here is
-copied from the ledger's own validation code; when the ledger changes one,
-this is the only file that has to follow.
+买卖记录会导出成账本能读的文件，文件里有一项超限，账本就拒收。
+这里每个值都抄自账本自己的检查代码。账本改了哪个值，只要改这一个文件。
 
-Three things must be measured exactly as the ledger measures them, so the
-yardsticks live here as well: the length of a text, the digits of a number as
-the ledger would see it written out, and what counts as surrounding
-whitespace.
+有三样东西必须和账本量得一模一样，所以量的办法也放在这里。
+这三样是文字的长度、数字写全后的位数、什么算首尾的空白。
 
-This module judges nothing about a trade: ``validation`` applies the limits
-and ``coins`` uses the symbol rule.
-
-Names defined here: the constants below, ``text_length``, ``trim``,
-``is_symbol``, ``decimal_places``, ``significant_digits`` and
-``fits_digit_limits``.
+这个文件不判断一笔买卖对不对。上限由 validation.py 去用，
+币符号的规矩由 coins.py 去用。没有特别的决定。
 """
 
 from __future__ import annotations
@@ -23,50 +15,45 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-# The only currency the ledger prices trades in. A coin may not use it as its
-# own symbol.
+# 账本给买卖定价的唯一一种钱。币不能拿它当自己的符号。
 QUOTE_CURRENCY = "USDT"
 
-# A coin symbol: capital letters and digits only.
+# 币符号：只许大写字母和数字。
 SYMBOL_MAX_LENGTH = 32
 SYMBOL_PATTERN = re.compile(rf"[A-Z0-9]{{1,{SYMBOL_MAX_LENGTH}}}")
 
-# A coin's full name, and the name of its market on an exchange.
+# 币的全名最长多少，交易所里市场的名字最长多少。
 COIN_NAME_MAX_LENGTH = 128
 MARKET_PAIR_MAX_LENGTH = 32
 
-# A number, written out in full: digits after the point, and digits in all.
+# 一个数字写全后，小数点后最多几位，一共最多几位有效数字。
 MAX_DECIMAL_PLACES = 18
 MAX_SIGNIFICANT_DIGITS = 40
 
-# How far quantity times price may be from the stated total.
+# 数量乘以成交价，和写下的成交金额最多差多少还算对得上（0.01，抄自账本）。
 TOTAL_TOLERANCE = Decimal("0.01")
 
-# The ledger rounds each product and each difference to this many significant
-# digits, half up, before it compares them.
+# 账本把每个乘积、每个差都四舍五入到这么多位有效数字，再拿来比。
 ARITHMETIC_PRECISION = 40
 
-# Free text on a trade.
+# 一笔买卖上自由写的文字的长度上限。
 PLATFORM_MAX_LENGTH = 128
 NOTE_MAX_LENGTH = 4_096
 RAW_TEXT_MAX_LENGTH = 16_384
 
-# The identifier of a trade or of a coin in a file, and the name and version
-# of the program that wrote the file. Both may not have surrounding
-# whitespace either.
+# 文件里一笔买卖、一个币的编号，以及写文件的程序的名字和版本，长度上限。
+# 它们首尾也不许有空白。
 ID_MAX_LENGTH = 128
 APP_VERSION_MAX_LENGTH = 128
 
-# How much one file may hold: coins, trades, and its text in bytes of UTF-8,
-# the way the ledger counts a file before it reads it. In the ledger these are
-# DEFAULT_LEDGER_RESOURCE_LIMITS (assets, trades, fileBytes) in
-# src/core/validation/resourcePolicy.ts.
+# 一个文件最多放多少：币、买卖，以及按 UTF-8 数的字节数。账本是读文件之前就这样数。
+# 账本里对应 src/core/validation/resourcePolicy.ts 的 DEFAULT_LEDGER_RESOURCE_LIMITS。
 MAX_COINS_PER_FILE = 500
 MAX_TRADES_PER_FILE = 250_000
 MAX_FILE_BYTES = 128 * 1024 * 1024
 
-# What the ledger's runtime strips from the ends of a text: its white-space
-# and line-terminator characters. Python's own notion differs at the edges.
+# 账本运行时会从文字两头去掉的字符：空白和换行符。
+# Python 自己的空白范围在边缘上不一样，所以这里单列。
 _WHITESPACE = "".join(
     map(
         chr,
@@ -78,33 +65,50 @@ _WHITESPACE = "".join(
 
 
 def text_length(text: str) -> int:
-    """Length as the ledger counts it: UTF-16 code units, so one emoji counts as two."""
+    """这个函数按账本的数法给出文字的长度：数 UTF-16 的单元，一个 emoji 算两个。
+
+    举例："ab" → 答 2。一个笑脸 emoji 单独一个 → 答 2。
+    """
     return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
 
 def trim(text: str) -> str:
-    """``text`` without the surrounding whitespace the ledger would object to."""
+    """这个函数去掉 ``text`` 首尾那些账本会拒收的空白，返回剩下的部分。"""
     return text.strip(_WHITESPACE)
 
 
 def is_symbol(text: str) -> bool:
-    """Whether ``text`` can be a coin symbol in the ledger."""
+    """这个函数回答：``text`` 能不能当账本里的币符号。
+
+    符号要符合 SYMBOL_PATTERN，并且不是 USDT 本身。
+    举例："BTC" → 答 True。"btc" 或 "USDT" → 答 False。
+    """
     return SYMBOL_PATTERN.fullmatch(text) is not None and text != QUOTE_CURRENCY
 
 
 def decimal_places(value: Decimal) -> int:
-    """Digits after the point when ``value`` is written out without an exponent."""
+    """这个函数数 ``value`` 写全（不用指数）后小数点后有几位。
+
+    举例：Decimal("0.0100") → 答 4。
+    """
     return len(_written_out(value)[1])
 
 
 def significant_digits(value: Decimal) -> int:
-    """Significant digits as the ledger counts them: trailing zeros count, leading ones do not."""
+    """这个函数按账本的数法数 ``value`` 有几位有效数字。
+
+    末尾的零算，开头的零不算。
+    举例：Decimal("0.0100") → 答 3。Decimal("253") → 答 3。
+    """
     whole, fraction = _written_out(value)
     return len((whole + fraction).lstrip("0")) or 1
 
 
 def fits_digit_limits(value: Decimal) -> bool:
-    """Whether the ledger would accept ``value`` as written, as far as its digits go."""
+    """这个函数回答：就位数来说，账本会不会收下 ``value`` 这样写出来的数。
+
+    小数最多 18 位，有效数字最多 40 位，两条都满足才答 True。
+    """
     return (
         decimal_places(value) <= MAX_DECIMAL_PLACES
         and significant_digits(value) <= MAX_SIGNIFICANT_DIGITS
@@ -112,6 +116,6 @@ def fits_digit_limits(value: Decimal) -> bool:
 
 
 def _written_out(value: Decimal) -> tuple[str, str]:
-    """The digits before and after the point, without sign or exponent."""
+    """这个函数给出去掉正负号和指数后，小数点前和小数点后的数字。"""
     whole, _, fraction = format(value.copy_abs(), "f").partition(".")
     return whole, fraction

@@ -1,75 +1,16 @@
-"""The marks on the cells of a trade sent: worked out, assumed, or suspicious with a reason.
+"""这个文件管一件事：发给账本的一笔买卖，各个格子上的标记。
 
-A mark tells the person, before they confirm a trade, which cell they did
-not say themselves: the program worked it out from the others
-(``MarkKind.COMPUTED``), assumed it (``MarkKind.INFERRED``), or thinks it
-is probably wrong (``MarkKind.SUSPICIOUS``, always with a reason). The
-kinds and the cells' names are the ledger's own words for them
-(``assistant-link/README.md`` in the ledger, "Unfinished trades and field
-marks"), so a mark can be handed to it as it is.
+标记在用户确认之前告诉他，哪个格子不是他自己说的。
+有三种：程序算的（``MarkKind.COMPUTED``）、程序推的（``MarkKind.INFERRED``），
+和程序觉得多半不对的可疑（``MarkKind.SUSPICIOUS``，永远带原因）。
+标记的种类和格子的名字，用的都是账本自己的词，所以标记能原样交给账本。
+出处是账本的 ``assistant-link/README.md``，「Unfinished trades and field marks」一节。
+账本对标记的规矩，从标记造出来那一刻就生效，写在各个类的说明里。
 
-The ledger's rules for marks hold here from the moment one is made: one
-mark a cell; a suspicious mark has a reason that is not blank; a reason is
-at most ``REASON_MOST`` units long, counted as the ledger counts, in
-UTF-16 units (an emoji counts two); an empty cell can only be suspicious.
-``cut_reason`` shortens a reason to fit, ending it with "…", and never
-splits a character in two.
-
-``marks_for`` works out every mark of one trade from its record, the
-comparison of its price with the market price (``price_check``) and the
-ledger's name of an asset the model matched. It asks nothing and reads no
-clock. Which cell gets which mark:
-
-- worked out: the amount the program calculated (``TradeRecord.derived``);
-- assumed: the money guessed from the ledger's last trade of the asset
-  (``TradeRecord.inferred``), or from the asset's own currency when that
-  trade used neither USDT nor the US dollar (``own_money_reason``), and
-  the asset the model matched to the user's words from the ledger's list
-  (``TradeRecord.picked``), or the
-  program took from its table of company names or from an answer the
-  user gave before (``TradeRecord.picked_from``), the reason saying which;
-- suspicious: the price, when it is far from the market price.
-
-When one cell earns two marks, the one kept is suspicious before assumed
-before worked out, and the reason of the one dropped is put first in the
-reason kept. A time zone, a year or "today" the program filled in is not
-marked: nearly every trade has one, and marking them all would leave the
-marks unread (decided by the contract's author, 2026-11-25).
-
-A card sent with cells left empty or in doubt (``core/card_record.py``)
-adds marks of its own: each cell the check found wrong in itself, or the
-three amounts that do not agree, is suspicious with the user's own value
-in the reason (``marks_from``). When one cell is suspicious twice, the two
-reasons become one: first why the cell itself is wrong, then how far it
-is from the market price; a reason too long is cut from the second.
-
-``sent_marks`` is the guard before marks leave for the ledger: a cell sent
-empty, or not at all, keeps only a suspicious mark, the time of day and
-the time zone keep none when they are not sent, and each mark is the
-three keys the ledger takes (``SentMark``).
-
-Names defined here: ``MarkKind``, ``Field``, ``REASON_MOST``,
-``reason_length``, ``cut_reason``, ``FieldMark``, ``TradeMarks``,
-``FAR_REASON_START``, ``marks_for``, ``marks_from``, ``far_reason``,
-``fields_sent``, ``SentMark``, ``sent_marks``,
-``FEE_MONEY_REASON_START``, ``fee_money_mark``, ``own_money_reason``,
-``NO_FEE_REASON``, ``NO_FEE_MONEY_REASON``, ``no_fee_marks``,
-``OTHER_ZONE_REASON_START``,
-``other_zone_mark``, ``with_mark`` and ``named_asset``.
-
-An asset is said as its code and the ledger's name for it in one way,
-``named_asset``, for the asset cell's reason here, for the reply's line
-that says which asset a name was taken as (``flows/record_words.py``) and
-for the try-out script's line of each cash money.
-
-A fee the user said there was none of ("没有手续费"), taken as 0, is
-marked assumed on the fee and on its money, the words quoted
-(``no_fee_marks``, 2026-11-28).
-
-A time the user said with another zone named than the ledger's
-(``core/other_zone.py``) is marked suspicious on its time of day, or on
-its day when only the day is sent (``other_zone_mark``): it is written in
-the ledger's zone and never converted.
+``marks_for`` 从一条记录算出这笔买卖的所有标记，它不问任何东西，也不读时钟。
+程序填的时区、年份和「今天」不标：几乎每笔都有，全标了就没人看了（2026-11-25 定）。
+标记发给账本之前，由 ``sent_marks`` 把关。
+这个文件不管成交价和市场价怎么比，那是 price_check.py 的事。
 """
 
 from __future__ import annotations
@@ -92,30 +33,34 @@ from ledger_hand.core.trade import (
     TradeRecord,
 )
 
-# The ledger's FIELD_MARK_REASON_MAX_LENGTH, counted in UTF-16 units as the
-# ledger's JavaScript counts a string's length (2026-11-25).
+# 账本的 FIELD_MARK_REASON_MAX_LENGTH：按 UTF-16 单元数，
+# 和账本的 JavaScript 数字符串长度的办法一样（2026-11-25）。
 REASON_MOST = 256
 
 _ELLIPSIS = "…"
 _JOIN = "; "
 
-# The start of every reason that says a price is far from the market price.
+# 所有说「成交价离市场价很远」的原因，开头都是这几个词。
 FAR_REASON_START = "far from the market price"
 
 
 class MarkKind(enum.Enum):
-    """What a mark says about a cell; the value is the ledger's word for it."""
+    """一个标记对格子说了什么；枚举的值是账本里对应的词。
+
+    COMPUTED 是程序从别的格子算出来的。INFERRED 是程序假定的，用户没说。
+    SUSPICIOUS 是程序觉得多半不对，并且要说为什么。
+    """
 
     COMPUTED = "computed"
-    """The program worked it out from the other cells."""
+    """程序从别的格子算出来的。"""
     INFERRED = "inferred"
-    """The program assumed it; the user did not say it."""
+    """程序推的，用户没说。"""
     SUSPICIOUS = "suspicious"
-    """The program thinks it is probably wrong, and says why."""
+    """程序觉得多半不对，并且说了为什么。"""
 
 
 class Field(enum.Enum):
-    """A cell of a trade that can carry a mark; the value is the ledger's name for it."""
+    """一个能带标记的格子；枚举的值是账本里这个格子的名字。"""
 
     OCCURRED_DATE = "occurredDate"
     OCCURRED_TIME = "occurredTime"
@@ -133,23 +78,23 @@ class Field(enum.Enum):
     NOTE = "note"
 
 
-# Which mark is kept when one cell earns two: the earlier in this order.
+# 一个格子挣到两个标记时留哪个：在这个顺序里靠前的。
 _KEPT_FIRST = (MarkKind.SUSPICIOUS, MarkKind.INFERRED, MarkKind.COMPUTED)
 
-# The cells of the time; neither is marked when only the day is sent.
+# 时间的两个格子；只发了日期时，这两个都不标。
 _TIME_OF_DAY = frozenset({Field.OCCURRED_TIME, Field.OCCURRED_TIME_ZONE})
 
 
 def reason_length(text: str) -> int:
-    """How long ``text`` is as the ledger counts it: UTF-16 units. "😀" counts 2."""
+    """这个函数按账本的数法给出 ``text`` 的长度：UTF-16 单元，"😀" 算 2。"""
     return text_length(text)
 
 
 def cut_reason(text: str, most: int = REASON_MOST) -> str:
-    """``text`` cut to at most ``most`` UTF-16 units, ending with "…" when it was cut.
+    """这个函数把 ``text`` 截到最多 ``most`` 个 UTF-16 单元，截过就在末尾加 "…"。
 
-    A character is never split: one that takes two units goes whole or not
-    at all. Example: 300 letters become 255 letters and "…".
+    一个字符绝不劈开：占两个单元的，要么整个留下，要么整个不留。
+    举例：300 个字母 → 答 255 个字母加 "…"，共 256 个单元。
     """
     if reason_length(text) <= most:
         return text
@@ -167,7 +112,11 @@ def cut_reason(text: str, most: int = REASON_MOST) -> str:
 
 @dataclass(frozen=True)
 class FieldMark:
-    """One mark on one cell: which cell, which kind, and why (a suspicious one always says)."""
+    """一个格子上的一个标记：哪个格子、哪一种、为什么（可疑的一定要说）。
+
+    什么时候出错：类型不对抛 TypeError。原因是空白，或者可疑的没有原因，
+    或者原因超过 ``REASON_MOST`` 个单元，抛 ValueError。
+    """
 
     field: Field
     kind: MarkKind
@@ -187,9 +136,11 @@ class FieldMark:
 
 @dataclass(frozen=True)
 class TradeMarks:
-    """Every mark of one trade, and the cells sent empty (none until empty cells are sent).
+    """一笔买卖的所有标记，加上发出去时是空的格子（没发空格子时就是空集）。
 
-    One mark a cell; an empty cell carries a suspicious mark or none.
+    每个格子最多一个标记；空格子只能带可疑的标记，或者不带。
+
+    什么时候出错：一个格子有两个标记，或者空格子带了可疑以外的标记，抛 ValueError。
     """
 
     marks: tuple[FieldMark, ...] = ()
@@ -204,11 +155,11 @@ class TradeMarks:
                 raise ValueError(f"the empty cell {mark.field.value} can only be suspicious")
 
     def on(self, field: Field) -> FieldMark | None:
-        """The mark on ``field``, or ``None``."""
+        """这个方法给出 ``field`` 上的标记；没有就返回 ``None``。"""
         return next((mark for mark in self.marks if mark.field is field), None)
 
 
-# --- working the marks out -------------------------------------------------------
+# --- 算出各个标记 -------------------------------------------------------
 
 _WORKED_OUT = {
     Amount.QUANTITY: (Field.QUANTITY, "worked out as total ÷ price"),
@@ -222,12 +173,11 @@ _GUESSED = {Inferred.QUOTE: Field.QUOTE_ASSET_ID, Inferred.FEE_COIN: Field.FEE_A
 def marks_for(
     record: TradeRecord, check: PriceCheck | None = None, *, asset_name: str | None = None
 ) -> TradeMarks:
-    """Every mark of the trade ``record``; ``check`` is its price against the market price.
+    """这个函数给出记录 ``record`` 这笔买卖的所有标记；``check`` 是成交价对市场价的比较。
 
-    ``asset_name`` is the ledger's name of the asset, said in the reason
-    when the model matched it. Example: 0.01 BTC at 950 USDT, the total
-    worked out, BTC at 64880 USDT: the total worked out, the price
-    suspicious.
+    ``asset_name`` 是账本里这个资产的名字，模型对上资产时写进原因里。
+    举例：买 0.01 个 BTC，成交价 950 USDT，总数是算出来的，BTC 市场价 64880 USDT
+    → 成交金额标「程序算的」，成交价标「可疑」。
     """
     return marks_from(
         coin=record.coin,
@@ -255,15 +205,20 @@ def marks_from(
     assumed: tuple[FieldMark, ...] = (),
     empty: frozenset[Field] = frozenset(),
 ) -> TradeMarks:
-    """Every mark of one trade, from what it rests on; ``marks_for`` hands a record's in.
+    """这个函数从一笔买卖的依据，给出它所有的标记。``marks_for`` 把记录的依据交给它。
 
-    ``doubts`` are the suspicious marks the check of a card found (a cell
-    wrong in itself, three amounts that do not agree), each with the
-    user's value in its reason; ``assumed`` any other mark a card earns
-    ("25U" taken as the total). ``empty`` names the cells sent empty. A
-    worked out or assumed mark on an empty cell is not made at all.
-    Example: a price both in a disagreement and far: one suspicious mark,
-    the disagreement said first.
+    每个格子挣到哪个标记：
+    - 程序算的：程序算出来的那个数（``derived``）。
+    - 推的：猜的钱，取自资产在账本里最近一笔买卖。
+      那笔既不是 USDT 也不是美元时，取资产自己的钱（``own_money_reason``）。
+      对上的资产（``picked``）也是推的，原因里说是模型、公司名表还是用户以前的回答对上的。
+    - 可疑：成交价离市场价很远。
+    ``doubts`` 是检查一张牌时找到的可疑标记，原因里带用户说的值。
+    它们是格子自己不对，或者三个数对不上。
+    ``assumed`` 是牌挣到的其他标记（"25U" 当成总数）。
+    ``empty`` 是发出去时是空的格子，空格子上程序算的和推的标记根本不做。
+    举例：成交价既在三个数对不上里，又离市场价很远。
+    这时只留一个可疑标记，对不上的原因排前面。
     """
     found: list[FieldMark] = []
     if derived is not None:
@@ -301,10 +256,10 @@ def _guess_reason(source: InferredFrom) -> str:
 
 
 def own_money_reason(source: InferredFrom) -> str:
-    """Why a money was assumed from the asset's own currency, not from its last trade.
+    """这个函数给出为什么一种钱是取资产自己的钱、而不是取最近一笔买卖的钱。
 
-    Example: "assumed from KO's own currency in the ledger, USD; the last KO
-    trade (t-ko, 2026-11-20) used EUR, not USDT or USD".
+    举例："assumed from KO's own currency in the ledger, USD; the last KO
+    trade (t-ko, 2026-11-20) used EUR, not USDT or USD"。
     """
     day = source.occurred.date().isoformat()
     return cut_reason(
@@ -315,11 +270,10 @@ def own_money_reason(source: InferredFrom) -> str:
 
 
 def _picked_reason(coin: str, picked: str, name: str | None, source: PickedFrom | None) -> str:
-    """Why the asset cell is assumed: the user's words, the code, the ledger's name, and who.
+    """这个函数给出资产格子为什么是推的：用户的话、代码、账本里的名字，以及是谁对上的。
 
-    Example: '"微软的股票" was taken as MSFT (Microsoft) from the program's
-    table of common company names'. With no ``source`` the model matched
-    it, in the words used before the table was added.
+    举例：'"微软的股票" was taken as MSFT (Microsoft) from the program's table of common
+    company names'。没有 ``source`` 就是模型对上的，那是加公司名表之前的说法。
     """
     named = named_asset(coin, name)
     if source is not None and source.by is PickedBy.ANSWER and source.day is not None:
@@ -332,26 +286,26 @@ def _picked_reason(coin: str, picked: str, name: str | None, source: PickedFrom 
 
 
 def named_asset(code: str, name: str | None) -> str:
-    """How an asset is said: its code, then the ledger's name for it in brackets.
+    """这个函数给出一个资产说出口的样子：代码，后面括号里是账本里的名字。
 
-    Example: ``named_asset("MSFT", "Microsoft")`` is "MSFT (Microsoft)". A
-    name left out, or the code itself, is not said again:
-    ``named_asset("MSFT", "MSFT")`` and ``named_asset("MSFT", None)`` are
-    both "MSFT".
+    举例：``named_asset("MSFT", "Microsoft")`` → 答 "MSFT (Microsoft)"。
+    名字没有、或和代码一样，就不重复：``named_asset("MSFT", "MSFT")`` 和
+    ``named_asset("MSFT", None)`` 都答 "MSFT"。
 
-    Why: the product owner's walkthrough of 2026-11-27 saw "MSFT (MSFT)"
-    for a ledger whose name for MSFT is MSFT. The name must equal the code
-    exactly to be left out: "msft" or " MSFT" is still said
-    ("MSFT (msft)"), as decided on 2026-11-28.
+    为什么：产品负责人 2026-11-27 走查时，看到账本里 MSFT 的名字就是 MSFT，
+    却显示成 "MSFT (MSFT)"。名字必须和代码一模一样才省略：
+    "msft" 或 " MSFT" 仍然要说（"MSFT (msft)"），2026-11-28 定。
     """
     return f"{code} ({name})" if name and name != code else code
 
 
 def far_reason(asset: str, check: PriceCheck) -> str:
-    """Why a price far from the market price is suspicious, with every figure it rests on.
+    """这个函数给出为什么离市场价很远的成交价是可疑的，带上它依据的每个数。
 
-    Example: "far from the market price of BTC in the ledger, 64880 USDT on
-    2026-11-24 (about 68 times lower)".
+    举例："far from the market price of BTC in the ledger, 64880 USDT on
+    2026-11-24 (about 68 times lower)"。
+
+    什么时候出错：这个比较的结果不是「远」，抛 ValueError。
     """
     market = check.market
     if check.verdict is not PriceVerdict.FAR or market is None or check.times is None:
@@ -366,12 +320,12 @@ def far_reason(asset: str, check: PriceCheck) -> str:
 
 
 def _plain(value: Decimal) -> str:
-    """A figure written out in full, without an exponent. Example: 6.488E+4 -> 64880."""
+    """这个函数把一个数写全，不用指数。举例：6.488E+4 → 答 64880。"""
     return format(value.normalize(), "f") if value == value.to_integral() else format(value, "f")
 
 
 def _one_a_cell(found: Iterable[FieldMark]) -> tuple[FieldMark, ...]:
-    """One mark a cell: the strongest kept, the reason of any dropped put first in its own."""
+    """这个函数让每个格子只留一个标记：留最强的，被丢掉的原因放在留下的原因前面。"""
     by_field: dict[Field, FieldMark] = {}
     for mark in found:
         held = by_field.get(mark.field)
@@ -380,11 +334,11 @@ def _one_a_cell(found: Iterable[FieldMark]) -> tuple[FieldMark, ...]:
 
 
 def _stronger(one: FieldMark, other: FieldMark) -> FieldMark:
-    """The mark kept of two on one cell, with the other's reason first in its own.
+    """这个函数给一个格子上的两个标记，留下强的那个，另一个的原因放在它的原因前面。
 
-    The dropped reason is cut first, then the kept one, so the two fit.
-    Example: a price worked out and far: suspicious, "worked out as total ÷
-    quantity; far from the market price ...".
+    先截被丢掉的那个原因，再截留下的，这样两个能放进一条里。
+    举例：成交价既是算出来的、又离市场价很远 → 留可疑，
+    原因 "worked out as total ÷ quantity; far from the market price ..."。
     """
     if one.kind is MarkKind.SUSPICIOUS and other.kind is MarkKind.SUSPICIOUS:
         return _both_suspicious(one, other)
@@ -401,12 +355,13 @@ def _stronger(one: FieldMark, other: FieldMark) -> FieldMark:
 
 
 def _both_suspicious(own: FieldMark, far: FieldMark) -> FieldMark:
-    """One suspicious mark of two on one cell: the cell's own wrong first, then the far one.
+    """这个函数把一个格子上的两个可疑标记合成一个。
 
-    The far reason (which starts ``FAR_REASON_START``) always goes second,
-    whichever came first; when the two do not fit, the second is cut
-    first. Example: "you said the total was 200 USDT, ...; far from the
-    market price of SOL ...".
+    格子自己哪里不对排前面，离市场价远排后面。
+
+    离市场价远的那条原因（以 ``FAR_REASON_START`` 开头）永远排第二，不管谁先来。
+    两条放不下时，先截第二条。
+    举例："you said the total was 200 USDT, ...; far from the market price of SOL ..."。
     """
     if own.reason is not None and own.reason.startswith(FAR_REASON_START):
         own, far = far, own
@@ -419,17 +374,16 @@ def _both_suspicious(own: FieldMark, far: FieldMark) -> FieldMark:
     )
 
 
-# The start of the reason on a fee's money that is not the money the trade was paid in.
+# 手续费用的钱不是这笔买卖付的钱时，原因的开头。
 FEE_MONEY_REASON_START = "the fee is in"
 
 
 def fee_money_mark(fee_money: str, paid: str) -> FieldMark:
-    """The suspicious mark on a fee taken in one money while the trade is paid in another.
+    """这个函数给出手续费用的钱和买卖付的钱不同时，手续费那一格的可疑标记。
 
-    Example: a fee in EUR on a trade recorded as paid in USD: "the fee is
-    in EUR, but this trade is recorded as paid in USD; check which money
-    you paid in". Only marked, nothing changed (decided by the session
-    that hands out the work, 2026-11-26, on the review of 87D2).
+    举例：一笔记成用 USD 付的买卖，手续费是 EUR → 原因 "the fee is in EUR, but this
+    trade is recorded as paid in USD; check which money you paid in"。
+    只标记，不改任何东西（派活会话 2026-11-26 复核 87D2 时定）。
     """
     return FieldMark(
         Field.FEE_ASSET_ID,
@@ -441,7 +395,7 @@ def fee_money_mark(fee_money: str, paid: str) -> FieldMark:
     )
 
 
-# The reasons on a fee taken as 0, and on its money, because the user said there was none.
+# 用户说没有手续费、按 0 算时，手续费那一格和它的钱那一格上的原因。
 NO_FEE_REASON = 'you said "{words}", so the fee is taken as 0'
 NO_FEE_MONEY_REASON = (
     'a fee of 0 is taken in the money this trade is paid in, {money}; you said "{words}"'
@@ -449,19 +403,18 @@ NO_FEE_MONEY_REASON = (
 
 
 def no_fee_marks(words: str, money: str | None) -> tuple[FieldMark, ...]:
-    """The assumed marks on a fee taken as 0 because the user said ``words``, and on its money.
+    """这个函数给出用户说了 ``words``（没有手续费）、手续费按 0 算时，要加的两个推的标记。
 
-    The fee is marked with the words quoted; its money, ``money``, the
-    money the trade is paid in, is marked too when it is sent with one.
-    Example: "没有手续费" on a trade paid in USD: 'you said "没有手续费",
-    so the fee is taken as 0', and 'a fee of 0 is taken in the money this
-    trade is paid in, USD; you said "没有手续费"'. With no money, only the
-    fee: an empty cell can only be suspicious.
+    手续费那一格的原因里引用用户的话。手续费的钱 ``money`` 是买卖付的钱，
+    发出去时带了钱，它也标。
+    举例："没有手续费"，买卖用 USD 付 → 两个标记，原因是
+    'you said "没有手续费", so the fee is taken as 0' 和
+    'a fee of 0 is taken in the money this trade is paid in, USD; you said "没有手续费"'。
+    没有钱就只标手续费，因为空格子只能标可疑。
 
-    Why: assumed, not worked out or suspicious: the user said no figure,
-    and the program took "no fee" as 0 (the product owner's rule of
-    2026-11-28: say no fee is a fee of 0, marked so it is seen before
-    saving; a fee of 0 is taken in the trade's money, as the ledger says).
+    为什么标推的：用户没说数，是程序把「没有手续费」当成 0。
+    产品负责人 2026-11-28 定：说没有手续费就是 0，标出来让他存之前看见。
+    0 的手续费用买卖的钱算，账本也是这么说的。
     """
     fee = FieldMark(Field.FEE, MarkKind.INFERRED, cut_reason(NO_FEE_REASON.format(words=words)))
     if not money:
@@ -470,18 +423,17 @@ def no_fee_marks(words: str, money: str | None) -> tuple[FieldMark, ...]:
     return (fee, FieldMark(Field.FEE_ASSET_ID, MarkKind.INFERRED, reason))
 
 
-# The start of the reason on a time said with another zone than the ledger's.
+# 用户说的时间点名了账本时区以外的时区时，原因的开头。
 OTHER_ZONE_REASON_START = "you said"
 
 
 def other_zone_mark(words: str, zone: str, *, date_only: bool) -> FieldMark:
-    """The suspicious mark on a time said with another zone named, written in the ledger's.
+    """这个函数给出时间点名了别的时区、却按账本时区写时，那一格的可疑标记。
 
-    Example: "北京时间" with Europe/Budapest: 'you said "北京时间", which
+    举例："北京时间"，账本时区是 Europe/Budapest → 原因 'you said "北京时间", which
     names another time zone; this time is written in Europe/Budapest, the
-    ledger's zone, and was not converted'. On the time of day, or on the
-    day when only the day is sent. Only marked, nothing changed (decided by
-    the session that hands out the work, 2026-11-27).
+    ledger's zone, and was not converted'。
+    标在时刻上；只发了日期时，标在日期上。只标记，不改任何东西（派活会话 2026-11-27 定）。
     """
     return FieldMark(
         Field.OCCURRED_DATE if date_only else Field.OCCURRED_TIME,
@@ -494,13 +446,15 @@ def other_zone_mark(words: str, zone: str, *, date_only: bool) -> FieldMark:
 
 
 def with_mark(marks: TradeMarks, mark: FieldMark) -> TradeMarks:
-    """``marks`` with ``mark`` added, one mark a cell as ever: the stronger kept, the other's
-    reason put first (two suspicious ones joined)."""
+    """这个函数给 ``marks`` 加上 ``mark``，一个格子仍只留一个：留强的，另一个的原因排前面。
+
+    两个都是可疑的，就合成一个。
+    """
     return TradeMarks(marks=_one_a_cell((*marks.marks, mark)), empty=marks.empty)
 
 
 class _Sendable(Protocol):
-    """What ``fields_sent`` reads of a trade: a ledger's trade or a card alike."""
+    """``fields_sent`` 要读的东西：账本里的买卖和牌都能用。"""
 
     @property
     def occurred(self) -> datetime | None: ...
@@ -526,7 +480,7 @@ class _Sendable(Protocol):
     def cost_rate(self) -> Decimal | None: ...
 
 
-# The cells a card may leave empty, beside the day, and what holds each.
+# 一张牌除了日期之外可以空着的格子，以及存它们的字段名。
 _MAY_BE_EMPTY = (
     (Field.QUANTITY, "quantity"),
     (Field.PRICE, "price"),
@@ -538,12 +492,11 @@ _MAY_BE_EMPTY = (
 
 
 def fields_sent(facts: _Sendable) -> frozenset[Field]:
-    """The cells of a trade or a card that are sent with a value.
+    """这个函数给出一笔买卖或一张牌发出去时带值的格子。
 
-    A day alone sends no time of day; no day sends no time at all; an
-    empty platform or note, or no rate, is sent as none; a card's empty
-    cell is sent as none. Example: a card with no fee said sends neither
-    ``fee`` nor ``feeAssetId``.
+    只有日期就不发具体时刻；没有日期就一点时间也不发。
+    平台或备注是空的、没有汇率，都当没有发；牌上空着的格子也当没有发。
+    举例：牌上没人说手续费 → ``fee`` 和 ``feeAssetId`` 都不发。
     """
     given = set(Field) - {Field.PLATFORM, Field.NOTE, Field.COST_RATE}
     if facts.occurred is None:
@@ -564,10 +517,10 @@ def fields_sent(facts: _Sendable) -> frozenset[Field]:
 
 @dataclass(frozen=True)
 class SentMark:
-    """One mark as the ledger takes it: its three keys, as text, and nothing checked here.
+    """一个标记交给账本的样子：三个键，都是文字，这里不检查。
 
-    It is what goes on the wire; the ledger (or the fake ledger) checks it
-    by its own rules. Example: ("price", "suspicious", "far from ...").
+    它就是发出去的内容，由账本（或演示账本）按它自己的规矩检查。
+    举例：("price", "suspicious", "far from ...")。
     """
 
     field: str
@@ -575,16 +528,15 @@ class SentMark:
     reason: str | None = None
 
     def as_dict(self) -> dict[str, str | None]:
-        """The mark as the three keys ``field``, ``kind``, ``reason``."""
+        """这个方法给出标记的三个键 ``field``、``kind``、``reason``。"""
         return {"field": self.field, "kind": self.kind, "reason": self.reason}
 
 
 def sent_marks(marks: TradeMarks, sent: frozenset[Field]) -> tuple[SentMark, ...]:
-    """The marks as they leave for the ledger, for a trade whose cells ``sent`` hold a value.
+    """这个函数给出标记离开程序去账本时的样子，``sent`` 是这笔买卖发出去时带值的格子。
 
-    A cell not in ``sent`` (sent empty, or not at all) keeps only a
-    suspicious mark; the time of day and the time zone keep none when they
-    are not sent.
+    不在 ``sent`` 里的格子（发的是空的，或者没发），只保留可疑的标记。
+    时刻和时区两格没发时，一个标记也不留。
     """
     kept: list[SentMark] = []
     for mark in marks.marks:

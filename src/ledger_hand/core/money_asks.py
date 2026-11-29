@@ -1,52 +1,18 @@
-"""The words that tell money the assistant does not record, and a balance asked of any money.
+"""这个文件管一件事：认出助手不记录的钱的动作，和问任何一种钱还剩多少。
 
-This module reads the user's own words only. It asks no ledger and no
-model; whoever calls it hands in what the ledger lists. It holds two
-readings, kept apart from the question about cash (``cash_words``), which
-it never changes (decided on 2026-11-26): the two share only the words for
-money, taken from one place (``ledger_table.SPOKEN_MONEYS``), and which of
-them the question about cash catches is its own to say (2026-11-28).
+这个文件只读用户自己的话，不问账本，也不问模型，账本列了什么由调用方传进来。
+它有两种读法，和问现金（``cash_words``）分开，不改动后者（2026-11-26 定）。
+两边只共用钱的词，词取自 ``ledger_table.SPOKEN_MONEYS``。
 
-``statement`` tells something the user says was done that the assistant
-does not record, said, not asked. Four kinds (``Manual``):
+``statement`` 认出用户说「已经做了」、但助手不记录的事，一共四种，见 ``Manual``。
+句子里有提问或请求的句式，就不算陈述。
+同一句里还说了买卖时（``with_trade``），买卖照记，其余部分说成要手动记。
 
-- a deposit: "入金", "充值", "存入", "入了500美金" (up to eight signs
-  between "入了" and "金"), "转入了500U", "deposit", "top up". Not "买入金额",
-  "收入", "投入", nor "买入了30美金" (a buy).
-- a withdrawal: "出金", "提现", "取现", "出了200美金", "withdraw", "cash
-  out". Not "卖出金额", "卖出了", "支出".
-- an exchange of moneys: a verb of exchanging ("换成", "兑换", "换了",
-  "convert", "exchange") with a money named, and no coin or share named
-  at all ("用100 USDT换了0.001个BTC" is a buy). "换汇费", "FX fee" and
-  "汇率转换的费用" are fees, not an exchange.
-- a dividend: "分红", "派息", "股息", "dividend".
+``left_asked`` 认出「某种钱还剩多少」，``named_money`` 读出点的是哪种钱。
+单独一个 "欧" 只在紧跟数字、或紧挨着「还有多少」这类话时才是欧元。
 
-It is a statement only when no shape of a question or a request is in it
-("多少", "几", "吗", "?", "how much", "what", "查", "看", "show", ...): a
-question goes to the question about cash, as before. Whether a trade may
-be spoken of beside it is said too (``with_trade``), so that the trade is
-still recorded and only the rest is said to be recorded by hand: when the
-words name any coin or share at all (the names handed in as ``held``), or
-say a buy or a sell ("买", "卖", "bought", "sold"). Only a statement that
-names no coin or share and says no buy or sell is answered whole by the
-program (rework of 2026-11-26: a list of verbs for a trade is never
-whole, "股息再投资了0.1股KO" and "入金后上车了0.01个BTC" were swallowed).
-
-``left_asked`` tells "how much of a money is still had" for any word for
-money of ``ledger_table.SPOKEN_MONEYS`` ("我还有多少欧元",
-"我还剩多少EUR", "我还有多少福林"), and ``named_money`` reads which money
-was named. "欧" alone is the euro only right after a number or right
-beside "还有多少" and the like: "欧易还有多少币" names no money.
-
-Why: the ledger records deposits, withdrawals, exchanges and dividends on
-its own page, and the assistant proposes none of them (the product
-owner's rule of 2026-11-25); asked of a money the question about cash
-does not know, the user still gets the ledger's balances (decided on
-2026-11-26).
-
-Names defined here: ``Manual``, ``Statement``, ``statement``,
-``may_be_exchange``, ``asks_or_requests``, ``names_a_holding``, ``left_asked``,
-``named_money`` and ``money_named``.
+为什么：入金、出金、换汇、分红由账本在自己的页面上记，助手一律不提议
+（产品负责人 2026-11-25 定）。问到问现金不认识的钱，用户仍能拿到账本的余额（2026-11-26 定）。
 """
 
 from __future__ import annotations
@@ -60,12 +26,21 @@ from dataclasses import dataclass
 from ledger_hand.core.ledger_table import SPOKEN_MONEYS
 
 _VAGUE = "vague"
-# "欧" is the euro only beside a number or a shape of "how much is left".
+# "欧" 只有紧跟数字、或者紧挨「还剩多少」这类句式时才是欧元。
 _EURO_SIGN = "欧"
 
 
 class Manual(enum.Enum):
-    """A kind of money moved that the assistant does not record; its value names it plural."""
+    """助手不记录的一类钱的动作。枚举的值是它的复数叫法。
+
+    - DEPOSIT 入金："入金"、"充值"、"存入"、"入了500美金"、"转入了500U"、"deposit"。
+      "买入金额"、"收入"、"投入"、"买入了30美金"（那是买入）不算。
+    - WITHDRAWAL 出金："出金"、"提现"、"取现"、"出了200美金"、"withdraw"。
+      "卖出金额"、"卖出了"、"支出"不算。
+    - EXCHANGE 换汇：有换的动词（"换成"、"兑换"、"convert"）、点了钱，并且没点任何币或股票。
+      "用100 USDT换了0.001个BTC" 是买入。"换汇费"、"FX fee" 是手续费，不是换汇。
+    - DIVIDEND 分红："分红"、"派息"、"股息"、"dividend"。
+    """
 
     DEPOSIT = "deposits"
     WITHDRAWAL = "withdrawals"
@@ -75,8 +50,7 @@ class Manual(enum.Enum):
 
 @dataclass(frozen=True)
 class Statement:
-    """What the user said was done and is recorded by hand: each kind, and whether a buy or
-    a sell was spoken of beside it."""
+    """用户说做了、要手动记的事：每一类，以及旁边有没有说买入或卖出。"""
 
     kinds: tuple[Manual, ...]
     with_trade: bool
@@ -137,7 +111,7 @@ _DIVIDEND = (
     r"股息",
     r"(?<![a-z])dividends?(?![a-z])",
 )
-# A fee for exchanging is a fee of a trade, not an exchange: taken out first.
+# 换汇的费用是买卖的手续费，不是换汇：先把它们从句子里去掉。
 _EXCHANGE_FEES = (
     r"换汇费",
     r"汇率转换的?费用?",
@@ -164,7 +138,7 @@ _TRADE = (
     r"(?<![a-z])(?:bought|sold|buy|buys|buying|sell|sells|selling|purchas(?:e|ed|es|ing))"
     r"(?![a-z])",
 )
-# Words of a kind that are not it: a buy's amount, an income, a sell's amount.
+# 这几个词看着像某一类、其实不是：买入的金额、收入、卖出的金额。
 _NOT_A_KIND = (r"买入金额", r"卖出金额", r"收入金额")
 
 
@@ -175,9 +149,9 @@ def asks_or_requests(said: str) -> bool:
 
 
 def _money_words(extra: Sequence[tuple[str, str]] = ()) -> tuple[tuple[str, str], ...]:
-    """Every word for a money with its code (``_VAGUE`` for a vague one), longest first.
+    """这个函数给出每个钱的词和它的代码（含糊的词配 ``_VAGUE``），最长的词排前面。
 
-    "欧" alone is left out: it is read beside a number or a shape of asking.
+    单独一个 "欧" 不在里面：它要紧跟数字或某种句式才读。
     """
     pairs = [
         *(
@@ -211,7 +185,7 @@ _SHAPES = r"(?:还有|还剩|剩下|剩余|还剩下|剩)"
 
 
 def _euro_places(text: str) -> list[int]:
-    """Where "欧" alone stands for the euro in ``text``."""
+    """这个函数给出 ``text`` 里单独一个 "欧" 当欧元用的位置。"""
     patterns = (
         rf"[0-9]\s*({_EURO_SIGN})(?![元洲易])",
         rf"{_SHAPES}(?:多少|几)?(?:个|块)?\s*({_EURO_SIGN})(?![元洲易])",
@@ -221,11 +195,11 @@ def _euro_places(text: str) -> list[int]:
 
 
 def money_named(said: str, extra: Sequence[tuple[str, str]] = ()) -> tuple[str, ...]:
-    """Each money ``said`` names, by code, in the order first named; ``"vague"`` for a vague word.
+    """这个函数给出 ``said`` 点的每种钱的代码，按第一次点到的顺序；含糊的词给 ``"vague"``。
 
-    ``extra`` are more words with their codes: the code and name of each
-    cash asset of the ledger. For example, "把100欧元换成了108美元" names
-    ("EUR", "USD"); "100U换成美金" names ("USDT", "vague").
+    ``extra`` 是更多的词和它们的代码：账本里每个现金资产的代码和名字。
+    举例："把100欧元换成了108美元" → 答 ("EUR", "USD")。
+    举例："100U换成美金" → 答 ("USDT", "vague")。
     """
     text = _normal(said)
     pairs = _money_words(extra)
@@ -247,15 +221,14 @@ def _held(text: str, held: Sequence[str]) -> bool:
 
 
 def names_a_holding(said: str, held: Sequence[str]) -> bool:
-    """Whether ``said`` names any of ``held``, the names of coins and shares, money aside."""
+    """这个函数回答：``said`` 有没有点到 ``held`` 里的名字（币和股票的名字，钱不算）。"""
     return _held(_normal(said), held)
 
 
 def may_be_exchange(said: str) -> bool:
-    """Whether ``said`` may tell an exchange: a verb of exchanging and a money named.
+    """这个函数回答：``said`` 像不像在说换汇，即有换的动词，并且点了钱。
 
-    The caller then asks the ledger for its assets, to know the coins and
-    shares it holds, before ``statement`` judges it.
+    调用方这时要去问账本它的资产，好知道它持有哪些币和股票，再让 ``statement`` 判断。
     """
     text = _normal(said)
     for fee in _EXCHANGE_FEES:
@@ -266,12 +239,14 @@ def may_be_exchange(said: str) -> bool:
 def statement(
     said: str, held: Sequence[str] = (), extra: Sequence[tuple[str, str]] = ()
 ) -> Statement | None:
-    """What ``said`` tells was done that is recorded by hand, or ``None``.
+    """这个函数判断 ``said`` 说了哪些做过的、要手动记的事；没有就返回 ``None``。
 
-    ``held`` are the names of the coins and shares the ledger knows, and
-    the built-in coins' names; ``extra`` the ledger's cash moneys, each word
-    with its code. A question or a request is no statement. Naming any of
-    ``held`` counts as a trade spoken of beside it.
+    ``held`` 是账本认识的币和股票的名字，加上内置币的名字。
+    ``extra`` 是账本的现金钱，每个词配它的代码。提问或请求不算陈述。
+    点了 ``held`` 里任何一个名字，就算旁边说了买卖。
+    只有没点币和股票、也没说买卖的陈述，才由程序整个回答。
+    原因：买卖动词的清单总会漏，"股息再投资了0.1股KO" 和
+    "入金后上车了0.01个BTC" 曾被整句吞掉（2026-11-26 返工）。
     """
     if asks_or_requests(said):
         return None
@@ -304,10 +279,10 @@ def _exchange(text: str, held: Sequence[str], extra: Sequence[tuple[str, str]]) 
 
 
 def left_asked(said: str, extra: Sequence[tuple[str, str]] = ()) -> bool:
-    """Whether ``said`` asks how much of some money is still had, any money of the tables.
+    """这个函数回答：``said`` 是不是在问某种钱还剩多少，两张表里的任何钱都行。
 
-    For example "我还有多少欧元", "我还剩多少EUR", "欧还剩多少", "how much
-    euro do I have left". Not "欧易还有多少币", nor "我还有多少BTC".
+    举例："我还有多少欧元"、"我还剩多少EUR"、"欧还剩多少"、"how much euro do I have left"，是。
+    "欧易还有多少币"、"我还有多少BTC"，不是。
     """
     text = _normal(said)
     money = _money_pattern(_money_words(extra))
@@ -331,10 +306,10 @@ def left_asked(said: str, extra: Sequence[tuple[str, str]] = ()) -> bool:
 
 
 def named_money(said: str, extra: Sequence[tuple[str, str]] = ()) -> str | None:
-    """The one money ``said`` names outright, by code, or ``None``.
+    """这个函数给出 ``said`` 明说的那一种钱的代码；不是正好一种就返回 ``None``。
 
-    ``None`` when it names none, names a vague word ("美金", "刀", "$"),
-    which is never picked for USDT or the dollar, or names more than one.
+    没点钱、点了含糊的词（"美金"、"刀"、"$"，从不替它选 USDT 还是美元）、
+    或者点了不止一种，都返回 ``None``。
     """
     named = money_named(said, extra)
     if len(named) != 1 or named[0] == _VAGUE:

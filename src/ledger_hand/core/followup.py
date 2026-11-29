@@ -1,50 +1,18 @@
-"""What to ask next about a draft that is not a record yet.
+"""这个文件管一件事：草稿还不能变成记录时，下一步该追问什么，先后顺序是固定的。
 
-``next_follow_up`` takes a draft and the problems the check of a draft found
-in it (``validation.DraftProblems``) and gives back one ``FollowUp``:
+``next_follow_up`` 收一份草稿和检查找到的毛病（``validation.DraftProblems``），
+只给回一个 ``FollowUp``，每次只问一件事。一共四种：
 
-- ``AskCell``: ask for the value of one cell of the draft;
-- ``ConfirmCoin``: ask whether the word for the coin (or for the fee's coin)
-  is the symbol of a coin, since the coin table does not know it;
-- ``AskWhichCell``: the problem lies between several cells (quantity times
-  price does not match the total; a buy fee in the bought coin is not below
-  the quantity). The question shows those cells and their values, and the
-  answer names the one that is wrong with its right value, or says the
-  passage did not give it, which empties that cell;
-- ``CannotRecord``: the trade cannot be recorded at all, and why.
+- ``AskCell``：问草稿里某一格的值；
+- ``ConfirmCoin``：问这个币（或手续费的币）的词是不是币的符号，因为币表不认识它；
+- ``AskWhichCell``：毛病出在几格之间，问哪个错了、对的值是多少；
+  回答若是那段话没给，那一格就清空；
+- ``CannotRecord``：这笔买卖根本记不了，并说为什么。
 
-One more kind is asked by the recording flow itself, outside the table
-below: ``AskSaidPrice``, the price of one unit in the asset's own money,
-for a trade paid in another money that said none ("花了128欧元买了2股KO"
-for KO, priced in US dollars). The rate the ledger needs is worked out
-from it (``cost_rate``), so such a trade is never sent without it
-(decided on 2026-11-25, 88 item 30).
-
-Which problem is taken up first is fixed by one table, ``FOLLOW_UP_ORDER``,
-not by the order the check found them in. Every ``Missing`` and every
-``Violation`` has exactly one place in it, with where it leads
-(``Destination``); a test checks that, so a new kind of problem cannot be
-added without saying where it goes. Problems that make a trade impossible to
-record come first, since asking anything else about such a trade is
-pointless; the rest follow the order a trade is told in: the side, the coin,
-the currency it was priced in, the amounts, the fee, the time, then the
-platform and the note. The currency is asked only of an asset table with
-more than one money to price in; with one, the check never finds it missing.
-
-Only one question comes back at a time, and only for one cell (or one set of
-cells that one problem lies between). What happens to the answer is not
-decided here.
-
-``value_of`` gives the value a cell holds, for showing it in a question, and
-``with_value`` gives the draft with one cell replaced. ``follow_up_for``
-gives what one problem of the table leads to, for a caller that takes up
-only some of them (the assistant, once the ledger takes a trade with cells
-left empty, asks only which asset and buy or sell).
-
-Names defined here: ``Cell``, ``Destination``, ``FOLLOW_UP_ORDER``,
-``AMOUNT_CELLS``, ``AskCell``, ``ConfirmCoin``, ``AskWhichCell``,
-``AskSaidPrice``, ``CannotRecord``, ``FollowUp``, ``next_follow_up``, ``follow_up_for``,
-``value_of`` and ``with_value``.
+先问哪个毛病，由表 ``FOLLOW_UP_ORDER`` 定死，不看检查找到它们的先后。
+每种毛病在表里恰好有一个位置，有测试查这一点，新增一种毛病必须说清它去哪儿。
+记不了的排最前面，因为问别的没有意义。其余按人讲买卖的顺序排。
+这个文件不管问完以后答案怎么处理。
 """
 
 from __future__ import annotations
@@ -60,7 +28,7 @@ from ledger_hand.core.validation import DraftProblems, Missing, Violation
 
 
 class Cell(enum.Enum):
-    """A cell of a draft the user can be asked about; the value names it in words."""
+    """草稿里能拿来问用户的一个格子；枚举的值是用话说出它的名字。"""
 
     SIDE = "side"
     COIN = "coin"
@@ -75,7 +43,7 @@ class Cell(enum.Enum):
     QUOTE = "pricing currency"
 
 
-# The draft's field behind each cell.
+# 每个格子对应草稿里的哪个字段。
 _FIELD_OF = {
     Cell.SIDE: "side",
     Cell.COIN: "coin",
@@ -90,12 +58,12 @@ _FIELD_OF = {
     Cell.QUOTE: "quote",
 }
 
-# Quantity, price and total, in the order a blank one of them is asked for.
+# 数量、成交价、成交金额，按它们空着时追问的顺序排。
 AMOUNT_CELLS = (Cell.QUANTITY, Cell.PRICE, Cell.TOTAL)
 
 
 class Destination(enum.Enum):
-    """Where a problem leads; the value says it in words."""
+    """一个毛病去往哪儿；枚举的值是用话说出的去处。"""
 
     CANNOT_RECORD = "the trade cannot be recorded; say why"
     ASK_SIDE = "ask whether it was a buy or a sell"
@@ -123,7 +91,7 @@ class Destination(enum.Enum):
 type Problem = Missing | Violation
 
 FOLLOW_UP_ORDER: tuple[tuple[Problem, Destination], ...] = (
-    # A trade that cannot be recorded at all.
+    # 这笔买卖根本记不了。
     (Violation.RAW_TEXT_EMPTY, Destination.CANNOT_RECORD),
     (Violation.RAW_TEXT_TOO_LONG, Destination.CANNOT_RECORD),
     (Missing.RAW_TEXT, Destination.CANNOT_RECORD),
@@ -133,15 +101,15 @@ FOLLOW_UP_ORDER: tuple[tuple[Problem, Destination], ...] = (
     (Violation.QUOTE_CANNOT_PRICE, Destination.CANNOT_RECORD),
     (Violation.ASSET_NOT_IN_LEDGER, Destination.CANNOT_RECORD),
     (Violation.FEE_ASSET_NOT_IN_LEDGER, Destination.CANNOT_RECORD),
-    # The side and the coin.
+    # 方向和币。
     (Missing.SIDE, Destination.ASK_SIDE),
     (Missing.COIN, Destination.ASK_COIN),
     (Violation.COIN_NOT_A_SYMBOL, Destination.ASK_COIN),
     (Missing.COIN_CONFIRMATION, Destination.CONFIRM_COIN),
-    # The currency the trade was priced in.
+    # 成交价用的钱。
     (Missing.QUOTE, Destination.ASK_QUOTE),
-    # The amounts: a stated amount that is wrong in itself, then the blanks,
-    # then whether the three agree.
+    # 几个数：先是说了但本身就不对的，再是空着的，
+    # 最后看三个数对不对得上。
     (Violation.QUANTITY_NOT_POSITIVE, Destination.ASK_QUANTITY),
     (Violation.QUANTITY_TOO_MANY_DIGITS, Destination.ASK_QUANTITY),
     (Violation.PRICE_NOT_POSITIVE, Destination.ASK_PRICE),
@@ -151,7 +119,7 @@ FOLLOW_UP_ORDER: tuple[tuple[Problem, Destination], ...] = (
     (Missing.TWO_OF_QUANTITY_PRICE_TOTAL, Destination.ASK_A_BLANK_AMOUNT),
     (Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL, Destination.ASK_A_BLANK_AMOUNT),
     (Violation.AMOUNTS_DISAGREE, Destination.ASK_WHICH_AMOUNT_IS_WRONG),
-    # The fee.
+    # 手续费。
     (Missing.FEE, Destination.ASK_FEE),
     (Violation.FEE_NEGATIVE, Destination.ASK_FEE),
     (Violation.FEE_TOO_MANY_DIGITS, Destination.ASK_FEE),
@@ -159,11 +127,11 @@ FOLLOW_UP_ORDER: tuple[tuple[Problem, Destination], ...] = (
     (Violation.FEE_COIN_NOT_A_SYMBOL, Destination.ASK_FEE_COIN),
     (Missing.FEE_COIN_CONFIRMATION, Destination.CONFIRM_FEE_COIN),
     (Violation.FEE_NOT_BELOW_QUANTITY, Destination.ASK_WHICH_OF_FEE_AND_QUANTITY_IS_WRONG),
-    # The time. A time whose offset has seconds in it is said again.
+    # 时间。偏移里带秒数的时间，要请用户再说一遍。
     (Missing.OCCURRED, Destination.ASK_TIME),
     (Violation.IN_THE_FUTURE, Destination.ASK_TIME),
     (Violation.OFFSET_HAS_SECONDS, Destination.ASK_TIME),
-    # The free text the ledger limits.
+    # 账本限制长度的自由文字。
     (Violation.PLATFORM_TOO_LONG, Destination.ASK_PLATFORM),
     (Violation.NOTE_TOO_LONG, Destination.ASK_NOTE),
 )
@@ -193,7 +161,7 @@ _SEVERAL_CELLS = {
 
 @dataclass(frozen=True)
 class AskCell:
-    """Ask for the value of one cell."""
+    """问某一格的值。"""
 
     cell: Cell
     because: Problem
@@ -201,7 +169,7 @@ class AskCell:
 
 @dataclass(frozen=True)
 class ConfirmCoin:
-    """Ask whether the word in ``cell`` (the coin or the fee's coin) is a coin's symbol."""
+    """问 ``cell`` 里的词（币，或手续费的币）是不是一个币的符号。"""
 
     cell: Cell
     because: Missing
@@ -209,7 +177,7 @@ class ConfirmCoin:
 
 @dataclass(frozen=True)
 class AskWhichCell:
-    """Show ``cells`` and their values; ask which one is wrong and its right value."""
+    """列出 ``cells`` 和它们的值，问哪个错了、对的值是多少。"""
 
     cells: tuple[Cell, ...]
     because: Violation
@@ -217,11 +185,14 @@ class AskWhichCell:
 
 @dataclass(frozen=True)
 class AskSaidPrice:
-    """Ask the price of one unit in ``money``, the asset's own, for a trade paid in ``paid``.
+    """问资产自己的钱 ``money`` 里一个单位的成交价，用在用 ``paid`` 付的买卖里。
 
-    ``asset`` is the asset's code and ``unit`` the word for one unit of it
-    ("share", or the coin's code). Example: KO paid in EUR: "How much was
-    one share in USD?".
+    ``asset`` 是资产的代码，``unit`` 是它一个单位的叫法（"share"，或币的代码）。
+    举例：KO 用 EUR 付 → 问 "How much was one share in USD?"。
+
+    这一种由记录的流程自己问，不在 ``FOLLOW_UP_ORDER`` 里。
+    用另一种钱付、又没说成交价的买卖会问它（"花了128欧元买了2股KO"，KO 用美元定价）。
+    账本要的汇率由它算出（``cost_rate``），所以没有它就不发出去（2026-11-25 定，88 第 30 条）。
     """
 
     money: str
@@ -232,7 +203,7 @@ class AskSaidPrice:
 
 @dataclass(frozen=True)
 class CannotRecord:
-    """The trade cannot be recorded; ``because`` says why."""
+    """这笔买卖记不了；``because`` 说为什么。"""
 
     because: Problem
 
@@ -241,10 +212,10 @@ FollowUp = AskCell | ConfirmCoin | AskWhichCell | CannotRecord
 
 
 def next_follow_up(draft: TradeDraft, problems: DraftProblems) -> FollowUp:
-    """The one thing to take up next about ``draft``, given what the check found.
+    """这个函数给出关于 ``draft`` 下一件要问的事，依据是检查找到的毛病。
 
-    Raises ``ValueError`` when ``problems`` lists nothing: such a draft is a
-    record, and there is nothing to ask.
+    什么时候出错：``problems`` 里什么都没有，抛 ValueError。
+    这样的草稿已经是记录，没有东西可问。
     """
     found = set(problems.missing) | set(problems.violations)
     for problem, destination in FOLLOW_UP_ORDER:
@@ -254,7 +225,11 @@ def next_follow_up(draft: TradeDraft, problems: DraftProblems) -> FollowUp:
 
 
 def follow_up_for(problem: Problem, draft: TradeDraft) -> FollowUp:
-    """What ``problem`` of ``draft`` leads to, by ``FOLLOW_UP_ORDER``, taken on its own."""
+    """这个函数单独给出 ``draft`` 的某个毛病 ``problem`` 去往哪儿，按 ``FOLLOW_UP_ORDER`` 查。
+
+    它给只处理一部分毛病的调用方用。比如账本收下带空格子的买卖之后，
+    助手只追问是哪个资产、买还是卖。
+    """
     destination = next(where for one, where in FOLLOW_UP_ORDER if one is problem)
     return _follow_up(destination, problem, draft)
 
@@ -275,7 +250,7 @@ def _follow_up(destination: Destination, problem: Problem, draft: TradeDraft) ->
 
 
 def value_of(draft: TradeDraft, cell: Cell) -> Side | str | Decimal | OccurredTime | None:
-    """What ``cell`` of ``draft`` holds; ``None`` when it is blank."""
+    """这个函数给出草稿的 ``cell`` 里放的值；空着就是 ``None``，好把它放进追问里给用户看。"""
     value: Side | str | Decimal | OccurredTime | None = getattr(draft, _FIELD_OF[cell])
     return value
 
@@ -283,16 +258,16 @@ def value_of(draft: TradeDraft, cell: Cell) -> Side | str | Decimal | OccurredTi
 def with_value(
     draft: TradeDraft, cell: Cell, value: Side | str | Decimal | OccurredTime | None
 ) -> TradeDraft:
-    """``draft`` with ``cell`` holding ``value``; ``None`` empties the cell.
+    """这个函数给出把 ``cell`` 换成 ``value`` 的草稿；``value`` 是 ``None`` 就清空那一格。
 
-    A value of the wrong type for the cell is a mistake of the caller.
+    什么时候出错：值的类型和这一格要的不一样，是调用方用错了，抛 TypeError。
     """
     expected = _TYPE_OF[cell]
     if value is not None and not isinstance(value, expected):
         raise TypeError(f"the {cell.value} holds {expected.__name__}, not {type(value).__name__}")
     changes: dict[str, Any] = {_FIELD_OF[cell]: value}
     if cell is Cell.COIN:
-        # An asset said again is the user's own, no longer one the model matched.
+        # 资产重新说了一遍，就是用户自己的话，不再是模型对上的。
         changes["picked"] = None
     return dataclasses.replace(draft, **changes)
 

@@ -1,24 +1,18 @@
-"""A card: one trade as it is proposed to the ledger, some of its cells perhaps left empty.
+"""这个文件管一件事：一张牌，也就是提给账本的一笔买卖，其中有些格子可能空着。
 
-Since 2026-11-25 the ledger takes a trade with cells left empty
-(``allowUnfinished``, the ledger's ``assistant-link/README.md``,
-"Unfinished trades and field marks"). Such a trade waits on the ledger's
-pending list and cannot be saved until the person fills the empty cells
-in on the ledger's own page. A ``TradeCard`` is that trade on this side:
-the cells of ``TradeFacts``, of which the seven the ledger lets be empty
-(the day, quantity, price, total, the money used, the fee and the fee's
-money) may be ``None``, and the marks that go with it (``SentMark``).
-The asset and buy or sell are always there: the ledger never takes them
-empty.
+2026-11-25 起账本收下带空格子的买卖（``allowUnfinished``，账本的
+``assistant-link/README.md`` 里「Unfinished trades and field marks」一节）。
+这样的买卖在账本的待确认清单上等着，用户在账本页面填完空格子才能保存。
+``TradeCard`` 就是这边的这笔买卖：``TradeFacts`` 的各格，加上跟着它的标记（``SentMark``）。
+账本允许空着的有七格：日期、数量、成交价、成交金额、用的钱、手续费、手续费的币。
+资产和买卖方向永远有值，账本不收空的。
 
-``TradeFacts`` stays as it is, since reading trades uses it too; a card
-whose every cell is there gives one (``facts``), and one is made from
-``TradeFacts`` (``card_of``).
+空格子是 ``None``，不是 0，也不是空文字。没人说过的手续费是空，不是 0
+（产品负责人的规矩，81A，2026-11-24）。
 
-An empty cell is ``None``, never 0 and never empty text: a fee nobody
-said is empty, not 0 (the product owner's rule, 81A, 2026-11-24).
-
-Names defined here: ``EMPTY_ALLOWED``, ``TradeCard`` and ``card_of``.
+``TradeFacts`` 不动，因为读买卖也用它。格子全齐的牌能给出一个（``facts``），
+也能从 ``TradeFacts`` 做出一张牌（``card_of``）。
+这个文件不管牌怎么发给账本。
 """
 
 from __future__ import annotations
@@ -31,8 +25,8 @@ from ledger_hand.core.ledger_records import TradeFacts
 from ledger_hand.core.marks import SentMark
 from ledger_hand.core.trade import Side
 
-# The ledger's names of the seven cells it lets be empty, in the ledger's own
-# order (UNFINISHED_ALLOWED_FIELDS in its proposalTypes.ts, dev, 2026-11-26).
+# 账本允许空着的七个格子在账本里的名字，顺序和账本一样。
+# 出处是账本 proposalTypes.ts 里的 UNFINISHED_ALLOWED_FIELDS（dev 分支，2026-11-26）。
 EMPTY_ALLOWED = (
     "occurredDate",
     "quantity",
@@ -55,15 +49,17 @@ def _require_positive_or_none(name: str, value: object) -> None:
 
 @dataclass(frozen=True, kw_only=True)
 class TradeCard:
-    """One trade proposed to the ledger: its cells, ``None`` where left empty, and its marks.
+    """一笔提给账本的买卖：各个格子（空着的是 ``None``），加上它的标记。
 
-    ``occurred`` is the moment, or the start of the day for a trade known
-    only to its day (``date_only``), or ``None`` when the day is left
-    empty. ``quote`` and ``fee_asset`` are asset codes, never assumed.
-    ``platform`` and ``note`` are empty text when not sent. ``marks`` are
-    the marks as they leave for the ledger, after the guard
-    (``marks.sent_marks``). Example: 0.1 ETH bought at 2600 USDT, no fee
-    said: ``fee`` and ``fee_asset`` are ``None``.
+    ``occurred`` 是成交的时刻；只知道哪一天的买卖（``date_only``）是那天的 00:00；
+    日期空着就是 ``None``。``quote`` 和 ``fee_asset`` 是资产代码，程序不替人猜。
+    ``platform`` 和 ``note`` 没发时是空文字。``marks`` 是经过守卫
+    （``marks.sent_marks``）、真正发给账本的那些标记。
+    举例：买 0.1 个 ETH，成交价 2600 USDT，没人说手续费 → ``fee`` 和 ``fee_asset`` 是 ``None``。
+
+    什么时候出错：资产是空的，数量、成交价、成交金额不大于 0，抛 ValueError。
+    手续费小于 0、代码是空文字、时间自相矛盾，也抛 ValueError。
+    方向不是 Side，或类型不对，抛 TypeError。
     """
 
     occurred: datetime | None
@@ -101,7 +97,7 @@ class TradeCard:
             raise TypeError("a card's platform and note are text")
 
     def _require_time_fits(self) -> None:
-        """No day: no time, no zone. A moment has an offset; a day alone starts at 00:00."""
+        """这个方法检查：没有日期就没有时间和时区；有时刻就带偏移；只知道日期的话是那天 00:00。"""
         moment = self.occurred
         if moment is None:
             if self.date_only or self.zone is not None:
@@ -114,7 +110,7 @@ class TradeCard:
 
     @property
     def missing(self) -> tuple[str, ...]:
-        """The ledger's names of the cells left empty, in the ledger's order."""
+        """这个方法给出空着的格子在账本里的名字，按账本的顺序。"""
         empty = {
             "occurredDate": self.occurred is None,
             "quantity": self.quantity is None,
@@ -128,17 +124,17 @@ class TradeCard:
 
     @property
     def complete(self) -> bool:
-        """Whether no cell is left empty: the card can be saved as it is, if the ledger agrees."""
+        """这个方法回答：是不是一个格子都没空着，账本同意的话就能原样保存。"""
         return not self.missing
 
     @property
     def day(self) -> date | None:
-        """The day of the trade, on the clock of its own offset; ``None`` when left empty."""
+        """这个方法给出这笔买卖的日期，按它自己的偏移算；日期空着就是 ``None``。"""
         return self.occurred.date() if self.occurred is not None else None
 
     @property
     def facts(self) -> TradeFacts | None:
-        """The card as ``TradeFacts`` when no cell is left empty; ``None`` otherwise."""
+        """这个方法在格子全齐时，把牌换成 ``TradeFacts``；有空格子就返回 ``None``。"""
         if (
             self.occurred is None
             or self.quantity is None
@@ -169,7 +165,7 @@ class TradeCard:
 
 
 def card_of(facts: TradeFacts, marks: tuple[SentMark, ...] = ()) -> TradeCard:
-    """The card of a trade whose every cell is there, with ``marks``."""
+    """这个函数把格子全齐的 ``facts`` 做成一张牌，带上 ``marks``。"""
     return TradeCard(
         occurred=facts.occurred,
         side=facts.side,

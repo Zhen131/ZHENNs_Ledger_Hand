@@ -1,23 +1,16 @@
-"""The coin table: the coins this program knows, what people call them, and the words for USDT.
+"""这个文件管一件事：币表，也就是程序认识哪些币、人们怎么叫它们、哪些词指 USDT。
 
-A coin named in a trade has to be either in this table or confirmed by the
-user, for two reasons. The ledger wants a symbol, a full name and a market
-pair for every coin in a file, and none of the three may be made up. And a
-language model that mishears a coin, or invents one, has to be caught.
+一笔买卖里说到的币，要么在这张表里，要么由用户确认过，有两个原因。
+一是账本要求文件里每个币都有符号、全名和交易对，这三样都不能编。
+二是语言模型可能听错币、或者凭空造一个币，要能拦下来。
 
-Looking a coin up ignores letter case, full-width forms and surrounding
-whitespace, and matches the whole text: "以太" finds ETH, "以太经典" finds ETC.
-Chinese nicknames are listed only where they can mean one coin.
+查币时不分大小写、全角半角，也不管首尾空白，并且要整段文字都对上。
+所以「以太」查到 ETH，「以太经典」查到 ETC。中文外号只收只可能指一个币的。
 
-The ledger prices every trade in USDT, so USDT is not a coin here. The words
-people use for it ("U", "刀", "美元" and so on) are kept in a list of their own.
+账本里每笔买卖都用 USDT 定价，所以这里 USDT 不算币。
+人们指它的说法（「U」「刀」「美元」等）单独放在一份清单里。
 
-This module holds data and lookup only. Whether a draft's coin is acceptable
-is decided in ``validation``.
-
-Names defined here: ``Coin``, ``CoinOrigin``, ``CoinTable``,
-``BUILT_IN_COINS``, ``BUILT_IN_TABLE``, ``USDT_WORDS``, ``spoken_key`` and
-``means_usdt``.
+这个文件只放数据和查找。一份草稿里的币行不行，由 validation.py 判断。
 """
 
 from __future__ import annotations
@@ -38,27 +31,29 @@ from ledger_hand.core.ledger_limits import (
 
 
 class CoinOrigin(enum.Enum):
-    """Where a coin in the table came from."""
+    """表里一个币是从哪儿来的：内置的，或者用户确认的。"""
 
     BUILT_IN = "built-in"
     USER_CONFIRMED = "user-confirmed"
 
 
 def spoken_key(spoken: str) -> str:
-    """The form under which a spoken name is looked up.
+    """这个函数给出口头说的名字拿去查表时用的形式。
 
-    Full-width characters become ordinary ones, runs of whitespace become one
-    space, surrounding whitespace goes, and letters become capitals.
+    全角字符变成普通字符，连续空白变成一个空格，首尾空白去掉，字母变大写。
+    举例：" ｅｔｈ " → 答 "ETH"。
     """
     return " ".join(unicodedata.normalize("NFKC", spoken).split()).upper()
 
 
 @dataclass(frozen=True)
 class Coin:
-    """One coin: its ledger symbol, its full name, its Binance market and other names for it.
+    """一个币：账本符号、全名、币安的交易对，和它的其他叫法。
 
-    ``binance_pair`` is ``None`` when the market is not known for certain. A
-    coin the user confirmed has its symbol as its name and no market pair.
+    ``binance_pair`` 在不能确定币安有这个市场时是 ``None``。
+    用户确认的币，全名就用符号，没有交易对。
+
+    什么时候出错：符号不合账本规矩，全名是空的或太长，交易对不合规矩，抛 ValueError。
     """
 
     symbol: str
@@ -77,7 +72,7 @@ class Coin:
             raise ValueError(f"{self.symbol}: the ledger would refuse the market pair {pair!r}")
 
     def spoken_keys(self) -> frozenset[str]:
-        """Every lookup form of this coin: its symbol, its name and its aliases."""
+        """这个方法给出这个币所有能拿来查的形式：符号、全名和各个别名。"""
         return frozenset(spoken_key(form) for form in (self.symbol, self.name, *self.aliases))
 
 
@@ -85,7 +80,7 @@ def _is_market_pair(pair: str) -> bool:
     return bool(pair) and trim(pair) == pair and text_length(pair) <= MARKET_PAIR_MAX_LENGTH
 
 
-# Words that all mean USDT, in lookup form. None of them may also name a coin.
+# 全都表示 USDT 的词，用查表的形式写。这些词都不许同时是某个币的名字。
 USDT_WORDS = frozenset(
     {
         QUOTE_CURRENCY,
@@ -105,15 +100,20 @@ USDT_WORDS = frozenset(
 
 
 def means_usdt(spoken: str) -> bool:
-    """Whether ``spoken`` is one of the words for USDT."""
+    """这个函数回答：``spoken`` 是不是指 USDT 的说法之一。
+
+    举例："美刀" → 答 True。"BTC" → 答 False。
+    """
     return spoken_key(spoken) in USDT_WORDS
 
 
 @dataclass(frozen=True)
 class CoinTable:
-    """A set of coins that can be looked up by anything they are called.
+    """一组币，用它们任何一个叫法都能查到。
 
-    A table never changes. Confirming a coin gives back a new table.
+    表建好就不再变。确认一个新币，是得到一张新表。
+
+    什么时候出错：有一个叫法是 USDT 的说法，或者两个币抢同一个叫法，抛 ValueError。
     """
 
     coins: tuple[Coin, ...]
@@ -132,15 +132,17 @@ class CoinTable:
         object.__setattr__(self, "_by_key", by_key)
 
     def find(self, spoken: str) -> Coin | None:
-        """The coin that ``spoken`` names, or ``None`` when the table does not know it."""
+        """这个方法给出 ``spoken`` 指的币；表里不认识就返回 ``None``。"""
         return self._by_key.get(spoken_key(spoken))
 
     def with_confirmed(self, spoken: str) -> CoinTable:
-        """A table that also knows the coin the user confirmed.
+        """这个方法给出一张也认识用户确认的这个币的新表。
 
-        A coin the table already knows changes nothing. Text that could never
-        be a ledger symbol is a mistake by the caller, because such a coin is
-        refused outright instead of being offered for confirmation.
+        表里已经认识的币，什么都不变。
+        不可能是账本符号的文字，是调用方用错了。
+        因为这样的币直接拒掉，不会拿来让用户确认。
+
+        什么时候出错：``spoken`` 不能当币符号，或者是 USDT 的说法，抛 ValueError。
         """
         if self.find(spoken) is not None:
             return self
@@ -152,12 +154,12 @@ class CoinTable:
 
 
 def _listed(symbol: str, name: str, *aliases: str) -> Coin:
-    """A built-in coin whose Binance market is its symbol quoted in USDT."""
+    """这个函数造一个内置币，它的币安市场是「符号加 USDT」。"""
     return Coin(symbol, name, f"{symbol}{QUOTE_CURRENCY}", aliases)
 
 
 def _unlisted(symbol: str, name: str, *aliases: str) -> Coin:
-    """A built-in coin with no Binance market that is known for certain."""
+    """这个函数造一个内置币，它没有确定存在的币安市场。"""
     return Coin(symbol, name, None, aliases)
 
 

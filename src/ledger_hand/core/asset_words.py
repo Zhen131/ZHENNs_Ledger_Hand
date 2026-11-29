@@ -1,27 +1,18 @@
-"""The word the program calls an asset by, when the asset table is the ledger's own.
+"""这个文件管一件事：资产表取自账本时，程序用哪个词称呼一笔买卖的资产。
 
-The built-in coin table only ever held coins, so the program's questions
-and reasons say "coin". The ledger's own list holds shares too, and the
-user reads every question on the assistant page; so with a table made
-from the ledger's list (``AssetTable.from_ledger``) the program picks its
-word by what the trade's asset is (``word_for``):
+内置的币表里只有币，所以追问和原因都说「币」（coin）。
+账本自己的清单里还有股票，用户要读助手页上的每个追问。
+所以用 ``AssetTable.from_ledger`` 做出的表，``word_for`` 按资产的种类挑词：
 
-- an asset of the table whose kind is "stock": a share (``AssetWord.SHARE``);
-- one whose kind is "crypto": a coin, as before (``AssetWord.COIN``);
-- an asset not recognised yet, or of another kind: an asset
-  (``AssetWord.ASSET``).
+- 表里的资产种类是 "stock"：股票（``AssetWord.SHARE``）；
+- 种类是 "crypto"：币，和以前一样（``AssetWord.COIN``）；
+- 还认不出的资产，或者别的种类：资产（``AssetWord.ASSET``）。
 
-The fee's asset may be money or an asset, so it is the "fee asset". The
-reasons of ``validation`` that say "coin" keep their values, which the
-built-in table still says word for word; ``problem_words`` gives each such
-reason in words for the ledger's table instead (``LEDGER_PROBLEM_WORDS``),
-and every other reason as it is. None of these words holds "币".
+手续费可能付钱，也可能付资产，所以叫「手续费资产」。
+账本的表另配一套说法（``LEDGER_PROBLEM_WORDS``），由 ``problem_words`` 给出。
+用内置表时，``word_for`` 答 ``None``，``problem_words`` 原样返回。
 
-With the built-in table, ``word_for`` is ``None`` and ``problem_words``
-gives each value unchanged: nothing said there changes by one byte.
-
-Names defined here: ``AssetWord``, ``LEDGER_PROBLEM_WORDS``,
-``LEDGER_CELL_NAMES``, ``word_for``, ``cell_name`` and ``problem_words``.
+这个文件不管追问的先后，那是 followup.py 的事。没有特别的决定。
 """
 
 from __future__ import annotations
@@ -38,14 +29,14 @@ _CRYPTO = "crypto"
 
 
 class AssetWord(enum.Enum):
-    """What the program calls the asset of one trade; the value is the word itself."""
+    """程序称呼一笔买卖的资产用的词，枚举的值就是那个词本身。"""
 
     SHARE = "share"
     COIN = "coin"
     ASSET = "asset"
 
 
-# Each reason whose value says "coin", in words for the ledger's own table.
+# 每个值里说「coin」的原因，换成账本自己的表用的说法。
 LEDGER_PROBLEM_WORDS: Mapping[Missing | Violation, str] = {
     Missing.COIN: "the asset",
     Missing.COIN_CONFIRMATION: "confirmation of an asset not seen before",
@@ -63,15 +54,15 @@ LEDGER_PROBLEM_WORDS: Mapping[Missing | Violation, str] = {
     ),
 }
 
-# The cells whose names say "coin", named for the ledger's own table.
+# 名字里说「coin」的格子，换成账本自己的表用的名字。
 LEDGER_CELL_NAMES: Mapping[Cell, str] = {Cell.COIN: "asset", Cell.FEE_COIN: "fee asset"}
 
 
 def word_for(assets: AssetTable, coin: str | None) -> AssetWord | None:
-    """What to call the asset ``coin`` names; ``None`` with the built-in table.
+    """这个函数回答：``coin`` 指的资产该怎么称呼。用内置表时答 ``None``。
 
-    For example, with the ledger's table, "MSFT" (a stock) is a share,
-    "BTC" (crypto) a coin, and "微软", not recognised, an asset.
+    举例：用账本的表时，"MSFT"（股票）答 SHARE，"BTC"（加密币）答 COIN，
+    "微软"（认不出）答 ASSET。
     """
     if not assets.from_ledger:
         return None
@@ -85,14 +76,14 @@ def word_for(assets: AssetTable, coin: str | None) -> AssetWord | None:
 
 
 def cell_name(cell: Cell, *, ledger: bool) -> str:
-    """The name of ``cell`` as said: the ledger's table names the asset cells apart."""
+    """这个函数给出 ``cell`` 说出口的名字：账本的表把资产那两个格子改了名字。"""
     if ledger:
         return LEDGER_CELL_NAMES.get(cell, cell.value)
     return cell.value
 
 
 def problem_words(problem: Missing | Violation, *, ledger: bool) -> str:
-    """``problem`` in words: the ledger's own words for a reason that says "coin"."""
+    """这个函数把 ``problem`` 说成话：说「coin」的原因，改用账本自己的说法。"""
     if ledger:
         return LEDGER_PROBLEM_WORDS.get(problem, str(problem.value))
     return str(problem.value)

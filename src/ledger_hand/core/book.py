@@ -1,28 +1,14 @@
-"""What the local book keeps beside a saved trade, in the shapes the storage port uses.
+"""这个文件管一件事：小账在每笔存下的买卖旁边还记什么，以及这些东西的形状。
 
-The book is this program's own small store of saved trades; ``ports`` says
-what may be asked of it. Beside each ``StoredTrade`` it keeps when the trade
-was exported, if it has been; which passage the trade came from, by that
-passage's fingerprint; and the coins the user confirmed. These shapes carry
-moments, so they live in the core, where dates and times may be used, and
-the ports file only names them.
+小账是这个程序自己存买卖的小仓库，能问它什么由 ports 文件规定。
+每笔 ``StoredTrade`` 旁边，小账还记三样。
+一是这笔导出过没有、什么时候导出的。
+二是它来自哪一段话，用这段话的指纹来认。
+三是用户确认过哪些币。
 
-- ``PassageSave``: the trades recorded from one passage, saved together, with
-  the passage's fingerprint, the moment of saving and the coins the user
-  confirmed for them.
-- ``EarlierSave``: one earlier save of a passage with the same fingerprint:
-  when, and how many trades.
-- ``ListedTrade``: a saved trade and the moment it was exported, if it was.
-- ``ExportMark``: the trades one export wrote, and the moment of that export.
-- ``ConfirmedCoin``: a coin symbol the user confirmed, and when.
-- ``Listing``: which saved trades to list.
-
-Every moment must carry an offset and fall within the years UTC can hold. No
-moment is read from the clock here, and no identifier or fingerprint is made
-here: whoever saves or exports hands them in.
-
-Names defined here: ``Listing``, ``ListedTrade``, ``ConfirmedCoin``,
-``PassageSave``, ``EarlierSave`` and ``ExportMark``.
+这些形状带时刻，所以放在 core 里，ports 只引用名字。
+每个时刻都要带时区偏移，并且落在 UTC 能表示的年份里。
+这里不读时钟，也不编编号和指纹，由存或导出的人传进来。
 """
 
 from __future__ import annotations
@@ -37,7 +23,7 @@ from ledger_hand.core.stored import StoredTrade
 
 
 class Listing(enum.Enum):
-    """Which saved trades to list."""
+    """列出哪些存下的买卖：全部，或者只列还没导出过的。"""
 
     ALL = "every saved trade"
     NOT_EXPORTED = "the saved trades that have not been exported yet"
@@ -45,7 +31,10 @@ class Listing(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class ListedTrade:
-    """A saved trade, and the moment it was exported; ``None`` when it has not been."""
+    """一笔存下的买卖，加上它导出的时刻；还没导出过就是 ``None``。
+
+    什么时候出错：trade 不是 StoredTrade 抛 TypeError。时刻不合要求抛 TypeError 或 ValueError。
+    """
 
     trade: StoredTrade
     exported_at: datetime | None = None
@@ -58,16 +47,18 @@ class ListedTrade:
 
     @property
     def exported(self) -> bool:
-        """Whether the trade has been exported."""
+        """这个方法回答：这笔买卖导出过没有。"""
         return self.exported_at is not None
 
 
 @dataclass(frozen=True, kw_only=True)
 class ConfirmedCoin:
-    """A coin symbol the user confirmed as a coin, and when.
+    """用户确认过「这是个币」的一个符号，以及确认的时刻。
 
-    ``symbol`` is a ledger symbol as the coin table writes a confirmed one:
-    capital letters and digits, never a word for USDT.
+    ``symbol`` 是账本符号，写法和币表里已确认的一样：大写字母和数字，
+    不能是任何表示 USDT 的说法。
+
+    什么时候出错：符号不合账本规矩，或者是 USDT 的说法，抛 ValueError。
     """
 
     symbol: str
@@ -83,13 +74,13 @@ class ConfirmedCoin:
 
 @dataclass(frozen=True, kw_only=True)
 class PassageSave:
-    """The trades recorded from one passage, to be saved together.
+    """从一段话记下的几笔买卖，要放在一起存。
 
-    ``fingerprint`` stands for the passage when it is compared with passages
-    saved before; ``saved_at`` is the moment of saving. ``coins`` are the
-    coins the user confirmed that these trades use; they are kept only
-    together with the trades. A save holds at least one trade, and no two
-    trades or coins in it share an identifier or a symbol.
+    ``fingerprint`` 是这段话的指纹，用来和以前存过的话比。
+    ``saved_at`` 是存的时刻。``coins`` 是用户为这几笔确认过的币，只和买卖一起存。
+    一次存至少有一笔买卖，买卖的编号不能重，币的符号也不能重。
+
+    什么时候出错：指纹为空、一笔买卖都没有，或者有重号，抛 ValueError。类型不对抛 TypeError。
     """
 
     fingerprint: str
@@ -117,7 +108,7 @@ class PassageSave:
 
 @dataclass(frozen=True, kw_only=True)
 class EarlierSave:
-    """One earlier save of a passage: when it was saved, and how many trades it saved."""
+    """一段话以前存过的一次：什么时候存的，存了几笔。"""
 
     saved_at: datetime
     trades: int
@@ -130,7 +121,7 @@ class EarlierSave:
 
 @dataclass(frozen=True, kw_only=True)
 class ExportMark:
-    """The trades one export wrote, by their identifiers, and the moment of that export."""
+    """一次导出写出了哪几笔买卖（用编号认），以及导出的时刻。"""
 
     identifiers: tuple[str, ...]
     exported_at: datetime
@@ -146,7 +137,10 @@ class ExportMark:
 
 
 def _require_moment(name: str, moment: object) -> None:
-    """Refuse anything but a datetime with an offset that UTC can hold."""
+    """这个函数检查 ``moment`` 必须是带时区偏移、UTC 能表示的 datetime。
+
+    什么时候出错：不是 datetime 抛 TypeError。没有偏移或超出年份抛 ValueError。
+    """
     if not isinstance(moment, datetime):
         raise TypeError(f"{name} must be a datetime, not {type(moment).__name__}")
     if moment.utcoffset() is None:

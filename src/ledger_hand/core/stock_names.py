@@ -1,42 +1,18 @@
-"""The program's own table of common company names, and how a name said is matched to a code.
+"""这个文件管一件事：程序自带的常见公司名表，以及说出口的公司名怎么对上代码。
 
-This module holds two things the assistant uses when the ledger's own list
-does not know the name of an asset said ("微软的股票"):
+用户说的资产名（"微软的股票"）账本自己的清单不认识时，助手用这里的两样东西：
 
-- ``COMPANY_NAMES``: the Chinese names of common companies listed in the
-  United States, each with the code or codes its shares trade under. It
-  is fixed data, kept in the code; a row is only ever added.
-- ``RememberedName``: a name the user once answered with a code, kept in
-  a plain file on this machine (``flows.asset_names`` reads and writes
-  it); this module only reads the entries handed to it.
+- ``COMPANY_NAMES``：在美国上市的常见公司的中文名，各配它的股票代码。
+  这是固定数据，写在代码里，只增加行。
+- ``RememberedName``：用户以前用一个代码回答过的名字，记在这台机器的一个普通文件里
+  （由 ``flows.asset_names`` 读写）。这个文件只读传进来的条目。
 
-``find_name`` matches one name, the answers remembered first and the table
-second, so that a user's answer wins over the table. A name is matched
-only whole: its trailing words for "share" or "company"
-(``TAIL_WORDS``) are cut off first, at most twice, and what is left must
-equal a name of the table, or an answer, exactly. Nothing is matched by a
-part of a name or by being alike. Once matched, the code must be in the
-ledger's own table; a table row whose codes the ledger lacks gives
-``NameAbsent`` (the trade is not sent, and the user is told to add it
-first), and one with more than one code in the ledger gives
-``NameSeveral`` (the asset is asked, as before).
+``find_name`` 先查记下的回答，再查表，所以用户的回答压过表。
+名字必须整个对上，绝不按名字的一部分或相像去对。
 
-``worth_remembering`` says whether an answer to the question "which asset"
-is kept: only a name the user said, of two characters or more, that is not
-a word for a kind of asset (``GENERAL_WORDS``), a money or a built-in
-coin's name, and an answer that is a code of the ledger's table.
-
-Why a table and remembered answers, with the model doing nothing more:
-the model, handed the ledger's list, matched names the ledger lacks to
-assets it has ("谷歌" as AAPL), so that step stays off; the program
-matching whole names cannot do that (decided on 2026-11-27).
-
-This module reads no file, clock or setting: all is handed in.
-
-Names defined here: ``COMPANY_NAMES``, ``TAIL_WORDS``, ``GENERAL_WORDS``,
-``LEAST_NAME_LENGTH``, ``bare_name``, ``codes_named``, ``can_remember``,
-``RememberedName``, ``NameMatched``, ``NameAbsent``, ``NameSeveral``,
-``NameFound``, ``NameOutcome``, ``find_name`` and ``worth_remembering``.
+为什么用表，不让模型去对：模型拿到账本清单后，会乱对。
+它把账本里没有的名字硬对到有的资产上（"谷歌" 对成 AAPL）。
+所以这一步不交给模型（2026-11-27 定）。这个文件不读文件、时钟和设置。
 """
 
 from __future__ import annotations
@@ -51,15 +27,12 @@ from ledger_hand.core.ledger_limits import is_symbol
 from ledger_hand.core.ledger_table import MONEY_WORDS, VAGUE_MONEY_WORDS
 from ledger_hand.core.trade import PickedBy, PickedFrom
 
-# Common companies listed on a stock exchange in the United States, by the
-# Chinese name people call them, each with its codes there. Only a name
-# known to be the company's common name is kept, and only a code that can
-# be written as a ledger code (Berkshire Hathaway's "BRK.B" cannot). A
-# company is added only as a row; changing or taking out a row needs a
-# reason. Chosen on 2026-11-27 as large companies and household brands,
-# not from any test sentence.
+# 在美国交易所上市的常见公司：人们叫的中文名，配上它们在那里的代码。
+# 只收确定是公司通用叫法的名字。只收能写成账本代码的代码，
+# 伯克希尔哈撒韦的 "BRK.B" 写不成，所以不收。加公司只加行；改行或删行要有理由。
+# 2026-11-27 选的：大公司和家喻户晓的品牌，不是照任何一句测试的话选的。
 COMPANY_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # Technology.
+    # 科技。
     ("苹果", ("AAPL",)),  # Apple Inc.
     ("微软", ("MSFT",)),  # Microsoft Corporation
     ("谷歌", ("GOOGL", "GOOG")),  # Alphabet Inc., class A and class C shares
@@ -80,7 +53,7 @@ COMPANY_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("应用材料", ("AMAT",)),  # Applied Materials, Inc.
     ("戴尔", ("DELL",)),  # Dell Technologies Inc.
     ("索尼", ("SONY",)),  # Sony Group Corporation (ADR)
-    # Food, drink and things bought every day.
+    # 吃的、喝的和日常买的东西。
     ("可口可乐", ("KO",)),  # The Coca-Cola Company
     ("百事", ("PEP",)),  # PepsiCo, Inc.
     ("麦当劳", ("MCD",)),  # McDonald's Corporation
@@ -94,7 +67,7 @@ COMPANY_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("宝洁", ("PG",)),  # The Procter & Gamble Company
     ("高露洁", ("CL",)),  # Colgate-Palmolive Company
     ("雅诗兰黛", ("EL",)),  # The Estée Lauder Companies Inc.
-    # Health.
+    # 医药健康。
     ("强生", ("JNJ",)),  # Johnson & Johnson
     ("辉瑞", ("PFE",)),  # Pfizer Inc.
     ("默沙东", ("MRK",)),  # Merck & Co., Inc.
@@ -104,7 +77,7 @@ COMPANY_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("吉利德", ("GILD",)),  # Gilead Sciences, Inc.
     ("莫德纳", ("MRNA",)),  # Moderna, Inc.
     ("联合健康", ("UNH",)),  # UnitedHealth Group Incorporated
-    # Banks and payments.
+    # 银行和支付。
     ("摩根大通", ("JPM",)),  # JPMorgan Chase & Co.
     ("高盛", ("GS",)),  # The Goldman Sachs Group, Inc.
     ("摩根士丹利", ("MS",)),  # Morgan Stanley
@@ -116,7 +89,7 @@ COMPANY_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("万事达", ("MA",)),  # Mastercard Incorporated
     ("美国运通", ("AXP",)),  # American Express Company
     ("贝宝", ("PYPL",)),  # PayPal Holdings, Inc.
-    # Industry, energy and cars.
+    # 工业、能源和汽车。
     ("波音", ("BA",)),  # The Boeing Company
     ("卡特彼勒", ("CAT",)),  # Caterpillar Inc.
     ("埃克森美孚", ("XOM",)),  # Exxon Mobil Corporation
@@ -125,7 +98,7 @@ COMPANY_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("通用汽车", ("GM",)),  # General Motors Company
     ("优步", ("UBER",)),  # Uber Technologies, Inc.
     ("爱彼迎", ("ABNB",)),  # Airbnb, Inc.
-    # Chinese companies listed in the United States.
+    # 在美国上市的中国公司。
     ("阿里巴巴", ("BABA",)),  # Alibaba Group Holding Limited
     ("京东", ("JD",)),  # JD.com, Inc.
     ("拼多多", ("PDD",)),  # PDD Holdings Inc.
@@ -146,39 +119,37 @@ COMPANY_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("百胜中国", ("YUMC",)),  # Yum China Holdings, Inc.
 )
 
-# The words cut off the end of a name before it is looked up, longest
-# first, so that "微软的股票" and "苹果公司" are looked up as "微软" and
-# "苹果". Each still means the company's shares, or the company. A word
-# is only ever added. "股" and "的" alone are not cut: "2股微软" keeps its
-# "股" beside the number, and "微软的" with nothing after it was never
-# heard, so cutting "的" would only let a longer name slip through.
+# 查名字之前，从名字末尾去掉的词，最长的排前面。
+# 这样 "微软的股票" 和 "苹果公司" 查的是 "微软" 和 "苹果"。
+# 每个词的意思仍是这家公司的股票，或者这家公司。词只增不减。
+# 单独的 "股" 和 "的" 不去：2 股微软 里的 "股" 要留在数字旁边。
+# "微软的" 后面什么也没有的说法没听过，去掉 "的" 只会放过更长的名字。
 TAIL_WORDS: tuple[str, ...] = (
-    # "微软的股票", "苹果股票": the company's shares.
+    # "微软的股票"、"苹果股票"：这家公司的股票。
     "的股票",
     "股票",
-    # "英特尔股份": the company's shares.
+    # "英特尔股份"：这家公司的股份。
     "的股份",
     "股份",
-    # "苹果公司", "百事公司": the company itself.
+    # "苹果公司"、"百事公司"：这家公司本身。
     "的公司",
     "公司",
-    # "阿里巴巴集团": the company itself.
+    # "阿里巴巴集团"：这家公司本身。
     "集团",
 )
 
-# At most two words are cut ("微软公司的股票" to "微软公司" to "微软"); no
-# usual way of saying a name stacks three. Not measured.
+# 最多去掉两个词（"微软公司的股票" → "微软公司" → "微软"），
+# 没有常见说法会叠三个。没量过。
 _MOST_CUTS = 2
 
-# Two: a name of one character ("苹", "微") would match too much else. Set
-# on 2026-11-27; not measured.
+# 名字至少 2 个字：一个字的名字（"苹"、"微"）会误对上太多别的东西。
+# 2026-11-27 定，没量过。
 LEAST_NAME_LENGTH = 2
 
-# The words that name a kind of asset, a market or a form of product, never
-# one company: none is ever remembered as a name, even when the user
-# answered a code after one. A word is only ever added.
+# 指一类资产、一个市场或一种产品的词，从不指某一家公司。
+# 即使用户在这样的词后面回答了代码，也永远不当成名字记下来。词只增不减。
 GENERAL_WORDS: tuple[str, ...] = (
-    # Words for an asset or a share in general.
+    # 泛指资产或股票的词。
     "股票",
     "股",
     "股份",
@@ -204,7 +175,7 @@ GENERAL_WORDS: tuple[str, ...] = (
     "asset",
     "assets",
     "crypto",
-    # Words for a market, a kind of asset or a form of product.
+    # 指一个市场、一类资产或一种产品的词。
     "美股",
     "港股",
     "A股",
@@ -251,12 +222,11 @@ _COIN_NAMES = frozenset(
 
 
 def bare_name(word: str) -> str | None:
-    """The name ``word`` is looked up by: its lookup form with its trailing words cut off.
+    """这个函数给出 ``word`` 拿去查的名字：先转成查表的形式，再去掉末尾的词。
 
-    This function cuts the longest of ``TAIL_WORDS`` off the end, at most
-    twice. ``None`` when what is left is shorter than
-    ``LEAST_NAME_LENGTH``. Example: "微软公司的股票" gives "微软"; "公司"
-    gives ``None``.
+    从末尾去掉 ``TAIL_WORDS`` 里最长的那个，最多去两次。
+    剩下的比 ``LEAST_NAME_LENGTH`` 短就返回 ``None``。
+    举例："微软公司的股票" → 答 "微软"。"公司" → 答 None。
     """
     name = spoken_key(word)
     for _ in range(_MOST_CUTS):
@@ -268,17 +238,16 @@ def bare_name(word: str) -> str | None:
 
 
 def codes_named(name: str) -> tuple[str, ...]:
-    """The codes the table gives the bare ``name``; none when it has no such name."""
+    """这个函数给出表里这个去掉尾词的 ``name`` 对应的代码；表里没有这个名字就是空。"""
     return _TABLE.get(spoken_key(name), ())
 
 
 def can_remember(name: str) -> bool:
-    """Whether the bare ``name`` may stand for one asset in the user's answers.
+    """这个函数回答：这个去掉尾词的 ``name`` 能不能当用户回答里指一个资产的名字记下来。
 
-    It may not when it is shorter than ``LEAST_NAME_LENGTH``, names a kind
-    of asset (``GENERAL_WORDS``), is a word for money, is a built-in
-    coin's name, or could be written as a code itself (that is matched as
-    a code instead). Example: "小可" may; "美股" and "MSFT" may not.
+    这几种不能记：短于 ``LEAST_NAME_LENGTH``，或者指一类资产（``GENERAL_WORDS``）。
+    钱的词、内置币的名字也不能记。本身就能写成代码的也不能记，那样按代码去对。
+    举例："小可" 能记。"美股" 和 "MSFT" 不能记。
     """
     key = spoken_key(name)
     return (
@@ -292,7 +261,7 @@ def can_remember(name: str) -> bool:
 
 @dataclass(frozen=True)
 class RememberedName:
-    """A name the user once answered with a code: the bare name, the code, and the day."""
+    """用户以前用一个代码回答过的名字：去掉尾词的名字、代码，和回答的日期。"""
 
     name: str
     code: str
@@ -301,7 +270,7 @@ class RememberedName:
 
 @dataclass(frozen=True)
 class NameMatched:
-    """The name names ``code``, an asset of the ledger; ``source`` says how it was found."""
+    """这个名字指 ``code``，是账本里的资产；``source`` 说它是怎么找到的。"""
 
     code: str
     source: PickedFrom
@@ -309,14 +278,14 @@ class NameMatched:
 
 @dataclass(frozen=True)
 class NameAbsent:
-    """The table names the name's codes, and the ledger has none of them."""
+    """表给了这个名字的代码，但账本一个也没有。"""
 
     codes: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class NameSeveral:
-    """The table names more than one code for the name that the ledger has."""
+    """表给了这个名字不止一个代码，而且账本里这些代码有不止一个。"""
 
     codes: tuple[str, ...]
 
@@ -326,7 +295,7 @@ type NameFound = NameMatched | NameAbsent | NameSeveral
 
 @dataclass(frozen=True)
 class NameOutcome:
-    """What came of one name: the words as the cell held them, the bare name, and what was found."""
+    """一个名字查完的结果：格子里原来的话、去掉尾词的名字，和查到了什么。"""
 
     word: str
     name: str
@@ -340,15 +309,17 @@ def find_name(
     *,
     table: bool,
 ) -> NameOutcome | None:
-    """What the name ``word`` names, by the user's answers and then the table; or ``None``.
+    """这个函数查名字 ``word`` 指什么：先看用户的回答，再看表；都没有就返回 ``None``。
 
-    This function looks only when ``assets`` is the ledger's table and
-    neither finds ``word`` as an asset nor reads it as money, and it is
-    not a built-in coin's name the ledger lacks. ``remembered`` are the
-    user's answers for this kind of ledger; ``table`` says whether the
-    table is used. An answer counts only while its code is in the
-    ledger's table; the latest answer for a name wins. Example: with MSFT
-    in the ledger, "微软的股票" gives MSFT from the table.
+    先去掉末尾表示「股票」或「公司」的词（``TAIL_WORDS``），最多去两次。
+    剩下的要和回答里或表里的一个名字完全相同。
+    只有 ``assets`` 是账本做的表，并且 ``word`` 不是资产、不读成钱、
+    也不是账本没有的内置币名时，才去查。
+    ``remembered`` 是用户在这种账本上的回答，``table`` 说用不用表。
+    回答只在它的代码还在账本表里时才算数，同一个名字取最新的回答。
+    对上后，表里的代码账本都没有，就给 ``NameAbsent``（买卖不发出去，告诉用户先去账本添加）。
+    账本有不止一个，就给 ``NameSeveral``（照旧问是哪个资产）。
+    举例：账本里有 MSFT，"微软的股票" → 从表里得到 MSFT。
     """
     said = word.strip()
     if not assets.from_ledger or not said or assets.find(said) is not None:
@@ -382,14 +353,13 @@ def _has(assets: AssetTable, code: str) -> bool:
 def worth_remembering(
     word: str | None, answered: str | None, passage: str, assets: AssetTable
 ) -> tuple[str, str] | None:
-    """The bare name and the code to remember from an answer to "which asset", or ``None``.
+    """这个函数给出该从「是哪个资产」的回答里记下的名字和代码；不该记就返回 ``None``。
 
-    ``word`` is what the asset cell held before the answer, ``answered``
-    what it holds after, ``passage`` the words the user said. Kept only
-    when the name, its trailing words cut off, may be remembered
-    (``can_remember``), is a part of what the user said, and the answer is
-    a code of the ledger's table. Example: "小可" answered "KO", with KO in
-    the ledger and "小可" said: ("小可", "KO").
+    ``word`` 是回答前资产格子里的话，``answered`` 是回答后格子里的话，
+    ``passage`` 是用户说的话。要三条都满足才记。
+    一是名字去掉尾词后能记（``can_remember``）。二是它是用户说的话的一部分。
+    三是回答是账本表里的代码。
+    举例：账本里有 KO，用户说了 "小可"，回答 "KO" → 答 ("小可", "KO")。
     """
     if word is None or answered is None or not assets.from_ledger:
         return None

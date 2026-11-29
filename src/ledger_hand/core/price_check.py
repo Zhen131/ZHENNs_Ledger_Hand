@@ -1,40 +1,14 @@
-"""Whether the price of a trade is far from the ledger's market price of its asset.
+"""这个文件管一件事：一笔买卖的成交价，离账本记的这个资产的市场价远不远。
 
-``check_price`` takes the price a trade was done at and the money it is
-in, the ledger's market prices of the asset (none, one, or one for each
-money it is priced in) and how many times apart counts as far. It hands
-back one of these (``PriceVerdict``), with what the words about it need:
+``check_price`` 收成交价、它用的钱、账本里这个资产的市场价，再收「差几倍算远」。
+市场价可能没有、有一个，或者每种钱各有一个。
+它返回一个 ``PriceCheck``，里面的 ``verdict`` 是 ``PriceVerdict`` 的一种结果。
 
-- far: the price is at least that many times the market price, or the
-  market price at least that many times the price; exactly that many
-  times counts ("差到 5 倍以上" counts 5);
-- within: not far;
-- no market price: the ledger has none, or one of 0 or below, which is
-  taken as none; nothing is said about it;
-- in other money: the market price is in another money than the trade's
-  (USDT against USD); the two are never compared, never converted, and
-  never taken as one money;
-- no money: the money the trade used is not known; nothing stands in
-  for it, not the asset's own money and not the last trade's;
-- no price: the price itself is left empty on a card (``no_price``);
-  there is nothing to compare.
+差几倍写成大数除以小数：10 倍起写整数，不到 10 倍留一位小数，刚好一半往上进。
+10 这条线是合同作者划的，还没有理由（2026-11-25）。远不远只由比较决定。
 
-A fifth outcome is the caller's, not this function's: the ledger could
-not be asked for its market prices (``PriceVerdict.NOT_ASKED``, made by
-``not_asked``).
-
-How many times apart is shown as the larger over the smaller: a whole
-number from 10 times up, one place after the point below 10, a tie
-rounded up. Ten is where a place after the point stops telling anything;
-the line was drawn by the contract's author and waits for a reason
-(2026-11-25). Only the comparison above decides far or not.
-
-All of it is exact decimal arithmetic; nothing reads the ledger or the
-clock. Example: 950 USDT against BTC's 64880 USDT, five times apart:
-far, about 68 times lower.
-
-Names defined here: ``PriceVerdict``, ``PriceCheck``, ``check_price``,
-``not_asked`` and ``no_price``.
+全程用精确的十进制算，不读账本，不读时钟。
+举例：950 USDT 对 BTC 的 64880 USDT，差 5 倍算远，约低 68 倍。
 """
 
 from __future__ import annotations
@@ -47,12 +21,21 @@ from decimal import Decimal
 from ledger_hand.core.arithmetic import round_half_up, working_context
 from ledger_hand.core.ledger_records import MarketPrice
 
-# From ten times apart up, the times are shown as a whole number.
+# 差到 10 倍起，倍数写成整数。
 _WHOLE_FROM = Decimal(10)
 
 
 class PriceVerdict(enum.Enum):
-    """What came of comparing a trade's price with the ledger's market price."""
+    """成交价和账本市场价比过之后的结果，一共七种。
+
+    - FAR 远：成交价是市场价的 gap 倍以上，或市场价是成交价的 gap 倍以上，刚好也算。
+    - WITHIN 近：不算远。
+    - NO_MARKET_PRICE：账本没有市场价，或者市场价是 0 或负数（当作没有）。
+    - OTHER_MONEY：市场价用的钱和这笔买卖不同（USDT 对 USD），不比、不换算。
+    - NO_MONEY：这笔买卖用哪种钱还不知道，不拿别的钱顶替。
+    - NO_PRICE：牌上成交价空着，没有东西可比。
+    - NOT_ASKED：账本问不到市场价，这一种由调用方用 ``not_asked`` 造。
+    """
 
     FAR = "far from the market price"
     WITHIN = "within reach of the market price"
@@ -64,19 +47,17 @@ class PriceVerdict(enum.Enum):
 
     @property
     def compared(self) -> bool:
-        """Whether the price was compared with a market price at all."""
+        """这个方法回答：成交价有没有真的和市场价比过。远和近才算比过。"""
         return self in (PriceVerdict.FAR, PriceVerdict.WITHIN)
 
 
 @dataclass(frozen=True, kw_only=True)
 class PriceCheck:
-    """One trade's price compared with the market price, and what the words need.
+    """这个类装一笔买卖的成交价和市场价比出的结果，以及说话要用的东西。
 
-    ``market`` is the market price compared with, or, in other money, one
-    of those not compared. ``times`` is how many times apart, as shown,
-    and ``higher`` whether the trade's price is the higher; both only when
-    compared. ``failure`` is the ledger's sentence when it could not be
-    asked.
+    ``market`` 是拿来比的市场价；钱不同时，是没拿来比的那个。
+    ``times`` 是差几倍（按显示的样子），``higher`` 是成交价是不是更高，
+    两项只在比过时才有。``failure`` 是账本问不到时，账本说的那句话。
     """
 
     verdict: PriceVerdict
@@ -91,10 +72,12 @@ class PriceCheck:
 def check_price(
     price: Decimal, money: str | None, markets: Sequence[MarketPrice], gap: Decimal
 ) -> PriceCheck:
-    """``price`` in ``money`` against ``markets``, the asset's market prices; far at ``gap`` times.
+    """这个函数把 ``price``（用 ``money``）和资产的市场价 ``markets`` 比，差 ``gap`` 倍算远。
 
-    ``price`` must be above 0 and ``gap`` above 1. Example: 950 in USDT,
-    BTC's 64880 USDT, 5: far, about 68 times lower.
+    举例：成交价 950 USDT，BTC 市场价 64880 USDT，gap 5 → 答「远」，约低 68 倍。
+    举例：成交价 60000 USDT，同一个市场价 → 答「近」，因为只差约 1.1 倍。
+
+    什么时候出错：``price`` 不大于 0，或者 ``gap`` 不大于 1，抛 ValueError。
     """
     if price <= 0:
         raise ValueError(f"a price compared must be above 0, not {price}")
@@ -124,17 +107,20 @@ def check_price(
 
 
 def not_asked(price: Decimal | None, money: str | None, failure: str) -> PriceCheck:
-    """The outcome when the ledger could not be asked: ``failure`` is its sentence."""
+    """这个函数造「账本问不到市场价」的结果，``failure`` 是账本说的那句话。"""
     return PriceCheck(verdict=PriceVerdict.NOT_ASKED, price=price, money=money, failure=failure)
 
 
 def no_price(money: str | None) -> PriceCheck:
-    """The outcome for a card whose price is left empty: nothing to compare, nothing said."""
+    """这个函数造「牌上成交价空着」的结果：没有东西可比，也什么都不说。"""
     return PriceCheck(verdict=PriceVerdict.NO_PRICE, money=money)
 
 
 def _times_apart(price: Decimal, market: Decimal) -> Decimal:
-    """The larger over the smaller, rounded as it is shown. Example: 64880 / 950 -> 68."""
+    """这个函数给出大数除以小数的倍数，按显示的样子舍入。
+
+    举例：64880 和 950 → 答 68。
+    """
     larger, smaller = (price, market) if price >= market else (market, price)
     ratio = working_context().divide(larger, smaller)
     return round_half_up(ratio, 0 if ratio >= _WHOLE_FROM else 1)

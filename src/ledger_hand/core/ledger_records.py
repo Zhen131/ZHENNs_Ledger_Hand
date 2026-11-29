@@ -1,53 +1,16 @@
-"""What the ledger's tools hand back and take: assets, trades, sums and holdings.
+"""这个文件管一件事：账本的工具交回、收进的东西的形状。有资产、买卖、合计和持仓。
 
-These are the shapes the ledger port (``ports.LedgerPort``) uses. They carry
-moments and exact amounts, so they live in the core, and the ports file only
-names them. Nothing here reads a ledger, works a figure out or reads the
-clock: whoever is behind the port fills them in. They follow what the
-ledger's assistant link really hands back (``assistant-link/README.md`` in
-the ledger; samples in ``tests/ledger/samples/``, 2026-11-25).
+这些形状是账本接口（``ports.LedgerPort``）用的。它们带时刻和精确的数目，所以放在 core 里，
+ports 文件只引用名字。这里不读账本，不算数，不读时钟，由接口后面的人去填。
+形状照账本的 assistant-link 真正交回来的样子（账本的 ``assistant-link/README.md``，
+样例在 ``tests/ledger/samples/``，2026-11-25）。
 
-- ``Asset``: one asset the ledger knows: its name, its code, its kind, its
-  identifier inside the ledger, whether it can be the money a trade is
-  priced in (``Pricing``), and the money it is itself priced in.
-- ``TradeFacts``: the facts of one trade. Every trade names the money it is
-  priced in (``quote``) and what its fee was taken in (``fee_asset``);
-  neither has a default, because a ledger holds stocks bought with dollars
-  as well as coins bought with USDT. It keeps the name of the time zone it
-  was recorded in, whether only its day is known, the rate between the
-  money it used and the asset's own money, and the user's own words it was
-  recorded from (``raw_text``), byte for byte, or ``None`` when there are
-  none.
-- ``LedgerTrade``: a trade in the ledger: its identifier, its facts, for a
-  sell the profit or loss it made (``realized``), why that figure is not
-  reliable when it is not, and whether it is dated after today.
-- ``TradeFilter``: which trades to list, by days (both ends counted), asset
-  and side; every part of it may be left out. ``TradeList``: the trades
-  listed, at most ``MOST_TRADES_LISTED``, and whether older ones were cut.
-- ``PeriodRequest``, ``PeriodSummary``, ``CurrencyTotals`` and
-  ``AssetRealized``: the sums of a stretch of days, one group for each money.
-- ``Position``: what is held of one asset, in the asset's own money.
-- ``MoneyAmount`` and ``NotWorkedOut``: a figure in one named money, or the
-  reason it could not be worked out (``Figure`` is either).
-- ``MarketPrice``: the ledger's market price of one asset, in one money,
-  and the day it is for.
-- ``CashBalance`` and ``CashBalances``: how much of each cash money the
-  ledger holds, counted up to one day, one row a money, as the ledger
-  hands them back; ``NO_CASH_TOOL`` is the code of the failure of a ledger
-  that has no tool to read them (an older ledger), told apart from a
-  ledger that could not be asked this time.
+两种钱从不加在一起：合计和持仓永远只给一种钱，钱名写在旁边。
+数目都是精确的十进制小数，不用浮点数，每个时刻都带时区偏移。
+只知道日期的买卖，存的是那天的 00:00，并且明说（``date_only``），永远不能显示成午夜。
 
-Money of two kinds is never added together: a sum or a holding is always
-given for one money, named beside it. Amounts are exact decimals, never
-floating-point numbers, and every moment carries an offset. A trade known
-only to its day holds the start of that day, and says so (``date_only``):
-it is never to be shown as midnight.
-
-Names defined here: ``AssetKind``, ``Pricing``, ``Asset``, ``MoneyAmount``,
-``NotWorkedOut``, ``Figure``, ``TradeFacts``, ``LedgerTrade``, ``TradeFilter``,
-``PeriodRequest``, ``AssetRealized``, ``CurrencyTotals``, ``PeriodSummary``,
-``Position``, ``MarketPrice``, ``MOST_TRADES_LISTED``, ``TradeList``,
-``CashBalance``, ``CashBalances`` and ``NO_CASH_TOOL``.
+每个类管什么，写在类自己的说明里。
+这个文件不管怎么向账本要这些东西，那是接口后面的人的事。没有特别的决定。
 """
 
 from __future__ import annotations
@@ -61,16 +24,16 @@ from ledger_hand.core.trade import Side
 
 
 class AssetKind(enum.Enum):
-    """What sort of thing an asset is."""
+    """一个资产是什么种类。"""
 
     CRYPTO = "crypto"
     STOCK = "stock"
     CASH = "cash"
-    """Money in the ordinary sense, or a coin that stands for it, such as USD or USDT."""
+    """平常说的钱，或者代表它的币，比如 USD 或 USDT。"""
 
 
 class Pricing(enum.Enum):
-    """Whether an asset can be the money a trade is priced in."""
+    """一个资产能不能当买卖定价用的钱。"""
 
     CAN_PRICE = "can_price"
     CANNOT_PRICE = "cannot_price"
@@ -99,7 +62,7 @@ def _require_day(name: str, value: object) -> None:
 
 
 def _require_amount(name: str, value: object) -> None:
-    """Refuse anything but a finite exact decimal, 0 or more."""
+    """这个函数只收有限的、精确的十进制小数，0 或以上，别的都拒绝。"""
     if not isinstance(value, Decimal):
         raise TypeError(f"{name} is an exact decimal, not {type(value).__name__}")
     if not value.is_finite() or value < 0:
@@ -107,7 +70,7 @@ def _require_amount(name: str, value: object) -> None:
 
 
 def _require_signed(name: str, value: object) -> None:
-    """Refuse anything but a finite exact decimal; a profit or loss may be below zero."""
+    """这个函数只收有限的、精确的十进制小数，盈亏可以小于 0。"""
     if not isinstance(value, Decimal):
         raise TypeError(f"{name} is an exact decimal, not {type(value).__name__}")
     if not value.is_finite():
@@ -128,11 +91,12 @@ def _require_flag(name: str, value: object) -> None:
 
 @dataclass(frozen=True, kw_only=True)
 class Asset:
-    """One asset the ledger knows.
+    """账本认识的一个资产。
 
-    ``price_currency`` is the code of the money the asset itself is priced
-    in (USD for a US stock); ``None`` for money, and for a ledger that does
-    not say.
+    ``price_currency`` 是这个资产自己用哪种钱定价的代码（美股是 USD）。
+    钱本身，以及账本没说的，是 ``None``。
+
+    什么时候出错：编号、代码、名字是空白，或者种类类型不对，抛 ValueError 或 TypeError。
     """
 
     id: str
@@ -155,7 +119,7 @@ class Asset:
 
 @dataclass(frozen=True, kw_only=True)
 class MoneyAmount:
-    """An amount of one named money; it may be below zero (a loss)."""
+    """某一种钱的一个数目，可以小于 0（亏损）。"""
 
     currency: str
     amount: Decimal
@@ -167,10 +131,9 @@ class MoneyAmount:
 
 @dataclass(frozen=True, kw_only=True)
 class NotWorkedOut:
-    """A figure that could not be worked out, and why, in one plain sentence.
+    """一个没能算出来的数，和一句白话说为什么。
 
-    The sentence is the ledger's own when the ledger gave one, in the
-    language of the ledger's page.
+    账本给了话，就是账本自己的话，用账本页面的语言。
     """
 
     reason: str
@@ -180,7 +143,7 @@ class NotWorkedOut:
 
 
 type Figure = MoneyAmount | NotWorkedOut
-"""A figure in one money, or the reason it could not be worked out."""
+"""用某一种钱记的一个数，或者它为什么没算出来。"""
 
 
 def _require_figure(name: str, value: object) -> None:
@@ -190,15 +153,16 @@ def _require_figure(name: str, value: object) -> None:
 
 @dataclass(frozen=True, kw_only=True)
 class TradeFacts:
-    """The facts of one trade. ``quote`` and ``fee_asset`` are asset codes, never assumed.
+    """一笔买卖的各项事实。``quote`` 和 ``fee_asset`` 是资产代码，程序从不替人猜。
 
-    ``zone`` is the name of the time zone the trade was recorded in, such
-    as ``Europe/Budapest``, or ``None`` when none was. ``date_only`` says
-    only the day is known: ``occurred`` then holds the start of that day
-    and is never shown as a time. ``cost_rate`` is how many units of the
-    asset's own money one unit of ``quote`` is worth, given only when the
-    two differ. ``raw_text`` is what the user said, kept as it was said,
-    never tidied; ``None`` when the ledger holds no words of the user's.
+    ``zone`` 是买卖记下时用的时区名，如 ``Europe/Budapest``，没有就是 ``None``。
+    ``date_only`` 表示只知道日期：``occurred`` 存那天的 00:00，永远不显示成时刻。
+    ``cost_rate`` 是一个单位的 ``quote`` 值多少资产自己的钱，只在两种钱不同时才有。
+    ``raw_text`` 是用户原话，原样存着，不整理；账本里没有用户的话就是 ``None``。
+
+    什么时候出错：成交金额、数量等小于 0，数量等于 0，抛 ValueError。
+    文字是空白，时刻没带偏移，或者只知日期的买卖不是那天的 00:00，也抛 ValueError。
+    类型不对抛 TypeError。
     """
 
     occurred: datetime
@@ -239,18 +203,19 @@ class TradeFacts:
 
     @property
     def day(self) -> date:
-        """The day of the trade, on the clock of its own offset (the ledger's way)."""
+        """这个方法给出买卖的日期，按它自己的偏移算（账本的算法）。"""
         return self.occurred.date()
 
 
 @dataclass(frozen=True, kw_only=True)
 class LedgerTrade:
-    """A trade in the ledger. ``realized`` is the sell's profit or loss; a buy has none.
+    """账本里的一笔买卖。``realized`` 是卖出的盈亏，买入没有。
 
-    The profit or loss of a sell is in the asset's own money, which may
-    not be the money the trade used. ``realized_unreliable`` says why that
-    figure is given but not exact, when it is not. ``dated_after_today``
-    marks a trade the ledger counts in no sum yet.
+    卖出的盈亏用资产自己的钱，那不一定是这笔买卖用的钱。
+    ``realized_unreliable`` 在盈亏数给了但不精确时，说为什么不精确。
+    ``dated_after_today`` 标明这笔买卖的日期在今天之后，账本还没把它算进任何合计。
+
+    什么时候出错：买入带了盈亏，卖出没带盈亏（也没带「没算出来」的原因），抛 ValueError。
     """
 
     id: str
@@ -276,10 +241,11 @@ class LedgerTrade:
 
 @dataclass(frozen=True, kw_only=True)
 class TradeFilter:
-    """Which trades to list: from ``first_day`` to ``last_day``, both counted, of ``asset``,
-    on ``side``. Each part left out (``None``) does not narrow the list.
+    """列出哪些买卖：从 ``first_day`` 到 ``last_day``（两头都算），某个 ``asset``，某个 ``side``。
 
-    A trade falls on the day of its own offset (``TradeFacts.day``).
+    空着（``None``）的条件不缩小范围。买卖落在它自己偏移算出的那一天（``TradeFacts.day``）。
+
+    什么时候出错：最后一天早于第一天，抛 ValueError。
     """
 
     first_day: date | None = None
@@ -300,7 +266,7 @@ class TradeFilter:
             raise ValueError("a filter's last day is not before its first")
 
     def holds(self, facts: TradeFacts) -> bool:
-        """Whether the trade of ``facts`` is one this filter lets through."""
+        """这个方法回答：``facts`` 这笔买卖，这个条件放不放它过。"""
         if self.first_day is not None and facts.day < self.first_day:
             return False
         if self.last_day is not None and facts.day > self.last_day:
@@ -312,8 +278,9 @@ class TradeFilter:
 
 @dataclass(frozen=True, kw_only=True)
 class PeriodRequest:
-    """Which stretch of days to sum up, both ends counted, for ``asset`` alone or for
-    every asset; each part may be left out (no days: all time)."""
+    """合计哪一段日期，两头都算，只合计 ``asset`` 或所有资产。
+
+    每项都可以空着，没有日期就是全部时间。"""
 
     first_day: date | None = None
     last_day: date | None = None
@@ -325,8 +292,7 @@ class PeriodRequest:
 
 @dataclass(frozen=True, kw_only=True)
 class AssetRealized:
-    """The profit or loss one asset's sells made in a stretch of time, in the group's money,
-    and why it is not exact when it is not."""
+    """一个资产的卖出在一段时间里的盈亏，用这一组的钱，不精确时说为什么。"""
 
     asset: str
     realized: MoneyAmount
@@ -341,16 +307,17 @@ class AssetRealized:
 
 @dataclass(frozen=True, kw_only=True)
 class CurrencyTotals:
-    """The sums of one money's group in a stretch of time.
+    """一段时间里，一种钱那一组的合计。
 
-    ``buy_count`` buys were paid in it and ``sell_count`` sells received in
-    it. ``spent`` and ``received`` are what they paid out and brought in,
-    fees taken in this money already inside, or why they could not be
-    added up. ``fees`` are the fees of the group's trades, one amount for
-    each asset they were taken in. ``realized`` is the group's profit or
-    loss, made of what sells made (``realized_from_sells``) and of the cost
-    assets took along when moved out (``realized_from_transfers``, 0 or
-    below, and never a losing sale); ``by_asset`` is one row an asset.
+    ``buy_count`` 笔买入用这种钱付，``sell_count`` 笔卖出用这种钱收。
+    ``spent`` 和 ``received`` 是付出和收进的数，用这种钱付的手续费已经算在里面，
+    或者是为什么加不出来。``fees`` 是这一组买卖的手续费，每种付费的资产一个数。
+    ``realized`` 是这一组的盈亏，由卖出赚的（``realized_from_sells``）和
+    转出资产时带走的成本（``realized_from_transfers``，0 或以下，不会是亏本卖出）合成。
+    ``by_asset`` 是每个资产一行。
+
+    什么时候出错：钱名是空白，笔数小于 0，同一种资产的手续费出现两次，抛 ValueError。
+    类型不对抛 TypeError。
     """
 
     currency: str
@@ -390,13 +357,16 @@ class CurrencyTotals:
 
     @property
     def trade_count(self) -> int:
-        """How many trades the group holds: its buys and its sells."""
+        """这个方法给出这一组有多少笔买卖：买入加卖出。"""
         return self.buy_count + self.sell_count
 
 
 @dataclass(frozen=True, kw_only=True)
 class PeriodSummary:
-    """The sums of one stretch of days: one group for each money."""
+    """一段日期的合计：每种钱一组。
+
+    什么时候出错：同一种钱出现两组，抛 ValueError。类型不对抛 TypeError。
+    """
 
     request: PeriodRequest
     by_currency: tuple[CurrencyTotals, ...]
@@ -412,15 +382,15 @@ class PeriodSummary:
 
     @property
     def trade_count(self) -> int:
-        """How many trades were summed: the buys and the sells of every group."""
+        """这个方法给出合计了多少笔买卖：每一组的买入和卖出加起来。"""
         return sum(totals.trade_count for totals in self.by_currency)
 
     @property
     def fees(self) -> tuple[MoneyAmount, ...]:
-        """Every group's fees, added up for each asset they were taken in, by its code.
+        """这个方法给出所有组的手续费，按付费的资产代码加起来。
 
-        A fee is an amount of the asset it was taken in, so fees taken in
-        one asset add up whatever group they came from.
+        手续费是付它的那个资产的数目。所以同一个资产付的手续费，不管哪一组的都能加。
+        举例：一组付了 1 BNB、另一组付了 0.5 BNB → 答 1.5 BNB。
         """
         added: dict[str, Decimal] = {}
         for totals in self.by_currency:
@@ -431,12 +401,13 @@ class PeriodSummary:
 
 @dataclass(frozen=True, kw_only=True)
 class Position:
-    """What is held of ``asset``, every figure in ``currency``, the asset's own money.
+    """手里有多少 ``asset``，每个数都用 ``currency``，也就是资产自己的钱。
 
-    ``cost`` is what the units still held cost, fees included;
-    ``cost_unreliable`` says why it is not exact when it is not.
-    ``unrealized`` is the profit or loss on paper, or why it was not worked
-    out.
+    ``cost`` 是还拿着的这些单位花了多少，手续费算在内。
+    ``cost_unreliable`` 在成本不精确时说为什么。
+    ``unrealized`` 是纸面上的盈亏，或者为什么没算出来。
+
+    什么时候出错：成本或盈亏用的钱不是 ``currency``，抛 ValueError。
     """
 
     asset: str
@@ -460,12 +431,12 @@ class Position:
 
 @dataclass(frozen=True, kw_only=True)
 class MarketPrice:
-    """The ledger's market price of one unit of ``asset``, in ``price.currency``.
+    """账本给的 ``asset`` 一个单位的市场价，用 ``price.currency`` 这种钱。
 
-    ``day`` is the day the price is for, or ``None`` when the ledger does
-    not say. The amount is kept as the ledger gave it, even 0 or below;
-    whoever compares a price with it takes such a one as no market price.
-    Example: BTC at 64880 USDT on 2026-11-24.
+    ``day`` 是这个市场价对应的日期，账本没说就是 ``None``。
+    数目照账本给的存着，哪怕是 0 或负数。
+    拿成交价和它比的人，要把这样的当成没有市场价。
+    举例：BTC 在 2026-11-24 是 64880 USDT。
     """
 
     asset: str
@@ -480,18 +451,17 @@ class MarketPrice:
             _require_day("the day of a market price", self.day)
 
 
-# The most trades one listing hands back: the latest ones. Two thousand is
-# about ten years of a few trades a week, and keeps a listing of the real
-# ledger (fifty a page) to forty pages. (68B2, 2026-11-25; can be changed.)
+# 一次列出最多交回多少笔买卖：最新的那些。2000 笔约是每周几笔买卖攒十年的量，
+# 真账本每页五十笔，也就是列四十页。（68B2，2026-11-25 定，可以改。）
 MOST_TRADES_LISTED = 2000
 
 
 @dataclass(frozen=True, kw_only=True)
 class TradeList:
-    """Trades listed, oldest first, and whether older ones were left out.
+    """列出来的买卖，最老的在前，以及更老的有没有被砍掉。
 
-    ``cut`` is true when more trades matched than ``MOST_TRADES_LISTED``:
-    only the latest that many are here, and whoever shows them says so.
+    匹配的买卖多过 ``MOST_TRADES_LISTED`` 时，``cut`` 为真。
+    这时这里只有最新的那么多笔，把它们给用户看的人要说明这一点。
     """
 
     trades: tuple[LedgerTrade, ...]
@@ -505,18 +475,17 @@ class TradeList:
         _require_flag("whether older trades were left out", self.cut)
 
 
-# The code of the failure a ledger with no tool to read its cash balances
-# gives (its link does not list the tool, or answers "UNKNOWN_TOOL"): this
-# ledger cannot, which is not the same as one that could not be asked now.
+# 账本没有读现金余额的工具时，给出的失败代码（它的接口没列这个工具，
+# 或者回答 "UNKNOWN_TOOL"）。这表示这个账本做不到，和这次问不到不是一回事。
 NO_CASH_TOOL = "NO_CASH_TOOL"
 
 
 @dataclass(frozen=True)
 class CashBalance:
-    """How much of one cash money the ledger holds, in that money: 0 or below too.
+    """账本里一种现金的余额，用那种钱，可以是 0 或负数。
 
-    ``code`` and ``name`` are the money's own, as the ledger lists them.
-    Example: USDT, "Tether", 1200.5; or USD, "US dollar", -30.
+    ``code`` 和 ``name`` 是这种钱自己的，和账本列出的一样。
+    举例：USDT，"Tether"，1200.5；或者 USD，"US dollar"，-30。
     """
 
     code: str
@@ -531,11 +500,12 @@ class CashBalance:
 
 @dataclass(frozen=True)
 class CashBalances:
-    """Every cash money's balance, counted up to ``day`` (that day included).
+    """每种现金的余额，数到 ``day`` 为止（包含那一天）。
 
-    One row a money, those at 0 included, in the ledger's own order. Rows of
-    two moneys are never added together nor converted: each is in its own
-    money. The ledger hands no deposit, withdrawal or exchange back.
+    每种钱一行，余额是 0 的也有，顺序同账本。两种钱的行从不加在一起，也不换算：
+    每行用它自己的钱。账本不交回存入、取出、兑换。
+
+    什么时候出错：同一种钱出现两行，抛 ValueError。类型不对抛 TypeError。
     """
 
     day: date

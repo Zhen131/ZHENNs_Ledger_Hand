@@ -1,36 +1,15 @@
-"""The asset table: what may be traded, which money a trade may be priced in, and what else.
+"""这个文件管一件事：资产表，也就是什么可以买卖、买卖可以用哪种钱定价。
 
-Recording a trade keeps asking four things, and every one of them is asked
-of the asset table handed in, never of a fixed list:
+记一笔买卖时反复要问四件事，每件都问传进来的资产表，不问写死的清单：
 
-- which asset a word names ("比特币", "BTC", "msft"), or none;
-- which money a word names ("U", "美元", "$", "刀"), in one of five ways:
-  exactly one money the table prices trades in; more than one such money,
-  so it is not clear which; money, but not one the table prices trades in;
-  a vague word that may mean USDT or the US dollar, which the table never
-  reads as either by itself (``VAGUE``); or not money at all. A word for
-  a money the ledger does not have ("欧元" with no euro in the ledger) is
-  not money to the table, but the table can say which money it names
-  (``missing_money``);
-- what becomes of an asset the table does not know: the user may confirm
-  it on the spot, or it cannot be recorded (``UnknownAssets``);
-- which more words may stand after a number as its unit ("股", "shares"),
-  beside the counters the number reader knows. These words go to the number
-  reader only; they are never money, so "2 股" is never read as a currency.
+- 一个词指哪个资产（"比特币"、"BTC"、"msft"），或者不指任何资产；
+- 一个词指哪种钱（"U"、"美元"、"$"、"刀"），分五种答案，见 ``MoneyReading``；
+- 表不认识的资产怎么办：用户当场确认，或者记不了（``UnknownAssets``）；
+- 数字后面还有哪些词能当单位（"股"、"shares"），这些词不算钱。
 
-``BUILT_IN_ASSETS`` is the table every caller hands in today. It is made
-from the built-in coin table and the words for USDT in ``coins``, unchanged:
-USDT is the one money it prices in, every word for USDT (USD, "$", "刀",
-"美元" and the rest among them) names it, an unseen coin may be confirmed,
-and no more unit words are read. With it every part of the program behaves
-exactly as it did when USDT was written into each of them.
-
-This module holds data and lookup only. Whether a draft's asset and money
-are acceptable is decided in ``validation``.
-
-Names defined here: ``AssetTable``, ``Money``, ``MoneyUse``,
-``MoneyReading``, ``MoneyFound``, ``UnknownAssets`` and
-``BUILT_IN_ASSETS``.
+``BUILT_IN_ASSETS`` 是现在调用方传进来的表，只用 USDT 定价。
+用它时，程序各处的行为和 USDT 写死在各处时一模一样。
+这个文件只放数据和查找。一份草稿的资产和钱行不行，由 validation.py 判断。
 """
 
 from __future__ import annotations
@@ -43,14 +22,14 @@ from ledger_hand.core.ledger_limits import QUOTE_CURRENCY
 
 
 class MoneyUse(enum.Enum):
-    """Whether a trade may be priced in a money of the table."""
+    """一笔买卖能不能用表里的某种钱定价。"""
 
     CAN_PRICE = "trades may be priced in it"
     CANNOT_PRICE = "it is money, but no trade may be priced in it"
 
 
 class MoneyReading(enum.Enum):
-    """What a word is, as money, to one asset table."""
+    """一个词对一张资产表来说，作为钱是什么。"""
 
     ONE = "exactly one money the table prices trades in"
     SEVERAL = "more than one money the table prices trades in"
@@ -60,7 +39,7 @@ class MoneyReading(enum.Enum):
 
 
 class UnknownAssets(enum.Enum):
-    """What becomes of an asset the table does not know."""
+    """表不认识的资产怎么办。"""
 
     CONFIRM_ON_THE_SPOT = "the user may confirm it as a new asset"
     REFUSE = "the trade cannot be recorded; the asset is added in the ledger first"
@@ -68,9 +47,11 @@ class UnknownAssets(enum.Enum):
 
 @dataclass(frozen=True)
 class Money:
-    """One money: its code, the words people use for it, and whether trades are priced in it.
+    """一种钱：它的代码、人们用来称呼它的词，以及能不能用它给买卖定价。
 
-    The code is itself one of the words for the money.
+    代码本身也是这种钱的一个称呼。
+
+    什么时候出错：代码是空的，或者不是首尾无空白的大写，抛 ValueError。
     """
 
     code: str
@@ -82,16 +63,16 @@ class Money:
             raise ValueError(f"a money code is written in capitals, trimmed: {self.code!r}")
 
     def spoken_keys(self) -> frozenset[str]:
-        """Every lookup form of this money: its code and its words."""
+        """这个方法给出这种钱所有能拿来查的形式：代码和各个称呼。"""
         return frozenset(spoken_key(word) for word in (self.code, *self.words))
 
 
 @dataclass(frozen=True)
 class MoneyFound:
-    """What a word is as money, and the code it names when that is one money.
+    """一个词作为钱是什么，以及它只指一种钱时的代码。
 
-    ``code`` is there for ``ONE``, and for ``CANNOT_PRICE`` when the word
-    names exactly one such money; otherwise it is ``None``.
+    ``reading`` 是 ``ONE`` 时有 ``code``；是 ``CANNOT_PRICE`` 且词正好指一种钱时也有；
+    其余情况是 ``None``。
     """
 
     reading: MoneyReading
@@ -100,52 +81,43 @@ class MoneyFound:
 
 @dataclass(frozen=True, kw_only=True)
 class AssetTable:
-    """The assets that may be traded, the money they may be priced in, and two rules.
+    """可以买卖的资产、能用来定价的钱，以及两条规矩。
 
-    ``coins`` are the assets. ``moneys`` hold at least one money the table
-    prices trades in. ``unknown`` says what becomes of an asset ``coins``
-    does not know. ``extra_units`` are the words the number reader may also
-    take as a number's unit. No word may name both an asset and a money, and
-    no extra unit word may be a word for money. A table never changes;
-    confirming an asset gives back a new one.
+    ``coins`` 是资产，``moneys`` 里至少有一种表能定价的钱。
+    一个词不能既是资产又是钱，多出的单位词也不能是钱。
+    表建好就不变，确认资产得到的是新表。各个字段的意思写在字段上方。
 
-    ``from_ledger`` marks a table made from the ledger's own list
-    (``ledger_table``); such a table never speaks the older words that name
-    USDT. ``shields`` are the names, in lookup form, of coins the table
-    lacks but the built-in coin table knows: such a name is never an asset,
-    and recording says the asset is not in the ledger. ``kinds`` gives the
-    kind of each asset of a table made from the ledger's list, by its code
-    ("stock", "crypto"), so that a question calls a share a share; the
-    built-in table holds none.
+    允许当场确认不认识的资产的表，不能含有买卖不能用它定价的钱。
+    因为这种钱被当成资产说出来，永远确认不了。
 
-    Three more fields are filled only for a table made from the ledger's
-    list. ``vague_words`` are the vague words for money ("美金", "刀",
-    "$"), in lookup form: each may mean USDT or the US dollar, and the
-    table never reads one as either (``MoneyReading.VAGUE``); which one
-    is meant is worked out from the trade, or asked. ``absent_moneys``
-    pairs each word for a money the ledger does not have with that
-    money's code ("欧元" and EUR, with no euro in the ledger).
-    ``money_units`` are the words for money the number reader is given
-    on top of its own, so that "60000欧元" and "30 bucks" are read.
-    ``priced_in`` pairs each asset's code with the code of the money the
-    ledger says it is itself priced in (KO and USD), for the assets the
-    ledger names one for; an asset the ledger says nothing of is not there.
-
-    A table whose unknown assets may be confirmed on the spot holds no
-    money that trades cannot be priced in: confirming such money as a new
-    asset could never be done, so the table is refused when it is made.
+    什么时候出错：表里没有能定价的钱，或者出了上面那种不合规矩的组合，抛 ValueError。
+    代码重复、一个词既是资产又是钱、单位词是钱，也抛 ValueError。
     """
 
+    # 表里的资产。
     coins: CoinTable
+    # 表里的钱。
     moneys: tuple[Money, ...]
+    # 表不认识的资产怎么办。
     unknown: UnknownAssets
+    # 读数字的那段还可以当单位的词。
     extra_units: tuple[str, ...]
+    # 表是不是用账本自己的清单做的（``ledger_table``）。是的话不说点名 USDT 的老话。
     from_ledger: bool = False
+    # 表里没有、内置币表里有的币名（查表的形式）。
+    # 这样的名字永远不是资产，记录时会说账本里没有这个资产。
     shields: frozenset[str] = frozenset()
+    # 账本清单做的表里每个资产的种类（"stock"、"crypto"），好让追问把股票叫股票。
     kinds: tuple[tuple[str, str], ...] = ()
+    # 下面几项只在用账本清单做的表里才有值。
+    # 含糊的钱的词（"美金"、"刀"、"$"，查表的形式）。
+    # 它们可能指 USDT 也可能指美元，表不替它选，指哪个要从这笔买卖算，或者追问。
     vague_words: frozenset[str] = frozenset()
+    # 账本里没有的钱的说法配上代码（没有欧元时，"欧元"配 EUR）。
     absent_moneys: tuple[tuple[str, str], ...] = ()
+    # 给读数字的那段多加的钱的词，这样 "60000欧元"、"30 bucks" 才读得出。
     money_units: tuple[str, ...] = ()
+    # 资产的代码配上账本说它自己用哪种钱定价的代码（KO 配 USD）。账本没说的资产不在里面。
     priced_in: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
@@ -172,55 +144,52 @@ class AssetTable:
 
     @property
     def pricing_codes(self) -> tuple[str, ...]:
-        """The codes of the money trades may be priced in, in the table's order."""
+        """这个方法给出买卖能用来定价的钱的代码，按表里的顺序排。"""
         return tuple(money.code for money in self.moneys if money.use is MoneyUse.CAN_PRICE)
 
     @property
     def sole_pricing_code(self) -> str | None:
-        """The one money trades are priced in, when there is exactly one; else ``None``."""
+        """这个方法给出买卖唯一用来定价的钱；正好一种时才有，不然是 ``None``。"""
         codes = self.pricing_codes
         return codes[0] if len(codes) == 1 else None
 
     def prices_only_in_usdt(self) -> bool:
-        """Whether USDT is the one money this table prices trades in.
+        """这个方法回答：USDT 是不是这张表唯一用来定价的钱。
 
-        The older reasons a trade cannot be recorded name USDT in their own
-        words, so they are said only for such a table, and only when it is
-        not made from the ledger's list (``speaks_of_usdt_only``); another
-        table is given the reasons that name no money.
+        老的「记不了」原因是用 USDT 的口气说的。
+        所以只对这样的表、并且表不是用账本清单做的才说（``speaks_of_usdt_only``）。
+        别的表拿到的是不点名任何钱的原因。
         """
         return self.pricing_codes == (QUOTE_CURRENCY,)
 
     def speaks_of_usdt_only(self) -> bool:
-        """Whether the older words that name USDT are said: USDT prices alone, as built in.
+        """这个方法回答：要不要说点名 USDT 的老话，即内置那样只用 USDT 定价的表才说。
 
-        A table made from the ledger's list says the words that name no
-        money, even when USDT is the one money it prices in.
+        用账本清单做的表说不点名任何钱的话，哪怕它也只用 USDT 定价。
         """
         return self.prices_only_in_usdt() and not self.from_ledger
 
     def is_shielded(self, spoken: str) -> bool:
-        """Whether ``spoken`` names a coin the built-in table knows and this table lacks."""
+        """这个方法回答：``spoken`` 是不是内置币表认识、这张表没有的币。"""
         return spoken_key(spoken) in self.shields
 
     def kind_of(self, code: str) -> str | None:
-        """The kind of the asset ``code`` names in the ledger ("stock", "crypto"), if known."""
+        """这个方法给出账本里资产 ``code`` 的种类（"stock"、"crypto"），不知道就是 ``None``。"""
         return next((kind for known, kind in self.kinds if known == code), None)
 
     def price_money_of(self, code: str) -> str | None:
-        """The money the asset ``code`` is itself priced in, as the ledger says: KO gives USD.
+        """这个方法给出账本说资产 ``code`` 自己用哪种钱定价：KO 答 USD。
 
-        ``None`` when the ledger says none for it, or the table is not made
-        from the ledger's list.
+        账本没说，或者表不是用账本清单做的，就返回 ``None``。
         """
         return next((money for known, money in self.priced_in if known == code), None)
 
     def find(self, spoken: str) -> Coin | None:
-        """The asset ``spoken`` names, or ``None`` when the table does not know it."""
+        """这个方法给出 ``spoken`` 指的资产；表里不认识就返回 ``None``。"""
         return self.coins.find(spoken)
 
     def money(self, spoken: str) -> MoneyFound:
-        """What ``spoken`` is as money to this table."""
+        """这个方法回答：``spoken`` 对这张表来说作为钱是什么。"""
         key = spoken_key(spoken)
         if not key:
             return MoneyFound(MoneyReading.NOT_MONEY)
@@ -238,10 +207,9 @@ class AssetTable:
         return MoneyFound(MoneyReading.NOT_MONEY)
 
     def missing_money(self, spoken: str) -> str | None:
-        """The code of the money ``spoken`` names when the ledger lacks it; else ``None``.
+        """这个方法给出 ``spoken`` 指的、账本里没有的那种钱的代码；不是这种就返回 ``None``。
 
-        Example: "欧元" gives EUR when the ledger has no euro, and
-        ``None`` when it has one (then ``money`` reads the word).
+        举例："欧元" 在账本没有欧元时答 EUR；账本有欧元时答 ``None``（那由 ``money`` 去读）。
         """
         if self.money(spoken).reading is not MoneyReading.NOT_MONEY:
             return None
@@ -249,11 +217,12 @@ class AssetTable:
         return next((code for word, code in self.absent_moneys if word == key), None)
 
     def with_confirmed(self, spoken: str) -> AssetTable:
-        """A table that also knows the asset the user confirmed.
+        """这个方法给出一张也认识用户确认的这个资产的新表。
 
-        Only a table whose unknown assets may be confirmed on the spot takes
-        one; asking another, or confirming a word for money, is a mistake of
-        the caller and raises ``ValueError``.
+        只有允许当场确认的表才收。问别的表，或者确认的是一个钱的词，
+        都是调用方用错了。
+
+        什么时候出错：表不收当场确认的资产，或者 ``spoken`` 是钱的词，抛 ValueError。
         """
         if self.unknown is not UnknownAssets.CONFIRM_ON_THE_SPOT:
             raise ValueError("this table does not take assets confirmed on the spot")

@@ -1,30 +1,18 @@
-"""What the ledger says back to a proposal to record, change or delete trades.
+"""这个文件管一件事：账本对「记录、修改、删除买卖」的提议，回过来说了什么。
 
-A proposal never writes to the ledger: it waits there until the person
-saves or rejects it on the ledger's own page. The ledger checks each trade
-of a proposal as it comes in, and keeps each trade that passes as a
-proposal of its own, with an identifier of its own: one call to record
-three trades may leave two waiting and turn one down (the ledger's
-``assistant-link/README.md``, "One proposal id per trade"). A trade that
-fails the check is not an error: the answer says, for each trade in order,
-either the identifier it waits under, or a fixed code and one plain
-sentence (in the language of the ledger's page) why it was turned down.
+提议不会直接写进账本，它在账本上等着，由用户在账本自己的页面上保存或拒绝。
+账本对提议里的每笔买卖逐笔检查，通过的每笔各自成为一条提议，各有自己的编号。
+所以一次提三笔，可能两笔在等、一笔被拒。出处是账本的 ``assistant-link/README.md``，
+「One proposal id per trade」一节。没通过检查不算出错。
+回答按顺序给每笔：要么是等着的编号，要么是固定代码加一句话。
 
-- ``CheckOutcome``: passed or failed.
-- ``TradeCheck``: the check of one trade, and its proposal's identifier
-  when it passed. A trade sent with cells left empty (a card, the
-  ledger's ``allowUnfinished``) that the ledger took also says whether it
-  can be saved as it is, which cells are empty, and what the ledger's
-  checks found in the cells given (``LedgerProblem``).
-- ``LedgerProblem``: what the ledger's checks found in a card it took
-  anyway: a fixed code, its kind, the ledger's sentence, and the cell.
-- ``ProposalResult``: the checks of every trade of one call, in order.
-- ``ProposalStatus``: where a kept proposal stands.
-- ``ProposalState``: that, with the trade written when it was saved, and
-  why it became void when it did.
+- ``CheckOutcome``：通过或没通过。
+- ``TradeCheck``：一笔买卖的检查结果。
+- ``LedgerProblem``：账本在牌已填的格子里查出的毛病。
+- ``ProposalResult``：一次调用里每笔买卖的检查，按顺序排。
+- ``ProposalStatus``、``ProposalState``：存着的提议到了哪一步，以及细节。
 
-Names defined here: ``TARGET_NOT_FOUND``, ``CheckOutcome``, ``LedgerProblem``, ``TradeCheck``,
-``ProposalResult``, ``ProposalStatus`` and ``ProposalState``.
+这个文件不管怎么向账本发提议。没有特别的决定。
 """
 
 from __future__ import annotations
@@ -32,13 +20,13 @@ from __future__ import annotations
 import enum
 from dataclasses import dataclass
 
-# The code of a failed check that means the trade to change or delete is no
-# longer in the ledger; the real ledger's own code, which every plug uses.
+# 检查没通过的一个代码，意思是要改或要删的那笔买卖已经不在账本里。
+# 这是真账本自己的代码，每个插头都用它。
 TARGET_NOT_FOUND = "PROPOSAL_TARGET_NOT_FOUND"
 
 
 class CheckOutcome(enum.Enum):
-    """Whether one trade of a proposal passed the ledger's check."""
+    """提议里的一笔买卖有没有通过账本的检查。"""
 
     PASSED = "passed"
     FAILED = "failed"
@@ -50,12 +38,14 @@ def _is_text(value: object) -> bool:
 
 @dataclass(frozen=True, kw_only=True)
 class LedgerProblem:
-    """What the ledger's checks found in the cells given of a card it took anyway.
+    """账本在牌已填的格子里查出的毛病，牌是账本照样收下的。
 
-    ``code`` is the ledger's fixed code (``INSUFFICIENT_HOLDINGS``),
-    ``category`` its kind (``check-failed``), ``message`` its sentence, in
-    the language of its page, carried as it came; ``field`` the cell, when
-    the ledger names one.
+    ``code`` 是账本的固定代码（如 ``INSUFFICIENT_HOLDINGS``）。
+    ``category`` 是它的种类（如 ``check-failed``）。
+    ``message`` 是账本页面语言的那句话，原样带来。
+    ``field`` 是账本指出的格子，没指出就是 ``None``。
+
+    什么时候出错：代码或那句话不是文字，抛 ValueError。
     """
 
     code: str
@@ -70,14 +60,16 @@ class LedgerProblem:
 
 @dataclass(frozen=True, kw_only=True)
 class TradeCheck:
-    """The check of one trade: passed, waiting as ``proposal_id``; or failed, with a fixed
-    code and a sentence.
+    """一笔买卖的检查结果：通过了，就用 ``proposal_id`` 等着；没通过，就带代码和一句话。
 
-    A card the ledger took also says, when it was sent so (``allowUnfinished``):
-    ``ready``, whether it can be saved as it is; ``missing``, the ledger's
-    names of the cells left empty, in the ledger's order; ``problem``, what
-    the ledger's checks found in the cells given, or ``None``. ``ready`` is
-    ``None`` for a trade sent the old way, which says none of it.
+    账本收下一张牌，并且是带 ``allowUnfinished`` 发的，还会多说三样。
+    ``ready`` 是能不能原样保存。
+    ``missing`` 是空着的格子在账本里的名字，按账本的顺序。
+    ``problem`` 是账本在已填的格子里查出的毛病，没有就是 ``None``。
+    用老办法发的买卖不说这三样，``ready`` 是 ``None``。
+
+    什么时候出错：通过的带了代码或话、没通过的缺代码或话、
+    编号用得不对，抛 ValueError。outcome 类型不对抛 TypeError。
     """
 
     outcome: CheckOutcome
@@ -105,7 +97,7 @@ class TradeCheck:
                 raise ValueError("a trade that failed waits under no identifier")
 
     def _require_card_fits(self) -> None:
-        """What a card's check says fits it: taken, and empty cells only when not ready."""
+        """这个方法检查：牌的检查结果说的和牌自己对得上，只有没填齐才有空格子。"""
         if self.ready is None and (self.missing or self.problem is not None):
             raise ValueError("only a card sent with empty cells allowed says what is missing")
         if self.ready is not None and self.outcome is not CheckOutcome.PASSED:
@@ -116,7 +108,10 @@ class TradeCheck:
 
 @dataclass(frozen=True, kw_only=True)
 class ProposalResult:
-    """The checks of a call's trades, in the order they were sent."""
+    """一次调用里各笔买卖的检查结果，按发出去的顺序排。
+
+    什么时候出错：一个检查都没有，抛 ValueError。里面有不是 TradeCheck 的，抛 TypeError。
+    """
 
     checks: tuple[TradeCheck, ...]
 
@@ -128,40 +123,49 @@ class ProposalResult:
 
     @property
     def all_passed(self) -> bool:
-        """Whether every trade of the call passed the check."""
+        """这个方法回答：这次调用的每笔买卖是不是都通过了。"""
         return all(check.outcome is CheckOutcome.PASSED for check in self.checks)
 
     @property
     def none_passed(self) -> bool:
-        """Whether no trade of the call passed the check: nothing waits in the ledger."""
+        """这个方法回答：这次调用的买卖是不是一笔都没通过，也就是账本里什么都没在等。"""
         return all(check.outcome is CheckOutcome.FAILED for check in self.checks)
 
     @property
     def proposal_ids(self) -> tuple[str, ...]:
-        """The identifiers of the trades that passed, in the order they were sent."""
+        """这个方法给出通过的那几笔买卖的编号，按发出去的顺序排。"""
         return tuple(check.proposal_id for check in self.checks if check.proposal_id is not None)
 
 
 class ProposalStatus(enum.Enum):
-    """Where a kept proposal stands."""
+    """存着的提议现在到了哪一步。
+
+    - PENDING：等着用户保存或拒绝。
+    - SAVED：用户保存了，账本已经变了。
+    - REJECTED：用户拒绝了，账本没有变。
+    - VOID：不能再保存了，因为账本在它下面变了，或者页面把它放掉了。
+    """
 
     PENDING = "pending"
-    """It waits for the person to save or reject it."""
+    """等着用户保存或拒绝。"""
     SAVED = "saved"
-    """The person saved it; the ledger has changed."""
+    """用户保存了，账本已经变了。"""
     REJECTED = "rejected"
-    """The person rejected it; the ledger has not changed."""
+    """用户拒绝了，账本没有变。"""
     VOID = "void"
-    """It can no longer be saved: the ledger changed under it, or the page let it go."""
+    """不能再保存了：账本在它下面变了，或者页面把它放掉了。"""
 
 
 @dataclass(frozen=True, kw_only=True)
 class ProposalState:
-    """Where one proposal stands.
+    """一条提议现在到了哪一步。
 
-    ``trade_id`` is, once saved, the trade written (or deleted, for a
-    deletion). ``reason`` and ``message`` say why it became void: a fixed
-    code (such as ``ASSISTANT_DISCONNECTED``) and the ledger's sentence.
+    ``trade_id`` 在保存之后，是写出的那笔买卖（删除提议则是被删的那笔）。
+    ``reason`` 和 ``message`` 说它为什么作废：一个固定代码
+    （如 ``ASSISTANT_DISCONNECTED``）和账本那句话。
+
+    什么时候出错：编号是空白，或者只有保存了才有 trade_id、只有作废了才有原因，
+    不符合就抛 ValueError。status 类型不对抛 TypeError。
     """
 
     proposal_id: str

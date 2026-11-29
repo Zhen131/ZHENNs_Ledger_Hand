@@ -1,82 +1,17 @@
-"""The check: a draft goes in; a finished record, or two lists of problems, comes out.
+"""这个文件管一件事：检查一份草稿。进去一份草稿，出来一条记录，或者两张毛病清单。
 
-``check_draft`` takes a draft, the asset table, the current moment and a few
-adjustable settings. A draft that is complete and sound becomes a
-``TradeRecord``. Any other draft comes back as ``DraftProblems``: what is
-still missing, and what breaks a rule. A draft that falls short is an ordinary
-result, not an error, so nothing is raised for it; and every problem is
-reported at once, not just the first one found. Each list is in the order its
-enumeration is written below, whatever order the problems were found in.
+``check_draft`` 收草稿、资产表、当前时刻和几项可调的设置。
+完整、没毛病的草稿变成 ``TradeRecord``，别的变成 ``DraftProblems``。
+里面有缺的（``Missing``）和违规的（``Violation``）两张清单。
+草稿没通过是正常结果，不抛错；所有毛病一次报齐，不只报第一个。
+每张清单按枚举里写的顺序排，和找到的先后无关。
 
-The rules:
-
-- The side, the coin, the time, the fee and the original text must be there.
-- The coin must be an asset of the asset table or confirmed by the user
-  (when the table lets an unseen asset be confirmed), must be writable as a
-  ledger symbol, and cannot be a money the table prices trades in.
-- The trade is priced in one money the table prices trades in. When no word
-  for it was said, or the word names more than one such money, a table
-  with only one takes that one, and a table with several asks which. A
-  vague word for money ("美金", "刀", which may mean USDT or the US
-  dollar) is always asked about, however many moneys the table has: it is
-  never read as one by itself. A word for any other money, or for no
-  money, means the trade cannot be recorded; so does a word for a money
-  the ledger lacks ("欧元" with no euro), told as such by the caller.
-- Of quantity, price and total, at least two must be stated. The third is
-  calculated and marked as calculated. If all three are stated, quantity times
-  price may differ from the total by no more than the tolerance, and all three
-  are kept as stated.
-- Every amount must be above zero, and a stated number must fit the ledger's
-  digit limits as it stands: it is never rounded silently.
-- A calculated quotient that comes out even, and that the ledger can hold in
-  full, is kept whole. Otherwise it is rounded half up to ``derived_places``.
-  A calculated total is rounded half up to the most decimal places the ledger
-  holds. After rounding, the calculated amount must itself be above zero and
-  fit the ledger, and the three amounts must still agree.
-- The fee must be stated, even when it is zero, and cannot be negative. A fee
-  above zero needs its coin: a money the table prices trades in, or an asset
-  the table knows. A word naming more than one such money, or a vague
-  word for money, counts as no word. A word for a money the ledger lacks
-  means the trade cannot be recorded. A fee of zero is always recorded in
-  the money the trade is priced in.
-- On a buy, a fee paid in the coin being bought must be smaller than the
-  quantity.
-- The time cannot be in the future: a moment may be at most ``future_grace``
-  after the current moment, and a day may not be after today in the trade's
-  own time zone.
-- A moment's offset from UTC must be a whole number of minutes. Some zones
-  had offsets with seconds in them before the 1970s, such as ``+01:16:20`` in
-  Budapest in 1890, and the ledger's way of writing a time cannot hold one.
-  A time known only to the day carries no offset and is not affected.
-- Which of the trade's moneys the program guessed (``TradeDraft.inferred``)
-  is copied to the record as it is, with the trade the guess came from.
-- The original text cannot be empty; it, the note and the platform have the
-  ledger's length limits. The platform is recorded without surrounding
-  whitespace, and a platform of whitespace alone counts as not given.
-
-Holdings are not checked: this program does not know what the ledger already
-holds, so a sale is never refused for selling more than was bought.
-
-All arithmetic goes through the contexts of ``arithmetic``, never through
-Python's default one. The agreement of the three amounts is also tested the
-way the ledger itself calculates it, so that a record accepted here is not
-turned down there over its total.
-
-``third_amount`` and ``amounts_agree`` give the same working out to a
-change of a trade already in the ledger: when one of the three amounts is
-changed, the program asks which of the other two follows, and works that
-one out here, by the very rules a draft's third amount is worked out by.
-
-``coin_of``, ``quote_of`` and ``fee_coin_of`` read one cell of a draft
-by the very rules above, each on its own, for a card sent with other
-cells left empty (``card_record``); ``None`` where the check would note
-a problem. ``fee_money`` says what a fee is taken in, the same for the
-check, a card and a change of a trade sent to the ledger.
-
-Names defined here: ``check_draft``, ``Missing``, ``Violation``,
-``DraftProblems``, ``CheckSettings``, ``DEFAULT_SETTINGS``,
-``DEFAULT_DERIVED_PLACES``, ``DEFAULT_FUTURE_GRACE``, ``third_amount``,
-``amounts_agree``, ``coin_of``, ``quote_of``, ``fee_coin_of`` and ``fee_money``.
+``third_amount`` 和 ``amounts_agree`` 把同样的算法给账本里已有买卖的修改用。
+``coin_of``、``quote_of``、``fee_coin_of`` 按同样的规矩单独读草稿的一格，给牌用。
+所有算术都走 arithmetic.py 的算法环境，从不用 Python 默认的。
+三个数对不对得上，也按账本自己的算法再测一遍，免得这里收下的记录在账本被拒。
+持仓不检查：程序不知道账本里已有多少，所以卖得比买得多也不拒绝。
+每条规矩写在 ``check_draft`` 里对应那一步的上方。
 """
 
 from __future__ import annotations
@@ -110,7 +45,7 @@ from ledger_hand.core.trade import Amount, OccurredTime, Side, TradeDraft, Trade
 
 
 class Missing(enum.Enum):
-    """Something the user still has to supply before the draft can become a record."""
+    """用户还得补上的东西，草稿才能变成记录。"""
 
     SIDE = "whether it was a buy or a sell"
     COIN = "the coin"
@@ -126,7 +61,7 @@ class Missing(enum.Enum):
 
 
 class Violation(enum.Enum):
-    """Something in the draft that breaks a rule and has to be corrected."""
+    """草稿里破坏了规矩、必须改正的东西。"""
 
     COIN_IS_USDT = "the traded coin is USDT, the pricing currency itself"
     COIN_NOT_A_SYMBOL = "the coin is unknown and cannot be written as a ledger symbol"
@@ -158,7 +93,7 @@ class Violation(enum.Enum):
 
 @dataclass(frozen=True)
 class DraftProblems:
-    """Why a draft is not a record yet; each list is in the order of its enumeration."""
+    """草稿为什么还不是记录：缺的和违规的各一张清单，各按枚举里的顺序排。"""
 
     missing: tuple[Missing, ...]
     violations: tuple[Violation, ...]
@@ -170,18 +105,16 @@ DEFAULT_FUTURE_GRACE = timedelta(minutes=1)
 
 @dataclass(frozen=True, kw_only=True)
 class CheckSettings:
-    """The adjustable parts of the check.
+    """检查里可以调的几项。
 
-    ``derived_places``: decimal places kept when a calculated quantity or
-    price does not come out even. More than the ledger holds would produce
-    numbers the ledger refuses.
+    ``derived_places``：算出的数量或成交价除不尽时，保留几位小数。
+    超过账本能存的位数，算出的数就会被账本拒收。
+    ``total_tolerance``：数量乘以成交价，和总数最多差多少。可以收紧。
+    比账本的松，就会放过账本会拒收的买卖。
+    ``future_grace``：买卖时刻最多比当前时刻晚多久，给两边时钟略有差别留余地。
 
-    ``total_tolerance``: how far quantity times price may be from the total.
-    It may be tightened; a looser value than the ledger's would let through
-    trades the ledger turns down.
-
-    ``future_grace``: how far after the current moment a trade's moment may
-    lie, to allow for clocks that are slightly apart.
+    什么时候出错：``derived_places`` 不在 0 到 18 之间，``total_tolerance`` 不在 0 到 0.01 之间，
+    或者 ``future_grace`` 是负的，抛 ValueError。
     """
 
     derived_places: int = DEFAULT_DERIVED_PLACES
@@ -236,24 +169,52 @@ def check_draft(
     now: datetime,
     settings: CheckSettings = DEFAULT_SETTINGS,
 ) -> TradeRecord | DraftProblems:
-    """Turn ``draft`` into a record, or say what is missing and what breaks a rule.
+    """这个函数把 ``draft`` 变成记录，或者说出缺什么、哪里违规。
 
-    ``assets`` says which assets may be traded and which money they may be
-    priced in. ``now`` is the current moment and must carry an offset; the
-    check never reads a clock itself.
+    ``assets`` 说哪些资产能买卖、能用哪种钱定价。``now`` 是当前时刻，必须带偏移，
+    检查从不自己读时钟。
+    举例：草稿没说手续费 → 返回 ``DraftProblems``，它的 ``missing`` 里有 ``Missing.FEE``。
+
+    什么时候出错：``now`` 没带时区偏移，抛 ValueError。
     """
     if now.utcoffset() is None:
         raise ValueError("the current moment must carry a time zone offset")
     found: list[_Problem] = []
+    # 方向、币、时间、手续费和原话都必须有。
     side = draft.side
     if side is None:
         found.append(Missing.SIDE)
+    # 币必须是资产表里的资产，或者用户确认过（表允许确认没见过的资产时）。
+    # 它必须能写成账本符号，并且不能是表里用来给买卖定价的钱。
     coin = _coin_symbol(draft.coin, assets, found)
+    # 买卖用表里一种能定价的钱。没说那个词，或者词指不止一种钱：
+    # 表里只有一种就取它，有几种就问。
+    # 含糊的钱的词（"美金"、"刀"，可能指 USDT 也可能指美元）永远要问，不管表里有几种钱。
+    # 指别的钱、或根本不是钱的词，这笔买卖记不了。
+    # 账本里没有的钱（没有欧元时的 "欧元"）也记不了，那由调用方说明。
     quote = _quote(draft.quote, assets, found)
+    # 数量、成交价、总数至少要说两个，第三个算出来，并标成算的。
+    # 三个都说了：数量乘以成交价和总数相差不超过允许的差，三个都照原样留着。
+    # 每个数必须大于 0，说出的数要符合账本的位数上限，从不悄悄舍入。
+    # 算出的商除得尽、账本又能整个存下，就整个留着；否则四舍五入到 ``derived_places``。
+    # 算出的总数四舍五入到账本能存的最多小数位。
+    # 舍入后，算出的数自己也要大于 0、符合位数上限，三个数还要对得上。
     amounts = _amounts(draft, settings, found)
+    # 手续费必须说，哪怕是 0，不能为负。大于 0 的手续费要有币：
+    # 表里用来定价的钱，或表认识的资产。
+    # 指不止一种钱的词，或含糊的钱的词，算没说币。账本里没有的钱的词，这笔买卖记不了。
+    # 手续费是 0 时，总是用买卖定价的那种钱记。
     fee = _fee(draft, assets, quote, found)
+    # 买入时，用所买的币付的手续费必须小于数量。
     _check_fee_below_quantity(side, coin, amounts, fee, found)
+    # 时间不能在将来：时刻最多比当前时刻晚 ``future_grace``，
+    # 天不能晚于买卖自己时区的今天。
+    # 时刻的偏移必须是整数分钟。有些时区在 1970 年代前的偏移带秒数，
+    # 比如布达佩斯 1890 年是 +01:16:20，账本写不出这样的时间。
+    # 只知道日期的时间没有偏移，不受影响。
     occurred = _occurred(draft.occurred, now, settings.future_grace, found)
+    # 原话不能是空的。原话、备注和平台都有账本的长度上限。
+    # 平台记下时去掉首尾空白，全是空白就算没给。
     platform = _platform(draft.platform, found)
     note = _note(draft.note, found)
     raw_text = _raw_text(draft.raw_text, found)
@@ -283,6 +244,7 @@ def check_draft(
         raw_text=raw_text,
         platform=platform,
         note=note,
+        # 程序猜了哪些钱，连同猜的依据那笔买卖，原样抄进记录。
         inferred=draft.inferred,
         inferred_from=draft.inferred_from,
         picked=draft.picked,
@@ -296,24 +258,27 @@ def _in_fixed_order(found: list[_Problem]) -> DraftProblems:
     )
 
 
-# --- the coin and the pricing currency --------------------------------------
+# --- 币和定价的钱 --------------------------------------------------------
 
 
 def coin_of(spoken: str | None, assets: AssetTable) -> str | None:
-    """The symbol of the asset ``spoken`` names, as the check reads it; ``None`` when it would
-    note a problem."""
+    """这个函数给出 ``spoken`` 指的资产的符号，按检查的读法；检查会记毛病的就返回 ``None``。"""
     return _coin_symbol(spoken, assets, [])
 
 
 def quote_of(spoken: str | None, assets: AssetTable) -> str | None:
-    """The code of the money a trade is priced in, as the check reads ``spoken``; ``None``
-    when it is not settled (not said with several moneys, vague, or one the table lacks)."""
+    """这个函数给出买卖定价用的钱的代码，按检查读 ``spoken`` 的办法。
+
+    没定下来（没说而表里有几种钱、含糊的词、表里没有的钱）就返回 ``None``。
+    """
     return _quote(spoken, assets, [])
 
 
 def fee_coin_of(draft: TradeDraft, assets: AssetTable) -> str | None:
-    """The symbol or code of what a fee above zero was taken in, as the check reads the
-    draft's word for it; ``None`` when it is not settled."""
+    """这个函数给出大于 0 的手续费用什么付的，是符号或代码。
+
+    按检查读草稿里那个词的办法读。没定下来就返回 ``None``。
+    """
     return _fee_coin_symbol(draft, assets, [])
 
 
@@ -330,8 +295,7 @@ def _coin_symbol(spoken: str | None, assets: AssetTable, found: list[_Problem]) 
         )
         return None
     if assets.from_ledger and reading is MoneyReading.CANNOT_PRICE:
-        # Money of the ledger that prices nothing, traded as an asset: an
-        # exchange of money, which the assistant leaves to the ledger.
+        # 账本里不能给买卖定价的钱，被当成资产来买卖：那是换汇，助手留给账本去做。
         found.append(Violation.ASSET_NOT_IN_LEDGER)
         return None
     coin = assets.find(spoken)
@@ -349,15 +313,15 @@ def _coin_symbol(spoken: str | None, assets: AssetTable, found: list[_Problem]) 
 
 
 def _quote(spoken: str | None, assets: AssetTable, found: list[_Problem]) -> str | None:
-    """The code of the money the trade is priced in, or ``None`` with the problem noted."""
+    """这个函数给出买卖定价用的钱的代码；有毛病就返回 ``None``，并记下毛病。"""
     said = assets.money(spoken) if spoken is not None and spoken_key(spoken) else None
     if said is not None and said.reading is MoneyReading.VAGUE:
-        # A vague word is never read as one money, even when the table has
-        # one: the program works it out from the trade, or asks.
+        # 含糊的词从不读成一种钱，哪怕表里只有一种：
+        # 程序要从这笔买卖算出来，或者问。
         found.append(Missing.QUOTE)
         return None
     if said is None or said.reading is MoneyReading.SEVERAL:
-        # Not said, or not clear which: a table with one money needs no answer.
+        # 没说，或分不清是哪种：表里只有一种钱的话，不用回答。
         sole = assets.sole_pricing_code
         if sole is None:
             found.append(Missing.QUOTE)
@@ -372,7 +336,7 @@ def _quote(spoken: str | None, assets: AssetTable, found: list[_Problem]) -> str
     return None
 
 
-# --- quantity, price and total ----------------------------------------------
+# --- 数量、成交价、总数 ---------------------------------------------------
 
 
 def _amounts(draft: TradeDraft, settings: CheckSettings, found: list[_Problem]) -> _Amounts | None:
@@ -401,7 +365,7 @@ def _amounts(draft: TradeDraft, settings: CheckSettings, found: list[_Problem]) 
 
 
 def _is_sound(amount: Amount, value: Decimal, found: list[_Problem]) -> bool:
-    """Whether one amount is above zero and fits the ledger's digit limits."""
+    """这个函数回答：一个数是不是大于 0，并且符合账本的位数上限。"""
     positive = value > 0
     fits = fits_digit_limits(value)
     if not positive:
@@ -412,9 +376,10 @@ def _is_sound(amount: Amount, value: Decimal, found: list[_Problem]) -> bool:
 
 
 def _derive(blank: Amount, stated: Mapping[Amount, Decimal], places: int) -> Decimal:
-    """The one amount that was not stated, calculated from the two that were.
+    """这个函数从说了的两个数，算出没说的那一个。
 
-    The zeros at its end are left out: left in, they would count against the ledger's digit limits.
+    末尾的零去掉。留着的话，会算进账本的位数上限里。
+    举例：数量 0.004、成交价 63250 → 成交金额答 253。
     """
     if blank is Amount.TOTAL:
         product = working_context().multiply(stated[Amount.QUANTITY], stated[Amount.PRICE])
@@ -424,10 +389,10 @@ def _derive(blank: Amount, stated: Mapping[Amount, Decimal], places: int) -> Dec
 
 
 def _quotient(dividend: Decimal, divisor: Decimal, places: int) -> Decimal:
-    """``dividend / divisor``, kept whole or rounded.
+    """这个函数给出 ``dividend / divisor``，整个留着或者四舍五入。
 
-    A quotient that comes out even, and that the ledger can hold in full, is
-    kept as it is. Any other is rounded half up to ``places``.
+    除得尽、账本又能整个存下的商，原样留着。别的四舍五入到 ``places`` 位。
+    举例：10 ÷ 4 → 答 2.5。30 ÷ 0.31，places 是 8 → 答 96.77419355。
     """
     context = working_context()
     quotient = context.divide(dividend, divisor)
@@ -437,7 +402,11 @@ def _quotient(dividend: Decimal, divisor: Decimal, places: int) -> Decimal:
 
 
 def _agree(amounts: _Amounts, tolerance: Decimal) -> bool:
-    """Whether quantity times price is close enough to the total, here and in the ledger."""
+    """这个函数回答：数量乘以成交价，离总数是不是够近，这里和账本里都要够近。
+
+    举例：数量 0.004、成交价 63250，乘积是 253。总数 253.005，差 0.005 → 答 True。
+    总数 253.02，差 0.02，超过 0.01 → 答 False。
+    """
     here = _gap(working_context(), amounts) <= tolerance
     in_the_ledger = _gap(ledger_context(), amounts) <= TOTAL_TOLERANCE
     return here and in_the_ledger
@@ -448,20 +417,21 @@ def _gap(context: Context, amounts: _Amounts) -> Decimal:
     return context.subtract(product, amounts.total).copy_abs()
 
 
-# --- the third amount of a trade already in the ledger -----------------------
+# --- 账本里已有买卖的第三个数 -----------------------------------------------
 
 
 def third_amount(blank: Amount, stated: Mapping[Amount, Decimal]) -> Decimal | None:
-    """The amount ``blank``, worked out from the other two in ``stated``, as a draft's is.
+    """这个函数用数量、成交价、成交金额里已知的两个，算出缺的那一个。
 
-    The working out is the one ``check_draft`` gives a draft with these two
-    stated and the default settings: a total is rounded to the most places
-    the ledger holds, a quantity or a price is kept whole when it comes out
-    even and fits, and is otherwise rounded half up to
-    ``DEFAULT_DERIVED_PLACES``. ``None`` when the result is not above zero,
-    does not fit the ledger's digit limits, or, after rounding, the three
-    amounts still do not agree. Raises ``ValueError`` when ``stated`` does
-    not hold exactly the two other amounts, each above zero.
+    举例：花 30 USDT 买 ADA，成交价 0.31 → 数量答 96.77419355。
+    举例：买 0.004 个 BTC，成交价 63250 → 成交金额答 253。
+
+    成交金额最多留 18 位小数。数量和成交价除得尽就原样留着。
+    除不尽就四舍五入到 8 位小数。
+
+    什么时候出错：算出来不大于 0、位数超过账本的上限，
+    或者舍入后三个数差超过 0.01，返回 None。
+    stated 里不是正好另外两个数，或者有一个不大于 0，抛 ValueError。
     """
     others = set(Amount) - {blank}
     if set(stated) != others or not all(stated[amount] > 0 for amount in others):
@@ -475,15 +445,16 @@ def third_amount(blank: Amount, stated: Mapping[Amount, Decimal]) -> Decimal | N
 
 
 def amounts_agree(quantity: Decimal, price: Decimal, total: Decimal) -> bool:
-    """Whether quantity times price is within the ledger's tolerance of the total.
+    """这个函数回答：数量乘以成交价，和总数相差是不是在账本允许的范围内。
 
-    It is the test ``check_draft`` puts the three amounts of a draft to,
-    with the ledger's own tolerance, here and as the ledger works it out.
+    ``check_draft`` 用同一个测试检验草稿的三个数。
+    用账本自己允许的差，这里和账本的算法各算一遍。
+    举例：数量 0.1、成交价 65000、总数 6000 → 乘积 6500，差 500 → 答 False。
     """
     return _agree(_Amounts(quantity, price, total, None), TOTAL_TOLERANCE)
 
 
-# --- the fee ----------------------------------------------------------------
+# --- 手续费 ----------------------------------------------------------------
 
 
 def _fee(
@@ -501,8 +472,7 @@ def _fee(
         found.append(Violation.FEE_TOO_MANY_DIGITS)
     if negative or not fits:
         return None
-    # A fee of 0 is in the trade's money; while that is not settled, a
-    # problem is already noted and no record is built.
+    # 手续费是 0 时，用买卖的钱记。那个钱没定下来时，毛病已经记过了，不会造出记录。
     coin = fee_money(fee, quote, lambda: _fee_coin_symbol(draft, assets, found))
     return None if coin is None else _Fee(fee.copy_abs(), coin)
 
@@ -510,18 +480,16 @@ def _fee(
 def fee_money[Money: (str, str | None)](
     fee: Decimal | None, quote: Money, said: Callable[[], Money]
 ) -> Money:
-    """The money a fee is taken in: the trade's own for a fee of 0; otherwise ``said()``.
+    """这个函数给出手续费用哪种钱：手续费是 0 就用买卖自己的钱，否则用 ``said()`` 的结果。
 
-    ``quote`` is the trade's money; ``said`` reads the money the user
-    named for the fee, and is not called for a fee of 0, so nothing it
-    would note is noted. The money's type follows ``quote``'s, so that a
-    trade's ``str`` stays ``str`` where the change of a trade is written
-    (``link_ledger._written``). Example: a fee of 0 on a trade in USD is in USD,
-    whatever was said; a fee of 1 said in BNB is in BNB.
+    ``quote`` 是买卖的钱。``said`` 读用户给手续费说的钱，手续费是 0 时不调用它，
+    所以它会记的毛病也不记。返回的钱的类型跟着 ``quote``，
+    这样账本里一笔买卖的修改写出去时，``str`` 仍是 ``str``（``link_ledger._written``）。
+    举例：用 USD 的买卖，手续费 0 → 答 USD，不管用户说了什么。
+    举例：手续费 1，说的是 BNB → 答 BNB。
 
-    Why: one place decides it for the check, the card and the change
-    sent to the ledger, which keeps a fee of 0 in the trade's money too
-    (21B, part 1 (a), 2026-11-29).
+    为什么：检查、牌、发给账本的修改，三处由这一个地方定。
+    账本里手续费 0 也算买卖的钱（21B 第 1 部分 (a)，2026-11-29 定）。
     """
     if fee is not None and fee.is_zero():
         return quote
@@ -533,16 +501,16 @@ def _fee_coin_symbol(draft: TradeDraft, assets: AssetTable, found: list[_Problem
     said = None if spoken is None or not spoken_key(spoken) else assets.money(spoken)
     unclear = (MoneyReading.SEVERAL, MoneyReading.VAGUE)
     if spoken is None or said is None or said.reading in unclear:
-        # Not said, or not clear which money: asked as the fee's coin.
+        # 没说，或分不清是哪种钱：按手续费的币去问。
         found.append(Missing.FEE_COIN)
         return None
     if said.reading is MoneyReading.ONE:
         return said.code
     if assets.from_ledger and said.reading is MoneyReading.CANNOT_PRICE and said.code is not None:
-        # A fee may be taken in money of the ledger that prices no trade.
+        # 手续费可以用账本里那种不能给买卖定价的钱来付。
         return said.code
     if assets.missing_money(spoken) is not None:
-        # Money the ledger lacks ("欧元" with no euro): told as such by the caller.
+        # 账本里没有的钱（没有欧元时的 "欧元"）：由调用方照实说明。
         found.append(Violation.FEE_ASSET_NOT_IN_LEDGER)
         return None
     coin = assets.find(spoken)
@@ -556,9 +524,8 @@ def _fee_coin_symbol(draft: TradeDraft, assets: AssetTable, found: list[_Problem
     elif not is_symbol(key):
         found.append(Violation.FEE_COIN_NOT_A_SYMBOL)
     elif not same_as_coin:
-        # The same unseen coin as the trade itself is confirmed once, or
-        # refused once, as the trade's coin; only a different one is taken
-        # up on its own.
+        # 和买卖自己是同一个没见过的币：当作买卖的币，确认一次或拒绝一次。
+        # 只有不同的币才单独处理。
         found.append(
             Missing.FEE_COIN_CONFIRMATION
             if assets.unknown is UnknownAssets.CONFIRM_ON_THE_SPOT
@@ -580,7 +547,7 @@ def _check_fee_below_quantity(
         found.append(Violation.FEE_NOT_BELOW_QUANTITY)
 
 
-# --- the time ---------------------------------------------------------------
+# --- 时间 ------------------------------------------------------------------
 
 
 def _occurred(
@@ -599,14 +566,14 @@ def _occurred(
 
 
 def _offset_has_seconds(occurred: OccurredTime) -> bool:
-    """Whether the time is a moment whose offset is not a whole number of minutes."""
+    """这个函数回答：这个时间是不是一个偏移不是整数分钟的时刻。"""
     if not isinstance(occurred.value, datetime):
         return False
     offset = occurred.value.utcoffset()
     return offset is not None and bool(offset % _ONE_MINUTE)
 
 
-# --- free text --------------------------------------------------------------
+# --- 自由文字 --------------------------------------------------------------
 
 
 def _platform(text: str | None, found: list[_Problem]) -> str | None:

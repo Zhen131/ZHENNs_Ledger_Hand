@@ -1,39 +1,18 @@
-"""What one trade looks like: a draft that may have blanks, and a finished record.
+"""这个文件管一件事：一笔买卖长什么样。有可能带空的草稿，和填齐了的记录。
 
-A ``TradeDraft`` is a trade that is still being put together. Every field may
-be blank. Its numbers are already exact decimals and its time is already a
-definite ``OccurredTime``; turning spoken phrases into those values happens
-before a draft is filled. A draft also remembers which of its three amounts
-the program worked out itself, so that such a value is never mistaken for
-something the user said.
+``TradeDraft`` 是还在拼的买卖，每一项都可以空。
+它的数已经是精确的小数，时间已经是确定的 ``OccurredTime``，口语在这之前就换好了。
+草稿还记着三个数里哪个是程序自己算的，这样算出来的值不会被当成用户说的。
 
-A ``TradeRecord`` is a trade with every required field filled that has passed
-every rule. Only ``validation.check_draft`` builds one, and once built it
-cannot be changed.
+``TradeRecord`` 是必填项都填了、通过了所有规矩的买卖。
+只有 ``validation.check_draft`` 造得出它，造出来就不能改。
 
-``OccurredTime`` is how every part of the program holds the time of a trade.
-Day precision holds a calendar date. Minute and second precision hold a moment
-with its offset. All three also carry the name of the time zone the trade was
-recorded in, and the offset of a moment must be that zone's offset at that
-moment, because the ledger checks exactly this. It can also say whether it
-lies in the future as seen from a given moment, so that there is one
-definition of "in the future" for everyone who needs it.
+这个文件只写形状，和一个值要存在至少得满足的条件。买卖的规矩在 validation.py。
+记录的编号、创建时间和导出格式，这里不管。
 
-This module only states shapes and the conditions a value must meet to exist
-at all. The rules of a trade are in ``validation``. Record identifiers,
-creation times and the export format are not handled here.
-
-A trade may be paid in one money for an asset the ledger prices in
-another: two shares of KO, priced in US dollars, bought for 128 euros.
-Its price and total are then in the money paid, and the price of one
-share the user said in the asset's own money ("一股69.5美元") is kept
-apart (``SaidPrice``), never in the price, the total, the quantity or the
-fee (2026-11-26).
-
-Names defined here: ``Side``, ``TimePrecision``, ``Amount``, ``OccurredTime``,
-``Inferred``, ``InferredFrom``, ``MoneysSaid``, ``SaidPrice``, ``PickedBy``,
-``PickedFrom``, ``TradeDraft`` and ``TradeRecord``.
-``NOT_ZONE_NAMES`` comes from ``zones`` and is named here as well.
+一笔买卖可以用一种钱付，买账本里用另一种钱定价的资产。
+这时成交价和成交金额用付出去的钱，用户说的「一股 69.5 美元」单独存在 ``SaidPrice`` 里。
+它绝不放进成交价、成交金额、数量和手续费（2026-11-26 定）。
 """
 
 from __future__ import annotations
@@ -49,14 +28,14 @@ from ledger_hand.core.zones import zone_named
 
 
 class Side(enum.Enum):
-    """Whether the coin was bought or sold; the value is the ledger's word for it."""
+    """买入还是卖出；枚举的值是账本里对应的词。"""
 
     BUY = "buy"
     SELL = "sell"
 
 
 class TimePrecision(enum.Enum):
-    """How exactly the time of a trade is known; the value is the ledger's word for it."""
+    """买卖的时间知道到多细；枚举的值是账本里对应的词。"""
 
     DAY = "day"
     MINUTE = "minute"
@@ -64,9 +43,10 @@ class TimePrecision(enum.Enum):
 
 
 class Amount(enum.Enum):
-    """The three amounts of a trade, any two of which give the third.
+    """一笔买卖的三个数：数量、成交价、成交金额，知道任意两个就能算出第三个。
 
-    The total is quantity times price and never includes the fee.
+    成交金额是数量乘以成交价，不含手续费。
+    举例：买 0.004 个 BTC，成交价 63250 → 成交金额 253。
     """
 
     QUANTITY = "quantity"
@@ -76,17 +56,18 @@ class Amount(enum.Enum):
 
 @dataclass(frozen=True)
 class OccurredTime:
-    """When a trade happened, in the time zone it was recorded in.
+    """一笔买卖发生的时间，用它记下时所用的时区。
 
-    ``value`` is a ``date`` for day precision and a ``datetime`` carrying an
-    offset for minute and second precision. ``time_zone`` is an IANA name such
-    as ``Europe/Budapest``.
+    ``value`` 在精度是「天」时是 ``date``，精度是「分」或「秒」时是带偏移的 ``datetime``。
+    ``time_zone`` 是 IANA 时区名，如 ``Europe/Budapest``。
 
-    A moment is kept with a plain fixed offset, whatever kind of zone object
-    it arrived with. Python compares two moments that share one zone object by
-    their wall-clock reading alone, which confuses the two readings of the
-    hour that repeats when the clocks go back; with fixed offsets, comparing
-    and subtracting always work on the actual instants.
+    时刻一律换成普通的固定偏移再存，不管它原来带的是哪种时区对象。
+    原因：Python 比较共用同一个时区对象的两个时刻，只看墙上时间。
+    拨回时钟那一小时出现两次，这样比会把两次弄混。固定偏移就总是按真正的时刻比和减。
+
+    什么时候出错：时区名不对、精度和值的种类对不上，抛 ValueError。
+    时刻带了比精度更细的部分，或者偏移不是那个时区那一刻的偏移，也抛 ValueError。
+    值不是日期，抛 TypeError。
     """
 
     value: date | datetime
@@ -108,31 +89,33 @@ class OccurredTime:
 
     @property
     def calendar_date(self) -> date:
-        """The day on the wall clock of the trade's own zone."""
+        """这个方法给出买卖那一天，按买卖自己时区的墙上时钟算。"""
         return self.value.date() if isinstance(self.value, datetime) else self.value
 
     def is_in_the_future(self, now: datetime, grace: timedelta) -> bool:
-        """Whether this time lies in the future as seen from ``now``.
+        """这个方法回答：从 ``now`` 看，这个时间是不是在将来。
 
-        A moment is in the future when it is more than ``grace`` after ``now``.
-        A day is in the future when it is after today's date in this time's
-        own zone; ``grace`` plays no part there. ``now`` must carry an offset.
+        时刻比 ``now`` 晚了超过 ``grace`` 才算将来。
+        举例：现在 11:50，grace 5 分钟，时刻 12:00 → 答 True；时刻 11:54 → 答 False。
+        天，则晚于这个时间自己时区的今天才算将来，``grace`` 不起作用。
+
+        什么时候出错：``now`` 没带时区偏移，抛 ValueError。
         """
         if now.utcoffset() is None:
             raise ValueError("the current moment must carry a time zone offset")
         if isinstance(self.value, datetime):
-            # In UTC, so that adding the grace moves the instant and not a wall clock.
+            # 换成 UTC 再比，这样加 grace 挪的是真正的时刻，不是墙上时钟。
             return self.value > now.astimezone(timezone.utc) + grace
         return self.value > now.astimezone(zone_named(self.time_zone)).date()
 
 
 def _with_fixed_offset(moment: datetime, zone: ZoneInfo) -> datetime:
-    """The same wall time and offset, held with a fixed offset; refused if the zone disagrees."""
+    """这个函数把同一个墙上时间和偏移，换成固定偏移存；时区对不上就拒绝。"""
     offset = moment.utcoffset()
     if offset is None:
         raise ValueError("a moment needs a time zone offset")
-    # Through UTC and back: a wall time that the zone skips, or an offset from
-    # some other zone, does not come back with the offset it went in with.
+    # 经过 UTC 绕一圈再回来。时区跳过的墙上时间，或者别的时区的偏移，
+    # 回来时偏移就和进去时不一样。
     if moment.astimezone(timezone.utc).astimezone(zone).utcoffset() != offset:
         raise ValueError(f"the offset of {moment.isoformat()} is not that of {zone.key} then")
     return moment.replace(tzinfo=timezone(offset), fold=0)
@@ -145,10 +128,9 @@ def _require_nothing_finer(moment: datetime, precision: TimePrecision) -> None:
 
 
 class Inferred(enum.Enum):
-    """A money of the trade the program guessed, since only a vague word was said for it.
+    """程序猜的钱：用户只说了含糊的词（比如「美金」），程序替他猜了是哪种钱。
 
-    The guess is the money of the asset's last trade in the ledger, and
-    the user is told it is a guess.
+    猜的是这个资产在账本里最近一笔买卖用的钱，并且会告诉用户这是猜的。
     """
 
     QUOTE = "the money the trade is priced in"
@@ -157,17 +139,16 @@ class Inferred(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class InferredFrom:
-    """The ledger's trade a guessed money was taken from.
+    """猜出来的那种钱是取自账本的哪一笔买卖。
 
-    ``trade_id`` is the ledger's identifier of it, ``occurred`` its time,
-    ``money`` the code of the money it used and ``asset`` its asset's
-    code. Example: trade "trade-7" of ETH on 2026-08-03, priced in USDT.
+    ``trade_id`` 是那笔买卖在账本里的编号，``occurred`` 是它的时间，
+    ``money`` 是它用的钱的代码，``asset`` 是它的资产的代码。
+    举例：2026-08-03 买 ETH 的 "trade-7"，用 USDT 定价。
 
-    ``own_money`` is the asset's own currency in the ledger when the guess
-    took that instead, because the last trade's money was neither USDT nor
-    the US dollar (the product owner's decision of 2026-11-27 on
-    "美金"); ``None`` when the guess is the last trade's money. Example: KO
-    last bought for EUR, priced in USD: ``money`` EUR, ``own_money`` USD.
+    ``own_money`` 是账本里记的资产自己的钱。
+    最近一笔用的钱既不是 USDT 也不是美元时，猜的就是它（产品负责人 2026-11-27 就「美金」定的）。
+    猜的是最近一笔的钱，它就是 ``None``。
+    举例：KO 最近一笔是用欧元买的，KO 用美元定价 → ``money`` 是 EUR，``own_money`` 是 USD。
     """
 
     trade_id: str
@@ -178,20 +159,19 @@ class InferredFrom:
 
     @property
     def guessed(self) -> str:
-        """The money guessed: the asset's own currency when taken, else the last trade's."""
+        """这个方法给出猜的那种钱：取了资产自己的钱就是它，否则是最近一笔的钱。"""
         return self.own_money if self.own_money is not None else self.money
 
 
 @dataclass(frozen=True, kw_only=True)
 class MoneysSaid:
-    """The one word for money written with each amount of a row, as said, or ``None``.
+    """一行里每个数旁边写的那个钱的词，照用户说的样子；没写就是 ``None``。
 
-    Extraction keeps them beside the drafts (``Extracted.moneys_said``), for
-    a table made from the ledger's list, when the total names a money, so
-    that the recording flow can tell a trade paid in one money for an asset
-    priced in another. Example: "花了128欧元买了2股KO，
-    一股69.5美元，换汇费0.19欧元" gives the price "美元", the total "欧元"
-    and the fee "欧元".
+    提取这一步把它们放在草稿旁边（``Extracted.moneys_said``）。
+    只在用账本清单做的表、并且总数点了钱时才有。
+    记录的流程靠它认出用一种钱付、买用另一种钱定价的资产。
+    举例：用户说 "花了128欧元买了2股KO，一股69.5美元，换汇费0.19欧元"。
+    这时成交价的词是 "美元"，总数和手续费的词都是 "欧元"。
     """
 
     price: str | None = None
@@ -201,14 +181,15 @@ class MoneysSaid:
 
 @dataclass(frozen=True, kw_only=True)
 class SaidPrice:
-    """The price of one unit the user said in the asset's own money, for a trade paid in another.
+    """用户用资产自己的钱说的每个单位的成交价，用在用另一种钱付的买卖里。
 
-    ``amount`` is that price, ``money`` the code of the asset's own money
-    and ``paid`` the code of the money paid. ``guessed_from`` is the
-    ledger's trade a vague word for it ("美金") was taken from, or ``None``
-    when the user named the money. ``dropped`` is a price the user said in
-    the money paid, not used, since the price is always the total over the
-    quantity. Example: 69.5 USD a share of KO, paid in EUR.
+    ``amount`` 是这个价，``money`` 是资产自己的钱的代码，``paid`` 是付出去的钱的代码。
+    ``guessed_from`` 是含糊的词（"美金"）取自账本的哪笔买卖；用户明说了钱就是 ``None``。
+    ``dropped`` 是用户用付出去的钱说的成交价，没有采用，因为成交价永远是总数除以数量。
+    举例：KO 每股 69.5 美元，用欧元付。
+
+    什么时候出错：``amount`` 不是有限的精确小数，抛 TypeError。
+    ``amount`` 不大于 0，或者 ``money`` 和 ``paid`` 相同，抛 ValueError。
     """
 
     amount: Decimal
@@ -227,7 +208,7 @@ class SaidPrice:
 
 
 def _require_guess_and_source(inferred: frozenset[Inferred], source: InferredFrom | None) -> None:
-    """A guessed money comes with the trade it was taken from, and only then."""
+    """猜的钱和它取自的那笔买卖必须同时有，或同时没有。"""
     if bool(inferred) != (source is not None):
         raise ValueError("a guessed money and the trade it came from go together")
 
@@ -236,9 +217,9 @@ _NUMBER_FIELDS = ("quantity", "price", "total", "fee")
 
 
 class PickedBy(enum.Enum):
-    """What the program took an asset's name by, when it was not the model.
+    """程序按什么认出一个资产的名字（不是模型认的时候）。
 
-    The value says it in words, for the reason on a card.
+    枚举的值就是话本身，写在牌上的原因里用。
     """
 
     TABLE = "the program's table of common company names"
@@ -247,11 +228,12 @@ class PickedBy(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class PickedFrom:
-    """Where the program took the asset of a name from, when the model did not match it.
+    """程序是从哪里取到一个名字对应的资产的（不是模型对上的时候）。
 
-    ``by`` says how; ``day`` is the day the user answered, for an answer
-    remembered, and ``None`` for the table. Example: "小可" taken as KO from
-    the answer given on 2026-11-20.
+    ``by`` 说是怎么取的。``day`` 是用户回答的那一天，只有记下的回答才有，表给的是 ``None``。
+    举例："小可" 被当成 KO，取自 2026-11-20 那天用户的回答。
+
+    什么时候出错：回答有日期、表没有日期，对不上就抛 ValueError。
     """
 
     by: PickedBy
@@ -264,16 +246,19 @@ class PickedFrom:
 
 @dataclass(frozen=True, kw_only=True)
 class TradeDraft:
-    """A trade that may still have blanks.
+    """可能还有空项的一笔买卖。
 
-    ``coin``, ``quote`` and ``fee_coin`` hold the words as they were said; the
-    asset table turns them into symbols and codes when the draft is checked. ``quote`` is
-    the word used for the pricing currency, if one was said. ``derived`` names
-    the amounts the program filled in by calculation. ``picked`` holds the
-    user's words for the asset when the model matched them to ``coin`` from
-    the ledger's list ("微软" for MSFT), or the program did by its table of
-    company names or an earlier answer (the record says which), and is
-    ``None`` otherwise.
+    ``coin``、``quote`` 和 ``fee_coin`` 存的是用户说的原样的词，
+    检查草稿时，资产表才把它们换成符号和代码。
+    ``quote`` 是用户说的成交价所用的钱的词，没说就是 ``None``。
+    ``derived`` 是程序算出来填上的那几个数。
+    ``picked`` 是用户对资产说的原话。
+    模型从账本清单里把它对上了 ``coin``（"微软" 对 MSFT），它才有值。
+    程序用公司名表或用户以前的回答对上了，它也有值（记录里会写是哪种）。
+    没有这种情况就是 ``None``。
+
+    什么时候出错：数不是精确小数抛 TypeError，不是有限数抛 ValueError。
+    猜的钱和它取自的买卖没有同时有，也抛 ValueError。
     """
 
     side: Side | None = None
@@ -305,7 +290,7 @@ class TradeDraft:
                 raise ValueError(f"{name} must be a finite number, not {number}")
 
     def stated(self, amount: Amount) -> Decimal | None:
-        """The amount as the user gave it; ``None`` when blank or worked out by the program."""
+        """这个方法给出用户说出口的那个数；空着，或者是程序算的，就返回 ``None``。"""
         if amount in self.derived:
             return None
         values = {
@@ -318,19 +303,17 @@ class TradeDraft:
 
 @dataclass(frozen=True, kw_only=True)
 class TradeRecord:
-    """A complete trade that has passed every rule. It cannot be changed.
+    """一笔填齐了、通过所有规矩的买卖，不能再改。
 
-    ``coin`` is a ledger symbol. ``quote`` is the code of the money the trade
-    is priced in, one the asset table prices trades in; it has no default,
-    so every record says it. ``fee_coin`` is a ledger symbol or the code of a
-    money. ``derived`` names the one amount the program calculated from the
-    other two, or is ``None`` when the user gave all three. ``inferred``,
-    ``inferred_from`` and ``picked`` are the draft's, as they were.
-    ``picked_from`` says where the program took the asset of ``picked``
-    from, when the model did not match it: its table of company names, or
-    an answer the user gave before; the recording flow puts it in.
-    ``said_price`` is the price said in the asset's own money, for a trade
-    paid in another, which the recording flow puts in (``SaidPrice``).
+    ``coin`` 是账本符号。``quote`` 是成交价所用的钱的代码，必须是资产表允许用来定价的钱。
+    它没有默认值，所以每条记录都说明它。``fee_coin`` 是账本符号或某种钱的代码。
+    ``derived`` 是程序从另外两个数算出来的那一个，用户三个都给了就是 ``None``。
+    ``inferred``、``inferred_from``、``picked`` 照草稿原样带过来。
+    ``picked_from`` 说程序是从哪里取到 ``picked`` 对应的资产的（不是模型对上的时候）。
+    可能是公司名表，或用户以前的回答，由记录的流程填入。
+    ``said_price`` 是用另一种钱付的买卖里，用资产自己的钱说的成交价，也由记录的流程填入。
+
+    什么时候出错：猜的钱和它取自的买卖没有同时有，抛 ValueError。
     """
 
     side: Side

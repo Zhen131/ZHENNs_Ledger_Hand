@@ -1,66 +1,18 @@
-"""What goes on a card: a trade sent with the cells not said, or wrong, left empty and marked.
+"""这个文件管一件事：牌上放什么。牌是一笔发给账本的买卖，没说的、说错的格子留空并加标记。
 
-Since the ledger takes a trade with cells left empty, the assistant no
-longer asks one cell at a time (the product owner's rule, 81A section 2
-item 1, 2026-11-24): every cell it has is sent; one not said is left
-empty for the person to fill in on the ledger's page; one said but wrong
-in itself is left empty too, and marked suspicious with what was said and
-why it is wrong. Only which asset and buy or sell are still asked, since
-the ledger never takes them empty (``flows/recording.py`` decides what is
-asked).
+账本现在收带空格子的买卖，助手不再一格一格地追问
+（产品负责人 2026-11-24 定，81A 第二节第 1 条）。
+手上有的格子全发出去。没说的格子留空，让用户去账本页面填。
+说了但本身就不对的格子也留空，并标成可疑，标记里写他说了什么、哪里不对。
+只有资产和买卖方向仍要追问，因为账本不收这两项为空（问什么由 ``flows/recording.py`` 定）。
 
-``card_record`` takes a draft the check found problems in, and the asset
-table and the current moment, and gives a ``CardRecord``: like a
-``TradeRecord``, but with the seven cells the ledger lets be empty
-perhaps ``None``, and with the doubts the check found (``doubts``),
-each a suspicious mark with the user's own value in its reason. It
-never fills an empty cell with 0, empty text or a guess.
+``card_record`` 收一份检查出过毛病的草稿，给出 ``CardRecord``。
+它像 ``TradeRecord``，但账本允许空的七个格子可以是 ``None``，另带检查找到的疑点（``doubts``）。
+它从不拿 0、空文字或猜的值去填空格子。
 
-Cell by cell:
-
-- quantity, price, total: each said and sound is kept; one said but not
-  above zero, or with more digits than the ledger holds, is left empty
-  and doubted; with two said and sound, the third is worked out as for a
-  record; with three that do not agree, all three are sent as said and
-  all three are doubted with the three figures, and the program does not
-  guess which is wrong nor put any of them right. (The product owner's
-  rule of 2026-11-26: send the three as said, leave none empty. The
-  ledger takes such a card since its dev 3f4223e, 2026-11-27, and keeps
-  it from being saved until the figures are put right on its page.);
-- the money used: as the check reads it, or empty when not settled; a
-  vague word the ledger's last trade could not settle is doubted by the
-  caller (``money_doubts``); so is a vague word for the fee's money while
-  the trade's money is not settled as USDT or the US dollar;
-- the fee: empty when not said; empty and doubted when below zero or too
-  long; a fee of 0 is taken in the money used, and is empty with it;
-  a fee in the asset bought that is not below the quantity: the quantity
-  is kept, the fee left empty, both doubted;
-- the time: empty when not said; empty and doubted when after today;
-  the day alone, doubted, when its offset has seconds in it;
-- the platform, the note: not sent and doubted when longer than the
-  ledger allows, with how they began.
-
-``card_marks`` gives every mark of a card: those of a record
-(``marks.marks_from``), its doubts, and "25U" taken as the total
-(``taken_as_total``), assumed.
-
-Every reason of a doubt starts as one of ``Doubt`` says, so that what is
-marked suspicious can be found from here alone.
-
-A figure the user said is written in a reason as it was said ("0.10" stays
-"0.10"); one the program worked out (quantity × price, or the third amount
-that does not fit) is written without zeros at its end
-(``arithmetic.written``: 6500.0 is "6500"). ``disagree_figures`` writes the
-figures of three amounts that do not agree, once, for the cells' reason
-and for the reply's line alike.
-
-Why: the product owner's walkthrough of 2026-11-27 saw "quantity × price
-is 6500.0 USDT"; the ledger wrote "6500 USDT" for the same card in its own
-sample (2026-11-27).
-
-Names defined here: ``Doubt``, ``CardRecord``, ``card_record``,
-``card_marks``, ``money_doubt_two``, ``money_doubt_other``, ``money_doubt_fee``,
-``TAKEN_AS_TOTAL``, ``DisagreeFigures`` and ``disagree_figures``.
+每条疑点的原因，开头都是 ``Doubt`` 里写的某一句。
+所以只看这里，就能找到所有标成可疑的东西。
+这个文件不管问什么，也不管标记怎么发出去，那是别处的事。
 """
 
 from __future__ import annotations
@@ -107,20 +59,19 @@ from ledger_hand.core.validation import (
     third_amount,
 )
 
-# The reason "25U" taken as the total is assumed with.
+# "25U" 被当成总数时，推的标记用的原因。
 TAKEN_AS_TOTAL = '"{said}" was taken as the total spent; quantity and price were not said'
 
-# How many characters of an over-long platform or note the reason shows.
+# 平台或备注太长时，原因里显示它开头的多少个字符。
 _START_SHOWN = 20
 
 _ONE_MINUTE = timedelta(minutes=1)
 
 
 class Doubt(enum.Enum):
-    """Why a cell of a card is suspicious; the value is the reason, to be filled in.
+    """一张牌上的格子为什么可疑；枚举的值是原因，里面有待填的空。
 
-    Each says what the user said and why it is wrong; the program never
-    says which value is right.
+    每条说用户说了什么、为什么不对；程序从不说哪个值才对。
     """
 
     NOT_ABOVE_ZERO = "you said the {cell} was {value}, which is not above zero"
@@ -160,16 +111,15 @@ class Doubt(enum.Enum):
 
     @property
     def start(self) -> str:
-        """The fixed start of the reason, before anything is filled in."""
+        """这个方法给出原因里固定不变的开头，即第一个待填的空之前的部分。"""
         return self.value.split("{", 1)[0]
 
     @classmethod
     def of(cls, reason: str) -> Doubt | None:
-        """Which doubt ``reason`` was made from, or ``None`` for a reason of no doubt.
+        """这个方法给出 ``reason`` 是由哪条疑点做出来的；不是疑点的原因就返回 ``None``。
 
-        A reason cut short still matches by what is left of it. Example:
-        "you said the price was 0, which is not above zero" is
-        ``NOT_ABOVE_ZERO``.
+        被截短的原因，凭剩下的部分也能对上。
+        举例："you said the price was 0, which is not above zero" → 答 ``NOT_ABOVE_ZERO``。
         """
         text = reason.removesuffix("…")
         for doubt in cls:
@@ -179,7 +129,7 @@ class Doubt(enum.Enum):
 
 
 def _pattern(doubt: Doubt, *, cut: bool = False) -> re.Pattern[str]:
-    """``doubt``'s reason as a pattern: each part filled in matches any text."""
+    """这个函数把 ``doubt`` 的原因做成匹配用的模式：每个待填的空能对上任何文字。"""
     parts = re.split(r"\{[a-z]+\}", doubt.value)
     body = "(.+?)".join(re.escape(part) for part in parts)
     return re.compile(f"^{body}" if cut else f"^{body}$", re.DOTALL)
@@ -190,14 +140,14 @@ def _doubt(field: Field, doubt: Doubt, **filled: object) -> FieldMark:
 
 
 def money_doubt_two(word: str, asset: str) -> str:
-    """Why a vague word for money is doubted when the asset's latest day used two moneys."""
+    """这个函数给出为什么含糊的钱的词可疑：资产最近那一天用了两种钱。"""
     return cut_reason(Doubt.MONEY_TWO_USED.value.format(word=word, asset=asset))
 
 
 def money_doubt_other(word: str, source: InferredFrom) -> str:
-    """Why a vague word for money is doubted when the asset's last trade used another money.
+    """这个函数给出为什么含糊的钱的词可疑：资产最近一笔买卖用的是另一种钱。
 
-    Example: "刀" with ETH last traded in CNY.
+    举例："刀"，ETH 最近一笔是用 CNY 买卖的。
     """
     return cut_reason(
         Doubt.MONEY_OTHER_USED.value.format(
@@ -211,10 +161,10 @@ def money_doubt_other(word: str, source: InferredFrom) -> str:
 
 
 def money_doubt_fee(word: str) -> str:
-    """Why a vague word for the fee's money is doubted when the trade's money is not settled.
+    """这个函数给出为什么含糊的手续费钱的词可疑：买卖用的钱还没定。
 
-    Example: "1美金" for the fee of "一股410" (no money said for the
-    price), or of a trade paid in EUR. The fee's money is left empty.
+    举例："1美金" 当手续费，买卖是 "一股410"（成交价没说用哪种钱），或者用 EUR 付的。
+    这时手续费的钱留空。
     """
     return cut_reason(Doubt.FEE_MONEY_OPEN.value.format(word=word))
 
@@ -228,17 +178,14 @@ _AMOUNT_FIELD = {
 
 @dataclass(frozen=True, kw_only=True)
 class CardRecord:
-    """A trade to send as a card: each cell kept, or ``None`` when left empty; and its doubts.
+    """一笔要当牌发出去的买卖：每个格子保留，留空的是 ``None``；再加上它的疑点。
 
-    ``coin`` is a ledger symbol, ``quote`` and ``fee_coin`` codes, as in a
-    record. ``occurred`` is ``None`` when the day is left empty; it holds
-    the day alone when only the day is sent. ``derived`` names the amount
-    the program worked out. ``doubts`` are the suspicious marks the check
-    found, one a cell at most. ``taken_as_total`` is the user's words a
-    total was read from ("25U"), when a quantity said in money was taken
-    as the total. ``inferred``, ``inferred_from`` and ``picked`` are the
-    draft's, as for a record. ``said_price`` and ``picked_from`` are as a
-    record's (``TradeRecord``).
+    ``coin`` 是账本符号，``quote`` 和 ``fee_coin`` 是代码，和记录里一样。
+    ``occurred`` 在日期留空时是 ``None``，只发日期时存的就是日期。
+    ``derived`` 是程序算出来的那个数。``doubts`` 是检查找到的可疑标记，每个格子最多一个。
+    ``taken_as_total`` 是总数读自的那句用户的话（"25U"），用钱说的数量被当成总数时才有。
+    ``inferred``、``inferred_from``、``picked`` 照草稿，和记录一样。
+    ``said_price`` 和 ``picked_from`` 的意思同 ``TradeRecord``。
     """
 
     side: Side
@@ -264,7 +211,7 @@ class CardRecord:
 
     @property
     def empty(self) -> frozenset[Field]:
-        """The cells of the seven the ledger lets be empty that are left empty."""
+        """这个方法给出账本允许空的七个格子里，实际留空的那些。"""
         cells = {
             Field.OCCURRED_DATE: self.occurred,
             Field.QUANTITY: self.quantity,
@@ -287,16 +234,15 @@ def card_record(
     taken_as_total: str | None = None,
     after_today: str | None = None,
 ) -> CardRecord:
-    """The card of ``draft``: each cell kept, left empty, or left empty and doubted.
+    """这个函数给出 ``draft`` 的牌：每个格子要么保留，要么留空，要么留空并记疑点。
 
-    ``problems`` are what the check found in the draft; ``assets`` the
-    asset table; ``now`` the current moment, with an offset.
-    ``money_doubts`` holds the reason a vague word for the money used, or
-    for the fee's money, is doubted, by its cell. ``after_today`` is the
-    day (or the words) of a time said that reading refused for lying
-    after today ("2026-11-25"), so that the empty day says why. Raises ``ValueError``
-    when the side or the asset is not settled: those are asked, never left
-    empty.
+    ``problems`` 是检查在草稿里找到的毛病，``assets`` 是资产表，``now`` 是当前时刻，带偏移。
+    ``money_doubts`` 按格子给出：成交价用的钱、或手续费的钱，那个含糊的词为什么可疑。
+    ``after_today`` 是被读时间的步骤因为晚于今天而拒绝的那个日子（"2026-11-25"），
+    好让空着的日期说出原因。
+
+    什么时候出错：``now`` 没带偏移，或者买卖方向、资产没定，抛 ValueError。
+    这两项是要追问的，从不留空。
     """
     if now.utcoffset() is None:
         raise ValueError("the current moment must carry a time zone offset")
@@ -317,6 +263,8 @@ def card_record(
         )
     quantity, price, total, derived = amounts
     fee, fee_coin = _fee(draft, problems, assets, quote, said_money, doubts)
+    # 买入时用所买的资产付手续费，手续费又不小于数量。
+    # 这时数量保留，手续费留空，两项都记疑点。
     if (
         side is Side.BUY
         and fee is not None
@@ -356,7 +304,7 @@ def card_record(
 
 
 def _add(doubts: dict[Field, FieldMark], mark: FieldMark) -> None:
-    """Keep ``mark``; a second doubt of the same cell joins the first, the first said first."""
+    """这个函数记下 ``mark``；同一个格子的第二条疑点接在第一条后面，先说的排前面。"""
     held = doubts.get(mark.field)
     if held is None or held.reason is None or mark.reason is None:
         doubts[mark.field] = mark
@@ -372,7 +320,15 @@ def _plain(value: Decimal) -> str:
 def _amounts(
     draft: TradeDraft, doubts: dict[Field, FieldMark]
 ) -> tuple[Decimal | None, Decimal | None, Decimal | None, Amount | None]:
-    """Quantity, price and total as sent, and the one worked out; doubts noted in ``doubts``."""
+    """这个函数给出发出去的数量、成交价、成交金额，以及程序算出的那一个；疑点记进 ``doubts``。
+
+    说了、没问题的，就保留。说了但不大于 0、或位数超过账本能存的，留空并记疑点。
+    说了两个、都没问题，第三个像记录那样算出来。
+    说了三个、对不上，三个都照原样发，并且三个都记疑点，带上三个数。
+    程序不猜哪个错，也不改任何一个。
+    （产品负责人 2026-11-26 定：三个照原样发，一个都不留空。
+    账本 dev 分支的 3f4223e 提交（2026-11-27）起收这样的牌，用户在账本页面改好数字之前存不了。）
+    """
     stated = {amount: value for amount in Amount if (value := draft.stated(amount)) is not None}
     sound: dict[Amount, Decimal] = {}
     for amount, value in stated.items():
@@ -421,10 +377,9 @@ def _amounts(
 
 @dataclass(frozen=True)
 class DisagreeFigures:
-    """The four figures of three amounts that do not agree, each written to be read.
+    """三个对不上的数的四个数字，每个都写成能读的样子。
 
-    Example: "0.1", "65000 USDT", "6000 USDT" and "6500 USDT" for 0.1 at
-    65000 for a total of 6000.
+    举例：数量 0.1、成交价 65000、总数 6000 → "0.1"、"65000 USDT"、"6000 USDT"、"6500 USDT"。
     """
 
     quantity: str
@@ -436,13 +391,15 @@ class DisagreeFigures:
 def disagree_figures(
     quantity: Decimal, price: Decimal, total: Decimal, money: str | None
 ) -> DisagreeFigures:
-    """The figures said, as said, and quantity × price as worked out, with ``money``.
+    """这个函数给出说的数（照原样）和算出的数量乘以成交价，带上 ``money``。
 
-    ``money`` is written after the price, the total and the product when
-    there is one: the draft's word for it in a cell's reason, the code on
-    the card in the reply. Example: 0.10, 65000, 6000.00 and "USDT" give
-    "0.10", "65000 USDT", "6000.00 USDT" and "6500 USDT": the user's
-    figures keep their zeros, the program's product drops them.
+    有钱的话，``money`` 写在成交价、总数和乘积后面。
+    格子原因里用草稿里那个词，回复那一行里用牌上的代码。
+    用户的数保留末尾的零，程序算的乘积去掉末尾的零。
+    举例：0.10、65000、6000.00，钱 "USDT" → "0.10"、"65000 USDT"、"6000.00 USDT"、"6500 USDT"。
+
+    为什么：产品负责人 2026-11-27 走查时看到 "quantity × price is 6500.0 USDT"。
+    账本在自己的样例里，同一张牌写的是 "6500 USDT"（2026-11-27）。
     """
     unit = f" {money}" if money else ""
     product = working_context().multiply(quantity, price)
@@ -455,10 +412,9 @@ def disagree_figures(
 
 
 def _product(blank: Amount, sound: Mapping[Amount, Decimal]) -> str:
-    """The third amount as it came out unrounded, for the reason it was not kept.
+    """这个函数给出没有舍入的第三个数，用在「它为什么没被保留」的原因里。
 
-    It is the program's own figure, so the zeros at its end are left out:
-    0.10 × 3 is "0.3".
+    它是程序自己算的数，所以末尾的零去掉。举例：0.10 × 3 → "0.3"。
     """
     context = working_context()
     if blank is Amount.TOTAL:
@@ -475,7 +431,12 @@ def _fee(
     said_money: Mapping[Field, str],
     doubts: dict[Field, FieldMark],
 ) -> tuple[Decimal | None, str | None]:
-    """The fee and what it was taken in, as sent; doubts noted in ``doubts``."""
+    """这个函数给出发出去的手续费和它用的钱，疑点记进 ``doubts``。
+
+    没说就留空。小于 0 或位数太多，留空并记疑点。
+    手续费是 0 时，用买卖的钱算。买卖的钱还是空的，它就和那个钱一起留空，不记疑点。
+    含糊的手续费钱的词，在买卖的钱没定成 USDT 或美元时，由调用方记疑点（``money_doubts``）。
+    """
     fee = draft.fee
     if fee is None:
         return None, None
@@ -487,7 +448,7 @@ def _fee(
         return None, None
     coin = fee_money(fee, quote, lambda: fee_coin_of(draft, assets))
     if coin is not None or fee.is_zero():
-        # A fee of 0 whose trade's money is empty is left empty with it, undoubted.
+        # 手续费是 0、买卖的钱又是空的：它和那个钱一起留空，不记疑点。
         return fee.copy_abs(), coin
     word = draft.fee_coin or ""
     if Violation.FEE_COIN_NOT_A_SYMBOL in problems.violations:
@@ -503,7 +464,11 @@ def _fee(
 def _occurred(
     occurred: OccurredTime | None, now: datetime, doubts: dict[Field, FieldMark]
 ) -> OccurredTime | None:
-    """The time as sent: none, the time as said, or the day alone; doubts noted."""
+    """这个函数给出发出去的时间：没有、照说的样子、或只发日期；疑点记进 ``doubts``。
+
+    没说就留空。晚于今天，留空并记疑点。
+    时刻的偏移里带秒数时，账本写不出，只发那一天，并记疑点。
+    """
     if occurred is None:
         return None
     if occurred.is_in_the_future(now, DEFAULT_FUTURE_GRACE):
@@ -529,7 +494,10 @@ def _free_text(
     *,
     trimmed: bool = True,
 ) -> str | None:
-    """A platform or a note as sent: ``None`` when not given, or too long (then doubted)."""
+    """这个函数给出发出去的平台或备注：没给，或太长（太长要记疑点），就是 ``None``。
+
+    太长就不发，疑点里带上它开头的 20 个字符。
+    """
     if text is None:
         return None
     kept = trim(text) if trimmed else text
@@ -543,10 +511,10 @@ def _free_text(
 def card_marks(
     card: CardRecord, check: PriceCheck | None, *, asset_name: str | None = None
 ) -> TradeMarks:
-    """Every mark of ``card``: a record's, its doubts, and a total taken from "25U".
+    """这个函数给出牌 ``card`` 的所有标记：记录有的、它的疑点、以及从 "25U" 读出的总数。
 
-    Example: 0.094326 SOL at 212.03 USDT, 200 USDT said in all: the
-    quantity, the price and the total are suspicious, all three as said.
+    举例：0.094326 个 SOL，成交价 212.03 USDT，一共说了 200 USDT
+    → 数量、成交价、总数都是可疑，三个都照用户说的发。
     """
     assumed: tuple[FieldMark, ...] = ()
     if card.taken_as_total is not None and card.total is not None:

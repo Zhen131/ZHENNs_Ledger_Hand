@@ -1,54 +1,18 @@
-"""The words that tell a question about cash, and a figure the model made up beside a money.
+"""这个文件管一件事：认出问现金的问法，和模型在钱旁边编出来的数字。
 
-This module tells, from the user's own words alone, whether they ask about
-cash. It asks no ledger and no model. None of the eight tools the
-assistant uses reads a cash balance, a deposit or a withdrawal, so such a
-question is answered by the program itself, truthfully
-(``flows.cash_question``).
+这个文件只凭用户自己的话，判断他是不是在问现金，不问账本，也不问模型。
+助手的八个工具都读不了现金余额、入金或出金。
+所以这样的问题由程序自己如实回答（``flows.cash_question``）。
 
-What a question about cash is (``CashAsk``), one kind each:
+认不出的问法见 ``docs/known-gaps.md``，比如 "我还能买多少BTC"。
+点的是币不是钱的（"我还有多少BTC" 是持仓），交给模型。
 
-- ``CASH``: cash or a balance named outright: "现金", "余额", "可用资金",
-  "cash", "balance", "buying power". "balance" is a word of its own:
-  "rebalance" and "balanced" are not it. A sentence with a balance in it
-  is judged by three rules, in order (second rework, 2026-11-25): asked
-  whether it is enough to buy ("够不够", "够买", "enough ... buy",
-  "afford"), it is cash; else, naming anywhere an asset that is not cash
-  (the names handed in as ``held``) or a word that counts an asset ("股",
-  "币", "个", "枚", "份", "shares", "coins", "stocks", "tokens"), it is
-  not; else it is cash.
-- ``LEFT``: how much of a money is still had: "我还有多少USDT",
-  "账上还剩多少美元", "USDT还剩多少", "how much USD do I have left",
-  "do I still have any USDT". The money is one of ``money_words``: the
-  words of ``ledger_table`` that name USDT or the US dollar (the vague
-  ones among them), "钱", "money", and the code and name of each asset
-  the ledger lists as cash. No money is written in here for good: the
-  words for money come from ``ledger_table``, and what the ledger calls
-  cash is handed in.
-- ``DEPOSIT``: money put in: "入金", "入了多少金", "充值", "存入",
-  "deposit", "top up". "买入金额", "收入金额", "买入了30美金" are not it.
-- ``WITHDRAWAL``: money taken out: "出金", "出了多少金", "提现", "取现",
-  "withdraw". "卖出金额", "支出金额" are not it.
+``unsaid_cash_figure`` 在没查过账本时检查模型的话。
+话里点了一种钱，又出现一个用户从没说过的数，就挡下。
+这样模型编的数永远不会被当成现金说出去。
 
-What it does not catch (``docs/known-gaps.md``): a question that names no
-money and none of these words ("我还能买多少BTC", "how much do I have left"),
-or that names a coin rather than a money ("我还有多少BTC" is a holding, and
-goes to the model as before).
-
-``unsaid_cash_figure`` is the check made of the model's words when nothing
-was looked up: words that name a money (a word for one, or "现金", "余额",
-"cash", "balance") and hold any number the user never said in the chat,
-compared by value ("一千" is 1000, "fifty" is 50), so that no figure the
-model made up is ever said as cash.
-
-Why the words are in one place: catching the question and the check of
-the model's words must use the same list, or one would know a money the
-other does not. (The product owner, 2026-11-25: asked about cash, say
-truthfully that it cannot be looked up.)
-
-Names defined here: ``CashAsk``, ``BASE_MONEY_WORDS``, ``money_words``,
-``held_names``, ``names_a_balance``, ``may_ask_what_is_left``,
-``cash_question``, ``figures_in`` and ``unsaid_cash_figure``.
+为什么词放在一处：问法和检查必须用同一份词，否则一个认识的钱，另一个不认识。
+（产品负责人 2026-11-25 定：问现金，就如实说查不了。）
 """
 
 from __future__ import annotations
@@ -65,7 +29,14 @@ from ledger_hand.core.numbers import Recognised, read_number
 
 
 class CashAsk(enum.Enum):
-    """Which kind of question about cash was said."""
+    """问现金的哪一种问法。
+
+    - CASH：直接说到现金或余额，如 "现金"、"余额"、"可用资金"、"cash"、"buying power"。
+    - LEFT：问还剩多少某种钱，如 "我还有多少USDT"、"账上还剩多少美元"、"USDT还剩多少"。
+    - DEPOSIT：问存进来的钱，如 "入金"、"入了多少金"、"充值"、"deposit"、"top up"。
+      "买入金额"、"收入金额"、"买入了30美金" 不算。
+    - WITHDRAWAL：问取出去的钱，如 "出金"、"提现"、"withdraw"。"卖出金额"、"支出金额" 不算。
+    """
 
     CASH = "cash or a balance"
     LEFT = "how much of a money is still had"
@@ -73,10 +44,9 @@ class CashAsk(enum.Enum):
     WITHDRAWAL = "money taken out"
 
 
-# Words for a money whatever the ledger lists as cash: every word of the table
-# that names USDT or the US dollar, the vague ones too ("美金", "bucks" may be
-# either), and "钱", "money", "cash". The same words as recording reads, so a
-# figure the model made up beside "50 bucks" is held back too (2026-11-28).
+# 不管账本把什么列成现金，都算钱的词。有表里指 USDT 或美元的每个词，含糊的也算
+# （"美金"、"bucks" 可能是任一种），再加 "钱"、"money"、"cash"。
+# 和记录时读的是同一份词，所以模型在 "50 bucks" 旁边编的数也会被挡下（2026-11-28）。
 BASE_MONEY_WORDS: tuple[str, ...] = (
     *words_naming(VAGUE_MONEY_CODES),
     "钱",
@@ -90,7 +60,7 @@ _CASH = (
     r"(?<![a-z])cash(?![a-z])",
     r"(?<![a-z])buying power(?![a-z])",
 )
-# "余额" and "balance": cash unless the sentence names an asset held (``_balance_is_cash``).
+# "余额" 和 "balance"：除非句子点了手里的资产，否则算现金（见 ``_balance_is_cash``）。
 _BALANCE = r"(?:余额|(?<![a-z])balances?(?![a-z]))"
 _DEPOSIT = (
     r"(?<![收投买录输转加])入金(?!额)",
@@ -107,7 +77,7 @@ _WITHDRAWAL = (
     r"取现",
     r"(?<![a-z])withdr(?:aw|aws|awn|awal|awals|awing|ew)(?![a-z])",
 )
-# The shapes of asking what is still had ("还有多少", "how much ... have"), any thing named.
+# 问「还剩多少」的句式（"还有多少"、"how much ... have"），点没点东西都行。
 _LEFT_SHAPES = (
     r"(?:还有|还剩|剩下|剩余|还剩下|剩|有)(?:多少|几)",
     r"(?:还有|还剩|剩下|剩余|剩)",
@@ -120,15 +90,15 @@ _NUMBER = rf"(?:[0-9][0-9,]*(?:\.[0-9]+)?|[{_CHINESE_NUMERALS}]+)"
 
 
 def _normal(text: str) -> str:
-    """``text`` as it is matched: full-width forms made plain, letters in one case."""
+    """这个函数把 ``text`` 转成匹配用的样子：全角变普通，字母统一大小写。"""
     return unicodedata.normalize("NFKC", text).casefold()
 
 
 def money_words(assets: Iterable[Asset] = ()) -> tuple[str, ...]:
-    """Every word for a money: the base words, and each cash asset's code and name.
+    """这个函数给出所有算钱的词：基础词，加上账本里每个现金资产的代码和名字。
 
-    For example, with a cash asset EUR named "Euro" in the ledger, "EUR"
-    and "Euro" are words for a money too.
+    LEFT 问法里的钱，是这里的词之一。钱的词都从 ``ledger_table`` 来，不在这里写死。
+    举例：账本里有现金资产 EUR，名叫 "Euro"，"EUR" 和 "Euro" 也算钱的词。
     """
     found = list(BASE_MONEY_WORDS)
     for asset in assets:
@@ -138,7 +108,7 @@ def money_words(assets: Iterable[Asset] = ()) -> tuple[str, ...]:
 
 
 def _money(words: Sequence[str]) -> str:
-    """One pattern for any of ``words``; a word of Latin letters stands on its own."""
+    """这个函数给出匹配 ``words`` 里任何一个词的正则；纯拉丁字母的词要自成一个词。"""
     parts = []
     for word in sorted({_normal(word) for word in words}, key=len, reverse=True):
         escaped = re.escape(word)
@@ -155,14 +125,14 @@ def _any(patterns: Sequence[str], text: str) -> bool:
 
 
 def names_a_balance(said: str) -> bool:
-    """Whether ``said`` holds "余额" or "balance"; the caller then asks for the assets held."""
+    """这个函数回答：``said`` 里有没有 "余额" 或 "balance"；有的话调用方要去问手里的资产。"""
     return re.search(_BALANCE, _normal(said)) is not None
 
 
 def may_ask_what_is_left(said: str) -> bool:
-    """Whether ``said`` has the shape of asking what is still had, whatever is named.
+    """这个函数回答：不管点了什么，``said`` 的句式像不像在问还剩多少。
 
-    The caller asks the ledger for its cash assets only when this holds.
+    只有这个答 True 时，调用方才去问账本它的现金资产。
     """
     return _any(_LEFT_SHAPES, _normal(said))
 
@@ -181,9 +151,9 @@ def _left(text: str, words: Sequence[str]) -> bool:
 
 
 def held_names(assets: Iterable[Asset]) -> tuple[str, ...]:
-    """Every name of the ledger's assets that are not cash: codes, names and lent names.
+    """这个函数给出账本里不是现金的资产的所有名字：代码、名字和借来的叫法。
 
-    For example, with BTC in the ledger: "BTC", "Bitcoin", "比特币", "大饼".
+    举例：账本里有 BTC，答 "BTC"、"Bitcoin"、"比特币"、"大饼"。
     """
     listed = tuple(assets)
     held = {asset.code for asset in listed if asset.kind is not AssetKind.CASH}
@@ -191,14 +161,14 @@ def held_names(assets: Iterable[Asset]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(name for name, code in sayings if code in held and name.strip()))
 
 
-# Asking whether the money is enough to buy something: a balance asked so is cash.
+# 问钱够不够买东西：这样问的余额算现金。
 _AFFORD = (
     r"够不够",
     r"够[^，,。.?？!！]{0,6}买",
     r"(?<![a-z])enough(?![a-z]).*(?<![a-z])buy(?![a-z])",
     r"(?<![a-z])afford(?![a-z])",
 )
-# Words that count an asset: a balance said with one is of that asset, not cash.
+# 数资产的词：和这样的词一起说的余额，是那个资产的，不是现金。
 _COUNTERS = (
     r"股",
     r"币",
@@ -210,11 +180,12 @@ _COUNTERS = (
 
 
 def _balance_is_cash(text: str, held: Sequence[str]) -> bool:
-    """Whether a balance named in ``text`` asks about cash (the second rework, 2026-11-25).
+    """这个函数回答：``text`` 里点到的余额，问的是不是现金（2026-11-25 第二次返工）。
 
-    Asked whether it is enough to buy: cash, whatever is named. Otherwise
-    any name of an asset that is not cash, or a word that counts an asset
-    ("股", "个", "shares"), anywhere in the sentence: not cash. Else cash.
+    先看问的是不是够不够买：是，不管点了什么都算现金。
+    再看句子里任何地方有没有非现金资产的名字，
+    或者有数资产的词（"股"、"个"、"shares"）：有，不算现金。
+    都没有就算现金。
     """
     if _any(_AFFORD, text):
         return True
@@ -226,12 +197,11 @@ def _balance_is_cash(text: str, held: Sequence[str]) -> bool:
 def cash_question(
     said: str, words: Sequence[str] = BASE_MONEY_WORDS, held: Sequence[str] = ()
 ) -> CashAsk | None:
-    """Which kind of question about cash ``said`` is, or ``None`` when it is none.
+    """这个函数判断 ``said`` 是哪一种问现金的问法；都不是就返回 ``None``。
 
-    ``words`` are the words for a money (``money_words``); ``held`` the names
-    of the assets that are not cash (``held_names``), so that "余额里 ETH 还有
-    几个" is a holding, not cash. The kinds are tried in the order of ``CashAsk``; the
-    first that fits is given.
+    ``words`` 是钱的词（``money_words``）。``held`` 是不是现金的资产的名字
+    （``held_names``），这样 "余额里 ETH 还有几个" 算持仓，不算现金。
+    按 ``CashAsk`` 的顺序一种种试，第一个对上的就是答案。
     """
     text = _normal(said)
     if _any(_CASH, text):
@@ -291,7 +261,10 @@ _WORD_NUMBER = re.compile(
 
 
 def _spelled(words: str) -> Decimal | None:
-    """An English number spelt in words ("fifty", "a thousand", "twenty-five"), or ``None``."""
+    """这个函数把用英文单词拼出的数读成值，读不成就返回 ``None``。
+
+    举例："fifty" → 答 50。"a thousand" → 答 1000。"twenty-five" → 答 25。
+    """
     total, current, seen = 0, 0, False
     parts = [part for part in re.split(r"[ -]+", words.strip()) if part]
     for index, part in enumerate(parts):
@@ -312,11 +285,10 @@ def _spelled(words: str) -> Decimal | None:
 
 
 def figures_in(text: str) -> tuple[tuple[str, Decimal], ...]:
-    """Every number in ``text`` as written and its value: digits, Chinese and English words.
+    """这个函数给出 ``text`` 里的每个数，连同写出来的样子和值：数字、中文数字、英文单词都算。
 
-    For example, "1万美元" is 10000, "一千" is 1000, "fifty" is 50 and
-    "1,000.0" is 1000. A Chinese numeral the reader cannot read is left out;
-    English words beyond 0 to 99, hundred, thousand and million are not read.
+    举例："1万美元" 的值是 10000，"一千" 是 1000，"fifty" 是 50，"1,000.0" 是 1000。
+    读不出的中文数字不收。英文单词只读 0 到 99、hundred、thousand、million。
     """
     normal = _normal(text)
     found: list[tuple[str, Decimal]] = []
@@ -342,13 +314,13 @@ def figures_in(text: str) -> tuple[tuple[str, Decimal], ...]:
 def unsaid_cash_figure(
     reply: str, words: Sequence[str] = BASE_MONEY_WORDS, user_said: Sequence[str] = ()
 ) -> str | None:
-    """A number in ``reply`` the user never said, when ``reply`` also names a money; else ``None``.
+    """这个函数找出 ``reply`` 里一个用户从没说过的数，前提是 ``reply`` 还点了一种钱。
 
-    The reply names a money by a word for one (``words``) or by "现金",
-    "余额", "cash" or "balance", anywhere; the number need not stand beside
-    it (the second rework, 2026-11-25). Numbers are compared by value, so
-    "一千" is the user's "1000". For example, "你的 USDT 余额是 50" gives "50"
-    when the user never said 50.
+    没有这样的数就返回 ``None``。
+
+    点一种钱，是出现钱的词（``words``），或 "现金"、"余额"、"cash"、"balance"，在哪都行。
+    数不用紧挨着它（2026-11-25 第二次返工）。数按值比，"一千" 就是用户说的 "1000"。
+    举例：回复 "你的 USDT 余额是 50"，用户从没说过 50 → 答 "50"。
     """
     normal = _normal(reply)
     if not (re.search(_money(words), normal) or re.search(_CASH_NAMES, normal)):
