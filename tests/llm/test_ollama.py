@@ -12,7 +12,7 @@ import dataclasses
 import httpx
 import pytest
 
-from ledger_hand.llm.ollama import OllamaModel, parameters_from
+from ledger_hand.llm.ollama import OllamaModel
 from ledger_hand.llm.ollama_request import CHAT_PATH, OPTION_FIELDS
 from ledger_hand.ports import (
     FinishReason,
@@ -163,10 +163,6 @@ def test_without_parameters_the_defaults_from_the_settings_are_sent() -> None:
     assert sent["options"] == {"temperature": 0.4, "top_p": 0.6, "num_predict": 12, "num_ctx": 34}
     assert "format" not in sent
     assert server.requests[0].extensions["timeout"]["read"] == settings.timeout_seconds
-
-
-def test_the_defaults_are_the_parameters_the_settings_name() -> None:
-    assert OllamaModel(SETTINGS).defaults == parameters_from(SETTINGS)
 
 
 def test_a_key_in_the_settings_is_sent_as_a_bearer_token() -> None:

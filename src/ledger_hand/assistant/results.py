@@ -25,8 +25,8 @@ Amounts are written as exact decimal text, never as JSON numbers, so the
 model reads the digits the ledger has. Money is always named beside an
 amount. A figure that was not worked out is written as its reason.
 
-Names defined here: ``assets_text``, ``positions_text``, ``trades_text``,
-``summary_text``, ``lookup_text``, ``status_text``, ``not_connected_text``,
+Names defined here: ``assets_text``, ``positions_text``,
+``lookup_text``, ``status_text``, ``not_connected_text``,
 ``no_proposal_text``, ``misstep_text``, ``period_misstep_text``,
 ``ledger_error_text``, ``not_run_text``, ``answered_by_program_text``, ``skipped_text``,
 ``recording_text``, ``editing_text`` and ``not_done_text``.
@@ -134,11 +134,6 @@ def _trade_entry(trade: LedgerTrade) -> dict[str, object]:
     return entry
 
 
-def trades_text(trades: Sequence[LedgerTrade]) -> str:
-    """Trades of the ledger, each with its identifier."""
-    return _text({"trades": [_trade_entry(trade) for trade in trades]})
-
-
 def _sum(figure: Figure) -> object:
     """A sum of one group: its digits alone, as before, or why it was not worked out."""
     if isinstance(figure, MoneyAmount):
@@ -179,11 +174,6 @@ def _summary_data(summary: PeriodSummary) -> dict[str, object]:
         "by_currency": [_group_entry(totals, several=several) for totals in summary.by_currency],
         "fees": [_figure(fee) for fee in summary.fees],
     }
-
-
-def summary_text(summary: PeriodSummary) -> str:
-    """The sums of a stretch of time, one set for each money."""
-    return _text(_summary_data(summary))
 
 
 def _conditions_data(conditions: Conditions) -> dict[str, object]:

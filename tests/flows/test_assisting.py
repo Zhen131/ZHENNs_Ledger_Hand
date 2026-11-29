@@ -26,7 +26,6 @@ from ledger_hand.assistant.outcome import (
     TakenCall,
     TurnResult,
 )
-from ledger_hand.assistant.results import trades_text
 from ledger_hand.assistant.tools import ToolName
 from ledger_hand.core.ledger_records import TradeFilter
 from ledger_hand.flows.assisting import take_turn
@@ -45,6 +44,7 @@ from ledger_hand.ports import (
     ToolReply,
     ToolResult,
 )
+from tests.assistant.test_results import trades_text
 from tests.fakes.scripted_model import ScriptedModel, Step, scripted_record
 
 HOLDINGS = "我现在手里有哪些币"

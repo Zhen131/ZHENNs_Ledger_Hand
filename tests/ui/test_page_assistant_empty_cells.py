@@ -14,7 +14,6 @@ from ledger_hand.core.marks import MarkKind
 from ledger_hand.ledger.demo_book import demo_ledger
 from ledger_hand.ui.assistant_tables import IN_THE_LEDGER
 from ledger_hand.ui.assistant_trade_cards import (
-    SUSPICIOUS_TAG,
     TAGS,
     TO_FILL_IN,
     card_key,
@@ -24,6 +23,7 @@ from tests.flows.scripted_flow import row
 from tests.ui.assistant_harness import texts_of
 from tests.ui.test_page_assistant_marks import markdown_of, said_on_page
 
+SUSPICIOUS_TAG = TAGS[MarkKind.SUSPICIOUS]
 NO_FEE = "今天上午10点买了0.1个ETH，价格2600 USDT"
 NO_FEE_ROW = row(
     side="buy", coin="ETH", quantity="0.1个ETH", price="2600 USDT", time="今天上午10点"
@@ -70,4 +70,3 @@ def test_three_figures_that_disagree_show_three_suspicious_cells_and_the_total_s
     total = texts_of(page, cell_key(1, 1, "Total"))
     assert total[0] == "Total: 200 USDT"
     assert "200 USDT" in total[1] and "does not guess which is wrong" in total[1]
-    assert TAGS[MarkKind.SUSPICIOUS] == SUSPICIOUS_TAG

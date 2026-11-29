@@ -6,8 +6,8 @@ trades and field marks"): a mark is exactly ``field``, ``kind`` and
 a suspicious mark has a reason; a reason is at most 256 UTF-16 units; an
 empty field carries only a suspicious mark. Each row is said with a
 scripted model against the demo book, and its marks are put through the
-guard before sending (``as_sent``). For now the marks are not sent to the
-ledger; this keeps them ready to be. Every sentence is invented.
+guard before sending (``sent_marks``), written as the three keys the
+ledger takes. Every sentence is invented.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from ledger_hand.core.marks import Field, MarkKind, as_sent, fields_sent, reason_length
+from ledger_hand.core.marks import Field, MarkKind, fields_sent, reason_length, sent_marks
 from ledger_hand.ledger.demo_book import DEMO_ASSETS, DEMO_MARKET_PRICES, DEMO_TRADES
 from ledger_hand.ledger.fake_ledger import FakeLedger
 from ledger_hand.ports import LedgerError, LedgerErrorKind
@@ -123,7 +123,7 @@ def test_the_marks_of_every_row_pass_the_ledgers_rules(row: str) -> None:
     assert recorded is not None and recorded.trades, said.reply
     for facts, marked in zip(recorded.trades, recorded.marked, strict=True):
         sent = fields_sent(facts)
-        wire = as_sent(marked.marks, sent)
+        wire = tuple(mark.as_dict() for mark in sent_marks(marked.marks, sent))
         assert ledger_problems(wire, frozenset(Field) - sent) == []
         assert len(wire) == len(marked.marks.marks)
 

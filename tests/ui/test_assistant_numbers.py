@@ -16,8 +16,14 @@ import pytest
 
 from ledger_hand.core.ledger_records import TradeFacts
 from ledger_hand.core.trade import Side
-from ledger_hand.ui.assistant_numbers import read_back, shown
+from ledger_hand.ui.assistant_numbers import shown
 from ledger_hand.ui.assistant_tables import proposed_rows
+
+
+def read_back(text: str) -> Decimal:
+    """The decimal ``shown`` wrote as ``text``."""
+    return Decimal(text.replace(",", ""))
+
 
 EXAMPLES = [
     ("0", "0"),

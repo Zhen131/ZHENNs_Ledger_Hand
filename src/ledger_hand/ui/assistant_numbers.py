@@ -6,10 +6,8 @@ a sum) is written here and nowhere else on that page, in one of two ways:
 - ``shown``: the exact decimal it is handed, in full, with a comma between
   thousands and no exponent; it never rounds, drops a place or works
   anything out: ``Decimal("94900")`` is "94,900" and
-  ``Decimal("0.00012345")`` is "0.00012345". ``read_back`` reads the shown
-  text back into the decimal it came from, so a test can check that
-  showing a number never changes it. What the user said, a quantity and a
-  cash balance are shown so.
+  ``Decimal("0.00012345")`` is "0.00012345". What the user said, a
+  quantity and a cash balance are shown so.
 - ``money_shown``: money the ledger worked out by dividing (a holding's
   cost, a gain or loss), rounded as the ledger's own pages show money:
   ``Decimal("351.42325119992")`` is "351.42".
@@ -18,7 +16,7 @@ The Record page writes numbers its own way (``preview``), as the ledger
 does, and is not changed by this.
 
 Names defined here: ``MONEY_SIGNIFICANT_DIGITS``, ``MONEY_PLACES``,
-``MONEY_MOST_PLACES``, ``shown``, ``read_back`` and ``money_shown``.
+``MONEY_MOST_PLACES``, ``shown`` and ``money_shown``.
 """
 
 from __future__ import annotations
@@ -26,8 +24,6 @@ from __future__ import annotations
 from decimal import Decimal
 
 from ledger_hand.core.arithmetic import round_half_up, without_ending_zeros
-
-_THOUSANDS = ","
 
 # The ledger's rules for showing money (its src/ui/formatLedgerNumber.ts,
 # MONEY_FORMAT, lines 18 to 25, read on 2026-11-28): six significant digits,
@@ -42,11 +38,6 @@ def shown(value: Decimal) -> str:
     if not isinstance(value, Decimal):
         raise TypeError(f"a figure is shown from a Decimal, not {type(value).__name__}")
     return format(value, ",f")
-
-
-def read_back(text: str) -> Decimal:
-    """The decimal ``shown`` wrote as ``text``."""
-    return Decimal(text.replace(_THOUSANDS, ""))
 
 
 def money_shown(value: Decimal) -> str:

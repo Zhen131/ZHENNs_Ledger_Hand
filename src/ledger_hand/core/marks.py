@@ -43,15 +43,15 @@ in the reason (``marks_from``). When one cell is suspicious twice, the two
 reasons become one: first why the cell itself is wrong, then how far it
 is from the market price; a reason too long is cut from the second.
 
-``as_sent`` is the guard before marks leave for the ledger: a cell sent
+``sent_marks`` is the guard before marks leave for the ledger: a cell sent
 empty, or not at all, keeps only a suspicious mark, the time of day and
 the time zone keep none when they are not sent, and each mark is the
-three keys the ledger takes (``SentMark``, ``sent_marks``).
+three keys the ledger takes (``SentMark``).
 
 Names defined here: ``MarkKind``, ``Field``, ``REASON_MOST``,
 ``reason_length``, ``cut_reason``, ``FieldMark``, ``TradeMarks``,
 ``FAR_REASON_START``, ``marks_for``, ``marks_from``, ``far_reason``,
-``fields_sent``, ``SentMark``, ``sent_marks``, ``as_sent``,
+``fields_sent``, ``SentMark``, ``sent_marks``,
 ``FEE_MONEY_REASON_START``, ``fee_money_mark``, ``own_money_reason``,
 ``NO_FEE_REASON``, ``NO_FEE_MONEY_REASON``, ``no_fee_marks``,
 ``OTHER_ZONE_REASON_START``,
@@ -594,11 +594,3 @@ def sent_marks(marks: TradeMarks, sent: frozenset[Field]) -> tuple[SentMark, ...
             continue
         kept.append(SentMark(mark.field.value, mark.kind.value, mark.reason))
     return tuple(kept)
-
-
-def as_sent(marks: TradeMarks, sent: frozenset[Field]) -> tuple[dict[str, str | None], ...]:
-    """The marks as the ledger takes them, each the three keys ``field``, ``kind``, ``reason``.
-
-    The same guard as ``sent_marks``.
-    """
-    return tuple(mark.as_dict() for mark in sent_marks(marks, sent))

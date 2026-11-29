@@ -35,7 +35,7 @@ container, so the lines read from that container by place stay where they
 were. The figures are the proposal's own, written by
 ``assistant_numbers.shown``. (Decided on 2026-11-25.)
 
-Names defined here: ``TAGS``, ``SUSPICIOUS_TAG``, ``NOT_CHECKED``,
+Names defined here: ``TAGS``, ``NOT_CHECKED``,
 ``TO_FILL_IN``, ``FIX_FIGURES``, ``SAID_PRICE``, ``card_key``, ``cell_key`` and
 ``draw``.
 """
@@ -64,7 +64,6 @@ TAGS = MappingProxyType(
         MarkKind.SUSPICIOUS: ":red[**SUSPICIOUS:**]",
     }
 )
-SUSPICIOUS_TAG = TAGS[MarkKind.SUSPICIOUS]
 # The start of the line under a card whose price was not compared.
 NOT_CHECKED = "price not checked: "
 # The start of the line under a card sent with cells left empty.

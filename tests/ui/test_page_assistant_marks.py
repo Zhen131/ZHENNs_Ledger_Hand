@@ -34,7 +34,6 @@ from ledger_hand.settings import PRICE_GAP_TIMES_VARIABLE
 from ledger_hand.ui.assistant_cards import save_key
 from ledger_hand.ui.assistant_trade_cards import (
     NOT_CHECKED,
-    SUSPICIOUS_TAG,
     TAGS,
     card_key,
     cell_key,
@@ -48,6 +47,7 @@ from tests.ui.app_harness import APP_FILE
 from tests.ui.assistant_harness import open_assistant, say_on_page, texts_of, to_assistant
 from tests.ui.test_page_assistant_settings import ScriptedBuilds
 
+SUSPICIOUS_TAG = TAGS[MarkKind.SUSPICIOUS]
 RECORD = ToolReply(
     text="", calls=(ToolCall(name="propose_trade_add", arguments={}),), record=scripted_record()
 )

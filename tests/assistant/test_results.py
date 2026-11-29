@@ -8,16 +8,29 @@ status word.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 
+from ledger_hand.assistant.lookups import Lookup
 from ledger_hand.assistant.results import (
+    lookup_text,
     not_connected_text,
     positions_text,
-    summary_text,
-    trades_text,
 )
-from ledger_hand.core.ledger_records import PeriodRequest, TradeFilter
+from ledger_hand.assistant.tools import ToolName
+from ledger_hand.core.ledger_records import LedgerTrade, PeriodRequest, PeriodSummary, TradeFilter
 from ledger_hand.core.trade import Side
 from ledger_hand.ledger.fake_ledger import FakeLedger
+
+
+def trades_text(trades: Sequence[LedgerTrade]) -> str:
+    """The trades as a read tool hands them to the model."""
+    listed = Lookup(tool=ToolName.LIST_TRADES, trades=tuple(trades), trade_count=len(trades))
+    return lookup_text(listed)
+
+
+def summary_text(summary: PeriodSummary) -> str:
+    """The sums of a stretch of time as a read tool hands them to the model."""
+    return lookup_text(Lookup(tool=ToolName.GET_PERIOD_SUMMARY, summary=summary))
 
 
 def test_holdings_name_their_money_and_give_a_reason_where_there_is_no_figure() -> None:

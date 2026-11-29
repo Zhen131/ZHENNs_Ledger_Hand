@@ -20,8 +20,6 @@ from ledger_hand.assistant.results import (
     ledger_error_text,
     positions_text,
     status_text,
-    summary_text,
-    trades_text,
 )
 from ledger_hand.core.ledger_records import (
     AssetRealized,
@@ -37,6 +35,7 @@ from ledger_hand.core.ledger_records import (
 from ledger_hand.core.proposals import ProposalState, ProposalStatus
 from ledger_hand.core.trade import Side
 from ledger_hand.ports import LedgerError, LedgerErrorKind
+from tests.assistant.test_results import summary_text, trades_text
 
 
 def usd(amount: str) -> MoneyAmount:

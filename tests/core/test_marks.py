@@ -21,10 +21,10 @@ from ledger_hand.core.marks import (
     FieldMark,
     MarkKind,
     TradeMarks,
-    as_sent,
     cut_reason,
     marks_for,
     reason_length,
+    sent_marks,
 )
 from ledger_hand.core.price_check import check_price
 from ledger_hand.core.trade import (
@@ -253,7 +253,7 @@ def test_a_cell_not_sent_keeps_only_a_suspicious_mark_and_the_time_none() -> Non
         )
     )
 
-    wire = as_sent(marks, frozenset({Field.QUANTITY}))
+    wire = tuple(mark.as_dict() for mark in sent_marks(marks, frozenset({Field.QUANTITY})))
 
     assert wire == (
         {"field": "price", "kind": "suspicious", "reason": "said 0"},

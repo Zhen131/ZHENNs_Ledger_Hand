@@ -158,11 +158,6 @@ class CloudModel:
             wall_clock=wall_clock,
         )
 
-    @property
-    def defaults(self) -> ModelParameters:
-        """The parameters a call uses when it hands in none."""
-        return self._defaults
-
     def chat(
         self,
         messages: Sequence[Message],

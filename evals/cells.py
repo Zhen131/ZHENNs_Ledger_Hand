@@ -39,8 +39,7 @@ the model copied part of what the person wrote ("900" of "94 900", "3" of
 "3 w"), whether the program then caught it or not.
 
 Names defined here: ``CellOutcome``, ``EmptyReason``, ``CellResult``,
-``judge_cell``, ``agrees``, ``shown``, ``tidy_text``, ``SCORED_FIELDS``
-and ``COPIED_SCORED_FIELDS``.
+``judge_cell``, ``agrees``, ``shown``, ``tidy_text`` and ``SCORED_FIELDS``.
 """
 
 from __future__ import annotations
@@ -62,7 +61,6 @@ from ledger_hand.extraction.reply_table import Field
 from ledger_hand.extraction.unit_currency import word_identity
 
 SCORED_FIELDS: tuple[Field, ...] = tuple(Field)
-COPIED_SCORED_FIELDS: tuple[Field, ...] = tuple(f for f in Field if f is not Field.SIDE)
 
 
 class CellOutcome(enum.Enum):

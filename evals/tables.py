@@ -46,11 +46,6 @@ from ledger_hand.extraction.reply_table import Field
 
 type Scored = tuple[Sentence, Produced, SentenceScore]
 
-_LANGUAGE_NAMES = {
-    Language.CHINESE: "Chinese",
-    Language.ENGLISH: "English",
-    Language.MIXED: "mixed",
-}
 GROUP_ORDER: tuple[str, ...] = (
     "all scored sentences",
     "one trade",

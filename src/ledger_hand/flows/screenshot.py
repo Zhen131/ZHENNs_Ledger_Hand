@@ -4,8 +4,8 @@ A screenshot shows the facts of an order; the note the person types beside
 it may say more (a fee the screen leaves out, why they traded). The two are
 kept apart until they are joined into one passage, which then goes the way
 a typed passage goes (``recording.start``): judged, extracted, checked and
-asked about. Four things are offered, so that a caller may show the text
-read before going on, or go on at once:
+asked about. Three things are offered, so that a caller may show the text
+read before going on:
 
 - ``read_screenshot`` shows the vision model the picture and hands back what
   it read, or why nothing was (``extraction.picture_reading``). It makes no
@@ -22,12 +22,6 @@ read before going on, or go on at once:
   judged and extracted with, and whether a quantity in another unit is
   held back, are handed on to ``recording.start`` as they are given; left
   out, they are that function's own defaults, as the Record page uses.
-- ``start_from_screenshot`` does all of it: it checks the moment and the
-  zone, reads the picture and, when it was read, starts from the reading
-  with the text as read. When it was not, the passage ends there, failed at
-  the reading step: its passage is the note, the calls and the prompt are
-  the reading's, the model that extracts is never called and the book is
-  never read.
 
 The passage the trades are drafted from, and so each draft's raw text, is
 the joined passage. The current moment and the zone are handed in, as for
@@ -35,7 +29,7 @@ the joined passage. The current moment and the zone are handed in, as for
 Nothing is written anywhere, and the picture is not kept.
 
 Names defined here: ``NOTE_SEPARATOR``, ``read_screenshot``,
-``joined_passage``, ``start_from_reading`` and ``start_from_screenshot``.
+``joined_passage`` and ``start_from_reading``.
 """
 
 from __future__ import annotations
@@ -45,7 +39,6 @@ from datetime import datetime
 
 from ledger_hand.core.assets import BUILT_IN_ASSETS, AssetTable
 from ledger_hand.core.stock_names import RememberedName
-from ledger_hand.core.zones import is_zone_name
 from ledger_hand.extraction.picture_reading import (
     PictureNotRead,
     PictureRead,
@@ -60,10 +53,7 @@ from ledger_hand.flows.last_money import LastMoneyLookup
 from ledger_hand.flows.progress import (
     DEFAULT_TUNING,
     Call,
-    Failure,
     Progress,
-    Setting,
-    Stage,
     Step,
     Tuning,
 )
@@ -152,49 +142,5 @@ def start_from_reading(
     )
 
 
-def start_from_screenshot(
-    picture: Picture,
-    vision_model: ModelPort,
-    model: ModelPort,
-    *,
-    now: datetime,
-    zone: str,
-    note: str = "",
-    assets: AssetTable = BUILT_IN_ASSETS,
-    tuning: Tuning = DEFAULT_TUNING,
-    book: StoragePort | None = None,
-) -> Progress:
-    """Read ``picture`` with ``vision_model``, then start the passage with ``model``.
-
-    When the picture is not read, the passage ends there, failed at the
-    reading step, and ``model`` and ``book`` are never used.
-    """
-    _check_moment(now, zone)
-    if not isinstance(note, str):
-        raise TypeError(f"the note is text, not {type(note).__name__}")
-    reading = read_screenshot(picture, vision_model)
-    if isinstance(reading, PictureRead):
-        return start_from_reading(
-            reading, model, now=now, zone=zone, note=note, assets=assets, tuning=tuning, book=book
-        )
-    problems = tuple(problem.value for problem in reading.problems)
-    return Progress(
-        Stage.FAILED,
-        note.strip(),
-        Setting(now, zone, assets, tuning),
-        failure=Failure(Step.READING, reading.error, problems),
-        prompts=((Step.READING, reading.version),),
-        calls=_reading_calls(reading),
-    )
-
-
 def _reading_calls(reading: PictureReading) -> tuple[Call, ...]:
     return tuple(Call(Step.READING, record) for record in reading.calls)
-
-
-def _check_moment(now: object, zone: object) -> None:
-    """Refuse a moment or a zone as ``recording.start`` does, before the picture is sent."""
-    if not isinstance(now, datetime) or now.utcoffset() is None:
-        raise ValueError("the current moment must be a datetime that carries an offset")
-    if not is_zone_name(zone):
-        raise ValueError(f"not a time zone name: {zone!r}")
