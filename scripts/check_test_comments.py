@@ -40,6 +40,8 @@ TOOL_COMMAND = re.compile(
 )
 MAX_SENTENCE_HAN = 35
 MIN_ENGLISH_RUN = 3
+# 这几种括起来的文字不算英文句子：反引号、「」、双引号、单引号。
+QUOTED = re.compile(r"`[^`]*`|「[^」]*」|\"[^\"]*\"|'[^']*'")
 MAX_HEADER_LINES = 8
 MAX_TEST_DOC_LINES = 3
 SKIP_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
@@ -117,9 +119,12 @@ def han_count(text: str) -> int:
 
 
 def english_run(text: str) -> int:
-    """数一行里最长的一串连续普通英文单词（纯字母、空格隔开）；反引号里的不算。"""
+    """数一行里最长的一串连续普通英文单词（纯字母、空格隔开）。
+
+    反引号、「」和引号里的不算：那是代码名字，或者测试里用的英文句子。
+    """
     best = run = 0
-    for word in re.sub(r"`[^`]*`", " ", text).split():
+    for word in QUOTED.sub(" | ", text).split():
         if re.fullmatch(r"[A-Za-z]+[,;:.]?", word):
             run += 1
             best = max(best, run)
@@ -135,7 +140,8 @@ def check_text(report: Report, path: str, line: int, text: str, *, is_doc: bool)
         report.add(path, line, "english", what)
     if HAN.search(text):
         for offset, text_line in enumerate(text.splitlines()):
-            if not HAN.search(text_line) and english_run(text_line) >= MIN_ENGLISH_RUN:
+            # 一行里夹着汉字也要查：`# a copy of 兩` 这种行尾英文注释漏过一次。
+            if english_run(text_line) >= MIN_ENGLISH_RUN:
                 report.add(
                     path,
                     line + offset,

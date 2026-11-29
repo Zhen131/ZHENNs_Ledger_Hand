@@ -180,7 +180,7 @@ def test_a_row_whose_day_does_not_read_is_passed_over_and_counted() -> None:
 
 def test_the_eight_fields_are_kept_under_the_ledgers_names() -> None:
     """一行的八个字段，照账本的名字原样列出。
-    在线取的，说出在线来源；手填的，来源写成 typed in by hand。
+    在线取的，说出在线来源；手填的，来源写成「typed in by hand」。
     """
     one = row(USD, EUR, "0.925", "2026-11-19", "online", "frankfurter")
 
