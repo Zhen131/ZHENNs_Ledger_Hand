@@ -609,11 +609,17 @@ def _trades_counted(words: str) -> int | AllTrades | None:
     counted = counted.removesuffix(TRADES_WORD)
     if counted in EACH_WORDS:
         return AllTrades.EVERY
-    reading = read_number(counted)
+    number = _whole_number(counted)
+    return number if number is not None and number >= 2 else None
+
+
+def _whole_number(text: str) -> int | None:
+    """The whole number ``text`` reads as with no unit ("2", "两"); else ``None`` ("2.5")."""
+    reading = read_number(text)
     if not isinstance(reading, Recognised) or reading.unit is not None:
         return None
-    whole = reading.value == reading.value.to_integral_value()
-    return int(reading.value) if whole and reading.value >= 2 else None
+    value = reading.value
+    return int(value) if value == value.to_integral_value() else None
 
 
 def last_clause(passage: str) -> str | None:
@@ -805,10 +811,5 @@ def _removed(tidied: str) -> int | None:
     rest = tidied[len(word) :].strip()
     for prefix in ("trade", "#", "第"):
         rest = rest.removeprefix(prefix).strip()
-    reading = read_number(rest.removesuffix("笔").strip())
-    if not isinstance(reading, Recognised) or reading.unit is not None:
-        return None
-    value = reading.value
-    if value != value.to_integral_value() or not 1 <= value <= _MOST_TRADES:
-        return None
-    return int(value)
+    number = _whole_number(rest.removesuffix(TRADES_WORD).strip())
+    return number if number is not None and 1 <= number <= _MOST_TRADES else None
