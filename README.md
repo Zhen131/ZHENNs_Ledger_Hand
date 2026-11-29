@@ -94,7 +94,9 @@ checks say each of them to the real model.
 ## Models and settings
 
 Every parameter is a setting with a default and a reason, changed on the
-Settings page or with an environment variable.
+Settings page or with an environment variable. On the Settings page every
+change is a click (a button, a list, a slider) and takes effect at once,
+for that browser tab only.
 
 | Setting | Default | Why |
 | --- | --- | --- |

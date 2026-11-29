@@ -387,31 +387,61 @@ file holds, which would leave it with these trades only.
 
 ### The settings page
 
-Settings, at the top of the page beside Record, says first which plug
-talks to the model now (local, cloud or deepseek), at which address, and
-whether there is a key; with a cloud plug it also names the model and the
-variable the key is read from. Then it lists every model setting (see
-"Model settings") with its value now, its default, what it sets and why
-its default is what it is; each of the two keys only says whether it is
-set. Every setting but the two keys can be changed there: type the new value, as it
-would be written in the environment, and press Apply. A blank value takes
-the default. The values are read and checked exactly as the environment's
-are; a value that is refused is named with its rule, and nothing changes.
-So is a switch to a cloud plug whose address or key do not fit it (see
+Settings, at the top of the page beside Record, is laid out in six parts,
+the most used first. Every control takes effect as soon as it is moved:
+there is no Apply button. What happened is said in one line at the top,
+with each setting's plain name ("Applied: Temperature is now 0.3."); a
+change that is refused names the setting and its rule, changes nothing, and
+the control goes back to the value in use. "Reset", at the top right, drops
+every change made on the page and goes back to the environment variables
+and the defaults the program started with.
+
+1. **Model**, the card with the orange border. Its first line says who
+   answers now, with which model, and whether what you type leaves this
+   machine (green: it stays; blue: it is sent to the cloud), then the plug,
+   its address and whether there is a key, never the key itself. Below it,
+   three buttons choose the service: This machine (Ollama), DeepSeek and
+   Other cloud service. Choosing one brings its address and model back to
+   that service's own defaults. Only what belongs to the chosen service is
+   shown: for this machine, the model (from the list compared in
+   `docs/choosing-a-model.md`, or any other name typed in the box), whether
+   it thinks first, and its address, folded away; for DeepSeek, its two
+   models; for another service, its address and model. A service that
+   cannot be used yet, such as DeepSeek with no key, stays chosen on the
+   card, which says in red-brown what is missing; the first line still names
+   the service in use, which keeps answering.
+2. **Screenshots**: which model reads a screenshot, and the largest one
+   taken, in MB.
+3. **Fine tuning**, folded away: the temperatures and top-p, the longest
+   reply and how much the model reads at once, and how long to wait and how
+   often to try again. Sliders and steps keep each value within its rules.
+4. **Data and records**, in tabs: the data folder, the two switches for
+   names of assets, and the assistant's record.
+5. **Every setting, its default and why**, folded away: every model setting
+   (see "Model settings") with its value now, its default, what it sets and
+   why its default is what it is; each of the two keys only says whether it
+   is set.
+
+Each control's question mark says what it sets, its default, and the
+environment variable that sets it before the program starts. A value that
+is not its service's default is marked "Changed" in amber. A value set in
+the environment outside a control's usual choices (a temperature of 2.5, a
+model not in the list) is shown as it is, and opening the page changes
+nothing. The values are read and checked exactly as the environment's are,
+and so is a switch to a cloud plug whose address or key do not fit it (see
 "Switching to a cloud model"); the keys themselves can only be set in the
-environment. Once applied, the next call to the model uses it, even in the
-middle of a passage. "Back to the environment and the defaults" drops every
-change.
+environment. Once a change takes effect, the next call to the model uses
+it, even in the middle of a passage.
 
 A change lasts for the browser tab only: opening the page again, or
 starting the program again, goes back to the environment variables and the
 defaults. Nothing is written to a file or to the environment, and what the
 page does not change, the key among it, stays as the environment set it.
-The data folder is shown there too, and is changed only with
-`LEDGER_HAND_DATA_DIR` before the program starts. When a setting in the
-environment is refused, the Record page says why and shows nothing else,
-and the Settings page still opens, with the same sentence and every
-setting's default and why.
+The data folder is changed only with `LEDGER_HAND_DATA_DIR` before the
+program starts. When a setting in the environment is refused, the Record
+page says why and shows nothing else, and the Settings page still opens,
+with the same sentence and every setting's default and why, and no
+control.
 
 ### The assistant page
 
@@ -2230,9 +2260,11 @@ unless `LEDGER_HAND_MODEL_NAME` names another of DeepSeek's (such as
 variable, and sent to DeepSeek only; `LEDGER_HAND_MODEL_KEY`, which may hold
 a key for another service, is never sent there. Neither key is shown
 anywhere, written to any file or changed on the settings page: the page says
-only whether each is set. The plug can also be switched on the settings
-page, for the browser tab only; switching it back to `local`, or "Back to
-the environment and the defaults", goes back to the model on this machine.
+only whether each is set. With the key set before the program starts,
+DeepSeek can also be chosen on the settings page, for the browser tab only:
+press DeepSeek in the Model card. Without the key, the card says so and the
+model on this machine keeps answering. Pressing This machine (Ollama), or
+Reset, goes back to the model on this machine.
 
 What is sent with each call: the model's name, the messages, `temperature`,
 `top_p`, `max_tokens` (the longest reply) and `"thinking": {"type":
@@ -2708,7 +2740,7 @@ check and the hygiene scan).
 | `src/ledger_hand/asking/` | Wording a follow-up question: the facts, the model's sentence and its checks (`question_text.py`), the program's own sentences (`templates.py`) and the prompt (`prompts/bookkeeper.py`). Imports only `core/` and the ports file; reads no clock. |
 | `src/ledger_hand/flows/` | Recording a passage from start to records (`recording.py`), or from a screenshot and a note (`screenshot.py`), with the checks made on an uploaded screenshot before it is read (`uploading.py`): the state it hands back (`progress.py`), putting a question together (`questions.py`) and putting an answer back (`filling.py`). Saving the records (`saving.py`) with new identifiers (`identifiers.py`), a passage's fingerprint (`fingerprint.py`), the confirmed coins between the book and the coin table (`coin_book.py`), and exporting (`exporting.py`) into a new file that never replaces another (`export_file.py`). One turn of the assistant (`assisting.py`), asking the ledger through its read tools (`asking.py`), changing or deleting one trade (`editing.py`), each thing said to the assistant (`conversation.py`), and where a proposal stands, with the demo ledger's save and reject (`standing.py`). |
 | `src/ledger_hand/wiring.py` | The wiring module: builds the model, with the local plug the vision model and a way to ask the server whether it has it, the book, the coin table, the clock and the machine's zone, the demo ledger and how many steps the assistant may take, from the settings, with the settings page's changes put in, for the interface to hand to the flows. The only part of the package that may import tzlocal. |
-| `src/ledger_hand/ui/` | The interface, three Streamlit pages: the entry (`app.py`), the Record page (`record_page.py`) with the chat (`chat.py`), the table and its buttons (`preview.py`), Export (`export_panel.py`) and the screenshot area under the chat (`screenshot_panel.py`); the Settings page (`settings_page.py`) and its inputs (`settings_form.py`); what happens on a message, an upload or a click (`turns.py`), what the program says (`sayings.py`), the plain sentence for every failure (`failure_words.py`), a setting's value as it is shown (`setting_text.py`), the last word after Export or a change of setting (`notes.py`) and what is kept between reruns (`session.py`); the Assistant page (`assistant_page.py`) with its chat and the tables and buttons under each reply (`assistant_view.py`, `assistant_tables.py`, `assistant_how.py`), its proposal cards (`assistant_cards.py`), what happens on its messages, buttons and uploads (`assistant_turns.py`), how it writes a number (`assistant_numbers.py`), its sentences for failures (`assistant_failure_words.py`), what it keeps between reruns (`assistant_session.py`), which ledger a tab reaches and the one assistant link every tab shares (`assistant_ledger.py`), the block that chooses it and starts the link (`assistant_link_panel.py`) and what it says about the link (`assistant_link_words.py`). The only part that may import Streamlit. |
+| `src/ledger_hand/ui/` | The interface, three Streamlit pages: the entry (`app.py`), the Record page (`record_page.py`) with the chat (`chat.py`), the table and its buttons (`preview.py`), Export (`export_panel.py`) and the screenshot area under the chat (`screenshot_panel.py`); the Settings page (`settings_page.py`), its Model card (`settings_model_card.py`), its Screenshots card and Fine tuning (`settings_tuning.py`), its controls (`settings_controls.py`), how a change takes effect (`settings_form.py`) and its one style sheet (`settings_look.py`); what happens on a message, an upload or a click (`turns.py`), what the program says (`sayings.py`), the plain sentence for every failure (`failure_words.py`), a setting's value as it is shown (`setting_text.py`), the last word after Export or a change of setting (`notes.py`) and what is kept between reruns (`session.py`); the Assistant page (`assistant_page.py`) with its chat and the tables and buttons under each reply (`assistant_view.py`, `assistant_tables.py`, `assistant_how.py`), its proposal cards (`assistant_cards.py`), what happens on its messages, buttons and uploads (`assistant_turns.py`), how it writes a number (`assistant_numbers.py`), its sentences for failures (`assistant_failure_words.py`), what it keeps between reruns (`assistant_session.py`), which ledger a tab reaches and the one assistant link every tab shares (`assistant_ledger.py`), the block that chooses it and starts the link (`assistant_link_panel.py`) and what it says about the link (`assistant_link_words.py`). The only part that may import Streamlit. |
 | `tests/` | The tests. `tests/core/`, `tests/export/`, `tests/llm/`, `tests/extraction/`, `tests/asking/`, `tests/storage/` and `tests/flows/` have one test module per module, or more; `tests/llm/` also has a fake Ollama server, the pieces of a fake cloud service and a batch of attacks on each plug, and `tests/extraction/` a batch of attacks on extraction. `tests/storage/` runs the same tests of the storage port against the SQLite plug and the in-memory stand-in, and holds the golden book. `tests/flows/` also tests the scripts for recording trades and for trying a screenshot. `tests/ui/` runs the pages headless with Streamlit's own test runner, against fake models and a book in a temporary folder (Export, the settings page, a screenshot uploaded, every failure, the reminders), checks the plain sentence for every failure, and checks the settings file. `tests/evals/` tests the experiment kit and the test sentences. |
 | `tests/conftest.py` | Stops every test that is not marked `live_model` from reaching the network. |
 | `tests/fakes/` | Stand-ins for the outside world: a scripted model that plays back replies and errors in order and records what it was asked, a model that answers each kind of call (judging, extraction, wording a question, reading an answer, reading a screenshot) from its own script, and a book kept in memory that can be made to fail. |

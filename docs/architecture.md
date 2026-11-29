@@ -240,8 +240,12 @@ src/ledger_hand/
     ui/                   the user interface; the only place that may use Streamlit   (exists)
         app.py                the entry Streamlit runs: the title, Record, Settings and Assistant (exists)
         record_page.py        the Record page: chat and screenshot beside the table, Export (exists)
-        settings_page.py      the Settings page: every setting, its value, default and why (exists)
-        settings_form.py      changing the settings for this browser tab              (exists)
+        settings_page.py      the Settings page: six parts, the most used first        (exists)
+        settings_model_card.py  the Model card: who answers, the service buttons, its settings (exists)
+        settings_tuning.py    the Screenshots card and Fine tuning                    (exists)
+        settings_controls.py  one control for one setting: slider, steps, list, buttons, address (exists)
+        settings_form.py      how a change takes effect at once, for this browser tab (exists)
+        settings_look.py      the Settings page's one small style sheet               (exists)
         cloud_notice.py       the line saying what is sent where, with a cloud plug   (exists)
         chat.py               the chat so far and the one input                       (exists)
         preview.py            the table of what will be recorded, and its buttons     (exists)
@@ -250,7 +254,7 @@ src/ledger_hand/
         turns.py              a message, an upload or a click handed to the flows     (exists)
         sayings.py            what the program says, read off the progress            (exists)
         failure_words.py      one plain sentence for every kind of failure            (exists)
-        setting_text.py       a setting's value as it would be typed; the key as set or not (exists)
+        setting_text.py       a setting's value as typed or said, its plain name; the key as set or not (exists)
         notes.py              the last word after Export or on the settings page, shown (exists)
         session.py            what lasts between reruns: parts, progress, chat, a reading (exists)
         assistant_page.py     the Assistant page: which ledger, the chat, the cards, a screenshot (exists)
@@ -519,7 +523,8 @@ of each failure, so a new kind cannot go without one.
 
 The settings page shows every model setting, its value, its default and
 why, all read from the settings module (`settings.ABOUT`); it changes
-them for the browser tab only. The page never reads the environment: it
+them for the browser tab only, each as soon as its control is moved. The
+page never reads the environment: it
 hands the changes, variable to text, to the wiring module, which reads the
 environment first and puts them in with `settings.apply_changes`, the
 same reading and checks the environment's values get, then builds every

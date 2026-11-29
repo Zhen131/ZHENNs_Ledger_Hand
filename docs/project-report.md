@@ -296,7 +296,9 @@ each setting does and why its default is what it is are kept there once,
 as data (`ABOUT`). The manual's table of settings and the interface's
 Settings page show them as written there, and a test checks the manual
 against them (`tests/test_settings_readme.py`). Every setting but the key
-can be changed on the Settings page for the browser tab.
+can be changed on the Settings page for the browser tab, by clicking
+rather than typing: the service by a button, a model from a list, the
+numbers by sliders and steps, each taking effect at once.
 
 | Parameter | Variable | Default | Why this default (as `ABOUT` gives it) |
 | --- | --- | --- | --- |
