@@ -116,7 +116,7 @@ def doubt(card: CardRecord, field: Field) -> str:
 def test_a_figure_wrong_in_itself_is_left_empty_and_says_what_was_said(
     changes: dict[str, object], field: Field, words: str, kind: Doubt
 ) -> None:
-    """一个数本身不对，如数量 0、成交价 -5、手续费 -1、小数位太多。
+    """一个数本身不对，例如数量 0、成交价 -5、总数 0、手续费 -1，或小数位太多。
     这个格子留空，疑点里写出用户说了什么。
     """
     card = made(draft(**changes))

@@ -328,11 +328,11 @@ _CASH_QUESTION_S_MONEYS = {
 
 
 def test_the_cash_question_s_words_for_money_stay_as_they_were() -> None:
-    # 问现金的话，从钱的说法表里取「一种钱」的词。
-    # 含糊词的规矩，不能改变它认出哪些词。顺序不要紧：它先对最长的词。
     """问现金的话认的钱的词没变：
     含糊词仍指 USDT 和 USD 两种钱，另加「钱」「money」「cash」。
     """
+    # 问现金的话，从钱的说法表里取「一种钱」的词。
+    # 含糊词的规矩，不能改变它认出哪些词。顺序不要紧：它先对最长的词。
     taken = {word for word in BASE_MONEY_WORDS if word in words_naming(VAGUE_MONEY_CODES)}
     assert taken == _CASH_QUESTION_S_MONEYS
     assert set(BASE_MONEY_WORDS) == _CASH_QUESTION_S_MONEYS | {"钱", "money", "cash"}

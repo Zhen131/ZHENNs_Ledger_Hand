@@ -102,7 +102,7 @@ def test_a_save_holds_one_trade_or_more_each_once(
     changes: dict[str, object], error: type[Exception]
 ) -> None:
     """一段话存下的买卖至少一笔，每笔只出现一次。
-    指纹为空、买卖为空或重复，确认的币重复，都会报错。
+    例如指纹为空、买卖为空或重复、确认的币重复，都会报错。
     """
     values: dict[str, Any] = {"fingerprint": "f", "saved_at": SAVED_AT, "trades": (trade(),)}
     with pytest.raises(error):
@@ -124,7 +124,7 @@ def test_an_earlier_save_saved_at_least_one_trade(count: object) -> None:
 )
 def test_an_export_mark_names_each_trade_once(identifiers: object, error: type[Exception]) -> None:
     """一次导出的买卖编号至少一个，每个只出现一次。
-    空的、重复的、不是文字的编号都会报错。
+    例如编号为空、重复、不是文字，或不是元组，都会报错。
     """
     with pytest.raises(error):
         ExportMark(identifiers=identifiers, exported_at=SAVED_AT)  # type: ignore[arg-type]

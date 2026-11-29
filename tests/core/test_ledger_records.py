@@ -119,9 +119,9 @@ def test_nothing_new_names_the_old_single_money() -> None:
     ],
 )
 def test_a_trade_refuses_what_it_cannot_be(changed: dict[str, object]) -> None:
-    """数量写成 float 类型的 0.5 或 0、手续费为负、成交价不是数。
-    时刻没带时区偏移、钱是空白、方向写成普通文字。
-    这些情况下都建不出买卖，会报错。
+    """数量写成 float 类型的 0.5，会报错。
+    数量为 0（不大于 0）、手续费为负、成交价不是数，也会报错。
+    时刻没带时区偏移、钱是空白、方向写成普通文字，同样建不出买卖。
     """
     with pytest.raises((TypeError, ValueError)):
         a_trade(**changed)
@@ -184,11 +184,11 @@ def test_one_money_is_summed_once() -> None:
 
 
 def test_the_count_of_a_summary_is_every_groups_buys_and_sells_and_fees_add_by_asset() -> None:
-    # 数字是编的，照账本全部历史的样例：USDT 3 笔买加 1 笔卖，USD 2 笔买加 1 笔卖。
-    # 手续费一组有 10.5 USDT，另一组里有 0.2 USDT。
     """合计的笔数是各组买卖加起来：USDT 3 买 1 卖，USD 2 买 1 卖，共 7 笔。
     手续费按币种相加：USDT 的 10.5 加 0.2 得 10.7，USD 的 3 单独算。
     """
+    # 数字是编的，照账本全部历史的样例：USDT 3 笔买加 1 笔卖，USD 2 笔买加 1 笔卖。
+    # 手续费一组有 10.5 USDT，另一组里有 0.2 USDT。
     usd = usdt_group(
         currency="USD",
         buy_count=2,

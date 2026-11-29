@@ -76,8 +76,8 @@ def test_each_kind_of_question_about_cash_is_told(said: str, kind: CashAsk) -> N
     ],
 )
 def test_what_is_not_a_question_about_cash_is_not_caught(said: str) -> None:
-    """问买卖金额、问某个币的持仓、问花了多少钱买币，都不是问现金。
-    例：「买入金额是多少」「我还有多少BTC」，认不出任何一种。
+    """问买卖金额、问某个币的持仓、问花了多少钱买币等，都不是问现金。
+    例如「买入金额是多少」「我还有多少BTC」，认不出任何一种。
     """
     assert cash_question(said, money_words((EURO, COIN))) is None
 
@@ -186,8 +186,8 @@ HELD = held_names((EURO, NVIDIA, BITCOIN))
     ],
 )
 def test_a_balance_attached_to_an_asset_that_is_not_cash_is_a_holding(said: str) -> None:
-    """余额点到的是持仓的资产（BTC、英伟达、比特币），不是现金。
-    这样的话不当成问现金。例：「What's my BTC balance?」。
+    """余额点到的是持仓的资产，问的是它的余额，不是现金。
+    这样的话不当成问现金。例如「What's my BTC balance?」。
     """
     assert cash_question(said, money_words((EURO, NVIDIA, BITCOIN)), HELD) is None
 
@@ -203,8 +203,9 @@ def test_a_balance_attached_to_an_asset_that_is_not_cash_is_a_holding(said: str)
     ],
 )
 def test_a_balance_attached_to_no_asset_held_is_cash(said: str) -> None:
-    """余额没点任何持仓的资产，或点的是现金（EUR），就当成问现金。
-    例：「my balance」「余额够买0.1个BTC吗」。
+    """余额没点任何持仓的资产，或点的是现金（EUR），当成问现金。
+    问余额够不够买某个资产，也是问现金。
+    例如「my balance」「余额够买0.1个BTC吗」。
     """
     assert cash_question(said, money_words((EURO, NVIDIA, BITCOIN)), HELD) is CashAsk.CASH
 
