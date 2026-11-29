@@ -11089,3 +11089,43 @@ line, once the times in the file names are taken out, but for one line:
 is the fee" before and "what was the fee" after. The model words that
 reply; `cash_run` run again on `d5077c9` wrote "What was the fee", a third
 wording, so this is the model's wobble, not the change.
+
+## 2026-11-29: merge and delete, `qwen2.5:7b`
+
+Measured before and after on Windows 11, `qwen2.5:7b` (fingerprint
+`845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`. Before is
+`b2c9dcb` (run in a work tree outside the repository); after is `90d7a89`,
+the tip of the branch before this section (the known-gaps entry
+committed; the results files and this section not). Only the practice
+halves were run; no hidden half was run or read.
+
+The change: no change of behaviour. Two copies of "drop the zeros at a
+number's end" became one, two copies of "ask the ledger for an asset's last
+trade money, once" became one, and the helpers the comparison tools each
+carried became one set. What the model is sent is the same byte for byte
+(compared apart from this run), so no result was expected to change.
+
+| Ruler | Before (first run) | Before (run again) | After | Results (before / before again / after) |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | 22 of 22, 0 | `judged-20261129T044423Z-…`, `judged-20261129T045103Z-…`, `judged-20261129T044808Z-…` |
+| `stock_run` | 16 of 18, 0 silently wrong | the same | the same | `run-20261129T044443Z-stocks-…`, `…T045123Z-…`, `…T044827Z-…` |
+| `edit_run`, `edits.json` | 14 of 17 | the same | the same | `run-20261129T044505Z-edits-…`, `…T045146Z-…`, `…T044850Z-…` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | the same | the same | `run-20261129T044514Z-…`, `…T045156Z-…`, `…T044859Z-…` |
+| `ask_run`, `spoken-asks-practice.json` | 3 of 6 | the same | the same | `run-20261129T044516Z-…`, `…T045159Z-…`, `…T044901Z-…` |
+| `cash_run` | every sentence its way | every `must_pass` sentence the same way as after | the same | `run-20261129T044520Z-cash-…`, `…T045203Z-…`, `…T044905Z-…` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`): ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed.
+
+| Tier | Before (first run) | Before (run again) | After | Results (before / before again / after) |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | 6 / 0 / 1 (0) / 1 (1) / 6 / 0 (0); 46.2% (13) | the same as before again | `spoken-20261129T044307Z-…`, `…T044946Z-…`, `…T044652Z-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | 4 / 2 / 5 (4) / 1 (0) / 1 / 1 (0); 46.2% (13) | the same as before again | `spoken-20261129T044338Z-…`, `…T045014Z-…`, `…T044720Z-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | 8 / 3 / 0 (0) / 2 (0) / 0 / 0 (0); 84.6% (13) | the same as before again | `spoken-20261129T044401Z-…`, `…T045040Z-…`, `…T044745Z-…` |
+
+The first "before" differed from "after" in three sentences (R100-13,
+R80-25, R70-09) and in the words of some replies. So `b2c9dcb` was run
+again in the same work tree: that second run is the same as "after" in
+every tier and every ruler line, but for the words the model chose in
+some replies (P4, P5, P7, B1, E3, E6, E7 of `cash_run`, and one line of
+P2). This is the model's wobble, not the change. A third run of the new
+code (not kept in the repository) gave the same tier lines as "after".
