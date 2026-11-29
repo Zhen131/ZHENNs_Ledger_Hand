@@ -1,4 +1,6 @@
-"""Tests of the shapes the local book keeps and is asked for: what each refuses to be."""
+"""这个文件测小账里每笔买卖旁边记的东西：导出标记、确认的币、一段话的存档。
+它存在是为了防止形状不合的数据（没时区的时刻、重复的买卖）被存进小账。
+"""
 
 from __future__ import annotations
 
@@ -26,16 +28,21 @@ def trade(identifier: str = "hand-1") -> Any:
 
 
 def test_the_listings_are_these_two() -> None:
+    """列出存下的买卖只有两种方式：全部，和只列还没导出的。"""
     assert [listing.name for listing in Listing] == ["ALL", "NOT_EXPORTED"]
 
 
 def test_a_listed_trade_says_whether_it_was_exported() -> None:
+    """带导出时刻的买卖算导出过，没有时刻的算没导出。"""
     assert not ListedTrade(trade=trade()).exported
     assert ListedTrade(trade=trade(), exported_at=SAVED_AT).exported
 
 
 @pytest.mark.parametrize("moment", [NAIVE, EARLIEST_EAST, date(2026, 10, 8), "2026-10-08"])
 def test_every_moment_must_carry_an_offset_that_utc_can_hold(moment: object) -> None:
+    """时刻没带时区偏移、年份超出 UTC 能表示的范围、或不是时刻。
+    这三种情况下，五种存买卖的记录都建不出来，会报错。
+    """
     for build in (
         lambda: ListedTrade(trade=trade(), exported_at=moment),  # type: ignore[arg-type]
         lambda: ConfirmedCoin(symbol="PIKA", confirmed_at=moment),  # type: ignore[arg-type]
@@ -48,17 +55,22 @@ def test_every_moment_must_carry_an_offset_that_utc_can_hold(moment: object) -> 
 
 
 def test_a_listed_trade_holds_a_stored_trade() -> None:
+    """列出的买卖里放的不是存下的买卖（放了原始记录），会报错。"""
     with pytest.raises(TypeError):
         ListedTrade(trade=records()["minute"])  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("symbol", ["pika", "", "PI KA", "USDT", "U", "USD", "A" * 33, 7])
 def test_a_confirmed_coin_is_a_ledger_symbol_and_never_usdt(symbol: object) -> None:
+    """确认的币符号必须是账本符号。
+    小写 pika、空的、带空格、USDT 的说法、33 位长、不是文字，都会报错。
+    """
     with pytest.raises(ValueError):
         ConfirmedCoin(symbol=symbol, confirmed_at=SAVED_AT)  # type: ignore[arg-type]
 
 
 def test_a_confirmed_coin_keeps_its_symbol_and_moment() -> None:
+    """确认的币 PIKA2 建出来后，符号和确认时刻原样保留。"""
     coin = ConfirmedCoin(symbol="PIKA2", confirmed_at=SAVED_AT)
 
     assert (coin.symbol, coin.confirmed_at) == ("PIKA2", SAVED_AT)
@@ -89,6 +101,9 @@ def test_a_confirmed_coin_keeps_its_symbol_and_moment() -> None:
 def test_a_save_holds_one_trade_or_more_each_once(
     changes: dict[str, object], error: type[Exception]
 ) -> None:
+    """一段话存下的买卖至少一笔，每笔只出现一次。
+    指纹为空、买卖为空或重复，确认的币重复，都会报错。
+    """
     values: dict[str, Any] = {"fingerprint": "f", "saved_at": SAVED_AT, "trades": (trade(),)}
     with pytest.raises(error):
         PassageSave(**{**values, **changes})
@@ -96,6 +111,9 @@ def test_a_save_holds_one_trade_or_more_each_once(
 
 @pytest.mark.parametrize("count", [0, -1, True, 1.0, "2"])
 def test_an_earlier_save_saved_at_least_one_trade(count: object) -> None:
+    """以前存过的一次，笔数至少是 1。
+    0、负数、布尔值、小数、文字都会报错。
+    """
     with pytest.raises(ValueError):
         EarlierSave(saved_at=SAVED_AT, trades=count)  # type: ignore[arg-type]
 
@@ -105,5 +123,8 @@ def test_an_earlier_save_saved_at_least_one_trade(count: object) -> None:
     [((), ValueError), (["a"], ValueError), (("a", "a"), ValueError), (("a", 1), TypeError)],
 )
 def test_an_export_mark_names_each_trade_once(identifiers: object, error: type[Exception]) -> None:
+    """一次导出的买卖编号至少一个，每个只出现一次。
+    空的、重复的、不是文字的编号都会报错。
+    """
     with pytest.raises(error):
         ExportMark(identifiers=identifiers, exported_at=SAVED_AT)  # type: ignore[arg-type]

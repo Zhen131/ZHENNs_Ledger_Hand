@@ -1,8 +1,6 @@
-"""Tests of whether the ledger counts a trade's fee in the cost.
-
-The ledger takes a fee into the cost only when it is paid in USDT or in the
-coin traded; a fee above 0 paid in a third coin is left out, and that is
-what the person is reminded of. Every trade below is invented.
+"""这个文件测账本算成本时，一笔买卖的手续费算不算进去。
+账本只在手续费用 USDT 或所买卖的币付时才算进成本。
+大于 0 又用第三种币付的，不算，要提醒用户。数字都是编的。
 """
 
 from __future__ import annotations
@@ -39,6 +37,9 @@ def record(*, coin: str, fee: str, fee_coin: str) -> TradeRecord:
     [("ETH", "0.001", "BNB"), ("BTC", "0.3", "ETH")],
 )
 def test_a_fee_above_0_in_a_third_coin_is_left_out(coin: str, fee: str, fee_coin: str) -> None:
+    """手续费大于 0、又用第三种币付，账本不算进成本。
+    例：买 ETH，用 BNB 付 0.001。
+    """
     assert fee_left_out_of_cost(record(coin=coin, fee=fee, fee_coin=fee_coin))
 
 
@@ -55,4 +56,7 @@ def test_a_fee_above_0_in_a_third_coin_is_left_out(coin: str, fee: str, fee_coin
 def test_a_fee_in_usdt_in_the_coin_traded_or_of_0_is_counted(
     coin: str, fee: str, fee_coin: str
 ) -> None:
+    """手续费用 USDT 付、用所买卖的币付，或者是 0，都算进成本。
+    例：买 ETH，用 ETH 付 0.0005。
+    """
     assert not fee_left_out_of_cost(record(coin=coin, fee=fee, fee_coin=fee_coin))

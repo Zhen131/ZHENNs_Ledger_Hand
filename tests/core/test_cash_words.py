@@ -1,4 +1,8 @@
-"""Tests of the words that tell a question about cash, and a figure said beside a money."""
+"""这个文件测怎么认出问现金的话，和模型在钱旁边编出来的数。
+它存在是为了防止两种出错。
+一是把问持仓、问买卖金额的话当成问现金。
+二是让模型编的数被当成现金余额说出去。
+"""
 
 from __future__ import annotations
 
@@ -47,6 +51,9 @@ COIN = Asset(
     ],
 )
 def test_each_kind_of_question_about_cash_is_told(said: str, kind: CashAsk) -> None:
+    """问现金、问还剩多少、问入金、问出金这四种问法，各认成对应的一种。
+    例：「现金还有多少」是问现金，「上个月入金多少」是问入金。
+    """
     assert cash_question(said) is kind
 
 
@@ -69,10 +76,16 @@ def test_each_kind_of_question_about_cash_is_told(said: str, kind: CashAsk) -> N
     ],
 )
 def test_what_is_not_a_question_about_cash_is_not_caught(said: str) -> None:
+    """问买卖金额、问某个币的持仓、问花了多少钱买币，都不是问现金。
+    例：「买入金额是多少」「我还有多少BTC」，认不出任何一种。
+    """
     assert cash_question(said, money_words((EURO, COIN))) is None
 
 
 def test_a_cash_asset_of_the_ledger_is_a_word_for_a_money_and_a_coin_is_not() -> None:
+    """账本里的现金资产（EUR、Euro）算钱的词，币（UNI）不算。
+    带上这些词，「我还剩多少EUR」才认成问还剩多少。
+    """
     words = money_words((EURO, COIN))
 
     assert "EUR" in words and "Euro" in words
@@ -83,6 +96,9 @@ def test_a_cash_asset_of_the_ledger_is_a_word_for_a_money_and_a_coin_is_not() ->
 
 
 def test_the_shape_of_what_is_still_had_holds_whatever_is_named() -> None:
+    """「我还有多少BTC」这种句式，不管点的是什么，都像在问还剩多少。
+    问花了多少的句子不像。
+    """
     assert may_ask_what_is_left("我还有多少BTC")
     assert may_ask_what_is_left("How much ETH do I have left?")
     assert not may_ask_what_is_left("上个月花了多少USDT")
@@ -101,6 +117,9 @@ def test_the_shape_of_what_is_still_had_holds_whatever_is_named() -> None:
     ],
 )
 def test_a_number_never_said_in_words_that_name_a_money_is_found(reply: str, found: str) -> None:
+    """模型的话里点了钱，又出现用户没说过的数，就把这个数找出来。
+    例：用户只说「帮我看看账户」，模型说「USDT 余额是 50」，找出 50。
+    """
     assert unsaid_cash_figure(reply, BASE_MONEY_WORDS, ["帮我看看账户"]) == found
 
 
@@ -117,6 +136,9 @@ def test_a_number_never_said_in_words_that_name_a_money_is_found(reply: str, fou
     ],
 )
 def test_a_number_the_user_said_is_let_through_whatever_its_writing(said: str, reply: str) -> None:
+    """模型话里的数是用户自己说过的，不管写成数字、中文还是英文，都放行。
+    例：用户说「花了 1000 USDT」，模型问「你是说一千 USDT 吗」。
+    """
     assert unsaid_cash_figure(reply, BASE_MONEY_WORDS, [said]) is None
 
 
@@ -124,11 +146,17 @@ def test_a_number_the_user_said_is_let_through_whatever_its_writing(said: str, r
     "reply", ["可以问我 10 月的交易", "我可以帮你记用 USDT 付的交易", "You hold 2 UNI"]
 )
 def test_words_with_no_money_or_no_number_unsaid_are_let_through(reply: str) -> None:
+    """话里没点钱、没有新的数，或点的是币不是钱时，都放行。
+    例：「You hold 2 UNI」里的 UNI 是币。
+    """
     words = money_words((COIN,))
     assert unsaid_cash_figure(reply, words, ["10月"]) is None
 
 
 def test_numbers_are_read_in_digits_chinese_and_english_words() -> None:
+    """数字、中文数字、英文单词写的数，都能读出值。
+    例：「1万」读成 10000，「twenty-five」读成 25。
+    """
     values = [value for _, value in figures_in("1万、一千、1,000.5、twenty-five、a hundred")]
     assert values == [10000, 1000, Decimal("1000.5"), 25, 100]
 
@@ -158,6 +186,9 @@ HELD = held_names((EURO, NVIDIA, BITCOIN))
     ],
 )
 def test_a_balance_attached_to_an_asset_that_is_not_cash_is_a_holding(said: str) -> None:
+    """余额点到的是持仓的资产（BTC、英伟达、比特币），不是现金。
+    这样的话不当成问现金。例：「What's my BTC balance?」。
+    """
     assert cash_question(said, money_words((EURO, NVIDIA, BITCOIN)), HELD) is None
 
 
@@ -172,14 +203,23 @@ def test_a_balance_attached_to_an_asset_that_is_not_cash_is_a_holding(said: str)
     ],
 )
 def test_a_balance_attached_to_no_asset_held_is_cash(said: str) -> None:
+    """余额没点任何持仓的资产，或点的是现金（EUR），就当成问现金。
+    例：「my balance」「余额够买0.1个BTC吗」。
+    """
     assert cash_question(said, money_words((EURO, NVIDIA, BITCOIN)), HELD) is CashAsk.CASH
 
 
 def test_the_names_held_are_those_of_assets_that_are_not_cash_with_their_lent_names() -> None:
+    """持仓名字表只含不是现金的资产：EUR、Euro 不在表里。
+    NVDA、英伟达、BTC、Bitcoin，和借来的叫法「比特币」都在。
+    """
     assert "EUR" not in HELD and "Euro" not in HELD
     assert {"NVDA", "英伟达", "BTC", "Bitcoin", "比特币"} <= set(HELD)
 
 
 def test_a_chinese_numeral_in_a_word_counts_as_a_number_too() -> None:
-    # "一笔" holds the number 1: with a money named and 1 never said, it gives way.
+    # 「一笔」里的「一」算一个数。
+    """「一笔」里的中文数字「一」也算一个数。
+    话里点了 USDT、用户又没说过，就把「一」找出来。
+    """
     assert unsaid_cash_figure("我可以帮你记一笔用 USDT 付的交易") == "一"

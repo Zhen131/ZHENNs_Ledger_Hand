@@ -1,4 +1,6 @@
-"""Tests of the decimal contexts the core calculates in."""
+"""这个文件测 core 算数用的两套精确小数规则，以及舍入和写成文字。
+它存在是为了防止长数在计算中被悄悄舍掉位数，害得算出的钱差一点。
+"""
 
 from __future__ import annotations
 
@@ -22,10 +24,11 @@ FORTY_DIGITS = Decimal("1234567890123456789012.123456789012345678")
 ANOTHER_FORTY = Decimal("9876543210987654321098.876543210987654321")
 
 
-# --- the working context ----------------------------------------------------
+# --- 程序自己算数用的规则 ---
 
 
 def test_working_context_is_wide_and_rounds_half_up() -> None:
+    """程序自己算数用的规则留 150 位有效数字，正好一半时往大舍。"""
     context = working_context()
 
     assert WORKING_PRECISION == 150
@@ -34,12 +37,14 @@ def test_working_context_is_wide_and_rounds_half_up() -> None:
 
 
 def test_working_context_multiplies_two_full_length_numbers_exactly() -> None:
+    """两个 40 位的数相乘，积的每一位都保留，一位不丢。"""
     product = working_context().multiply(FORTY_DIGITS, ANOTHER_FORTY)
 
     assert Fraction(product) == Fraction(FORTY_DIGITS) * Fraction(ANOTHER_FORTY)
 
 
 def test_working_context_subtracts_a_full_length_number_from_such_a_product_exactly() -> None:
+    """40 个 9 的平方，减去一个 40 位的数，差的每一位都保留。"""
     context = working_context()
     whole = Decimal("9" * 40)
 
@@ -49,6 +54,9 @@ def test_working_context_subtracts_a_full_length_number_from_such_a_product_exac
 
 
 def test_working_context_says_whether_a_division_came_out_even() -> None:
+    """1898 除以 94900 正好除尽得 0.02，不标记不精确。
+    100 除以 3 除不尽，标记不精确。
+    """
     even = working_context()
     uneven = working_context()
 
@@ -61,6 +69,9 @@ def test_working_context_says_whether_a_division_came_out_even() -> None:
 
 @pytest.mark.parametrize("make", [working_context, ledger_context])
 def test_every_call_gives_a_context_of_its_own(make: Callable[[], decimal.Context]) -> None:
+    """每次要算数规则都拿到新的一套。
+    一套里标了不精确，另一套不受影响。
+    """
     first = make()
     second = make()
 
@@ -75,6 +86,7 @@ def test_every_call_gives_a_context_of_its_own(make: Callable[[], decimal.Contex
 def test_impossible_operations_raise_instead_of_passing_a_marker_value_on(
     make: Callable[[], decimal.Context],
 ) -> None:
+    """1 除以 0、0 除以 0 都直接报错，不返回非数。"""
     context = make()
 
     with pytest.raises(decimal.DivisionByZero):
@@ -83,10 +95,11 @@ def test_impossible_operations_raise_instead_of_passing_a_marker_value_on(
         context.divide(Decimal("0"), Decimal("0"))
 
 
-# --- the ledger's arithmetic ------------------------------------------------
+# --- 和账本一样的算数规则 ---
 
 
 def test_ledger_context_keeps_forty_significant_digits_and_rounds_half_up() -> None:
+    """和账本一样的算数规则留 40 位有效数字，正好一半时往大舍。"""
     context = ledger_context()
 
     assert context.prec == 40
@@ -94,6 +107,9 @@ def test_ledger_context_keeps_forty_significant_digits_and_rounds_half_up() -> N
 
 
 def test_ledger_context_rounds_a_long_product_the_way_the_ledger_does() -> None:
+    """5 乘 2000000000000000000000.001000000000000001，积有 41 位。
+    舍到 40 位时末位的 5 往大舍，得 10000000000000000000000.00500000000000001。
+    """
     product = ledger_context().multiply(
         Decimal("5"), Decimal("2000000000000000000000.001000000000000001")
     )
@@ -101,7 +117,7 @@ def test_ledger_context_rounds_a_long_product_the_way_the_ledger_does() -> None:
     assert product == Decimal("10000000000000000000000.00500000000000001")
 
 
-# --- rounding ---------------------------------------------------------------
+# --- 舍入 ---
 
 
 @pytest.mark.parametrize(
@@ -118,21 +134,28 @@ def test_ledger_context_rounds_a_long_product_the_way_the_ledger_does() -> None:
     ],
 )
 def test_round_half_up_rounds_a_tie_away_from_zero(value: str, places: int, rounded: str) -> None:
+    """舍到指定的小数位，正好一半时离零更远。
+    例：0.125 舍到 2 位得 0.13，-0.125 得 -0.13。
+    """
     result = round_half_up(Decimal(value), places)
 
     assert format(result, "f") == rounded
 
 
 def test_round_half_up_keeps_every_digit_of_a_long_number() -> None:
+    """60 个 9 加小数的长数舍到 4 位，整数部分一位不丢。"""
     long_number = Decimal("9" * 60 + ".123456789")
 
     assert round_half_up(long_number, 4) == Decimal("9" * 60 + ".1235")
 
 
-# --- nothing leaks in from the caller ---------------------------------------
+# --- 不受调用方设置的影响，以及写成文字 ---
 
 
 def test_results_do_not_depend_on_the_decimal_context_of_the_caller() -> None:
+    """调用方把全局算数规则设得很苛刻（3 位、直接舍去、不精确就报错）。
+    乘法和舍入的结果仍然不受影响。
+    """
     hostile = decimal.Context(prec=3, rounding=decimal.ROUND_DOWN)
     hostile.traps[decimal.Inexact] = True
     hostile.traps[decimal.Rounded] = True
@@ -159,5 +182,8 @@ def test_results_do_not_depend_on_the_decimal_context_of_the_caller() -> None:
     ],
 )
 def test_written_writes_any_figure_within_the_working_digits_in_full(value: str, text: str) -> None:
+    """把数写成文字：写全、不用指数、末尾不留 0。
+    例：1.0860 写成 1.086，1E+2 写成 100。去零后数值不变。
+    """
     assert written(Decimal(value)) == text
     assert without_ending_zeros(Decimal(value)) == Decimal(value)

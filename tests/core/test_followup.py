@@ -1,9 +1,7 @@
-"""Tests of what to ask next about a draft.
-
-Every problem the check of a draft can name has exactly one place in the
-fixed order, and leads somewhere: a cell to ask, a coin to confirm, several
-cells to choose from, or a trade that cannot be recorded. The order the
-problems were found in makes no difference. Every trade below is invented.
+"""这个文件测草稿有毛病时，下一步该追问什么。
+每种毛病在固定的顺序里恰好有一个位置，通向一个去处。
+去处有四种：问某一格、确认一个币、几格里选一个、这笔记不了。
+它存在是为了防止追问的顺序受毛病被发现先后的影响。数字都是编的。
 """
 
 from __future__ import annotations
@@ -67,10 +65,11 @@ def check(draft: TradeDraft) -> TradeRecord | DraftProblems:
     return check_draft(draft, BUILT_IN_ASSETS, NOW)
 
 
-# --- every problem has a place, and only one --------------------------------
+# --- 每种毛病有一个位置，而且只有一个 ---
 
 
 def test_every_missing_and_every_violation_has_exactly_one_place_in_the_order() -> None:
+    """每一种缺的东西、每一种毛病，在追问顺序表里都恰好有一个位置。"""
     placed = Counter(problem for problem, _ in FOLLOW_UP_ORDER)
 
     assert set(placed) == set(EVERY_PROBLEM)
@@ -78,6 +77,9 @@ def test_every_missing_and_every_violation_has_exactly_one_place_in_the_order() 
 
 
 def test_the_order_and_its_destinations_are_as_written() -> None:
+    """追问顺序表的内容和写定的一模一样。
+    先是记不了的毛病，再依次问方向、币、数量、成交价、总数、手续费、时间、平台、备注。
+    """
     assert [(problem.name, destination.name) for problem, destination in FOLLOW_UP_ORDER] == [
         ("RAW_TEXT_EMPTY", "CANNOT_RECORD"),
         ("RAW_TEXT_TOO_LONG", "CANNOT_RECORD"),
@@ -138,7 +140,7 @@ EXPECTED: dict[Missing | Violation, FollowUp] = {
     Violation.PRICE_TOO_MANY_DIGITS: AskCell(Cell.PRICE, Violation.PRICE_TOO_MANY_DIGITS),
     Violation.TOTAL_NOT_POSITIVE: AskCell(Cell.TOTAL, Violation.TOTAL_NOT_POSITIVE),
     Violation.TOTAL_TOO_MANY_DIGITS: AskCell(Cell.TOTAL, Violation.TOTAL_TOO_MANY_DIGITS),
-    # The complete draft has no blank amount; these are tested with blanks below.
+    # 完整的草稿没有空着的数量、成交价、总数；这两项在下面用空着的草稿测。
     Missing.TWO_OF_QUANTITY_PRICE_TOTAL: AskCell(Cell.TOTAL, Missing.TWO_OF_QUANTITY_PRICE_TOTAL),
     Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL: AskCell(
         Cell.TOTAL, Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL
@@ -162,11 +164,15 @@ EXPECTED: dict[Missing | Violation, FollowUp] = {
 
 
 def test_the_expectations_below_cover_every_problem() -> None:
+    """上面的期望表覆盖了所有毛病，一个不漏。"""
     assert set(EXPECTED) == set(EVERY_PROBLEM)
 
 
 @pytest.mark.parametrize("problem", EVERY_PROBLEM, ids=lambda problem: problem.name)
 def test_each_problem_alone_leads_where_the_order_says(problem: Missing | Violation) -> None:
+    """草稿只有一种毛病时，追问就去顺序表写的那个地方。
+    例：手续费是负数，就问手续费这一格。
+    """
     draft = complete(total=None)
 
     assert next_follow_up(draft, only(problem)) == EXPECTED[problem]
@@ -184,6 +190,9 @@ def test_each_problem_alone_leads_where_the_order_says(problem: Missing | Violat
 def test_a_blank_amount_is_asked_quantity_first_then_price_then_total(
     blanks: tuple[str, ...], asked: Cell
 ) -> None:
+    """数量、成交价、总数空着不止一个时，按数量、成交价、总数的先后问。
+    例：三个都空，先问数量；只有成交价和总数空，先问成交价。
+    """
     draft = complete(**dict.fromkeys(blanks))
     problems = check(draft)
     assert isinstance(problems, DraftProblems)
@@ -194,7 +203,7 @@ def test_a_blank_amount_is_asked_quantity_first_then_price_then_total(
     assert follow_up.cell is asked
 
 
-# --- the order the problems were found in makes no difference ---------------
+# --- 毛病是以什么顺序找到的，不影响问什么 ---
 
 SEVERAL: list[Missing | Violation] = [
     Missing.FEE,
@@ -207,6 +216,7 @@ SEVERAL: list[Missing | Violation] = [
 
 
 def test_the_same_problems_in_any_order_give_the_same_question() -> None:
+    """同样的几个毛病，不管排成什么顺序，第一个问的都是买卖方向。"""
     draft = complete()
     answers = set()
     for order in itertools.permutations(SEVERAL):
@@ -220,6 +230,9 @@ def test_the_same_problems_in_any_order_give_the_same_question() -> None:
 
 
 def test_one_question_at_a_time_walks_the_order() -> None:
+    """问一件、解决一件，追问就照顺序表往下走。
+    依次是方向、确认币、三个数对不上、手续费、时间、备注。
+    """
     draft = complete()
     asked: list[FollowUp] = []
     left = list(SEVERAL)
@@ -243,11 +256,13 @@ def test_one_question_at_a_time_walks_the_order() -> None:
 
 
 def test_a_draft_without_problems_has_nothing_to_ask() -> None:
+    """草稿没有任何毛病时，没有可追问的，会报错。"""
     with pytest.raises(ValueError, match="nothing to ask"):
         next_follow_up(complete(), DraftProblems(missing=(), violations=()))
 
 
 def test_an_empty_draft_is_asked_its_side_first() -> None:
+    """只有一句「记一笔」、别的都没有的草稿，先问买卖方向。"""
     draft = TradeDraft(raw_text="记一笔")
     problems = check(draft)
     assert isinstance(problems, DraftProblems)
@@ -255,7 +270,7 @@ def test_an_empty_draft_is_asked_its_side_first() -> None:
     assert next_follow_up(draft, problems) == AskCell(Cell.SIDE, Missing.SIDE)
 
 
-# --- the total put in as the price: one right answer settles it -------------
+# --- 把总数抄进成交价：一个对的回答就能解决 ---
 
 TOTAL_AS_PRICE = complete(
     quantity=Decimal("0.02"), price=Decimal("1898"), total=Decimal("1898"), fee=Decimal("0")
@@ -263,6 +278,9 @@ TOTAL_AS_PRICE = complete(
 
 
 def test_a_total_copied_into_the_price_asks_which_amount_is_wrong() -> None:
+    """数量 0.02、成交价 1898、总数 1898，总数被抄进了成交价。
+    追问哪一个数错了，并带上这三个数。
+    """
     problems = check(TOTAL_AS_PRICE)
     assert problems == DraftProblems(missing=(), violations=(Violation.AMOUNTS_DISAGREE,))
 
@@ -278,6 +296,9 @@ def test_a_total_copied_into_the_price_asks_which_amount_is_wrong() -> None:
 
 @pytest.mark.parametrize("right_price", [Decimal("94900"), None], ids=["the price", "not said"])
 def test_one_right_answer_about_the_price_settles_it(right_price: Decimal | None) -> None:
+    """把成交价改成对的 94900，或者清空，都能解决。
+    得到数量 0.02、成交价 94900、总数 1898 的记录。
+    """
     fixed = with_value(TOTAL_AS_PRICE, Cell.PRICE, right_price)
 
     record = check(fixed)
@@ -290,11 +311,14 @@ def test_one_right_answer_about_the_price_settles_it(right_price: Decimal | None
     )
 
 
-# --- reading and replacing a cell -------------------------------------------
+# --- 读一个格子、换一个格子的值 ---
 
 
 @pytest.mark.parametrize("cell", list(Cell), ids=lambda cell: cell.name)
 def test_a_cell_can_be_read_emptied_and_filled_again(cell: Cell) -> None:
+    """每个格子都能读出值、清空、再填回去。
+    填回去后，和原来的草稿完全一样。
+    """
     draft = complete(total=Decimal("1898"), platform="OKX", note="fine")
     draft = dataclasses.replace(draft, quote="USDT")
     value = value_of(draft, cell)
@@ -307,6 +331,9 @@ def test_a_cell_can_be_read_emptied_and_filled_again(cell: Cell) -> None:
 
 
 def test_a_value_of_the_wrong_type_is_a_mistake_of_the_caller() -> None:
+    """给格子填错类型的值（成交价填成文字、方向填成文字），
+    是调用方的错，会报错。
+    """
     with pytest.raises(TypeError, match="price"):
         with_value(complete(), Cell.PRICE, "94900")
     with pytest.raises(TypeError, match="side"):
@@ -314,4 +341,5 @@ def test_a_value_of_the_wrong_type_is_a_mistake_of_the_caller() -> None:
 
 
 def test_every_destination_is_used() -> None:
+    """每一种去处，顺序表里至少用到一次。"""
     assert {destination for _, destination in FOLLOW_UP_ORDER} == set(Destination)

@@ -1,7 +1,6 @@
-"""Tests of the ledger's limits and of the yardsticks that measure against them.
-
-The expected values are written out by hand from the ledger's validation
-code, so a limit that drifts here fails a test.
+"""这个文件测账本的各个上限，和程序量文字长度、数字位数的办法。
+期望值是照账本自己的检查代码手抄的，所以上限一变，测试就会红。
+它存在是为了防止程序和账本对「超不超限」看法不同，导出的文件被账本拒收。
 """
 
 from __future__ import annotations
@@ -20,10 +19,13 @@ from ledger_hand.core.ledger_limits import (
     trim,
 )
 
-# --- the limits themselves --------------------------------------------------
+# --- 各个上限 ---
 
 
 def test_limits_match_the_ledger() -> None:
+    """程序里的各个上限和账本一致。
+    例：币符号最长 32 位，小数最多 18 位，有效数字最多 40 位，备注最长 4096。
+    """
     assert ledger_limits.QUOTE_CURRENCY == "USDT"
     assert ledger_limits.SYMBOL_MAX_LENGTH == 32
     assert ledger_limits.COIN_NAME_MAX_LENGTH == 128
@@ -38,17 +40,21 @@ def test_limits_match_the_ledger() -> None:
 
 
 def test_identifier_and_program_version_limits_match_the_ledger() -> None:
+    """编号和程序版本的长度上限都是 128，和账本一致。"""
     assert ledger_limits.ID_MAX_LENGTH == 128
     assert ledger_limits.APP_VERSION_MAX_LENGTH == 128
 
 
 def test_the_limits_of_one_file_match_the_ledger() -> None:
+    """一个文件最多 500 个币、250000 笔买卖。
+    文件最大 134217728 字节（128 MiB，约 134 MB），和账本一致。
+    """
     assert ledger_limits.MAX_COINS_PER_FILE == 500
     assert ledger_limits.MAX_TRADES_PER_FILE == 250_000
     assert ledger_limits.MAX_FILE_BYTES == 134_217_728
 
 
-# --- text length ------------------------------------------------------------
+# --- 文字长度 ---
 
 
 @pytest.mark.parametrize(
@@ -64,10 +70,13 @@ def test_the_limits_of_one_file_match_the_ledger() -> None:
     ],
 )
 def test_text_length_counts_utf16_code_units(text: str, length: int) -> None:
+    """文字长度按 UTF-16 的编码单位数，不按字符数。
+    例：一个笑脸表情算 2，「买了 0.02 BTC」算 11。
+    """
     assert text_length(text) == length
 
 
-# --- surrounding whitespace -------------------------------------------------
+# --- 首尾空白 ---
 
 
 @pytest.mark.parametrize(
@@ -83,20 +92,27 @@ def test_text_length_counts_utf16_code_units(text: str, length: int) -> None:
     ],
 )
 def test_trim_removes_what_the_ledger_calls_whitespace(text: str, trimmed: str) -> None:
+    """去掉首尾空白时，账本认哪些算空白，这里就认哪些。
+    例：全角空格、不换行空格、行分隔符都去掉，中间的空格不动。
+    """
     assert trim(text) == trimmed
 
 
 def test_trim_keeps_characters_the_ledger_does_not_call_whitespace() -> None:
-    # The ledger's trim leaves these control characters alone, so trimming them
-    # here would make this program disagree with the ledger about a text.
+    # 账本去空白时不动这两个控制字符。
+    # 这里去掉的话，同一段文字两边的看法就不同了。
+    """账本不算空白的两个控制字符，原样保留，不去掉。"""
     assert trim("\x1cOKX\x85") == "\x1cOKX\x85"
 
 
-# --- symbols ----------------------------------------------------------------
+# --- 币符号 ---
 
 
 @pytest.mark.parametrize("text", ["BTC", "ETH", "1INCH", "A", "USDC", "X" * 32])
 def test_well_formed_symbol_is_accepted(text: str) -> None:
+    """合格的币符号由大写字母和数字组成，长度 1 到 32。
+    例：BTC、1INCH。
+    """
     assert is_symbol(text)
 
 
@@ -116,14 +132,16 @@ def test_well_formed_symbol_is_accepted(text: str) -> None:
     ],
 )
 def test_malformed_symbol_is_refused(text: str) -> None:
+    """小写、带横杠、带空格或换行、中文、全角字母、33 位长，都不是币符号。"""
     assert not is_symbol(text)
 
 
 def test_the_quote_currency_is_not_a_coin_symbol() -> None:
+    """USDT 是定价用的钱，不能当币符号。"""
     assert not is_symbol("USDT")
 
 
-# --- the digits of a number -------------------------------------------------
+# --- 一个数的位数 ---
 
 
 @pytest.mark.parametrize(
@@ -145,6 +163,9 @@ def test_the_quote_currency_is_not_a_coin_symbol() -> None:
 def test_digits_are_counted_as_the_ledger_counts_them(
     value: str, significant: int, places: int
 ) -> None:
+    """有效数字和小数位的数法，和账本一样。
+    例：0.020 是 2 位有效数字、3 位小数。1E+3 是 4 位有效数字、0 位小数。
+    """
     number = Decimal(value)
 
     assert significant_digits(number) == significant
@@ -163,6 +184,9 @@ def test_digits_are_counted_as_the_ledger_counts_them(
     ],
 )
 def test_number_within_the_digit_limits_fits(value: str) -> None:
+    """有效数字不超过 40 位、小数不超过 18 位的数，算合格。
+    例：40 个 9。
+    """
     assert fits_digit_limits(Decimal(value))
 
 
@@ -177,4 +201,7 @@ def test_number_within_the_digit_limits_fits(value: str) -> None:
     ],
 )
 def test_number_beyond_the_digit_limits_does_not_fit(value: str) -> None:
+    """小数超过 18 位，或有效数字超过 40 位的数，不合格。
+    例：41 个 9，小数点后有 19 位的数。
+    """
     assert not fits_digit_limits(Decimal(value))

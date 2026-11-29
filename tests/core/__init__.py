@@ -1,1 +1,3 @@
-"""Tests of the core rules, one test module per core module."""
+"""这个文件是空的，只是让 `tests/core` 文件夹能当作一个包来导入。
+它里面放的是 core 各个模块的测试，一个模块一个测试文件。
+"""
