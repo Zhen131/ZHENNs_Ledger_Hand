@@ -46,22 +46,22 @@ class Ending(enum.Enum):
     """
 
     ANSWERED = "answered"
-    """The model wrote its answer."""
+    """模型写完了回答。"""
     STEP_LIMIT = "step_limit"
-    """The model was asked as often as one turn allows, and had still not answered."""
+    """模型问满了一轮允许的次数，还没答。"""
     TWO_MISSTEPS = "two_missteps"
-    """The model went wrong two steps in a row."""
+    """模型连续错了两步。"""
     MODEL_FAILED = "model_failed"
-    """The model could not be asked."""
+    """问不了模型。"""
     LEDGER_FAILED = "ledger_failed"
-    """The ledger could not be reached, or failed in a way the model cannot mend."""
+    """连不上账本，或出了模型修不好的错。"""
     RECORDING = "recording"
-    """The model chose to record a trade; the program takes what the user said on from there."""
+    """模型选了记账；之后由程序接着读原话。"""
     EDITING = "editing"
-    """The model chose to change or delete a trade; the program takes it on from there."""
+    """模型选了改或删一笔；之后由程序接手。"""
     ANSWERED_BY_PROGRAM = "answered_by_program"
-    """The program told the user something itself and asked the ledger nothing: a time it
-    cannot read, or an asset the ledger does not have."""
+    """程序自己答了用户，没问账本：读不懂的时间，
+    或账本里没有的资产。"""
 
 
 @dataclass(frozen=True, kw_only=True)

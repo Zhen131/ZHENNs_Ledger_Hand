@@ -67,7 +67,8 @@ class Message:
 
 
 type JsonSchema = Mapping[str, object]
-"""A JSON schema, as plain JSON values, that a reply's text has to follow."""
+"""一份 JSON 表（schema），用普通 JSON 值写成。
+回复的文字必须照着它写。"""
 
 
 class PictureKind(enum.Enum):
@@ -192,11 +193,11 @@ class FinishReason(enum.Enum):
     """
 
     STOPPED = "stopped"
-    """The model ended the reply itself."""
+    """模型自己写完了回复。"""
     LENGTH_LIMIT = "length_limit"
-    """The reply reached ``max_reply_tokens`` and was cut off; its text is incomplete."""
+    """回复到了 max_reply_tokens 上限被截断，文字不完整。"""
     NOT_REPORTED = "not_reported"
-    """The server gave no reason, or one this program does not know."""
+    """服务器没说原因，或说的原因这个程序不认识。"""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -238,20 +239,20 @@ class ModelErrorKind(enum.Enum):
     """
 
     UNREACHABLE = "unreachable"
-    """Nothing answered at the address: the server is not running, refused the
-    connection, or the address cannot be resolved."""
+    """地址上没有东西回话：服务没开、拒绝连接，
+    或者地址解析不了。"""
     TIMED_OUT = "timed_out"
-    """No complete reply within the time allowed."""
+    """在允许的时间内没收到完整的回复。"""
     MODEL_NOT_FOUND = "model_not_found"
-    """The server answered that it does not have the model asked for."""
+    """服务器回话说，它没有要的那个模型。"""
     RATE_LIMITED = "rate_limited"
-    """The server refused because it was called too often."""
+    """服务器因为被调得太勤而拒绝。"""
     SERVER_ERROR = "server_error"
-    """The server reported an internal error, or failed in a way that fits no
-    other kind; then the error carries the raw status and the start of the reply."""
+    """服务器说它内部出错，或失败的样子不属于别的种类。
+    这时错误里带着原始状态码和回复的开头。"""
     MALFORMED_REPLY = "malformed_reply"
-    """An answer came back but not in the agreed shape: not JSON, a field
-    missing, empty text, too long, or not valid text."""
+    """回话来了但不是约好的格式：不是 JSON、缺字段、
+    文字为空、太长，或不是合法文字。"""
 
 
 class ModelError(Exception):
@@ -383,7 +384,7 @@ class ToolResult:
 
 
 type ChatItem = Message | ToolCallTurn | ToolResult
-"""One item of a conversation that may use tools."""
+"""一次可能用到工具的对话里的一项。"""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -473,29 +474,31 @@ class StorageErrorKind(enum.Enum):
     """
 
     NEWER_VERSION = "newer_version"
-    """The book was written by a newer version of this program. Nothing is written to
-    it, unless SQLite first rolled back a write to it that had been cut off part
-    way; the message then says so."""
+    """小账是这个程序更新的版本写的。
+    往里面不写任何东西，除非 SQLite 先撤销了
+    一次写到一半断掉的写入，这时信息里会说明。"""
     NOT_A_DATABASE = "not_a_database"
-    """The file is not a database at all. Nothing is written to it, unless SQLite
-    first rolled back a write to it that had been cut off part way; the message
-    then says so."""
+    """这个文件根本不是数据库。
+    往里面不写任何东西，除非 SQLite 先撤销了
+    一次写到一半断掉的写入，这时信息里会说明。"""
     NOT_THIS_PROGRAMS = "not_this_programs"
-    """The file is a database, but not this program's book, or its tables are not
-    the ones its version has. Nothing is written to it, unless SQLite first rolled
-    back a write to it that had been cut off part way; the message then says so."""
+    """是数据库，但不是这个程序的小账，
+    或表和这个版本该有的不一样。
+    往里面不写任何东西，除非 SQLite 先撤销了
+    一次写到一半断掉的写入，这时信息里会说明。"""
     DAMAGED = "damaged"
-    """The book is damaged: cut short, or holding what cannot be read back."""
+    """小账坏了：被截短，或里面有读不回来的东西。"""
     LOCKED = "locked"
-    """Someone else is using the book and it stayed busy for longer than the wait allowed."""
+    """别人正在用小账，忙的时间超过了允许等的时间。"""
     INACCESSIBLE = "inaccessible"
-    """The book or its folder cannot be made, read or written: no permission, a
-    folder that is read-only or not a folder, a full disk, or an input or output error."""
+    """小账或它的文件夹建不了、读不了或写不了：
+    没权限、文件夹只读或不是文件夹、磁盘满了，
+    或读写出错。"""
     CONFLICT = "conflict"
-    """What was asked does not fit what the book holds: an identifier already
-    saved, or a trade to mark that is not there or was exported already."""
+    """要做的事和小账里已有的对不上：标识符已经存过，
+    或要标记的买卖不在，或已导出过。"""
     UNEXPECTED = "unexpected"
-    """A failure that fits no other kind; the message says what the store reported."""
+    """不属于别的种类的失败，信息里说明存储方报了什么。"""
 
 
 class StorageError(Exception):
@@ -565,22 +568,22 @@ class LedgerErrorKind(enum.Enum):
     """
 
     UNREACHABLE = "unreachable"
-    """The ledger could not be reached: no page connected, no ledger open, or the page
-    gone before it answered."""
+    """连不上账本：没有页面连着、没有打开账本，
+    或页面在回话前就没了。"""
     UNKNOWN_ASSET = "unknown_asset"
-    """The ledger does not know an asset it was asked about."""
+    """账本不认得被问到的资产。"""
     ASSET_IS_CURRENCY = "asset_is_currency"
-    """Trades were asked for by a money (cash), which the ledger does not list trades by."""
+    """按钱（现金）问买卖，账本不按钱列买卖。"""
     NOT_FOUND = "not_found"
-    """The trade or the proposal asked about is not in the ledger."""
+    """被问到的买卖或提议不在账本里。"""
     TIMED_OUT = "timed_out"
-    """The ledger did not answer in time. A proposal may still have reached it: it is
-    never sent again, and the person is asked to look at the ledger's pending list."""
+    """账本没有及时回话。提议可能已经到了账本，
+    所以不会再发第二次，并请用户去看账本的待确认清单。"""
     RESULT_UNKNOWN = "result_unknown"
-    """The ledger no longer knows the proposal asked about (its page was reloaded, which
-    forgets every proposal). This says nothing of whether it was saved."""
+    """账本已经不认得被问到的提议（页面重新加载
+    会忘掉所有提议）。这不能说明它有没有被保存。"""
     OTHER = "other"
-    """A failure that fits no other kind; the message says what the ledger reported."""
+    """不属于别的种类的失败，信息里说明账本报了什么。"""
 
 
 class LedgerError(Exception):

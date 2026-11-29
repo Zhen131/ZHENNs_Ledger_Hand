@@ -35,47 +35,34 @@ from ledger_hand.ports import LedgerError
 class RecordEnding(enum.Enum):
     """这个枚举说的是：记用户这句话的这一次，是怎么收场的。"""
 
-    # 某笔买卖有个追问，在等用户回答。
     ASKING = "asking"
-    """A question about a trade waits for the user's answer."""
-    # 送出的买卖都在账本里等确认，每笔各是一份提议。
+    """某笔买卖有个追问，在等用户回答。"""
     SENT = "sent"
-    """Every trade sent waits in the ledger to be confirmed, each as a proposal of its own."""
-    # 送出的一部分买卖在账本里等确认；账本拒绝了其余的，每笔都有原因。
+    """送出的买卖都在账本里等确认，每笔各是一份提议。"""
     PARTLY_SENT = "partly_sent"
-    """Some trades sent wait in the ledger to be confirmed; the ledger turned the others
-    down, each with its reason."""
-    # 账本的检查把每笔买卖都拒绝了：账本里什么都没在等。
+    """送出的一部分买卖在账本里等确认；账本拒绝了其余的，
+    每笔都有原因。"""
     LEDGER_REFUSED = "ledger_refused"
-    """The ledger's check turned every trade down: nothing waits there."""
-    # 账本没及时回答：买卖可能已经在那里等了。不会重送；请用户去看账本的待确认清单。
+    """账本的检查把每笔买卖都拒绝了：账本里什么都没在等。"""
     MAYBE_SENT = "maybe_sent"
-    """The ledger did not answer in time: the trades may be waiting there. They are not
-    sent again; the user is asked to look at the ledger's pending list."""
-    # 每笔买卖都没送，每笔有各自的原因。
+    """账本没及时回答：买卖可能已经在那里等了。不会重送；
+    请用户去看账本的待确认清单。"""
     NOTHING_TO_SEND = "nothing_to_send"
-    """Every trade was left out; each has its reason."""
-    # 账本没有任何一种钱能给买卖定成交价，所以什么都记不了。
+    """每笔买卖都没送，每笔有各自的原因。"""
     NO_PRICING_MONEY = "no_pricing_money"
-    """The ledger prices trades in no money at all, so nothing can be recorded."""
-    # 用户放弃了正在记的买卖。
+    """账本没有任何一种钱能给买卖定成交价，所以什么都记不了。"""
     CANCELLED = "cancelled"
-    """The user dropped what was being recorded."""
-    # 原话说的只是账本不记的东西，比如挂着的单。
+    """用户放弃了正在记的买卖。"""
     STOPPED = "stopped"
-    """What was said reports only things the ledger does not record, such as an open order."""
-    # 原话里没找到买卖。
+    """原话说的只是账本不记的东西，比如挂着的单。"""
     NO_TRADE = "no_trade"
-    """No trade was found in what was said."""
-    # 原话没送给模型：空的、太长，或者不是合法文字。
+    """原话里没找到买卖。"""
     REFUSED = "refused"
-    """What was said was not sent to the model: empty, too long or not valid text."""
-    # 模型在判断或提取时失败了，或者它的回答读不懂。
+    """原话没送给模型：空的、太长，或不是合法文字。"""
     MODEL_FAILED = "model_failed"
-    """The model failed, or its replies could not be read, while judging or extracting."""
-    # 账本问不了。
+    """模型在判断或提取时失败了，或它的回答读不懂。"""
     LEDGER_FAILED = "ledger_failed"
-    """The ledger could not be asked."""
+    """账本问不了。"""
 
 
 STAGE_ENDINGS: Mapping[Stage, RecordEnding] = MappingProxyType(
@@ -95,41 +82,32 @@ SETTLED_STAGES = frozenset({Stage.REVIEWING, Stage.DONE})
 class LeftOut(enum.Enum):
     """这个枚举说的是：原话里的一笔买卖为什么没送给账本。"""
 
-    # 用户说不要这一笔。
     SKIPPED = "skipped"
-    """The user said to leave it out."""
-    # 流程发现这一笔记不了，并说出原因。
+    """用户说不要这一笔。"""
     CANNOT_RECORD = "cannot_record"
-    """The flow found it cannot be recorded, and says why."""
-    # 只说了哪一天，没说几点。现在没有路走到这里，这样的买卖只带日子送出。
-    # 留着它，是为了这个词和旧记录还在。
+    """流程发现这一笔记不了，并说出了原因。"""
     DAY_ONLY = "day_only"
-    """Only its day was said, not the time of day. No path leads here now: such a trade is
-    sent with its day alone. Kept so that the words for it, and older records, stay."""
-    # 它提到的资产，或它手续费的资产，不在账本里。
+    """只说了哪一天，没说几点。现在没有路走到这里，
+    这样的买卖只带日子送出。留着它，是为了
+    说它的那句话和旧记录还能用。"""
     NOT_IN_LEDGER = "not_in_ledger"
-    """An asset it names, or its fee's, is not in the ledger."""
-    # 它买卖的东西本身就是账本里的钱：这是一笔兑换，助手不管。
+    """它提到的资产，或它手续费的资产，不在账本里。"""
     MONEY_TRADED = "money_traded"
-    """What it trades is itself money of the ledger: an exchange, which the assistant leaves."""
-    # 它定成交价用的钱，是账本不用来给买卖定成交价的那种。
+    """它买卖的东西本身就是账本里的钱：这是一笔兑换，
+    助手不管。"""
     QUOTE_CANNOT_PRICE = "quote_cannot_price"
-    """The money it is priced in is one the ledger prices no trade in."""
-    # 它定成交价用的钱（「欧元」）根本不在账本里。
+    """它定成交价用的钱，是账本不用来给买卖定成交价的那种。"""
     MONEY_NOT_IN_LEDGER = "money_not_in_ledger"
-    """The money it is priced in ("欧元") is not in the ledger at all."""
-    # 它的手续费用的钱，根本不在账本里。
+    """它定成交价用的钱（「欧元」）根本不在账本里。"""
     FEE_MONEY_NOT_IN_LEDGER = "fee_money_not_in_ledger"
-    """The money its fee was taken in is not in the ledger at all."""
-    # 它的数量用了别的单位，不是买卖的那个资产（比如 ETH 写成「25U」）。
+    """它的手续费用的钱，根本不在账本里。"""
     QUANTITY_IN_OTHER_UNIT = "quantity_in_other_unit"
-    """Its quantity was said in a unit that is not the asset traded ("25U" of ETH)."""
-    # 账本里有不止一个资产用它说的代码，一个都不挑。
+    """它的数量用了别的单位，不是买卖的那个资产
+    （比如 ETH 写成「25U」）。"""
     SAME_CODE = "same_code"
-    """The ledger has more than one asset with the code it names; none is picked."""
-    # 程序的公司名字表，把说的名字对到账本里没有的代码。
+    """账本里有不止一个资产用它说的代码，一个都不挑。"""
     NAME_NOT_IN_LEDGER = "name_not_in_ledger"
-    """The program's table of company names gives the name said codes the ledger lacks."""
+    """程序的公司名字表，把说的名字对到账本里没有的代码。"""
 
 
 @dataclass(frozen=True, kw_only=True)

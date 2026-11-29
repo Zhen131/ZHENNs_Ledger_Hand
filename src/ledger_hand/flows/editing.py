@@ -63,42 +63,31 @@ class EditKind(enum.Enum):
 class EditEnding(enum.Enum):
     """这个枚举说的是：改一笔或删一笔这一次怎么收场。"""
 
-    # 账本里有一份提议在等确认。
     SENT = "sent"
-    """A proposal waits in the ledger to be confirmed."""
-    # 不止一笔买卖对得上；程序问了是哪一笔，在等回答。
+    """账本里有一份提议在等确认。"""
     PICKING = "picking"
-    """More than one trade matches; the program asked which, and waits."""
-    # 新的金额让数量、成交价、成交金额三者对不上；程序问了哪个跟着变，在等回答。
+    """不止一笔买卖对得上；程序问了是哪一笔，在等回答。"""
     CHOOSING = "choosing"
-    """A new amount leaves the three out of step; the program asked which follows, and waits."""
-    # 没有买卖对得上要找的东西。
+    """新的金额让数量、成交价、成交金额三者对不上；
+    程序问了哪个跟着变，在等回答。"""
     NOT_FOUND = "not_found"
-    """No trade matches what was looked for."""
-    # 没说是哪一笔；程序请用户说。
+    """没有买卖对得上要找的东西。"""
     NO_CONDITIONS = "no_conditions"
-    """Nothing said which trade; the program asked the user to say it."""
-    # 对得上的买卖比能列出的多；程序请用户多说一点。
+    """没说是哪一笔；程序请用户说。"""
     TOO_MANY = "too_many"
-    """More trades match than are listed; the program asked the user to say more."""
-    # 什么都没提议，程序说了为什么。可能是话读不懂、账本没有这个资产，
-    # 或新值没采用、本来就是这个值，或这笔已经没了。
+    """对得上的买卖比能列出的多；程序请用户多说一点。"""
     TOLD = "told"
-    """Nothing was proposed, and the program said why: words it cannot read, an asset the
-    ledger lacks, a value not taken or already there, a trade gone."""
-    # 账本的检查把提议拒绝了；账本里什么都没在等。
+    """什么都没提议，程序说了为什么：话读不懂、账本没有
+    这个资产、新值没采用或本来就是这个值、这笔已经没了。"""
     LEDGER_REFUSED = "ledger_refused"
-    """The ledger's check turned the proposal down; nothing waits there."""
-    # 用户放弃了。
+    """账本的检查把提议拒绝了；账本里什么都没在等。"""
     CANCELLED = "cancelled"
-    """The user dropped it."""
-    # 账本问不了。
+    """用户放弃了。"""
     LEDGER_FAILED = "ledger_failed"
-    """The ledger could not be asked."""
-    # 账本没及时回答这份提议：它可能已经到了。不会重送；请用户去看账本的待确认清单。
+    """账本问不了。"""
     MAYBE_SENT = "maybe_sent"
-    """The ledger did not answer the proposal in time: it may have reached it. It is not
-    sent again; the user is asked to look at the ledger's pending list."""
+    """账本没及时回答这份提议：它可能已经到了。不会重送；
+    请用户去看账本的待确认清单。"""
 
 
 @dataclass(frozen=True, kw_only=True)

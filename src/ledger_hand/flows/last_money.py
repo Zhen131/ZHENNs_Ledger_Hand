@@ -51,7 +51,7 @@ class LastMoney:
 
 
 type LastMoneyLookup = Callable[[str], LastMoney]
-"""Given an asset's code, the money of its last trade in the ledger."""
+"""给一个资产的代码，答出账本里这个资产最后一笔买卖用的钱。"""
 
 
 def last_money_of(ledger: LedgerPort, now: datetime) -> LastMoneyLookup:

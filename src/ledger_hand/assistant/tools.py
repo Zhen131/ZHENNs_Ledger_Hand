@@ -37,9 +37,9 @@ class ArgumentKind(enum.Enum):
     """模型填参数的仅有两种办法。"""
 
     CHOICE = "choice"
-    """One of a fixed list of words."""
+    """从一张固定的词表里选一个。"""
     COPIED = "copied"
-    """A piece of what the user said, copied word for word."""
+    """照抄用户原话里的一段，一字不改。"""
 
 
 class Need(enum.Enum):

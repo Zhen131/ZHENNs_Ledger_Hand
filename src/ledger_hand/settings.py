@@ -62,11 +62,11 @@ class Plug(enum.StrEnum):
     """
 
     LOCAL = "local"
-    """Ollama's own chat endpoint, on this machine by default."""
+    """Ollama 自己的聊天接口，默认在这台机器上。"""
     CLOUD = "cloud"
-    """The OpenAI-style chat endpoint most cloud services offer, at an address you set."""
+    """大多数云服务都有的 OpenAI 式聊天接口，地址由你设。"""
     DEEPSEEK = "deepseek"
-    """DeepSeek's own service: the same kind of endpoint, its address and key fixed."""
+    """DeepSeek 自己的服务：同一种接口，地址和密钥是固定的。"""
 
 
 class ReplyFormat(enum.StrEnum):
@@ -78,11 +78,11 @@ class ReplyFormat(enum.StrEnum):
     """
 
     JSON_SCHEMA = "json_schema"
-    """The table itself, which the service holds the model to."""
+    """整张表，服务会要求模型照着写。"""
     JSON_OBJECT = "json_object"
-    """Only "some JSON object"; the program checks the reply against the table."""
+    """只要「某个 JSON 对象」，程序自己拿回复去对表。"""
     NOT_SENT = "not_sent"
-    """Nothing; the prompt alone asks for the table, and the program checks the reply."""
+    """什么也不发，只靠提示词要表，程序自己对回复。"""
 
 
 class Thinking(enum.StrEnum):
@@ -93,11 +93,11 @@ class Thinking(enum.StrEnum):
     """
 
     ON = "on"
-    """Sends ``think`` as true."""
+    """把 think 发成 true。"""
     OFF = "off"
-    """Sends ``think`` as false."""
+    """把 think 发成 false。"""
     MODEL = "model"
-    """Sends nothing, so the model does as its own default says."""
+    """什么也不发，模型按它自己的默认来。"""
 
 
 # 各个默认值。每个为什么这样定，只写在下面的 ABOUT 里。
