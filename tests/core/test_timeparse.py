@@ -407,7 +407,7 @@ HALVES_OF_THE_DAY = [
 @pytest.mark.parametrize(("text", "expected"), HALVES_OF_THE_DAY)
 def test_halves_of_the_day(text: str, expected: str) -> None:
     """说了上午下午等的钟点，放进那一段：「下午 3 点」读成 15:00，「昨天晚上 9 点」读成昨天 21:00。
-    说不通的（「下午 12 点」「晚上 1 点」）返回「有歧义」。
+    说不准的（「下午 12 点」「晚上 1 点」）返回「有歧义」。
     比现在晚的（「晚8点」）返回「在将来」。
     """
     assert outcome(text) == expected
@@ -1018,7 +1018,7 @@ def test_a_time_whose_offset_has_seconds_cannot_be_written_and_is_not_read() -> 
     """1890 年的上海偏移带秒，写不成账本认的格式。
     所以带钟点的说法（「1890年1月1日上午9点」）返回「不认得」，只说日子的读成 1890-01-01。
     """
-    # 1901 年以前，上海用当地平太阳时，比 UTC 快 8 小时多几秒。
+    # 1901 年以前，上海用当地平太阳时，比 UTC 快 8 小时 5 分 43 秒。
     assert outcome("1890年1月1日上午9点") == "UNKNOWN_WORDING"
     assert outcome("1890年1月1日") == "1890-01-01 day"
 

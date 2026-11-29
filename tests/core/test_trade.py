@@ -185,7 +185,7 @@ def test_unknown_time_zone_name_is_refused(name: str) -> None:
 def test_zone_database_files_that_are_no_zone_are_refused(name: str) -> None:
     """`Factory`、`posixrules` 不是时区，精度是天和精度是分钟都报 `ValueError`，
     说它不是时区名字。"""
-    # Python 的时区数据库两个都读得到，账本运行时两个都不认。
+    # Python 的时区数据库两个都读得到，但它们不是时区。
     for value, precision in (
         (date(2026, 10, 3), TimePrecision.DAY),
         (datetime(2026, 10, 3, 9, 40, tzinfo=timezone.utc), TimePrecision.MINUTE),

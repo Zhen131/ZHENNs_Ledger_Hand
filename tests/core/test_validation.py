@@ -508,7 +508,7 @@ def test_amounts_the_ledger_s_own_arithmetic_would_refuse_are_refused() -> None:
 
 def test_arithmetic_does_not_depend_on_the_decimal_context_of_the_caller() -> None:
     """检查里的算术不受调用方当时的十进制算术环境影响。
-    环境故意设得很粗，三种算法的结果仍对：乘积 1.2621551568625362，三个数都说了时不标算出来的，
+    环境故意设得很粗，三种情况的结果仍对：乘积 1.2621551568625362，三个数都说了时不标算出来的，
     商 33.33333333。
     """
     # 精度这么粗、一舍入就报错的算术环境。
@@ -818,7 +818,7 @@ def test_no_quote_word_or_a_word_for_usdt_passes(quote: str | None) -> None:
 
 @pytest.mark.parametrize("quote", ["BTC", "ETH", "USDC", "CNY", "EUR", "元", "块", "人民币"])
 def test_any_other_quote_word_is_not_supported(quote: str) -> None:
-    """计价的钱是 USDT 以外的（`BTC`、`USDC`、`CNY`、`EUR`、元、块、人民币），
+    """计价的钱是 USDT 以外的（`BTC`、`ETH`、`USDC`、`CNY`、`EUR`、元、块、人民币），
     违规「不支持这种计价」。"""
     problems = problems_of(check(complete(quote=quote)))
 
