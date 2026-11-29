@@ -1,10 +1,8 @@
-"""Tests of the real ledger's plug with a trade paid in another money, against written answers.
-
-No running ledger was asked: each answer is a sample written from the
-ledger's ``assistant-link/README.md`` and its own tests, and says so
-(``_source``); the test names say "documented" for that reason. Every
-figure is invented: two shares of KO, priced in US dollars, bought for 128
-euros at a rate of 1.0859375.
+"""这个文件测「真账本的插头处理一笔用另一种钱付的买卖」，对着写出来的答复测。
+没有问过运行着的账本。每条答复都是照账本的说明文档和它自己的测试写的样本，`_source` 里写明了。
+所以测试名里都有 documented。
+它存在是为了防用欧元付的买卖，没带汇率就发出去，或者带的汇率发丢了。
+数字都是编的：2 股 KO 标价用美元，用 128 欧元买，汇率 1.0859375。
 """
 
 from __future__ import annotations
@@ -32,6 +30,9 @@ NAMES = (
 
 
 def paid_in_euros(rate: Decimal | None) -> TradeFacts:
+    """这个函数造一笔 2026-11-24 15:30 的买入：2 股 KO，成交价 64 欧元，成交金额 128 欧元。
+    手续费 0.19 欧元，汇率是 `rate`。
+    """
     return TradeFacts(
         occurred=datetime(2026, 11, 24, 15, 30, tzinfo=_BUDAPEST),
         side=Side.BUY,
@@ -52,12 +53,14 @@ def paid_in_euros(rate: Decimal | None) -> TradeFacts:
 
 
 def test_documented_euro_samples_say_they_were_written_not_captured() -> None:
+    """五份欧元样本的 `_source` 里，都写着 not captured。"""
     for name in NAMES:
         kept = json.loads((SAMPLES / f"{name}.json").read_text(encoding="utf-8"))
         assert "not captured" in kept["_source"], name
 
 
 def test_documented_euro_asset_list_names_the_money_ko_is_priced_in() -> None:
+    """样本里的资产清单：KO 标价用美元（USD）；欧元（EUR）自己没有标价用的钱。"""
     ledger, _ = plug(EURO_ASSETS)
 
     assets = {asset.code: asset for asset in ledger.list_assets()}
@@ -67,6 +70,10 @@ def test_documented_euro_asset_list_names_the_money_ko_is_priced_in() -> None:
 
 
 def test_documented_trade_paid_in_euros_goes_with_its_rate_and_is_taken() -> None:
+    """用欧元付、带汇率 1.0859375：发给账本，账本收下，提议编号是 `proposal-eur-1`。
+    发出去的买卖里，标价币是 `asset-eur`，汇率 "1.0859375"。
+    成交价 "64"，成交金额 "128"，手续费 "0.19"。
+    """
     answer = ("propose_trade_add", sample("propose-add-euro-rate-documented"))
     ledger, link = plug(EURO_ASSETS, answer)
 
@@ -80,6 +87,9 @@ def test_documented_trade_paid_in_euros_goes_with_its_rate_and_is_taken() -> Non
 
 
 def test_documented_trade_paid_in_euros_with_no_rate_is_not_sent_by_the_plug() -> None:
+    """用欧元付、没有汇率：插头自己不发，得失败检查 `HAND_NEEDS_COST_RATE`。
+    只调了 `list_assets`。
+    """
     ledger, link = plug(EURO_ASSETS)
 
     result = ledger.propose_add((paid_in_euros(None),), SAID)
@@ -90,6 +100,9 @@ def test_documented_trade_paid_in_euros_with_no_rate_is_not_sent_by_the_plug() -
 
 
 def test_documented_ledger_naming_no_own_money_turns_down_a_trade_with_no_rate() -> None:
+    """账本的资产里没有哪个标明自己的钱（旧样本）：插头照发，汇率是空。
+    账本拒绝，得失败检查 `CURRENCY_MISMATCH`。
+    """
     older = ("list_assets", sample("list-assets-euro-older-documented"))
     answer = ("propose_trade_add", sample("propose-add-euro-no-rate-documented"))
     ledger, link = plug(older, answer)
@@ -103,6 +116,7 @@ def test_documented_ledger_naming_no_own_money_turns_down_a_trade_with_no_rate()
 
 
 def test_documented_trade_listed_with_its_rate_comes_back_with_it() -> None:
+    """账本列出的 KO 那笔用 EUR 付，带着汇率：读回来标价币是 EUR，汇率是 1.0859。"""
     answer = ("list_trades", sample("list-trades-euro-rate-documented"))
     ledger, _ = plug(EURO_ASSETS, answer)
 

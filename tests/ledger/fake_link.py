@@ -1,40 +1,8 @@
-"""A stand-in for the ledger's assistant link and for Node.js, run as a script by the tests.
-
-Started as ``node --version`` it says a version (``FAKE_NODE_VERSION``, or
-v25.9.0). Started as ``node --import tsx assistant-link/main.ts --port=N
---page-port=M`` it speaks JSON-RPC 2.0, one object per line, the way the
-link does, and follows the script ``FAKE_LINK_SCENARIO`` names:
-
-- ``normal``: says it listens, shakes hands, says a page connected, lists
-  the eight tools and answers ``list_assets`` with a result,
-  ``get_positions`` with the ledger's error, ``drop_page`` by saying the
-  page disconnected, ``echo`` with its own arguments, and any other name
-  with JSON-RPC's "invalid params";
-  a notification goes before every answer, as one the client must skip.
-- ``port_in_use``: says the port is taken, with the token in the line, and
-  leaves with status 2, as the link does.
-- ``bad_option``: says something else is wrong and leaves with status 2.
-- ``missing_module``: says, as Node.js does, that a package is not
-  installed, and leaves with status 1.
-- ``refuse_handshake``: refuses the handshake with "invalid params".
-- ``silent``: never answers a tool call.
-- ``die``: leaves in the middle of a tool call.
-- ``garbage``: answers a tool call with a line that is not JSON.
-- ``never_listens``: never says it listens.
-- ``no_structured``: answers a tool call without ``structuredContent``.
-- ``wrong_port``: says it listens on another port.
-- ``silent_hello``: says it listens, then never answers the handshake.
-- ``linger``: says the port is taken, closes its output, and stays a while
-  before it leaves (a link slow to go).
-- ``late_rates``: as ``normal``, but answers ``list_exchange_rates`` only
-  after ``FAKE_LINK_LATE`` seconds (one by default), with a list of no
-  rates, so that a caller that gave up waiting gets that answer late.
-- ``samples``: answers every tool call with the next answer of the file
-  ``FAKE_LINK_SAMPLES`` names (a JSON list of the ledger's answers, as the
-  samples in ``samples/`` keep them: ``kind`` and ``content``).
-
-It leaves with status 0 when its standard input closes. It writes no file.
-Invented data only.
+"""这个文件是假的账本助手连接，也是假的 Node.js，测试把它当脚本跑起来。
+当成 `node --version` 跑，它只说一个版本号，来自 `FAKE_NODE_VERSION`，默认 v25.9.0。
+当成 `node --import tsx assistant-link/main.ts --port=N --page-port=M` 跑，
+它像真连接一样，每行一个 JSON-RPC 2.0 对象地说话，演哪个剧本由 `FAKE_LINK_SCENARIO` 定。
+各个剧本写在下面的注释里。它的标准输入一关就以 0 退出，不写任何文件，数据都是编的。
 """
 
 from __future__ import annotations
@@ -69,16 +37,22 @@ NOT_CONNECTED = {
 
 
 def say(message: dict[str, object]) -> None:
+    """这个函数往标准输出写一行 JSON，并立刻送出去。"""
     sys.stdout.write(json.dumps(message) + "\n")
     sys.stdout.flush()
 
 
 def note(line: str) -> None:
+    """这个函数往标准错误写一行字，并立刻送出去；真连接的提示都走这里。"""
     sys.stderr.write(line + "\n")
     sys.stderr.flush()
 
 
 def tool_answer(name: str) -> dict[str, object]:
+    """这个函数造 `name` 这个工具的答复。
+    `list_assets` 答空的资产清单；`drop_page` 先说页面断开了，再答空清单。
+    其余的答「账本页面没连上」的错。
+    """
     if name == "list_assets":
         body: dict[str, object] = {"kind": "asset-list", "assets": []}
         return {"content": [{"type": "text", "text": json.dumps(body)}], "structuredContent": body}
@@ -90,7 +64,9 @@ def tool_answer(name: str) -> dict[str, object]:
 
 
 def from_samples(asked: object) -> None:
-    """The next of the ledger's answers kept in the file the scenario names."""
+    """这个函数从 `FAKE_LINK_SAMPLES` 指的文件里，取下一条账本的答复，
+    原样答给这一次调用。
+    """
     path = os.environ["FAKE_LINK_SAMPLES"]
     with open(path, encoding="utf-8") as file:
         answers = json.load(file)
@@ -106,7 +82,31 @@ def from_samples(asked: object) -> None:
     say({"jsonrpc": "2.0", "id": asked, "result": result})
 
 
+# 剧本一：连得上，能正常说话的几种。
+# normal：先说在听，握手，说页面连上了，再列出八个工具。
+#   `list_assets` 答一个结果，`get_positions` 答账本的错，
+#   `drop_page` 答页面断开了，`echo` 把收到的参数原样答回，别的名字答「参数不对」。
+#   除 `echo` 外，每次答之前先发一条通知，让客户端学会跳过它。
+# late_rates：和 normal 一样，只有 `list_exchange_rates` 要等 `FAKE_LINK_LATE` 秒才答，
+#   默认等 1 秒，答的是空汇率清单。这样放弃等待的一方，会在后面收到这条迟到的答复。
+# samples：每次工具调用，都取 `FAKE_LINK_SAMPLES` 指的文件里的下一条答复。
+#   文件是一个 JSON 列表，每项有 kind 和 content，和 `samples/` 里存的账本答复一样。
+# silent：从不答工具调用。die：工具调用到一半就退出。garbage：答一行不是 JSON 的东西。
+# no_structured：答的结果里没有 `structuredContent`。
+
+
+# 剧本二：启动就出事或握手出事的几种。
+# port_in_use：说端口被占了，那一行里带着令牌，然后以 2 退出，和真连接一样。
+# bad_option：说别的参数不对，以 2 退出。
+# missing_module：像 Node.js 那样说某个包没装，以 1 退出。
+# refuse_handshake：用「参数不对」拒绝握手。
+# never_listens：从不说在听。wrong_port：说在听的是另一个端口，不是被要求的那个。
+# silent_hello：说了在听，但从不答握手。
+# linger：说端口被占了，关掉输出，再等一会儿才退出，用来扮退得慢的连接。
 def answer_call(scenario: str, asked: object, name: str) -> None:
+    """这个函数按剧本答一次工具调用：`samples` 放样本里的答复，`silent` 不答，`die` 退出。
+    `garbage` 答一行坏数据；其余的先发一条通知，再答。
+    """
     if scenario == "samples":
         from_samples(asked)
         return
@@ -129,6 +129,7 @@ def answer_call(scenario: str, asked: object, name: str) -> None:
 
 
 def answer(scenario: str, message: dict[str, object]) -> None:
+    """这个函数按剧本答一条收到的消息：握手、列工具、调用工具各有各的答法。"""
     method, asked = message.get("method"), message.get("id")
     if method == "initialize":
         if scenario == "silent_hello":
@@ -157,6 +158,9 @@ def answer(scenario: str, message: dict[str, object]) -> None:
 
 
 def main() -> None:
+    """这个函数是脚本的入口。
+    先看是不是被当成 `--version` 跑，再按剧本开场，然后一行一行读消息来答。
+    """
     if sys.argv[1:] == ["--version"]:
         print(os.environ.get("FAKE_NODE_VERSION", "v25.9.0"))
         return

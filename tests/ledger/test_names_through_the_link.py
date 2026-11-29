@@ -1,10 +1,8 @@
-"""A name matched by the program's table reaches the ledger page's link with its mark and reason.
-
-The real plug (``LinkLedger``) is driven by a stand-in link that answers
-the list of assets and the positions from the captured samples, says
-``propose_trade_add`` takes cards, and turns the proposal down; what was
-asked of it is kept. A scripted model stands in for the model. Every
-sentence and figure is invented.
+"""这个文件测「程序的对照表认出的名字，怎么经真插头发给账本页面的连接」。
+真插头 `LinkLedger` 由一个假连接带着跑。
+假连接按抓来的样本答资产清单和持仓，说 `propose_trade_add` 收牌，并拒绝提议。
+问过它什么都记下来。模型用脚本演。句子和数字都是编的。
+它存在是为了防对照表认出的资产名，发给账本时丢了「推断」标记或理由。
 """
 
 from __future__ import annotations
@@ -23,17 +21,19 @@ from tests.ledger.test_link_ledger import MODEL, TODAY, sample, written_from_the
 
 
 class CardLink:
-    """Answers the assets and the positions, takes cards, and turns any proposal down."""
+    """这个类是假连接：答资产清单和持仓，收牌，别的提议一律拒绝，并记下问过它的每一次。"""
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, dict[str, Any]]] = []
 
     def tools(self) -> list[dict[str, Any]]:
+        """这个方法列出工具：`propose_trade_add` 收 `trades` 和 `allowUnfinished`。"""
         properties = {"trades": {"type": "array"}, "allowUnfinished": {"type": "boolean"}}
         schema = {"type": "object", "properties": properties}
         return [{"name": "propose_trade_add", "inputSchema": schema}]
 
     def call(self, name: str, arguments: Mapping[str, Any]) -> ToolAnswer:
+        """这个方法记下这次调用；列资产和查持仓答抓来的样本，别的调用答「页面忙」的错。"""
         self.asked.append((name, dict(arguments)))
         if name == "list_assets":
             return sample("list-assets")
@@ -43,6 +43,10 @@ class CardLink:
 
 
 def test_a_name_of_the_table_goes_to_the_link_with_the_asset_marked_and_why() -> None:
+    """用户说「英伟达的股票」，对照表认出它是 NVDA：不用向模型追问。
+    发给账本的 `propose_trade_add` 里有一张牌，牌的资产（`assetId`）这一格带着标记。
+    标记种类是 `inferred`，理由是一句英文，意思是按程序的常见公司名表，把「英伟达的股票」认作 NVDA。
+    """
     link = CardLink()
     ledger = LinkLedger(link, model_name=MODEL, today=lambda: TODAY)
     words = said_as("英伟达的股票")

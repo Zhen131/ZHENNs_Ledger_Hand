@@ -1,1 +1,1 @@
-"""Tests of the ledger port against every plug for it."""
+"""这个文件只是让 `tests/ledger` 成为一个包，里面是手连账本的各种测试，本身没有内容。"""

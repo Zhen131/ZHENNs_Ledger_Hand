@@ -1,12 +1,9 @@
-"""Tests of a card whose total is not quantity times price, sent to the fake ledger.
-
-The fake ledger does what the real ledger does since its dev 3f4223e
-(2026-11-27): with cards taken, a card whose every cell is given and whose
-only fault is its total is kept, not ready, nothing missing, and shows
-``TOTAL_VALUE_MISMATCH`` on the total; with a sell of more than was held as
-well, it is turned down whole. Saving it is refused and it stays pending;
-saving another trade does not void it. Sent whole, with no cards taken,
-such a trade is turned down. Every figure is invented.
+"""这个文件测「成交金额不等于数量乘成交价」的牌，发给假账本时怎么处理。
+真账本从 dev 提交 3f4223e（2026-11-27）起这样做。
+收牌时，每格都给了、只有成交金额不对的牌，被留着：没备齐，不缺格。
+成交金额上显示 `TOTAL_VALUE_MISMATCH`。再加上卖得比手里多，整张拒绝。
+存它会被拒，它仍然等着，存别的买卖也不会让它作废。不收牌时，整条买卖发来也被拒。
+它存在是为了防假账本和真账本的做法不一样。数字都是编的。
 """
 
 from __future__ import annotations
@@ -23,15 +20,20 @@ from ledger_hand.ledger.fake_ledger import FakeLedger
 from ledger_hand.ports import LedgerError
 from tests.ledger.test_cards_to_the_ledger import eth
 
-# 0.1 ETH at 2600 USDT is 260, not 250.
+# 0.1 个 ETH、成交价 2600 USDT，成交金额应是 260，不是 250。
 OFF = {"total": Decimal("250")}
 
 
 def taking() -> FakeLedger:
+    """这个函数造一本收牌的演示账本。"""
     return demo_ledger().taking_cards()
 
 
 def test_a_whole_card_whose_total_does_not_agree_is_kept_not_ready() -> None:
+    """0.1 个 ETH、成交价 2600，成交金额却是 250（应是 260）的整张牌：收下留着，没备齐，不缺格。
+    问题是 `TOTAL_VALUE_MISMATCH`，出在成交金额（`totalValue`），类别是 `check-failed`。
+    它的状态是等着。
+    """
     ledger = taking()
 
     (check,) = ledger.propose_cards((eth(**OFF),), "invented").checks
@@ -47,6 +49,9 @@ def test_a_whole_card_whose_total_does_not_agree_is_kept_not_ready() -> None:
 
 
 def test_the_same_card_selling_more_than_held_is_turned_down_whole() -> None:
+    """卖 1000 个 ETH、成交价 2600、成交金额 1：金额对不上，又卖得比手里多。
+    整张拒绝，错误码仍是 `TOTAL_VALUE_MISMATCH`，信息里还带着「卖得比手里多」那一句。
+    """
     ledger = taking()
     sell = eth(side=Side.SELL, quantity=Decimal("1000"), price=Decimal("2600"), total=Decimal("1"))
 
@@ -58,6 +63,9 @@ def test_the_same_card_selling_more_than_held_is_turned_down_whole() -> None:
 
 
 def test_saving_it_is_refused_and_it_stays_pending_with_the_book_unchanged() -> None:
+    """成交金额对不上的那张牌，存的时候被拒，错误码是 `TOTAL_VALUE_MISMATCH`。
+    它的状态仍是等着，账本里的持仓没变。
+    """
     ledger = taking()
     (check,) = ledger.propose_cards((eth(**OFF),), "invented").checks
     assert check.proposal_id is not None
@@ -72,6 +80,9 @@ def test_saving_it_is_refused_and_it_stays_pending_with_the_book_unchanged() -> 
 
 
 def test_saving_another_trade_leaves_it_pending() -> None:
+    """同时提议两张牌：一张成交金额对不上，一张整张都对。
+    存对的那张后，它变成已存，对不上的那张仍是等着。
+    """
     ledger = taking()
     off, whole = ledger.propose_cards((eth(**OFF), eth()), "invented").checks
     assert off.proposal_id is not None and whole.proposal_id is not None
@@ -84,6 +95,9 @@ def test_saving_another_trade_leaves_it_pending() -> None:
 
 
 def test_a_card_kept_whose_total_does_not_agree_changes_no_book_for_the_cards_after() -> None:
+    """先一张买 5 个 ETH、成交金额 1 的牌（对不上，留着），再一张卖「ETH 持仓加 1」的牌。
+    第一张收下但没备齐；第二张被拒，因为留着的牌没有改账本，那笔卖出仍比手里多。
+    """
     ledger = taking()
     held = sum((row.quantity for row in ledger.positions() if row.asset == "ETH"), start=Decimal(0))
     buy_off = eth(quantity=Decimal("5"), total=Decimal("1"))
@@ -97,6 +111,9 @@ def test_a_card_kept_whose_total_does_not_agree_changes_no_book_for_the_cards_af
 
 @pytest.mark.parametrize("way", ["add", "update"])
 def test_sent_whole_with_no_cards_taken_it_is_turned_down(way: str) -> None:
+    """不收牌的演示账本，整条买卖发来，成交金额 250 对不上，被拒，错误码是 `TOTAL_VALUE_MISMATCH`。
+    两种发法都试：新增一笔，和改账本里最后一笔。
+    """
     ledger = demo_ledger()
     facts = eth(**OFF).facts
     assert facts is not None
@@ -112,6 +129,7 @@ def test_sent_whole_with_no_cards_taken_it_is_turned_down(way: str) -> None:
 
 
 def test_a_whole_card_that_agrees_is_still_taken_ready() -> None:
+    """成交金额 260 对得上的整张牌，照常收下，而且备齐。"""
     (check,) = taking().propose_cards((eth(),), "invented").checks
 
     assert check.outcome is CheckOutcome.PASSED and check.ready is True

@@ -1,11 +1,8 @@
-"""Tests of the link client against a stand-in for the ledger's assistant link.
-
-The stand-in (``fake_link.py``) plays Node.js and the link by a script, so
-every way of failing is reached without the ledger: Node.js missing or too
-old, the ledger's folder wrong, the port taken, the handshake refused, no
-answer in time, the link gone in the middle, an answer that is not JSON.
-The last tests run every failing path with one fixed, invented token and
-look for it in every place it must not be.
+"""这个文件测「连接客户端」`LedgerLink`：它在手这边启动并管着账本的助手连接。
+测试用假连接（`fake_link.py`）代替真的，所以不用账本，各种失败都碰得到。
+失败有这些：Node.js 没装或太旧，账本文件夹不对，端口被占。
+还有握手被拒，等不到答复，连接中途没了，答复不是 JSON。最后几条用一个固定的编造令牌，走遍各种失败，
+到不该出现的地方找它。它存在是为了防启动失败时说不清原因，或令牌漏出去。
 """
 
 from __future__ import annotations
@@ -34,13 +31,14 @@ from ledger_hand.ledger.link_client import (
 from ledger_hand.ledger.link_failures import LedgerLinkError, LinkFailure, LinkToken
 
 FAKE_LINK = Path(__file__).resolve().parent / "fake_link.py"
-# An invented token, the same in every test, so that it can be looked for.
+# 编的令牌，每条测试都用同一个，这样才能去找它。
 TOKEN = "InventedTokenForTheLinkTests_0123456789"
 PORT = 47999
 
 
 @pytest.fixture
 def ledger_folder(tmp_path: Path) -> Path:
+    """这个夹具造一个像样的账本文件夹：有 `assistant-link/main.ts`，有 `node_modules/tsx`。"""
     folder = tmp_path / "ledger"
     (folder / "assistant-link").mkdir(parents=True)
     (folder / "assistant-link" / "main.ts").write_text("// stand-in\n", encoding="utf-8")
@@ -50,7 +48,9 @@ def ledger_folder(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def node(tmp_path: Path) -> str:
-    """A stand-in for Node.js: a shell script that runs the fake link with this Python."""
+    """这个夹具造一个假的 Node.js，让客户端把它当 `node` 来启动。
+    在 macOS 和 Linux 上是个 shell 脚本，用当前的 Python 跑假连接；Windows 上见 `windows_node`。
+    """
     if sys.platform == "win32":
         return windows_node(tmp_path)
     path = tmp_path / "node"
@@ -60,16 +60,10 @@ def node(tmp_path: Path) -> str:
 
 
 def windows_node(tmp_path: Path) -> str:
-    """The stand-in for Node.js on Windows, which cannot start a shell script.
-
-    It is pip's own Windows script launcher (the one every installed command
-    uses) with a small zip appended that runs the fake link. The launcher
-    starts Python as its child inside a Windows job that is ended with it, so
-    when the client kills the "node" it started, the fake link dies with it,
-    as the shell script's ``exec`` does on macOS and Linux. Python is the base
-    interpreter, not the virtual environment's: that one is itself a launcher,
-    and its child would escape the job. The fake link needs only the standard
-    library.
+    """这个函数造 Windows 上的假 Node.js，因为 Windows 不能直接跑 shell 脚本。
+    它是 pip 自带的 Windows 启动器，后面接一个小 zip，zip 里的程序去跑假连接。
+    Python 用基础的那个，不用虚拟环境的。
+    这样安排的原因，旧注释说是让客户端杀掉它时假连接一起死。（这是猜的，要核。）
     """
     from pip._vendor import distlib  # noqa: PLC0415 - Windows only
 
@@ -88,6 +82,9 @@ def windows_node(tmp_path: Path) -> str:
 
 
 def setup(folder: Path, node: str, scenario: str = "normal", **extra: str) -> LinkSetup:
+    """这个函数造启动连接的条件：令牌是编的 `TOKEN`，接口 47999，页面接口 3068。
+    `scenario` 选假连接的剧本，`extra` 是多传的环境变量；等启动 5 秒，等答复 1 秒。
+    """
     return LinkSetup(
         ledger_directory=folder,
         token=LinkToken(TOKEN),
@@ -103,6 +100,7 @@ def setup(folder: Path, node: str, scenario: str = "normal", **extra: str) -> Li
 
 @pytest.fixture
 def started(ledger_folder: Path, node: str) -> Iterator[LedgerLink]:
+    """这个夹具启动一条连到假连接（`normal` 剧本）的连接，测试完把它关掉。"""
     link = LedgerLink(setup(ledger_folder, node))
     link.start()
     yield link
@@ -110,6 +108,9 @@ def started(ledger_folder: Path, node: str) -> Iterator[LedgerLink]:
 
 
 def failure_of(link: LedgerLink, act: str = "start") -> LedgerLinkError:
+    """这个函数让 `link` 失败，返回那个错误，最后关掉连接。
+    `act` 是 `start` 就只启动；否则启动后再调一次 `list_assets`。
+    """
     with pytest.raises(LedgerLinkError) as raised:
         if act == "start":
             link.start()
@@ -120,10 +121,11 @@ def failure_of(link: LedgerLink, act: str = "start") -> LedgerLinkError:
     return raised.value
 
 
-# --- when everything works -------------------------------------------------------
+# --- 一切顺利时 ---
 
 
 def test_it_lists_the_tools_the_link_lists(started: LedgerLink) -> None:
+    """列工具：假连接列出 8 个，第一个是 `list_assets`。"""
     names = [tool["name"] for tool in started.tools()]
 
     assert names[0] == "list_assets"
@@ -131,6 +133,7 @@ def test_it_lists_the_tools_the_link_lists(started: LedgerLink) -> None:
 
 
 def test_a_result_comes_back_as_the_ledger_gave_it(started: LedgerLink) -> None:
+    """调 `list_assets`：答复种类是结果，内容原样是 `{"kind": "asset-list", "assets": []}`。"""
     answer = started.call("list_assets", {})
 
     assert answer.kind is AnswerKind.RESULT
@@ -138,6 +141,9 @@ def test_a_result_comes_back_as_the_ledger_gave_it(started: LedgerLink) -> None:
 
 
 def test_the_ledgers_error_comes_back_as_it_came(started: LedgerLink) -> None:
+    """调 `get_positions`：答复种类是账本的错，错误码是 `LEDGER_PAGE_NOT_CONNECTED`。
+    内容有且只有 code、category、message 三项。
+    """
     answer = started.call("get_positions", {})
 
     assert answer.kind is AnswerKind.ERROR
@@ -146,7 +152,9 @@ def test_the_ledgers_error_comes_back_as_it_came(started: LedgerLink) -> None:
 
 
 def soon(link: LedgerLink, state: PageState) -> bool:
-    """Whether ``link`` is in ``state`` within two seconds; its lines come on their own thread."""
+    """这个函数在 2 秒内看 `link` 的页面状态是不是 `state`，是就返回真。
+    连接的输出在另一个线程里读，所以要等。
+    """
     for _ in range(40):
         if link.page_state() is state:
             return True
@@ -155,6 +163,9 @@ def soon(link: LedgerLink, state: PageState) -> bool:
 
 
 def test_it_knows_when_the_page_connects_and_leaves(started: LedgerLink) -> None:
+    """启动后 2 秒内，页面状态变成已连上。
+    调 `drop_page` 之后 2 秒内，页面状态变成已断开。
+    """
     assert soon(started, PageState.CONNECTED)
 
     started.call("drop_page", {})
@@ -163,6 +174,7 @@ def test_it_knows_when_the_page_connects_and_leaves(started: LedgerLink) -> None
 
 
 def test_closing_twice_is_harmless_and_a_closed_link_says_so(started: LedgerLink) -> None:
+    """关两次没有害处；关了以后再调用，报 `NOT_STARTED`。"""
     started.close()
     started.close()
 
@@ -173,21 +185,24 @@ def test_closing_twice_is_harmless_and_a_closed_link_says_so(started: LedgerLink
 
 
 def test_the_token_is_there_to_show_and_nowhere_in_the_repr(started: LedgerLink) -> None:
+    """`token_to_show()` 给出令牌，但令牌不在连接的 `repr` 里；`CLIENT_NAME` 是 "Ledger Hand"。"""
     assert started.token_to_show() == TOKEN
     assert TOKEN not in repr(started)
     assert CLIENT_NAME == "Ledger Hand"
 
 
-# --- every way of failing ----------------------------------------------------------
+# --- 各种失败 ---
 
 
 def test_no_node(ledger_folder: Path, tmp_path: Path) -> None:
+    """Node.js 的路径指向一个不存在的文件：启动报 `NODE_MISSING`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, str(tmp_path / "missing-node"))))
 
     assert error.failure is LinkFailure.NODE_MISSING
 
 
 def test_node_too_old(ledger_folder: Path, node: str) -> None:
+    """假 Node.js 说自己是 v18.19.0：启动报 `NODE_TOO_OLD`，详情里带 v18.19.0。"""
     link = LedgerLink(setup(ledger_folder, node, FAKE_NODE_VERSION="v18.19.0"))
 
     error = failure_of(link)
@@ -197,6 +212,7 @@ def test_node_too_old(ledger_folder: Path, node: str) -> None:
 
 
 def test_node_that_says_no_version(ledger_folder: Path, node: str) -> None:
+    """假 Node.js 对 `--version` 答 "hello"，不是版本号：启动报 `NODE_MISSING`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, FAKE_NODE_VERSION="hello")))
 
     assert error.failure is LinkFailure.NODE_MISSING
@@ -204,6 +220,9 @@ def test_node_that_says_no_version(ledger_folder: Path, node: str) -> None:
 
 @pytest.mark.parametrize("missing", ["assistant-link/main.ts", "node_modules/tsx"])
 def test_a_folder_that_is_not_the_ledger(ledger_folder: Path, node: str, missing: str) -> None:
+    """账本文件夹里缺 `assistant-link/main.ts`，或缺 `node_modules/tsx`：
+    两种都是启动报 `LEDGER_FOLDER_WRONG`。
+    """
     target = ledger_folder / missing
     if target.is_dir():
         target.rmdir()
@@ -216,6 +235,7 @@ def test_a_folder_that_is_not_the_ledger(ledger_folder: Path, node: str, missing
 
 
 def test_port_in_use(ledger_folder: Path, node: str) -> None:
+    """`port_in_use` 剧本：启动报 `PORT_IN_USE`，详情里带 `127.0.0.1:47999`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "port_in_use")))
 
     assert error.failure is LinkFailure.PORT_IN_USE
@@ -223,6 +243,7 @@ def test_port_in_use(ledger_folder: Path, node: str) -> None:
 
 
 def test_any_other_refusal_to_start(ledger_folder: Path, node: str) -> None:
+    """`bad_option` 剧本（连接说别的参数不对）：启动报 `CANNOT_START`，详情里带 `--page-port`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "bad_option")))
 
     assert error.failure is LinkFailure.CANNOT_START
@@ -230,18 +251,21 @@ def test_any_other_refusal_to_start(ledger_folder: Path, node: str) -> None:
 
 
 def test_a_link_that_listens_on_another_port(ledger_folder: Path, node: str) -> None:
+    """`wrong_port` 剧本（连接说在听的是别的端口）：启动报 `CANNOT_START`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "wrong_port")))
 
     assert error.failure is LinkFailure.CANNOT_START
 
 
 def test_handshake_refused(ledger_folder: Path, node: str) -> None:
+    """`refuse_handshake` 剧本：启动报 `HANDSHAKE_REFUSED`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "refuse_handshake")))
 
     assert error.failure is LinkFailure.HANDSHAKE_REFUSED
 
 
 def test_a_link_that_never_listens_times_out(ledger_folder: Path, node: str) -> None:
+    """`never_listens` 剧本，启动只肯等 1 秒：启动报 `TIMED_OUT`。"""
     link = LedgerLink(replace(setup(ledger_folder, node, "never_listens"), start_seconds=1.0))
 
     error = failure_of(link)
@@ -250,31 +274,37 @@ def test_a_link_that_never_listens_times_out(ledger_folder: Path, node: str) -> 
 
 
 def test_no_answer_in_time(ledger_folder: Path, node: str) -> None:
+    """`silent` 剧本：启动成功，调用时 1 秒内没有答复，报 `TIMED_OUT`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "silent")), act="call")
 
     assert error.failure is LinkFailure.TIMED_OUT
 
 
 def test_the_link_gone_in_the_middle(ledger_folder: Path, node: str) -> None:
+    """`die` 剧本：调用到一半连接退出了，报 `LINK_GONE`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "die")), act="call")
 
     assert error.failure is LinkFailure.LINK_GONE
 
 
 def test_an_answer_that_is_not_json(ledger_folder: Path, node: str) -> None:
+    """`garbage` 剧本：调用得到的答复不是 JSON，报 `REPLY_NOT_JSON`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "garbage")), act="call")
 
     assert error.failure is LinkFailure.REPLY_NOT_JSON
 
 
 def test_an_answer_without_the_ledgers_content(ledger_folder: Path, node: str) -> None:
+    """`no_structured` 剧本：答复里没有账本的内容（`structuredContent`），报 `REPLY_UNEXPECTED`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "no_structured")), act="call")
 
     assert error.failure is LinkFailure.REPLY_UNEXPECTED
 
 
 def spawned(monkeypatch: pytest.MonkeyPatch) -> list[subprocess.Popen[str]]:
-    """Every child process the client starts, kept so a test can see it has left."""
+    """这个函数把客户端启动的每个子进程都记下来。
+    返回那个清单，让测试看它们走了没有。
+    """
     made: list[subprocess.Popen[str]] = []
     real = subprocess.Popen
 
@@ -290,14 +320,17 @@ def spawned(monkeypatch: pytest.MonkeyPatch) -> list[subprocess.Popen[str]]:
 def test_a_handshake_never_answered_times_out_and_the_link_is_closed(
     ledger_folder: Path, node: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """`silent_hello` 剧本：握手没人答，启动报 `TIMED_OUT`。
+    连接随即被关掉：子进程已退出，`repr` 里是 `running=False`，端口空了出来。
+    """
     made = spawned(monkeypatch)
     link = LedgerLink(setup(ledger_folder, node, "silent_hello"))
 
     error = failure_of(link)
 
     assert error.failure is LinkFailure.TIMED_OUT
-    *_, process = made  # the version check runs first
-    # Closed, so its port is free for the next try (68D, finding 1).
+    *_, process = made  # 先跑了一次查版本，所以取最后一个
+    # 关掉了，下一次试才不会发现端口被占（68D 发现 1）。
     assert process.poll() is not None
     assert "running=False" in repr(link)
 
@@ -310,6 +343,9 @@ def test_a_handshake_never_answered_times_out_and_the_link_is_closed(
 def test_a_link_slow_to_leave_after_it_refused_is_stopped_and_said_in_words(
     ledger_folder: Path, node: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """`linger` 剧本：连接说端口被占后，迟迟不退（要等 30 秒），客户端最多等 0.5 秒。
+    报 `TIMED_OUT`，信息说在等连接离开，不到 10 秒就返回，那个子进程被强行停掉。
+    """
     made = spawned(monkeypatch)
     the_setup = replace(
         setup(ledger_folder, node, "linger", FAKE_LINK_LINGER="30"), close_seconds=0.5
@@ -321,11 +357,12 @@ def test_a_link_slow_to_leave_after_it_refused_is_stopped_and_said_in_words(
     assert error.failure is LinkFailure.TIMED_OUT
     assert str(error) == f"{LinkFailure.TIMED_OUT.value} waiting for the link to leave"
     assert time.monotonic() - started_at < 10
-    *_, process = made  # the version check runs first
+    *_, process = made  # 先跑了一次查版本，所以取最后一个
     assert process.poll() is not None
 
 
 def test_a_call_the_link_refuses(started: LedgerLink) -> None:
+    """调一个连接没有的工具 `no_such_tool`：报 `CALL_REFUSED`，详情里带这个名字。"""
     with pytest.raises(LedgerLinkError) as raised:
         started.call("no_such_tool", {})
 
@@ -334,12 +371,13 @@ def test_a_call_the_link_refuses(started: LedgerLink) -> None:
 
 
 def test_every_failure_has_a_sentence() -> None:
+    """`LinkFailure` 的每一个值，都是句号结尾、至少五个词的一句话。"""
     for failure in LinkFailure:
         assert failure.value.endswith(".")
         assert len(failure.value.split()) >= 5
 
 
-# --- the token stays in memory -----------------------------------------------------
+# --- 令牌只留在内存里 ---
 
 FAILING = [
     ("port_in_use", "start"),
@@ -363,6 +401,10 @@ def test_the_token_is_in_no_error_repr_log_output_or_file(
     scenario: str,
     act: str,
 ) -> None:
+    """对八种失败各走一遍：启动时失败的四种，和调用时失败的四种。
+    令牌不在错误的文字、`repr` 和详情里，不在连接和启动条件的文字里。
+    也不在日志、标准输出、标准错误里，不在临时文件夹下的任何文件里。
+    """
     caplog.set_level(logging.DEBUG)
     the_setup = setup(ledger_folder, node, scenario)
     link = LedgerLink(the_setup)
@@ -379,24 +421,31 @@ def test_the_token_is_in_no_error_repr_log_output_or_file(
 
 
 def test_the_token_in_the_links_own_line_is_hidden(ledger_folder: Path, node: str) -> None:
+    """`port_in_use` 剧本里，连接自己说的那一行带着令牌：错误详情里它被换成了 `<token>`。"""
     error = failure_of(LedgerLink(setup(ledger_folder, node, "port_in_use")))
 
     assert "<token>" in error.detail
 
 
 def test_a_token_too_short_or_with_other_characters_is_refused() -> None:
+    """令牌太短（"short" 和 31 个 x），或含不许的字符（结尾的 `!` 和空格）：
+    造令牌报 `ValueError`，错误信息里不带这个坏令牌。
+    """
     for bad in ["short", "x" * 31, "a" * 31 + "!", "a" * 40 + " "]:
         with pytest.raises(ValueError) as raised:
             LinkToken(bad)
         assert bad not in str(raised.value)
 
 
-# --- one call on its way at a time (68B3, part two, 7) -------------------------
+# --- 同一时间只有一个调用在路上（68B3 第二部分第 7 条）---
 
 
 def test_calls_from_many_threads_at_once_each_get_their_own_answer(
     ledger_folder: Path, node: str
 ) -> None:
+    """8 个线程各调 5 次 `echo`，每次带上自己的编号和轮次。
+    每次拿到的都是自己那次的答复，没有串，也没有一个失败。
+    """
     import threading
 
     link = LedgerLink(replace(setup(ledger_folder, node), answer_seconds=5.0))
@@ -428,6 +477,9 @@ def test_calls_from_many_threads_at_once_each_get_their_own_answer(
 def test_a_ledger_whose_packages_were_not_all_installed_is_said_so(
     ledger_folder: Path, node: str
 ) -> None:
+    """账本的 `package.json` 要 tsx 和 `@modelcontextprotocol/server`，文件夹里只装了 tsx：
+    启动报 `PACKAGES_MISSING`，详情是 `@modelcontextprotocol/server`。
+    """
     (ledger_folder / "package.json").write_text(
         '{"dependencies": {"tsx": "4", "@modelcontextprotocol/server": "1"}}', encoding="utf-8"
     )
@@ -439,6 +491,7 @@ def test_a_ledger_whose_packages_were_not_all_installed_is_said_so(
 
 
 def test_a_ledger_with_every_package_installed_starts(ledger_folder: Path, node: str) -> None:
+    """账本的 `package.json` 只要 tsx，而且装了：能启动，`running()` 是真，离开后是假。"""
     (ledger_folder / "package.json").write_text('{"dependencies": {"tsx": "4"}}', encoding="utf-8")
 
     with LedgerLink(setup(ledger_folder, node)) as link:
@@ -449,6 +502,9 @@ def test_a_ledger_with_every_package_installed_starts(ledger_folder: Path, node:
 def test_a_package_node_cannot_find_is_said_as_packages_missing(
     ledger_folder: Path, node: str
 ) -> None:
+    """`missing_module` 剧本：连接说找不到 `@modelcontextprotocol/server/stdio`。
+    启动报 `PACKAGES_MISSING`，详情就是这个包名。
+    """
     error = failure_of(LedgerLink(setup(ledger_folder, node, "missing_module")))
 
     assert error.failure is LinkFailure.PACKAGES_MISSING
