@@ -2313,12 +2313,21 @@ What reaching the ledger page from the Assistant page does not do yet:
 
 - **Kept twice or more.** None of these changes a figure sent; each is a
   second place to change when the first one changes.
-  - Dropping the zeros at a number's end is written in several places
-    beside `core/arithmetic.without_ending_zeros`:
-    `core/validation._written_plainly`, the last lines of `core/ledger_rate._converted` and of
-    `core/numbers._scaled`, and `core/marks._plain`, which is not quite the
-    same (it keeps the zeros after a point: 1.0860 stays 1.0860, where the
-    others give 1.086).
+  - Dropping the zeros at a number's end is one function,
+    `core/arithmetic.without_ending_zeros`, except in two places:
+    `core/marks._plain` keeps the zeros after a point (1.0860 stays
+    1.0860, where the function gives 1.086), and it is written into the
+    mark's reason, so joining them would change what the mark says; and
+    the last lines of `core/ledger_rate._converted` drop the zeros with
+    Python's default 28 digits, so a rate whose whole part has 29 digits
+    or more after converting (or a reversed rate below 1E-28) raises
+    `decimal.InvalidOperation`, which nothing catches; to be fixed apart,
+    with a test.
+  - Six small functions only wrap `format(value, "f")`, keeping the zeros:
+    `assistant/edit_words._n`, `assistant/lookups._n`, `assistant/results._number`,
+    `flows/assistant_record._amount`, `core/card_record._plain` and
+    `ledger/link_ledger._figure`. They are not `written` (which drops the
+    zeros), and joining them would not make the code shorter.
   - The multiple of a price far from the market price is written in the
     reply with `format(…, "f")` (`flows/record_words.py`), and in the
     mark's reason with `core/marks._plain`.
