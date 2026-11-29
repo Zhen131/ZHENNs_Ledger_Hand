@@ -37,6 +37,7 @@ def test_one_passage_reaches_its_first_question_or_is_settled(
     monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(tmp_path / "data"))
     data_in_repo_before = (REPO_ROOT / "data").exists()
     page = AppTest.from_file(str(APP_FILE), default_timeout=SECONDS_ALLOWED).run()
+    page = page.switch_page("record_page.py").run()
     assert not page.exception
     assert not page.error, [error.value for error in page.error]
 

@@ -21,10 +21,13 @@ pictures reads the order on it out as text, which you check and can change,
 add a note to if you like, and send on the way a typed passage goes. The
 language model runs on this machine by default, so nothing typed leaves it;
 a cloud service can be chosen instead (see "Switching to a cloud model").
-The Record page never writes into the ledger application itself; it only
-hands over a file. A third page, Assistant, is a chat that records, asks
-about, changes and deletes trades through the ledger's tools (see "The
-assistant page"). It only proposes: a proposal waits in the ledger until
+The interface has three pages, in this order along the top: Assistant,
+Record and Settings. An address without a path, http://127.0.0.1:8501,
+shows the Assistant page; Record is at `/record` and Settings at
+`/settings`. The Record page, described first here, never writes into the
+ledger application itself; it only hands over a file. The Assistant page is
+a chat that records, asks about, changes and deletes trades through the
+ledger's tools (see "The assistant page"). It only proposes: a proposal waits in the ledger until
 it is confirmed there, and once the real ledger is connected that is done
 on the ledger's own page. A new tab of the Assistant page reaches a demo
 ledger, an invented book in memory, where confirming is tried with
@@ -278,7 +281,8 @@ Then, from the top of the repository:
 .venv/bin/streamlit run src/ledger_hand/ui/app.py
 ```
 
-and open http://127.0.0.1:8501 in your browser yourself: the terminal
+and open http://127.0.0.1:8501 in your browser yourself (it shows the
+Assistant page; the Record page is at `/record`): the terminal
 prints the address and asks nothing. Start it from the top of the
 repository: Streamlit reads its settings from `.streamlit/config.toml` in
 the folder it is started in. They keep it from sending usage statistics,
@@ -287,9 +291,10 @@ it neither stops at the terminal to ask for an e-mail address nor writes a
 credentials file into your home folder, and it does not open a browser by
 itself. It may suggest installing the Watchdog module, which only helps
 Streamlit notice changes to the code; the program does not need it. Stop it
-with Ctrl+C in the terminal.
+with Ctrl+C in the terminal. Each page has one line under its title that
+says in short words what the page is for.
 
-Type a passage in the box under the chat, for example "Bought 0.02 BTC at
+On the Record page, type a passage in the box under the chat, for example "Bought 0.02 BTC at
 94,900 yesterday". The program's questions come back in the chat, each with
 a label saying which trade and which field it is about; type the answer in
 the same box, or "skip" to leave that trade out, or "cancel" to drop the

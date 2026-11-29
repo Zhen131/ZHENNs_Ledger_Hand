@@ -57,7 +57,7 @@ python3.12 -m venv .venv
 .venv/bin/streamlit run src/ledger_hand/ui/app.py
 ```
 
-用浏览器打开 <http://127.0.0.1:8501>。一共三个页面：**Record**（记账）、**Settings**（设置）、**Assistant**（助手）。
+用浏览器打开 <http://127.0.0.1:8501>。打开先看到 **Assistant**（助手）页。顶上三个页面依次是：**Assistant**（助手）、**Record**（记账）、**Settings**（设置）。Record 的网址是 `/record`，Settings 是 `/settings`；`/assistant` 这个网址不再使用。
 
 ## 试一试
 

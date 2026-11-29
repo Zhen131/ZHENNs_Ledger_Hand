@@ -69,8 +69,10 @@ python3.12 -m venv .venv
 .venv/bin/streamlit run src/ledger_hand/ui/app.py
 ```
 
-Open <http://127.0.0.1:8501>. There are three pages: **Record**,
-**Settings** and **Assistant**.
+Open <http://127.0.0.1:8501>. It shows the **Assistant** page first. There are
+three pages, in this order along the top: **Assistant**, **Record** and
+**Settings**. Record is at `/record` and Settings at `/settings`; the
+address `/assistant` is not used.
 
 ## Try it
 
