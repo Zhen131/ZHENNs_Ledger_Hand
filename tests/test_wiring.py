@@ -7,7 +7,6 @@ name the program takes is an ``AssemblyError`` that says which.
 
 from __future__ import annotations
 
-import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -20,26 +19,12 @@ from ledger_hand.flows.recording import tuning_from
 from ledger_hand.settings import (
     BOOK_FILE_NAME,
     DATA_DIRECTORY_VARIABLE,
-    ENV_PREFIX,
     ModelSettings,
     SettingsError,
     Variable,
 )
 from ledger_hand.storage.sqlite_store import SqliteStore
 from ledger_hand.wiring import AssemblyError, AssemblyProblem, Parts, assemble
-
-
-@pytest.fixture
-def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A machine in Europe/Budapest, with no model setting and the data in a temp folder."""
-    for name in list(os.environ):
-        if name.startswith(ENV_PREFIX):
-            monkeypatch.delenv(name)
-    data = tmp_path / "data"
-    monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(data))
-    monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "Europe/Budapest")
-    monkeypatch.chdir(tmp_path)
-    return data
 
 
 def test_the_parts_are_built_from_the_settings_and_the_machine(machine: Path) -> None:

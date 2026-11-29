@@ -12,13 +12,11 @@ value here is invented.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 import pytest
-import tzlocal
 
 from ledger_hand import wiring
 from ledger_hand.flows.uploading import VisionModelPresence
@@ -34,8 +32,6 @@ from ledger_hand.ports import (
     Role,
 )
 from ledger_hand.settings import (
-    DATA_DIRECTORY_VARIABLE,
-    ENV_PREFIX,
     ModelSettings,
     Plug,
     Thinking,
@@ -49,19 +45,6 @@ CLOUD_ADDRESS = "https://api.example.com/v1"
 PICTURE = Picture(b"\x89PNG\r\n\x1a\n invented", PictureKind.PNG)
 ASKED = [Message(Role.USER, "Read the invented card.")]
 FINGERPRINT = "a" * 64
-
-
-@pytest.fixture
-def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A machine in Europe/Budapest, with no model setting and the data in a temp folder."""
-    for name in list(os.environ):
-        if name.startswith(ENV_PREFIX):
-            monkeypatch.delenv(name)
-    data = tmp_path / "data"
-    monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(data))
-    monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "Europe/Budapest")
-    monkeypatch.chdir(tmp_path)
-    return data
 
 
 class VisionPlugs:

@@ -24,13 +24,18 @@ Names defined here: ``LIVE_MARK``, ``CLOUD_MARK``, ``NetworkInTestError``.
 
 from __future__ import annotations
 
+import os
 import socket
 import sys
 import threading
+from pathlib import Path
 from typing import Any, NoReturn
 
 import httpx
 import pytest
+import tzlocal
+
+from ledger_hand.settings import DATA_DIRECTORY_VARIABLE, ENV_PREFIX
 
 LIVE_MARK = "live_model"
 CLOUD_MARK = "live_cloud"
@@ -108,3 +113,19 @@ def _connect_only_inside_socketpair(self: socket.socket, *arguments: Any) -> Non
 def _let_socketpair_connect_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "socketpair", _socketpair_marked)
     monkeypatch.setattr(socket.socket, "connect", _connect_only_inside_socketpair)
+
+
+@pytest.fixture
+def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A machine in Europe/Budapest, with no model setting and the data in a temp folder.
+
+    Hands back the data folder, which is not made yet.
+    """
+    for name in list(os.environ):
+        if name.startswith(ENV_PREFIX):
+            monkeypatch.delenv(name)
+    data = tmp_path / "data"
+    monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(data))
+    monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "Europe/Budapest")
+    monkeypatch.chdir(tmp_path)
+    return data

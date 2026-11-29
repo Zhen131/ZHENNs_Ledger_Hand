@@ -14,14 +14,11 @@ import os
 from pathlib import Path
 
 import pytest
-import tzlocal
 
 from ledger_hand import wiring
 from ledger_hand.flows.recording import tuning_from
 from ledger_hand.ports import ModelPort
 from ledger_hand.settings import (
-    DATA_DIRECTORY_VARIABLE,
-    ENV_PREFIX,
     ModelSettings,
     Secret,
     Variable,
@@ -31,19 +28,6 @@ from ledger_hand.wiring import AssemblyError, AssemblyProblem, assemble
 
 KEY = "sk-invented-wiring-0123456789"
 ADDRESS = "http://192.0.2.7:8080"
-
-
-@pytest.fixture
-def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A machine in Europe/Budapest, with no model setting and the data in a temp folder."""
-    for name in list(os.environ):
-        if name.startswith(ENV_PREFIX):
-            monkeypatch.delenv(name)
-    data = tmp_path / "data"
-    monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(data))
-    monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "Europe/Budapest")
-    monkeypatch.chdir(tmp_path)
-    return data
 
 
 @pytest.fixture

@@ -10,34 +10,19 @@ retries, and building sends nothing. Every value is invented.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import httpx
 import pytest
-import tzlocal
 
 from ledger_hand.llm.retry import RetryingModel
 from ledger_hand.ports import Message, Role
-from ledger_hand.settings import DATA_DIRECTORY_VARIABLE, ENV_PREFIX, Plug, Variable
+from ledger_hand.settings import Plug, Variable
 from ledger_hand.wiring import AssemblyError, AssemblyProblem, assemble
 from tests.conftest import NetworkInTestError
 
 KEY = "sk-invented-wiring-plug-0123456789"
 ADDRESS = "https://api.example.com/v1"
-
-
-@pytest.fixture
-def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A machine in Europe/Budapest, with no model setting and the data in a temp folder."""
-    for name in list(os.environ):
-        if name.startswith(ENV_PREFIX):
-            monkeypatch.delenv(name)
-    data = tmp_path / "data"
-    monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(data))
-    monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "Europe/Budapest")
-    monkeypatch.chdir(tmp_path)
-    return data
 
 
 @pytest.mark.parametrize(

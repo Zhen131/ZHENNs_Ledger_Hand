@@ -8,30 +8,16 @@ network.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
 import tzlocal
 from streamlit.testing.v1 import AppTest
 
-from ledger_hand.settings import BOOK_FILE_NAME, DATA_DIRECTORY_VARIABLE, ENV_PREFIX, Variable
+from ledger_hand.settings import BOOK_FILE_NAME, Variable
 from ledger_hand.storage.sqlite_store import SqliteStore
 from ledger_hand.wiring import Parts
 from tests.ui.app_harness import APP_FILE, INPUT_KEY, PARTS_KEY, SAVE_KEY
-
-
-@pytest.fixture
-def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A machine in Europe/Budapest, with no model setting and the data in a temp folder."""
-    for name in list(os.environ):
-        if name.startswith(ENV_PREFIX):
-            monkeypatch.delenv(name)
-    data = tmp_path / "data"
-    monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(data))
-    monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "Europe/Budapest")
-    monkeypatch.chdir(tmp_path)
-    return data
 
 
 def bare_page() -> AppTest:
