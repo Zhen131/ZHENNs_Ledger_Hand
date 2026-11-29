@@ -317,7 +317,7 @@ def test_caution_survives_next_to_a_unit() -> None:
 
 
 def test_doubt_about_the_number_is_reported_whatever_its_unit() -> None:
-    """数本身有疑问时，不管旁边是什么单位，都报分隔符有歧义。
+    """数本身有疑问时，旁边是「个」、`$` 或币名，都报分隔符有歧义。
     例如 `1,5个`，和 `50 1INCH`（50 和 1 之间的空格像分组）。"""
     assert read_number("1,5个") == Unsure(Doubt.AMBIGUOUS_SEPARATOR)
     assert read_number("$1.234.567") == Unsure(Doubt.AMBIGUOUS_SEPARATOR)
@@ -746,7 +746,7 @@ LETTERS_WRITTEN_TOGETHER_IN_A_FORM_OF_THEIR_OWN = [
 
 @pytest.mark.parametrize("text", LETTERS_WRITTEN_TOGETHER_IN_A_FORM_OF_THEIR_OWN)
 def test_known_words_run_together_are_no_unit_in_whatever_form_the_letters_are(text: str) -> None:
-    """认得的词连着写，不管字母写成粗体、无衬线、等宽还是上标，单位都不认得。
+    """认得的词连着写，字母写成粗体、等宽、上标、全角或下标等，表里每一条都不认得。
     例如粗体的 `BTCUSDT`。换成普通字母的同一段话，也一样不认得。"""
     assert read_number(text) == Unsure(Doubt.UNKNOWN_UNIT)
     # 把字母换回普通写法，也因为同样的原因被拒。
@@ -1814,9 +1814,9 @@ def test_every_unit_handed_back_for_random_characters_is_made_of_known_words() -
     ],
 )
 def test_multiplier_after_written_digits_is_applied(text: str, value: str) -> None:
-    """阿拉伯数字后面的乘数乘进数里，没有单位。大小写、全角、数字和乘数间的空格都行。
+    """阿拉伯数字后面的乘数乘进数里，没有单位。k、w 写成大写（`1.2K`）、全角（`３ｗ`）也行。
     例如 `1.2k` 读出 1200，`8.5万` 读出 85000，`1,200万` 读出 12000000。
-    `1.2万亿` 读出 1200000000000。"""
+    「万」和数字隔开的 `8 万` 也读出 80000；k、w 隔开不行（见下面 `5 k` 那组）。"""
     reading = recognised(text)
 
     assert format(reading.value, "f") == value
@@ -3064,7 +3064,7 @@ def test_magnitude_word_right_after_the_digits_is_applied_or_doubted_never_dropp
 
 
 def test_only_k_and_w_right_after_the_digits_are_applied() -> None:
-    """所有表示数量级的词里，紧跟在 3 后面读准的只有 k、K、w、W。
+    """上面那张表里表示数量级的词，紧跟在 3 后面读准的只有 k、K、w、W。
     `3k` 读出 3000，`3w` 读出 30000。"""
     applied = {
         word: recognised(f"3{word}").value
@@ -3442,7 +3442,8 @@ def is_a_sound_reading(reading: object) -> bool:
 
 @pytest.mark.parametrize("text", [*EVERY_KIND_OF_INPUT, *TEXT_THAT_IS_NOT_AN_AMOUNT])
 def test_no_text_makes_the_reader_raise(text: str) -> None:
-    """不管读什么话，读数都不抛错，结果是三种之一，读准的值装得进账本。"""
+    """两张表里的每一段话（含控制字符、残缺字符、几万字符的怪串），读数都不抛错。
+    结果是三种之一，读准的值装得进账本。"""
     assert is_a_sound_reading(read_number(text))
 
 
