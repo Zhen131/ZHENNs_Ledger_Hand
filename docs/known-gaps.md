@@ -1633,14 +1633,16 @@ price said in the asset's own money (`flows/paid_apart.py`,
   after two trades fills in none: it is not known which trade it is of
   (2026-11-28). This is the whole rule; other pages point here.
 - **A "no fee" said of a transfer can still make the trade's fee 0.** Four
-  ways, each the model's doing; since 2026-11-29 the same holds for "手续费是零"
+  ways; since 2026-11-29 the same holds for "手续费是零"
   and for "两笔都没有手续费", which go the way "没有手续费" and
   "都没有手续费" went before. When the model copies the words into the
   trade's fee, they are taken whatever they were said of:
   "……价格2600 USDT，然后转到了冷钱包，手续费是零" (invented) gets a fee of
   0; with `qwen2.5:7b` on 2026-11-28 the fee of this sentence with
   "没有手续费" stayed empty in three tries of three, the model not copying
-  the words there. When the model copies a transfer's figure as the
+  the words there. The root of this one is in this program: what the
+  model copies into the fee is not checked against the clause before, as
+  the passage's last clause is. When the model copies a transfer's figure as the
   trade's ("……价格2600 USDT，转账金额260 USDT，手续费是零", 260 as the
   total), the clause before ends with the trade's figure, and the fee is
   taken as 0 too; so it went with "没有手续费" and `qwen2.5:7b` in three
@@ -1649,9 +1651,10 @@ price said in the asset's own money (`flows/paid_apart.py`,
   second trade ("……买了0.01个BTC，价格95000 USDT，又从币安提了0.5个ETH，
   两笔都没有手续费"), the clause before ends with that trade's own figure
   and the fee is 0. Each way the fee is marked assumed, with the words
-  quoted, and seen on the ledger's page before Save. Telling these apart
-  would take the model reading a transfer as one, or a list of verbs;
-  neither is done (2026-11-29).
+  quoted, and seen on the ledger's page before Save. The root of the other
+  three is in the model, which took a transfer for the trade; telling them
+  apart would take the model reading a transfer as one, or a list of
+  verbs; neither is done (2026-11-29).
 - **The Record page still asks for the fee.** "没有手续费" is read this way
   only where the ledger takes cards with cells left empty (the Assistant
   page, with the demo ledger or the ledger page); the Record page asks for

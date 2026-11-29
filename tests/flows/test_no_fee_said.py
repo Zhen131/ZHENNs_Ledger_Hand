@@ -826,8 +826,9 @@ def test_copied_by_the_model_after_a_transfer_the_fee_said_none_is_0_as_it_was(
     words: str,
 ) -> None:
     """Pins what is, not what is wanted: what the model copies is not checked against the
-    clause before, so a fee said after a transfer is taken. The root is in the model, which
-    copied the words; accepted on 2026-11-29, as "没有手续费" was taken so before."""
+    clause before, so a fee said after a transfer is taken. The root is in this program, which
+    checks the clause before only for the passage's last clause, not for what the model
+    copied; accepted on 2026-11-29, as "没有手续费" was taken so before."""
     passage = MSFT + "然后转到了冷钱包，" + words
     copied, _ = said_with(passage, [MSFT_ROW | {"fee": words}])
     left, _ = said_with(passage, [MSFT_ROW])
