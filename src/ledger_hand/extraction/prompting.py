@@ -23,7 +23,7 @@ from ledger_hand.extraction.reply_table import REPLY_TABLE, TRADES_KEY, Field
 from ledger_hand.ports import JsonSchema, Message, Role
 
 type ExampleRow = Mapping[Field, str]
-"""One row of an example's table; a field that is left out is empty."""
+"""例子那张表里的一行；没写的格子就是空的。"""
 
 # 一版再问用的话里，放「上次错在哪」的位置。
 PROBLEM_MARK = "<problem>"

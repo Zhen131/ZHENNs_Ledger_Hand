@@ -42,7 +42,7 @@ class VisionModelPresence(enum.Enum):
 
 
 type VisionModelCheck = Callable[[], VisionModelPresence]
-"""Asks the model server whether it has the vision model; raises ``ModelError`` when it cannot."""
+"""这个函数去问模型服务器有没有看图模型；问不成就抛 ``ModelError``。"""
 
 
 class UploadProblem(enum.Enum):

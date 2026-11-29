@@ -47,7 +47,7 @@ class IssueKind(enum.Enum):
 
 
 type Cause = Doubt | Caution | Refusal | TimeCaution
-"""The core's own reason, where it gave one."""
+"""core 自己给的原因，给了才有。"""
 
 
 @dataclass(frozen=True, kw_only=True)
