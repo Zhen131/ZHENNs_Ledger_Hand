@@ -1,58 +1,16 @@
-"""What happens on the assistant page when the person types, presses a button or uploads a file.
+"""这个文件管助手页上人打字、点按钮、传文件时发生的事：把它们交给流程。
 
-Each function here runs when its control is used, before the page is drawn
-again, and hands the words, the click or the file to the flows; what came
-back is kept (``assistant_session``) for the page to draw. Nothing here
-decides how a thing said is taken: ``conversation.say`` does.
+这里每个函数在控件被用到时跑，在页面重画之前。
+它们把东西交给流程，再把流程交回来的存下来（``assistant_session``）。
+一句话怎么被收下，由 ``conversation.say`` 定，不在这里。
 
-- ``take_typed`` and ``take_text``: words from the chat, or the answer a
-  button stands for (a choice of a question, a trade's number, which amount
-  follows), all handed to ``conversation.say`` the same way. The ledger,
-  the model, the step limit and the tuning are the parts'; "now" is the
-  parts' clock. Proposals sent are kept as cards.
-- ``start_new_chat``: forgets the chat (``assistant_session.new_chat``).
-- ``check_with_ledger``: asks the ledger page where each proposal of one
-  card stands (``standing.standing``) and keeps what came back
-  (``assistant_session.keep_checked``); with the ledger page, a card is
-  asked only then, never each time the page is drawn.
-- ``save_in_demo`` and ``reject_in_demo``: hand a card's proposal to
-  ``standing.demo_save`` or ``standing.demo_reject``; when nothing was
-  done, the reason is said in the chat.
-- ``take_screenshot``, ``keep_box``, ``continue_screenshot`` and
-  ``drop_screenshot``: the assistant page's screenshot, kept at
-  ``session.ASSISTANT_SPOT``. A file is checked and read by
-  ``uploading.read_upload``, as on the Record page; Continue hands the text
-  read, as the person left it, and the note to
-  ``conversation.say_from_reading``.
-
-Each time the flows hand back what came of a thing said, typed, answered
-or from a screenshot, one entry is added to the assistant's record on
-this machine (``assistant_record.keep``), at the same moment as was handed
-to the flows; the exchange keeps whether it was, or why not, for the page
-to say. A record that cannot be added to never stops what was said from
-being done. Parts without a data folder keep no record, and the page says
-so.
-
-What is said, typed or from a screenshot, is handed the two switches of
-matching names of assets (``Parts.name_table``, ``Parts.remember_names``)
-and, when answers are remembered, the file of answers in the data folder
-for the kind of ledger this tab reaches (``names_file``): the demo
-ledger's answers are never used on the ledger page, nor the other way.
-
-Every control hands the flows the parts with the ledger this tab reaches
-(``assistant_ledger.parts_now``). Nothing is handed to the flows while the
-parts hold no ledger, or carry a refused step
-limit: the page then shows why and greys the input out, and a control used
-anyway does nothing. With a refused step limit no screenshot is read
-either. While the ledger page is chosen but not connected, what is typed
-is not handed to the flows and the model is not asked: the page says so,
-and how to connect (``assistant_link_words.not_connected``). Each entry of
-the record says which kind of ledger it was said to.
-
-Names defined here: ``usable``, ``take_typed``, ``take_text``,
-``start_new_chat``, ``check_with_ledger``, ``save_in_demo``, ``reject_in_demo``,
-``take_screenshot``, ``keep_box``, ``continue_screenshot``,
-``drop_screenshot`` and ``names_file``.
+- ``take_typed``、``take_text``：聊天里的话，或按钮代表的答案，都同样交给 ``conversation.say``。
+  账本、模型、步数上限和调参用零件里的，「现在」用零件的时钟。发出去的提议存成牌。
+- ``check_with_ledger``：问账本页一张牌的每个提议到哪了，只在点按钮时问。
+- ``save_in_demo``、``reject_in_demo``：去演示账本保存或拒绝，没做成就在聊天里说为什么。
+- 截图那四个函数：截图存在 ``session.ASSISTANT_SPOT``，文件由 ``uploading.read_upload`` 检查和念。
+流程每交回一次结果，助手记录（``assistant_record.keep``）就加一条；记不进去，说过的事照样做。
+没有账本，或步数设置被拒，什么都不交给流程。选了账本页但没连上时，打的字也不交，页面说怎么连。
 """
 
 from __future__ import annotations
@@ -87,7 +45,7 @@ from ledger_hand.wiring import Parts
 
 
 def usable(parts: Parts) -> Stop | None:
-    """Why nothing can be handed to the flows with ``parts``, or ``None`` when it can."""
+    """这个函数说用 ``parts`` 为什么什么都交不进流程；能交就是 ``None``。"""
     if parts.ledger is None:
         return Stop.NO_LEDGER
     if parts.steps_refused is not None:
@@ -102,22 +60,25 @@ def usable(parts: Parts) -> Stop | None:
 
 
 def names_file(parts: Parts) -> NamesFile | None:
-    """The file of the user's answers for the kind of ledger the parts reach, or ``None``
-    when answers are not remembered, or the parts keep no data folder."""
+    """这个函数给出这类账本对应的、存人回答的那个文件。
+
+    人的回答不记，或零件没有数据文件夹，就是 ``None``。
+    演示账本的回答从不用在账本页上，反过来也一样。
+    """
     if not parts.remember_names or parts.places is None:
         return None
     return NamesFile(parts.places.asset_names, parts.ledger_kind or LedgerKind.DEMO)
 
 
 def take_typed(key: str) -> None:
-    """Take what was just sent from the chat input under ``key``."""
+    """这个函数收下刚从 ``key`` 下的聊天输入框发来的话。"""
     text = session.typed(key)
     if text is not None:
         take_text(text)
 
 
 def take_text(text: str) -> None:
-    """Hand ``text`` to the assistant, and keep what came of it."""
+    """这个函数把 ``text`` 交给助手，并存下结果。"""
     parts = assistant_ledger.parts_now()
     if usable(parts) is not None or parts.ledger is None:
         return
@@ -146,7 +107,7 @@ def take_text(text: str) -> None:
 
 
 def _not_connected() -> str:
-    """What is said when the ledger page is chosen but not connected."""
+    """这个函数给出选了账本页却没连上时说的话。"""
     found = assistant_ledger.keeper()
     if not isinstance(found, LinkKeeper):
         return not_connected(None, None, None)
@@ -154,7 +115,7 @@ def _not_connected() -> str:
 
 
 def _recorded(words: str, said: Said, now: datetime) -> Kept | NotKept:
-    """Add what came of ``words`` to the assistant's record, where the parts keep it."""
+    """这个函数把 ``words`` 的结果加进助手记录，存在零件指定的地方。"""
     parts = assistant_ledger.parts_now()
     settings = parts.settings
     service = SERVICES.get(settings.plug)
@@ -173,11 +134,11 @@ def _recorded(words: str, said: Said, now: datetime) -> Kept | NotKept:
 
 
 def _kept(words: str, said: Said, now: datetime) -> None:
-    """Keep what came of ``words``, and a card for each kind of thing it sent, if any.
+    """这个函数存下 ``words`` 的结果，发出去的每一种东西各存一张牌。
 
-    Trades recorded at once share one card, which holds every proposal the
-    ledger left waiting for them, in the order said; a change or a deletion
-    has a card of its own.
+    一次记的几笔买卖共用一张牌。
+    牌里按说出来的先后，放账本留着等人确认的每个提议。
+    改一笔或删一笔各有自己的牌。
     """
     assistant_session.keep_chat(said.state)
     kept = _recorded(words, said, now)
@@ -187,12 +148,12 @@ def _kept(words: str, said: Said, now: datetime) -> None:
 
 
 def start_new_chat() -> None:
-    """Forget the chat; a question left unanswered is dropped with it."""
+    """这个函数忘掉这段聊天，没答的追问一起丢。"""
     assistant_session.new_chat()
 
 
 def check_with_ledger(proposals: tuple[str, ...]) -> None:
-    """Ask the ledger where each of ``proposals`` stands now, and keep what it said."""
+    """这个函数问账本 ``proposals`` 里每个提议现在到哪了，并存下它的回答。"""
     ledger = assistant_ledger.parts_now().ledger
     if ledger is None:
         return
@@ -201,14 +162,14 @@ def check_with_ledger(proposals: tuple[str, ...]) -> None:
 
 
 def save_in_demo(proposal: str) -> None:
-    """Save ``proposal`` in the demo ledger; say why not when it was not."""
+    """这个函数在演示账本里保存 ``proposal``；没存成就说为什么。"""
     ledger = session.parts().ledger
     if ledger is not None:
         _said_unless_done(demo_save(ledger, proposal))
 
 
 def reject_in_demo(proposal: str) -> None:
-    """Reject ``proposal`` in the demo ledger; say why not when it was not."""
+    """这个函数在演示账本里拒绝 ``proposal``；没拒成就说为什么。"""
     ledger = session.parts().ledger
     if ledger is not None:
         _said_unless_done(demo_reject(ledger, proposal))
@@ -220,7 +181,7 @@ def _said_unless_done(done: DemoDone) -> None:
 
 
 def take_screenshot(key: str, read_key: str, note_key: str) -> None:
-    """Take the file just uploaded under ``key``: have it checked and read, or say why not."""
+    """这个函数收下刚传到 ``key`` 下的文件：检查并念出来，念不了就说为什么。"""
     data = session.uploaded(key)
     session.next_upload_round(ASSISTANT_SPOT)
     state = assistant_session.chat()
@@ -244,14 +205,14 @@ def take_screenshot(key: str, read_key: str, note_key: str) -> None:
 
 
 def keep_box(box: Box, key: str) -> None:
-    """Keep what the box under ``key`` holds now as ``box``'s text, on the assistant page."""
+    """这个函数把 ``key`` 下的框现在的内容存成 ``box`` 的文字，存在助手页自己的地方。"""
     typed = session.typed(key)
     if typed is not None:
         session.keep_box_text(box, typed, ASSISTANT_SPOT)
 
 
 def continue_screenshot(read_key: str, note_key: str) -> None:
-    """Record the text read, as it stands, and the note, as if the person had typed them."""
+    """这个函数把框里念出的字和备注，照现在的样子，当作人打的话去记录。"""
     reading = session.reading(ASSISTANT_SPOT)
     parts = assistant_ledger.parts_now()
     state = assistant_session.chat()
@@ -287,7 +248,7 @@ def continue_screenshot(read_key: str, note_key: str) -> None:
 
 
 def drop_screenshot(read_key: str, note_key: str) -> None:
-    """Drop the screenshot read, if one waits; nothing is sent."""
+    """这个函数丢掉念好的截图（有的话），什么都不发。"""
     if session.reading(ASSISTANT_SPOT) is None:
         return
     session.keep_reading(None, ASSISTANT_SPOT)
@@ -296,7 +257,7 @@ def drop_screenshot(read_key: str, note_key: str) -> None:
 
 
 def _fill_boxes(read_key: str, note_key: str, text: str) -> None:
-    """Put ``text`` in the box of the text read and empty the note, kept and drawn alike."""
+    """这个函数把 ``text`` 放进「念出的字」框并清空备注框，存的和画的都改。"""
     session.keep_box_text(Box.READ, text, ASSISTANT_SPOT)
     session.keep_box_text(Box.NOTE, "", ASSISTANT_SPOT)
     session.put(read_key, text)

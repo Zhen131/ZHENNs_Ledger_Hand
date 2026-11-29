@@ -1,56 +1,18 @@
-"""What happens when the person sends a message or presses a button: the words handed to the flows.
+"""这个文件管人发消息或点按钮时发生的事：把人的话和操作交给流程。
 
-Each function here runs when its control is used, before the page is drawn
-again, and does one thing:
+这里每个函数在对应的控件被用到时、页面重画之前跑，各做一件事。
+- ``take_typed``、``take_text``：聊天里发来的话。没有买卖在记录时是一段新话，有追问等着时是答案。
+  所有买卖都定了、这段话却还没保存也没丢时，不收，告诉人先保存或丢掉。
+  有念好的截图等着检查时也不收，叫人先点 Continue 或 Drop。
+- ``save_passage`` 保存、``discard_passage`` 整段丢掉、``drop_trade`` 留一笔不存。
+- ``export_saved``：把还没导出的已保存买卖写进导出文件夹的新文件，并标记为已导出。
+- ``take_screenshot``、``keep_box``、``continue_screenshot``、``drop_screenshot``：截图那一套。
+  念好的字放进「念出的字」框，备注框空着；Continue 把两个框合成一段话，像打出来的一样往下走。
+  一次的备注不带到下一张截图。
 
-- ``take_typed``: a message from the chat. While nothing is being recorded,
-  it is a new passage (``recording.start``, with the parts the wiring module
-  built); when that passage was saved before, the reminder of it comes
-  first. While a question waits, it is the answer (``recording.answer``),
-  read with the parts as they are now: when the settings were changed
-  half-way, the rest of the passage is asked with the new ones
-  (``recording.retuned``). Once every trade is settled and the passage is
-  neither saved nor discarded, it is not taken: the person is told the last
-  passage is not saved yet and given its two choices, so nothing is dropped
-  or saved without a word. While a screenshot read waits to be checked, it
-  is not taken either: the person is told to press Continue or Drop first.
-- ``save_passage``: makes the records final (``recording.finish``) and
-  keeps them in the book (``saving.save``).
-- ``discard_passage``: drops the whole passage (``recording.cancel``).
-- ``drop_trade``: leaves one trade out (``recording.remove``).
-- ``export_saved``: writes the saved trades not exported yet into a new file
-  in the exports folder and marks them (``exporting.export``); what became
-  of it is kept as the export's note.
-- ``take_screenshot``: a file just uploaded. Its bytes, the settings, the
-  vision model and its check go to ``uploading.read_upload``, which checks
-  the file and has it read; the upload box is emptied either way. What was
-  read is kept to be checked, and fills the box of the text read, with the
-  note's box empty; why nothing was read is said in the chat.
-- ``keep_box``: what was typed into one of the two boxes, kept so that it
-  lasts while the boxes are not drawn.
-- ``continue_screenshot``: the text in the two boxes as they stand, with the
-  reading, goes to ``screenshot.start_from_reading``, which joins them and
-  starts the passage, with the parts the wiring module built. From there it
-  goes on as a typed passage does: the joined passage is shown as the
-  person's, then what the program says once a passage is taken. When the
-  book cannot be read, the reading and the two boxes stay as they were, so
-  Continue can be pressed again.
-- ``drop_screenshot``: drops the reading; the model is not called.
-
-Once Continue started a passage, or Drop was pressed, or a file was not
-read, nothing of the screenshot is kept, and the two boxes are empty: a
-note does not carry over to the next screenshot.
-
-What may be done comes from the progress (``can_save``, ``can_cancel``,
-``removable``, ``settled``, ``over``), and for a screenshot from whether a
-reading waits; a control used when the flow does not offer it does
-nothing. Once a passage is over (saved, discarded, stopped, refused, without
-a trade, or failed) nothing of it is kept and the table is empty again. The
-program's reply goes into the chat (``sayings``).
-
-Names defined here: ``take_typed``, ``take_text``, ``save_passage``,
-``discard_passage``, ``drop_trade``, ``export_saved``, ``take_screenshot``,
-``keep_box``, ``continue_screenshot`` and ``drop_screenshot``.
+能不能做由流程的进度说了算；流程没给的控件，用了也什么都不做。
+一段话结束（保存、丢掉、停了、被拒、没有买卖、失败）后什么都不留，表回到空的。
+程序的回答放进聊天（``sayings``）。
 """
 
 from __future__ import annotations
@@ -66,7 +28,7 @@ from ledger_hand.settings import ModelSettings
 from ledger_hand.ui import sayings, session
 from ledger_hand.ui.session import Box, Note, Place, Speaker, Tone
 
-# How the outcome of an export is shown.
+# 导出的结果怎么显示：成功、没有新东西、失败。
 _TONE_OF = {
     ExportResult.EXPORTED: Tone.DONE,
     ExportResult.NOTHING_NEW: Tone.NOTHING,
@@ -77,14 +39,19 @@ _TONE_OF = {
 
 
 def take_typed(key: str) -> None:
-    """Take what was just sent from the chat input under ``key``."""
+    """这个函数收下刚从 ``key`` 下的聊天输入框发来的话。"""
     text = session.typed(key)
     if text is not None:
         take_text(text)
 
 
 def take_text(text: str) -> None:
-    """Take ``text`` as a new passage, or as the answer to the question waiting."""
+    """这个函数把 ``text`` 当作一段新话，或者当作正在等的追问的答案。
+
+    有追问等着时，用现在的零件读答案。
+    设置改到一半，这段话剩下的就用新设置去问（``recording.retuned``）。
+    这段话以前保存过，先给出一条提醒。
+    """
     session.say(Speaker.PERSON, text)
     if session.reading() is not None:
         session.say(Speaker.PROGRAM, sayings.screenshot_waiting())
@@ -116,7 +83,10 @@ def take_text(text: str) -> None:
 
 
 def save_passage() -> None:
-    """Keep the records of the passage in the book, if the flow says they can be saved."""
+    """这个函数把这段话的记录存进小账，前提是流程说现在能保存。
+
+    什么时候出错：小账写不进去（``StorageError``），在聊天里说没存成，这段话留着。
+    """
     current = session.progress()
     if current is None or not current.can_save:
         return
@@ -131,7 +101,7 @@ def save_passage() -> None:
 
 
 def discard_passage() -> None:
-    """Drop the whole passage, if the flow says it can be dropped now."""
+    """这个函数丢掉整段话，前提是流程说现在能丢。"""
     current = session.progress()
     if current is None or not current.can_cancel:
         return
@@ -141,7 +111,7 @@ def discard_passage() -> None:
 
 
 def drop_trade(number: int) -> None:
-    """Leave trade ``number`` (counting from 1) out, if the flow says it can be."""
+    """这个函数把第 ``number`` 笔买卖（从 1 数）留出去不存，前提是流程说能留。"""
     current = session.progress()
     if current is None or number not in current.removable:
         return
@@ -151,7 +121,10 @@ def drop_trade(number: int) -> None:
 
 
 def export_saved() -> None:
-    """Export the saved trades not exported yet, if the parts name a folder to export into."""
+    """这个函数导出还没导出的已保存买卖，前提是零件里指明了导出文件夹。
+
+    什么时候出错：小账读不了（``StorageError``），在导出的提示里说为什么。
+    """
     parts = session.parts()
     if parts.places is None:
         return
@@ -170,9 +143,10 @@ def export_saved() -> None:
 
 
 def take_screenshot(key: str, read_key: str, note_key: str) -> None:
-    """Take the file just uploaded under ``key``: have it checked and read, or say why not.
+    """这个函数收下刚传到 ``key`` 下的文件：检查并念出来，念不了就说为什么。
 
-    ``read_key`` and ``note_key`` are the keys of the two boxes beside it.
+    ``read_key`` 和 ``note_key`` 是旁边两个框的键。
+    不管成不成，上传框都清空，换新的一轮。
     """
     data = session.uploaded(key)
     session.next_upload_round()
@@ -192,14 +166,17 @@ def take_screenshot(key: str, read_key: str, note_key: str) -> None:
 
 
 def keep_box(box: Box, key: str) -> None:
-    """Keep what the box under ``key`` holds now as ``box``'s text."""
+    """这个函数把 ``key`` 下的框现在的内容存成 ``box`` 的文字。"""
     typed = session.typed(key)
     if typed is not None:
         session.keep_box_text(box, typed)
 
 
 def continue_screenshot(read_key: str, note_key: str) -> None:
-    """Start the passage joined from the text read, as it stands, and the note."""
+    """这个函数用框里念出的字和备注，照现在的样子合成一段话，开始记录。
+
+    什么时候出错：小账读不了（``StorageError``）时，念出的字和两个框都原样留着，可以再点 Continue。
+    """
     reading = session.reading()
     if reading is None:
         return
@@ -228,7 +205,7 @@ def continue_screenshot(read_key: str, note_key: str) -> None:
 
 
 def drop_screenshot(read_key: str, note_key: str) -> None:
-    """Drop the screenshot read, if one waits; nothing is sent."""
+    """这个函数丢掉念好的截图（有的话），不调用模型。"""
     if session.reading() is None:
         return
     session.keep_reading(None)
@@ -237,7 +214,7 @@ def drop_screenshot(read_key: str, note_key: str) -> None:
 
 
 def _fill_boxes(read_key: str, note_key: str, text: str) -> None:
-    """Put ``text`` in the box of the text read and empty the note, kept and drawn alike."""
+    """这个函数把 ``text`` 放进「念出的字」框并清空备注框，存的和画的都改。"""
     session.keep_box_text(Box.READ, text)
     session.keep_box_text(Box.NOTE, "")
     session.put(read_key, text)
@@ -245,7 +222,7 @@ def _fill_boxes(read_key: str, note_key: str, text: str) -> None:
 
 
 def _started(taken: Progress, settings: ModelSettings) -> None:
-    """Say what is said once a passage is taken, and keep it while something can happen to it."""
+    """这个函数说一段话收下后该说的话，并在还有事能发生时把它留着。"""
     reminder = sayings.seen_before(taken)
     if reminder is not None and not taken.over:
         session.say(Speaker.PROGRAM, reminder)
@@ -254,5 +231,5 @@ def _started(taken: Progress, settings: ModelSettings) -> None:
 
 
 def _keep(progress: Progress) -> None:
-    """Keep the passage while something can still happen to it; once it is over, nothing."""
+    """这个函数在这段话还有事能发生时留着它；结束了就什么都不留。"""
     session.keep(None if progress.over else progress)

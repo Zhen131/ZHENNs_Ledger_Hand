@@ -1,20 +1,16 @@
-"""What the pages say about the assistant's record on this machine, in fixed words.
+"""这个文件管页面上关于助手记录的固定说法。
 
-The record is a plain text file in the data folder (``flows.assistant_record``).
-The assistant page says, under a reply, when that reply was not kept in it
-and why; the settings page says where the file is, what it holds, how many
-entries it holds, and when it cannot be read, why.
+助手记录是存在这台机器上的文本，在数据文件夹里的一个纯文本文件（``flows.assistant_record``）。
+助手页在某条回答没存进去时，在回答下面说为什么。
+设置页说这个文件在哪、里面是什么、有几条；读不了时说为什么。
 
-- ``PROBLEMS``: one sentence for every ``RecordProblem``; a test walks the
-  enumeration, so a new problem cannot go without one.
-- ``not_kept_words``: under a reply, when nothing was added. A missing data
-  folder is said plainly as "no record this time"; every other reason says
-  that the thing said was still done, and where to look.
-- ``PLAIN_TEXT``: what the file holds, said on the settings page.
-- ``count_words``: how many entries, or why they cannot be read.
+- ``PROBLEMS``：每种 ``RecordProblem`` 一句话；有测试把枚举走一遍，新问题不会漏。
+- ``not_kept_words``：回答下面没存进去时说的话。
+- ``PLAIN_TEXT``：设置页上说文件里存了什么。
+- ``count_words``：有几条，或者为什么读不了。
 
-Names defined here: ``PROBLEMS``, ``PLAIN_TEXT``, ``NO_RECORD``,
-``not_kept_words``, ``unreadable_words`` and ``count_words``.
+这个文件不管记录怎么存，那是 ``flows.assistant_record`` 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -55,7 +51,11 @@ NO_RECORD = "No record this time: these parts have no data folder, so nothing wa
 
 
 def not_kept_words(not_kept: NotKept) -> str:
-    """What the assistant page says under a reply that was not kept in the record."""
+    """这个函数给出回答没存进助手记录时，助手页在回答下面说的话。
+
+    没有数据文件夹时，只说「这次没有记录」。
+    别的原因都说：这件事照样做了，只是没存进记录，并说去哪看。
+    """
     if not_kept.problem is RecordProblem.NO_DATA_FOLDER:
         return NO_RECORD
     detail = f" ({not_kept.detail})" if not_kept.detail else ""
@@ -67,12 +67,15 @@ def not_kept_words(not_kept: NotKept) -> str:
 
 
 def unreadable_words(unreadable: Unreadable) -> str:
-    """Why the record cannot be read, in one line."""
+    """这个函数用一行话说助手记录为什么读不了。"""
     return f"{PROBLEMS[unreadable.problem]} ({unreadable.detail})"
 
 
 def count_words(read: RecordRead | Unreadable) -> str:
-    """How many entries the record holds, or that it cannot be read and why."""
+    """这个函数说助手记录里有几条；读不了就说读不了和原因。
+
+    举例：记录里有 3 条 → 答 "Entries: 3 entries. ..."，后面接最多保留的条数。
+    """
     if isinstance(read, Unreadable):
         return f"Entries: cannot be read: {unreadable_words(read)}."
     count = len(read.entries)

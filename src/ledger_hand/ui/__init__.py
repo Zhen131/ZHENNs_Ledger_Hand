@@ -1,24 +1,16 @@
-"""The interface: a chat beside a table of what will be recorded, drawn with Streamlit.
+"""这个文件是界面的总说明：左边聊天，右边一张「将要记录什么」的表，用 Streamlit 画。
 
-Started from the top of the repository with
-``streamlit run src/ledger_hand/ui/app.py``. The person types a passage in
-the chat; the program's questions come back in the chat and are answered
-there; the table shows each trade as it stands, with the price and the
-total side by side; Save keeps the final records in the book. Under the
-chat, a screenshot of an order can be uploaded instead: the text the vision
-model reads off it is shown to be checked and changed, beside a note, and
-Continue records the two as one passage, as if typed.
+在仓库顶层运行 ``streamlit run src/ledger_hand/ui/app.py`` 启动。
+人在聊天框里打一段话，程序的追问也回到聊天框里答。
+表里一笔买卖一行，成交价和成交金额并排放，点 Save 才存进小账。
+聊天框下面可以传订单截图。
+模型念出的字先给人改，点 Continue 后当成打出来的一段话。
 
-The interface makes no business decision. What to ask, whether a passage is
-settled, whether it can be saved, which trade can be left out and which
-cannot be recorded all come from the flow's ``Progress``, and whether an
-uploaded screenshot can be read, and why not, from the upload flow; the
-interface lays them out and hands the person's words, files and clicks to
-the flows. It gets the model, the vision model and its check, the book, the
-clock and the zone from the wiring module.
+界面不做任何业务决定。
+问什么、一段话算不算定下来、能不能保存、哪笔能留空，都来自流程给的 ``Progress``。
+界面只负责摆出来，再把人说的话、传的文件、点的按钮交给流程。
+模型、小账、时钟、时区都从 wiring 模块拿。
 
-This is the only part of the package that may use Streamlit, and the only
-one that keeps anything between reruns (``session``). Nothing typed and no
-picture uploaded is written to disk; only the trades saved are kept, in the
-book.
+只有这个包里的界面可以用 Streamlit，也只有 ``session`` 在两次重跑之间留东西。
+打的字和传的图都不写到磁盘上，只有保存的买卖进小账。
 """

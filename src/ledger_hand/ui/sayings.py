@@ -1,29 +1,16 @@
-"""What the program says in the chat, beside Save, after Export and on the settings page.
+"""这个文件管程序在聊天里说的话，包括 Save 旁边的提示、导出后和设置页上的话。
 
-Every message is read off a ``Progress`` the flows handed back, or off what
-a flow gave back (the trades saved, an export's outcome, the book's error):
-the question with the flow's label, its notes and choices, and why it is
-asked again; why a passage was stopped, with the passage's own words; what
-was set aside and the reminders of extraction; the reminder that the same
-passage was saved before (on which day, how many trades); the reminder that
-the ledger leaves a fee paid in a third coin out of the cost; why nothing
-was sent or nothing could be done; what became of the passage and of an
-export; that a screenshot was read and waits to be checked, or was dropped,
-and that a message is not taken while one waits. Nothing here works out
-anything about a trade; it only chooses the words to show for what the
-flow, or the core, says. A failure is said in the words of
-``failure_words``, a model's failure while reading an answer, and a
-screenshot that was not read, among them.
+每句话都是从流程交回来的 ``Progress`` 里读出来的。
+或者从流程给的结果里读：保存了几笔、导出的结果、小账的错。
+内容有：追问和它的选项、为什么再问、一段话为什么被停下。
+还有被搁在一边的东西，和各种提醒。
+提醒有：这段话以前保存过、手续费不计入成本、没发出去的原因。
+再有就是这段话和导出后来怎样了，截图念好等着检查或被丢掉。
 
-The words are plain text: the chat shows them without Markdown, so a
-passage's own words come back exactly as typed.
-
-Names defined here: ``after_start``, ``after_answer``, ``after_removing``,
-``seen_before``, ``fees_left_out``, ``not_taken_yet``, ``saved``,
-``not_saved``, ``book_failed``, ``assembly_failed``, ``save_hint``,
-``exported``, ``export_failed``, ``settings_applied``, ``settings_reset``,
-``screenshot_read``, ``screenshot_waiting``, ``screenshot_dropped`` and
-``screenshot_not_read``.
+这个文件不算任何关于买卖的东西，只挑要显示的话。
+失败的话用 ``failure_words`` 里的，包括模型读答案时出的错和念不了的截图。
+这些话是纯文本，聊天不当 Markdown 显示，所以人自己的字原样回来。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -47,10 +34,9 @@ _INDENT = "    "
 
 
 def after_start(progress: Progress, settings: ModelSettings) -> str:
-    """What is said once a passage is taken: what was set aside, reminders, where it stands.
+    """这个函数给出一段话收下后说的话：搁在一边的东西、提醒、现在到哪一步。
 
-    ``settings`` are those the model was called with, for saying what went
-    wrong when it failed.
+    ``settings`` 是调模型时用的设置，模型失败时用来说出了什么错。
     """
     lines = [f"Set aside, not recorded: {_report(report)}" for report in progress.set_aside]
     lines += [f"Reminder: {reminder_text(issue)}" for issue in progress.reminders]
@@ -58,11 +44,9 @@ def after_start(progress: Progress, settings: ModelSettings) -> str:
 
 
 def after_answer(progress: Progress, settings: ModelSettings) -> str:
-    """What is said once an answer has been read: why it is asked again, or what comes next.
+    """这个函数给出一个答案读完后说的话：为什么再问，或者接下来是什么。
 
-    When the model could not be asked to read the answer, the failure is said
-    by its kind, in the words of ``failure_words``, for the plug ``settings``
-    choose.
+    模型没法读这个答案时，按失败的种类用 ``failure_words`` 的话说，插头按 ``settings`` 选的。
     """
     question = progress.question
     if progress.stage is Stage.ASKING and question is not None and question.again is not None:
@@ -75,10 +59,10 @@ def after_answer(progress: Progress, settings: ModelSettings) -> str:
 
 
 def seen_before(progress: Progress) -> str | None:
-    """The reminder that this passage was saved before, or ``None`` when it was not.
+    """这个函数给出「这段话以前保存过」的提醒；没保存过就是 ``None``。
 
-    Each earlier save is named by its day, in the passage's own time zone,
-    and the number of trades it saved. It only reminds: Save still works.
+    每次以前的保存，写它在这段话自己时区里的日期，和存了几笔。
+    只是提醒，不拦着：照样可以点 Save。
     """
     if not progress.seen_before:
         return None
@@ -95,7 +79,7 @@ def seen_before(progress: Progress) -> str | None:
 
 
 def fees_left_out(progress: Progress | None) -> list[str]:
-    """One reminder for each complete trade whose fee the ledger leaves out of the cost."""
+    """这个函数给每笔完整、且账本不把手续费算进成本的买卖各给一条提醒。"""
     if progress is None:
         return []
     return [
@@ -110,7 +94,7 @@ def fees_left_out(progress: Progress | None) -> list[str]:
 
 
 def after_removing(number: int, progress: Progress) -> str:
-    """What is said once trade ``number`` was left out, or why it could not be."""
+    """这个函数给出第 ``number`` 笔买卖留出去之后说的话，或者说为什么留不了。"""
     if progress.note is not None:
         return f"Not done: {progress.note}."
     lines = [f"Trade {number} will not be saved."]
@@ -120,7 +104,7 @@ def after_removing(number: int, progress: Progress) -> str:
 
 
 def not_taken_yet(progress: Progress) -> str:
-    """What is said when a new passage comes while the last one is settled but not ended."""
+    """这个函数给出上一段话已定下、却还没结束时，又来了新话该说的话。"""
     if progress.can_save:
         choice = "Press Save to keep its trades, or Discard all to drop them"
     else:
@@ -132,7 +116,7 @@ def not_taken_yet(progress: Progress) -> str:
 
 
 def screenshot_read() -> str:
-    """What is said once a screenshot was read and its text waits to be checked."""
+    """这个函数给出截图念好、字等着检查时说的话。"""
     return (
         "The screenshot was read. Check the text read off it, under the upload box, and put "
         "right what is wrong; add a note if you like (a fee the screen leaves out, why you "
@@ -141,7 +125,7 @@ def screenshot_read() -> str:
 
 
 def screenshot_waiting() -> str:
-    """What is said when a message comes while a screenshot read waits to be checked."""
+    """这个函数给出有念好的截图等着检查时，又来了一条消息该说的话。"""
     return (
         "A screenshot waits to be checked, so this was not taken as a new passage. Press "
         "Continue to record the screenshot, or Drop it, then type this again."
@@ -149,12 +133,12 @@ def screenshot_waiting() -> str:
 
 
 def screenshot_not_read(outcome: UploadNotRead, settings: ModelSettings) -> str:
-    """What is said when an uploaded screenshot was not read, in the words of ``failure_words``."""
+    """这个函数给出传上来的截图没念成时说的话，用 ``failure_words`` 里的说法。"""
     return failure_words.screenshot_not_read(outcome, settings)
 
 
 def screenshot_dropped() -> str:
-    """What is said once a screenshot read was dropped."""
+    """这个函数给出念好的截图被丢掉时说的话。"""
     return (
         "The screenshot was dropped: nothing from it is kept. Upload another, or type a trade "
         "in the chat."
@@ -162,12 +146,15 @@ def screenshot_dropped() -> str:
 
 
 def saved(count: int) -> str:
-    """What is said once the records are saved."""
+    """这个函数给出记录保存好之后说的话。
+
+    举例：存了 2 笔 → 答 "Saved 2 trade(s) to the book. ..."。
+    """
     return f"Saved {count} trade(s) to the book. Type the next passage when you are ready."
 
 
 def not_saved(error: StorageError) -> str:
-    """What is said when saving failed: nothing was saved, and the passage stays as it was."""
+    """这个函数给出保存失败时说的话：什么都没存，这段话原样留着。"""
     return (
         f"Nothing was saved: the book could not be used. {failure_words.book_trouble(error)} "
         "The passage is still here, so Save can be pressed again."
@@ -175,7 +162,7 @@ def not_saved(error: StorageError) -> str:
 
 
 def book_failed(error: StorageError) -> str:
-    """What is said when the book could not be read before a passage was taken."""
+    """这个函数给出收一段话之前小账读不了时说的话。"""
     return (
         "The passage was not taken: the book could not be used. "
         f"{failure_words.book_trouble(error)}"
@@ -183,12 +170,15 @@ def book_failed(error: StorageError) -> str:
 
 
 def assembly_failed(error: AssemblyError) -> str:
-    """What is said when the program's parts could not be built, or a change could not be made."""
+    """这个函数给出程序的零件建不起来、或设置改不成时说的话。"""
     return failure_words.assembly_failed(error)
 
 
 def exported(outcome: ExportOutcome) -> str:
-    """What is said once Export was pressed: the file and how many trades, or why not."""
+    """这个函数给出点了 Export 之后说的话：文件和几笔买卖，或者为什么没导出。
+
+    举例：导出 3 笔 → 答 "Exported 3 trade(s) to <文件路径>. ..."。
+    """
     result = outcome.result
     if result is ExportResult.EXPORTED:
         return (
@@ -208,12 +198,12 @@ def exported(outcome: ExportOutcome) -> str:
 
 
 def export_failed(error: StorageError) -> str:
-    """What is said when the book could not be read for an export."""
+    """这个函数给出导出时小账读不了说的话。"""
     return f"Nothing was exported: the book could not be used. {failure_words.book_trouble(error)}"
 
 
 def settings_applied(changed: Sequence[Variable], now: ModelSettings) -> str:
-    """What the settings page says once changes were applied: which values changed, and to what."""
+    """这个函数给出设置页应用改动后说的话：哪些值变了、变成什么。"""
     if not changed:
         return "Nothing was changed: every value is as it was."
     return (
@@ -223,7 +213,7 @@ def settings_applied(changed: Sequence[Variable], now: ModelSettings) -> str:
 
 
 def settings_reset(changed: Sequence[Variable], now: ModelSettings) -> str:
-    """What the settings page says once it went back to the environment and the defaults."""
+    """这个函数给出设置页回到环境变量和默认值之后说的话。"""
     if not changed:
         return "Nothing was changed: the settings already were the environment's and the defaults."
     return (
@@ -237,7 +227,7 @@ def _values(changed: Sequence[Variable], now: ModelSettings) -> str:
 
 
 def save_hint(progress: Progress | None) -> str:
-    """The sentence beside Save, saying why it cannot be pressed now, or what it does."""
+    """这个函数给出 Save 旁边那句话：为什么现在点不了，或者点了会做什么。"""
     if progress is None:
         return "Type a trade in the chat to begin."
     if progress.stage is Stage.ASKING:
@@ -247,7 +237,7 @@ def save_hint(progress: Progress | None) -> str:
     return "Nothing here can be saved: every trade is left out or cannot be recorded."
 
 
-# --- where the passage stands -------------------------------------------------
+# --- 这段话现在到哪一步 -------------------------------------------------------
 
 
 def _where_it_stands(progress: Progress, settings: ModelSettings) -> list[str]:

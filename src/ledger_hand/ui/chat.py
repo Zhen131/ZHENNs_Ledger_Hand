@@ -1,13 +1,9 @@
-"""The chat: every message so far, and the one input that takes a passage or an answer.
+"""这个文件管聊天区：到现在为止所有的消息，加一个输入框。
 
-The person's messages are shown exactly as typed, and the program's as its
-words were put (``sayings``); both as plain text, never as Markdown. The
-input under them takes a new passage while nothing is being recorded and the
-answer while a question waits; what it is taken as is decided where it goes
-(``turns``), from the flow's progress. The chat lasts as long as the browser
-tab; it is never written to disk.
-
-Names defined here: ``INPUT_KEY``, ``LOG_KEY`` and ``draw``.
+输入框在没有买卖正在记录时收一段新话，有追问等着时收答案。
+这句话算新话还是答案，由 ``turns`` 看流程的进度来定，这个文件不管。
+人打的字原样显示，程序的话照 ``sayings`` 给的写，都按纯文本，不当 Markdown。
+聊天记录只活到浏览器标签页关掉，不写到磁盘上。
 """
 
 from __future__ import annotations
@@ -22,7 +18,7 @@ _EXAMPLE = "Type a trade, for example: Bought 0.02 BTC at 94,900 yesterday"
 
 
 def draw() -> None:
-    """Show the chat so far and the input under it."""
+    """这个函数画出到现在的聊天记录和下面的输入框。"""
     with st.container(height=560, key=LOG_KEY, autoscroll=True):
         lines = session.chat()
         if not lines:

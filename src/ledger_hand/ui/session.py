@@ -1,64 +1,16 @@
-"""What the interface keeps between reruns: the parts, the passage, the chat, the settings changes.
+"""这个文件管界面在两次重跑之间留下的东西：零件、这段话、聊天、设置改动。
 
-Streamlit runs the page from the top on every click and every message;
-``st.session_state`` is all that lasts from one run to the next, for as long
-as the browser tab is open. This module is the only one that touches it,
-apart from ``assistant_session``, which keeps the assistant page's chat and
-cards, and it keeps:
+Streamlit 每点一下、每发一条消息都从头跑页面，只有 ``st.session_state`` 在两次之间留着。
+它留到浏览器标签页关掉为止。助手页的聊天和牌由 ``assistant_session`` 管，别的都只在这里碰它。
+这里存的有：
+- 零件（``wiring.Parts``）和建零件的办法：第一次要用才建，测试可以先放进自己的。
+- 设置页上改的值：每次应用都带着全部改动重建零件，成功了才一起存。只活到标签页关掉。
+- 正在记录的这段话（``Progress``）、聊天的每一行、Export 和设置页最后说的话（``Note``）。
+- 设置页输入框里的文字，和上传框的轮次：上传框每轮换一个键，就等于清空了它。
+- 念好等着检查的截图，和旁边两个框的文字。框的文字单独存，因为不画框时 Streamlit 会忘掉它。
+截图这三样每个带截图的页面各存一份（``Spot``），一页念的截图另一页看不到。
 
-- the parts the flows are handed (``wiring.Parts``), built the first time
-  they are needed, unless something put them there first (the tests put in
-  a scripted model, a book in a temporary folder, a fixed clock and zone);
-- how they are built: the wiring module's ``assemble``, unless something put
-  its own way of building them there first (the tests build the real parts
-  and put a scripted model in, so that a change of setting can be seen to
-  reach the model);
-- the changes made on the settings page (variable to text). The parts are
-  built again with all of them whenever one is applied, and both are kept
-  only when that works; they last as long as the browser tab and are never
-  written anywhere, so a new tab, or a restart, goes back to the
-  environment and the defaults;
-- the ``Progress`` of the passage being recorded, or ``None`` when there is
-  none;
-- the chat so far, as ``Line``s;
-- the last word said after Export and on the settings page, as a ``Note``;
-- the text in the settings page's inputs, which Streamlit keeps under the
-  inputs' keys; it is offered here when an input first appears and put back
-  after a change is applied;
-- the screenshot read and waiting to be checked (``PictureRead``: the text
-  read, the record of the call and the version; never the picture), or
-  ``None`` when there is none;
-- the text of the two boxes beside it (``Box``), kept apart from the boxes'
-  own keys, since Streamlit forgets what a box held when it is not drawn,
-  as while the settings page is shown;
-- the round of the upload box: the box takes a new key each round, which is
-  how it is emptied, as Streamlit lets no program empty it.
-
-The last three are kept apart for each page that takes a screenshot
-(``Spot``): the Record page's (``RECORD_SPOT``, the one used when none is
-named) and the assistant page's (``ASSISTANT_SPOT``), so a screenshot read
-on one page is never seen on the other.
-
-When the parts are built again after a change on the settings page, the
-ledger of the parts kept is carried over into the new ones, when both are
-of the same kind: the demo ledger keeps what it holds in memory, so
-proposals sent and saved before the change are still there after it.
-
-The bytes of a file just uploaded are read here (``uploaded``) and never
-kept: Streamlit holds the file itself in memory until the browser tab is
-closed, and writes it nowhere; emptying the upload box does not let go of
-it.
-
-It decides nothing about them; it only keeps them. Nothing here is written
-to disk.
-
-Names defined here: ``Speaker``, ``Line``, ``Tone``, ``Note``, ``Place``,
-``Box``, ``Spot``, ``RECORD_SPOT``, ``ASSISTANT_SPOT``, ``Builder``,
-``PARTS_KEY``, ``BUILDER_KEY``, ``parts``,
-``rebuild``, ``changes``, ``progress``, ``keep``, ``chat``, ``say``,
-``typed``, ``note``, ``keep_note``, ``offer``, ``put``, ``reading``,
-``keep_reading``, ``box_text``, ``keep_box_text``, ``upload_round``,
-``next_upload_round`` and ``uploaded``.
+这个文件不做任何决定，只存，也不写到磁盘。
 """
 
 from __future__ import annotations
@@ -78,8 +30,7 @@ from ledger_hand.wiring import Parts, assemble
 
 type Builder = Callable[[Mapping[Variable, str]], Parts]
 
-# Where each thing is kept; the parts' key and the builder's key are also
-# where a test puts its own.
+# 每样东西存在哪个键下；零件的键和建零件办法的键，也是测试放自己东西的地方。
 PARTS_KEY = "ledger_hand.parts"
 BUILDER_KEY = "ledger_hand.builder"
 _CHANGES_KEY = "ledger_hand.changes"
@@ -92,7 +43,7 @@ _ROUND_KEY = "ledger_hand.screenshot.round"
 
 
 class Speaker(enum.Enum):
-    """Who said a line; the value is the name Streamlit draws the line under."""
+    """这个枚举是一句话是谁说的；值是 Streamlit 画这一行时用的名字。"""
 
     PERSON = "user"
     PROGRAM = "assistant"
@@ -100,14 +51,14 @@ class Speaker(enum.Enum):
 
 @dataclass(frozen=True)
 class Line:
-    """One message in the chat, as it was said."""
+    """这个数据类是聊天里的一条消息，原样存着。"""
 
     speaker: Speaker
     text: str
 
 
 class Tone(enum.Enum):
-    """How a note is shown: something done, nothing to do, or a failure."""
+    """这个枚举是一条提示怎么显示：做成了、没什么可做、失败了。"""
 
     DONE = "done"
     NOTHING = "nothing"
@@ -116,21 +67,21 @@ class Tone(enum.Enum):
 
 @dataclass(frozen=True)
 class Note:
-    """The last word said in one place of the page, and how to show it."""
+    """这个数据类是页面某处最后说的一句话，和它该怎么显示。"""
 
     tone: Tone
     text: str
 
 
 class Place(enum.Enum):
-    """Where a note is shown."""
+    """这个枚举是提示显示在哪里：导出处或设置页。"""
 
     EXPORT = "export"
     SETTINGS = "settings"
 
 
 class Box(enum.Enum):
-    """The two boxes beside a screenshot read: the text read off it, and the note typed."""
+    """这个枚举是念好的截图旁边的两个框：念出的字，和人写的备注。"""
 
     READ = "read"
     NOTE = "note"
@@ -138,7 +89,10 @@ class Box(enum.Enum):
 
 @dataclass(frozen=True)
 class Spot:
-    """Where one page keeps its screenshot: the reading, the boxes' text, the upload round."""
+    """这个数据类是一个页面存截图的地方：念出的结果、两个框的文字、上传框的轮次。
+
+    记账页用 ``RECORD_SPOT``，助手页用 ``ASSISTANT_SPOT``，所以两页从不共用一张截图。
+    """
 
     reading: str
     box: str
@@ -154,7 +108,10 @@ ASSISTANT_SPOT = Spot(
 
 
 def parts() -> Parts:
-    """The parts kept, built the first time with the changes kept; raises ``AssemblyError``."""
+    """这个函数给出存着的零件；第一次带着存着的设置改动去建。
+
+    什么时候出错：建不起来时抛 ``AssemblyError``。
+    """
     kept = st.session_state.get(PARTS_KEY)
     if isinstance(kept, Parts):
         return kept
@@ -164,10 +121,12 @@ def parts() -> Parts:
 
 
 def rebuild(wanted: Mapping[Variable, str]) -> Parts:
-    """Build the parts again with ``wanted`` as every change; keep both only when that works.
+    """这个函数用 ``wanted`` 当全部改动重建零件，成功了才把零件和改动一起存。
 
-    Raises the builder's ``AssemblyError``; then the parts and the changes
-    kept stay as they were.
+    新旧零件的账本是同一种时，旧账本带进新零件。
+    演示账本的东西在内存里，所以改设置前发的、保存的提议，改后还在。
+
+    什么时候出错：建不起来时抛 ``AssemblyError``，存着的零件和改动都不变。
     """
     built = _builder()(MappingProxyType(dict(wanted)))
     kept = st.session_state.get(PARTS_KEY)
@@ -180,7 +139,7 @@ def rebuild(wanted: Mapping[Variable, str]) -> Parts:
 
 
 def changes() -> Mapping[Variable, str]:
-    """The changes made on the settings page and applied, in this browser tab."""
+    """这个函数给出这个标签页里在设置页改过并已应用的值。"""
     kept = st.session_state.get(_CHANGES_KEY)
     return MappingProxyType(dict(kept) if isinstance(kept, dict) else {})
 
@@ -191,89 +150,93 @@ def _builder() -> Builder:
 
 
 def progress() -> Progress | None:
-    """The passage being recorded, or ``None`` when there is none."""
+    """这个函数给出正在记录的那段话，没有就是 ``None``。"""
     kept = st.session_state.get(_PROGRESS_KEY)
     return kept if isinstance(kept, Progress) else None
 
 
 def keep(current: Progress | None) -> None:
-    """Keep ``current`` as the passage being recorded; ``None`` when there is none."""
+    """这个函数把 ``current`` 存成正在记录的那段话；没有就存 ``None``。"""
     st.session_state[_PROGRESS_KEY] = current
 
 
 def chat() -> tuple[Line, ...]:
-    """The chat so far, oldest first."""
+    """这个函数给出到现在的聊天，旧的在前。"""
     kept = st.session_state.get(_CHAT_KEY, ())
     return tuple(kept)
 
 
 def say(speaker: Speaker, text: str) -> None:
-    """Add one message to the chat."""
+    """这个函数往聊天里加一条消息。"""
     st.session_state[_CHAT_KEY] = (*chat(), Line(speaker, text))
 
 
 def typed(key: str) -> str | None:
-    """What was just sent from the chat input under ``key``, as typed."""
+    """这个函数给出刚从 ``key`` 下的聊天输入框发来的话，原样。"""
     value = st.session_state.get(key)
     return value if isinstance(value, str) else None
 
 
 def note(place: Place) -> Note | None:
-    """The last word said in ``place``, if any."""
+    """这个函数给出 ``place`` 处最后说的一句话，没有就是 ``None``。"""
     kept = st.session_state.get(_NOTE_KEY.format(place=place.value))
     return kept if isinstance(kept, Note) else None
 
 
 def keep_note(place: Place, said: Note) -> None:
-    """Keep ``said`` as the last word in ``place``."""
+    """这个函数把 ``said`` 存成 ``place`` 处最后说的话。"""
     st.session_state[_NOTE_KEY.format(place=place.value)] = said
 
 
 def offer(key: str, text: str) -> None:
-    """Give the input under ``key`` the text ``text``, unless it holds one already."""
+    """这个函数给 ``key`` 下的输入框设成 ``text``；它已经有值就不动。"""
     if key not in st.session_state:
         st.session_state[key] = text
 
 
 def put(key: str, text: str) -> None:
-    """Put ``text`` into the input under ``key``; only before the inputs are drawn again."""
+    """这个函数把 ``text`` 放进 ``key`` 下的输入框；只能在输入框重画之前用。"""
     st.session_state[key] = text
 
 
 def reading(spot: Spot = RECORD_SPOT) -> PictureRead | None:
-    """The screenshot read and waiting to be checked, or ``None`` when there is none."""
+    """这个函数给出念好、等着检查的截图，没有就是 ``None``。"""
     kept = st.session_state.get(spot.reading)
     return kept if isinstance(kept, PictureRead) else None
 
 
 def keep_reading(current: PictureRead | None, spot: Spot = RECORD_SPOT) -> None:
-    """Keep ``current`` as the screenshot read and waiting; ``None`` when there is none."""
+    """这个函数把 ``current`` 存成念好等着的截图；没有就存 ``None``。"""
     st.session_state[spot.reading] = current
 
 
 def box_text(box: Box, spot: Spot = RECORD_SPOT) -> str:
-    """The text kept for ``box``; empty when there is none."""
+    """这个函数给出为 ``box`` 存的文字；没有就是空字符串。"""
     kept = st.session_state.get(spot.box.format(box=box.value))
     return kept if isinstance(kept, str) else ""
 
 
 def keep_box_text(box: Box, text: str, spot: Spot = RECORD_SPOT) -> None:
-    """Keep ``text`` as what ``box`` holds."""
+    """这个函数把 ``text`` 存成 ``box`` 里的内容。"""
     st.session_state[spot.box.format(box=box.value)] = text
 
 
 def upload_round(spot: Spot = RECORD_SPOT) -> int:
-    """How many times the upload box was emptied in this browser tab."""
+    """这个函数给出这个标签页里上传框已经清空过几次。"""
     kept = st.session_state.get(spot.round)
     return kept if isinstance(kept, int) else 0
 
 
 def next_upload_round(spot: Spot = RECORD_SPOT) -> None:
-    """Empty the upload box: it is drawn again under a key of its own."""
+    """这个函数清空上传框：让它换一个键重画。"""
     st.session_state[spot.round] = upload_round(spot) + 1
 
 
 def uploaded(key: str) -> bytes | None:
-    """The bytes of the file just uploaded in the box under ``key``; ``None`` when none is."""
+    """这个函数给出刚传到 ``key`` 下上传框的文件的字节；没有就是 ``None``。
+
+    字节只在这里读，从不存。Streamlit 自己把文件放在内存里到标签页关掉，不写到别处。
+    清空上传框也不会让它放手。
+    """
     value = st.session_state.get(key)
     return value.getvalue() if isinstance(value, UploadedFile) else None

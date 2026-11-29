@@ -1,16 +1,14 @@
-"""The line that stays at the top of the Assistant and Record pages while a cloud plug is set.
+"""这个文件管助手页和记账页顶上那一行云端提醒，只在用云端插头时出现。
 
-With the cloud or the deepseek plug, what is typed leaves this machine, and
-on the Assistant page so does what the assistant looks up in the ledger.
-That is the price of choosing a cloud model, so it is said on the page, in
-one line that is always there, naming the service, the address the words
-are sent to (the effective one, as the settings were built) and the model.
-With the local plug there is no such line, and the pages are as they were.
+用 cloud 或 deepseek 插头时，打的字会离开这台机器。
+助手页上，助手在账本里查到的东西也会一起送出去。
+这是选云端模型的代价，所以页面上常驻一行话说清。
+这一行写明哪家服务、话送到哪个地址、用哪个模型。
+地址取实际生效的那个，也就是设置建好之后的。
+用本机插头就没有这一行，页面和以前一样。
 
-The Record page reads no ledger, so its line speaks only of what is typed.
-
-Names defined here: ``ASSISTANT_NOTICE_KEY``, ``RECORD_NOTICE_KEY``,
-``assistant_words``, ``record_words`` and ``draw``.
+记账页不读账本，所以它那一行只说打的字会送出去。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -30,7 +28,7 @@ def _model(settings: ModelSettings) -> str:
 
 
 def assistant_words(settings: ModelSettings) -> str | None:
-    """The Assistant page's line, or ``None`` with the local plug."""
+    """这个函数给出助手页那一行提醒；用本机插头时返回 ``None``。"""
     if settings.plug is Plug.LOCAL:
         return None
     return (
@@ -40,14 +38,14 @@ def assistant_words(settings: ModelSettings) -> str | None:
 
 
 def record_words(settings: ModelSettings) -> str | None:
-    """The Record page's line, or ``None`` with the local plug."""
+    """这个函数给出记账页那一行提醒；用本机插头时返回 ``None``。"""
     if settings.plug is Plug.LOCAL:
         return None
     return f"{_model(settings)} Every passage you type here is sent to {settings.base_url}."
 
 
 def draw(words: str | None, key: str) -> None:
-    """Show ``words`` as a warning that stays at the top; nothing when there are none."""
+    """这个函数把 ``words`` 画成顶上常驻的警告框，没有话就什么都不画。"""
     if words is None:
         return
     with st.container(key=key):

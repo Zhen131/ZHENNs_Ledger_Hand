@@ -1,43 +1,16 @@
-"""The assistant page's chat: every exchange so far, with the tables and buttons under each reply.
+"""这个文件管助手页的聊天区：到现在每一轮，和每条回答下面的表和按钮。
 
-For each exchange the person's words are shown as typed. When tidying
-changed them, a small line under them, in the same bubble and under the
-key ``read_as_key``, says what the program read them as ("Read as: ...");
-it stays out of the reply's own container, whose lines tests read by
-place. Then the program's reply as the flows put it, as plain text. Under
-the reply:
-
-- who wrote it, as the result says (``assistant_how.words_by_line``);
-- each failure the reply rests on, in one plain sentence
-  (``assistant_failure_words``), in an error box;
-- the tables the program lays out (``assistant_tables``): the ledger's
-  cash balances, when a question about cash was answered with them; what
-  each read tool found, under its header, a table of holdings or of sums
-  with a line that it holds no cash balance (``NO_CASH``, or
-  ``NO_CASH_ASKABLE`` when the ledger said it has a tool for cash
-  balances, as kept with the reply: the page never asks the ledger); the
-  trades sent; a change before and after, or the trade to delete; the
-  trades found when the program asks which;
-- under the latest reply only, while the flows wait for its answer, one
-  button for each answer offered: a question's choices, each listed trade's
-  number, each amount that may follow. Pressing one says that answer, as if
-  typed (``assistant_turns.take_text``);
-- the line on what reached the ledger (``assistant_how.sent_line``);
-- "How this was done", closed until opened (``assistant_how.how_lines``);
-- after the reply's own container, in the same bubble, one card for each
-  trade sent, its cells and their marks (``assistant_trade_cards``), read
-  only; beside the table of the proposal, not in place of it;
-- when the reply was not kept in the assistant's record, why, under the
-  key ``record_key`` (``assistant_record_words.not_kept_words``): a missing
-  data folder as a plain line, any other reason as a warning, never an
-  error box, since what was said was done.
-
-A note the page said by itself (a screenshot read, dropped or not read, a
-demo button that did nothing) is shown alone, a failure in an error box.
-
-Names defined here: ``exchange_key``, ``table_key``, ``choice_key``,
-``how_key``, ``record_key``, ``read_as_key``, ``READ_AS`` and ``draw``. The
-key of the table of cash balances is ``table_key(number, "cash")``.
+人说的话原样显示。整理改过它时，同一个气泡里有一行小字说程序把它读成了什么（"Read as: ..."）。
+然后是程序的回答，按纯文本。回答下面依次是：
+- 谁写的回答，和回答背后的每个失败，失败用错误框各说一句人话。
+- 程序摆出来的表（``assistant_tables``）：现金余额、查询工具查到的持仓或汇总。
+  还有发出去的买卖、改前改后或要删的那笔、程序问「哪一笔」时找到的买卖。
+- 最新一条回答下面，流程等着答案时，每个可选答案一个按钮。点了当打了这个答案。
+- 发到账本的那一行话，和点开才看到的 "How this was done"。
+- 回答容器后面、同一个气泡里，每笔发出去的买卖一张牌（``assistant_trade_cards``），只读。
+- 回答没存进助手记录时说为什么。没有数据文件夹是普通一行字，别的原因是警告框。
+  这里不用错误框，因为说过的事照样做了。
+页面自己说的话（念了截图、丢了截图、演示按钮没做成）单独显示，失败用错误框。
 """
 
 from __future__ import annotations
@@ -68,47 +41,49 @@ from ledger_hand.ui.assistant_tables import (
 )
 from ledger_hand.wiring import Parts
 
-# The tables that hold money but never cash: each gets ``NO_CASH`` under it.
+# 有钱但从不含现金的表：每张表下面都加一行 ``NO_CASH``。
 _WITHOUT_CASH = frozenset({ToolName.GET_POSITIONS, ToolName.GET_PERIOD_SUMMARY})
 
 
 def exchange_key(number: int) -> str:
-    """The key of the container that holds exchange ``number``'s reply."""
+    """这个函数给出装第 ``number`` 轮回答的容器的键。"""
     return f"assistant_exchange_{number}"
 
 
 def table_key(number: int, kind: str, index: int = 0) -> str:
-    """The key of a table under exchange ``number``: ``kind`` is lookup, proposed, change or
-    listed; ``index`` counts the lookups of one reply from 0."""
+    """这个函数给出第 ``number`` 轮下面一张表的键。
+
+    ``kind`` 是 lookup、proposed、change 或 listed 之一；``index`` 给一条回答里的查询从 0 数。
+    """
     return f"assistant_table_{number}_{kind}_{index}"
 
 
 def choice_key(number: int, index: int) -> str:
-    """The key of answer button ``index`` (from 0) under exchange ``number``."""
+    """这个函数给出第 ``number`` 轮下面第 ``index`` 个（从 0 数）答案按钮的键。"""
     return f"assistant_choice_{number}_{index}"
 
 
 def how_key(number: int) -> str:
-    """The key of the container that holds how exchange ``number`` was done."""
+    """这个函数给出装第 ``number`` 轮「怎么做的」的容器的键。"""
     return f"assistant_how_{number}"
 
 
 def record_key(number: int) -> str:
-    """The key of the container that says exchange ``number`` was not kept in the record."""
+    """这个函数给出说第 ``number`` 轮没存进助手记录的容器的键。"""
     return f"assistant_record_{number}"
 
 
 def read_as_key(number: int) -> str:
-    """The key of the container that says what exchange ``number``'s words were read as."""
+    """这个函数给出说第 ``number`` 轮的话被读成什么的容器的键。"""
     return f"assistant_read_as_{number}"
 
 
-# The start of the line that says what the words were read as.
+# 那一行话的开头：说程序把人说的话读成了什么。
 READ_AS = "Read as: "
 
 
 def draw(parts: Parts, exchanges: Sequence[Exchange]) -> None:
-    """Show every exchange, oldest first; buttons for the answers only under the latest."""
+    """这个函数画每一轮，旧的在前；答案按钮只画在最新一轮下面。"""
     for exchange in exchanges:
         latest = exchange is exchanges[-1]
         if exchange.words is not None:
@@ -123,7 +98,7 @@ def draw(parts: Parts, exchanges: Sequence[Exchange]) -> None:
 
 
 def _read_as(exchange: Exchange) -> None:
-    """The words as tidied, only when tidying changed them."""
+    """这个函数只在整理改过人说的话时，才画整理后的样子。"""
     said = exchange.said
     if said is None or said.read_as is None or not said.read_as.changed:
         return
@@ -203,7 +178,7 @@ def _tables(said: Said, number: int) -> None:
 
 
 def _choices(exchange: Exchange) -> None:
-    """One button for each answer offered, while the flows wait for it."""
+    """这个函数在流程等着答案时，给每个可选答案画一个按钮。"""
     said = exchange.said
     if said is None:
         return

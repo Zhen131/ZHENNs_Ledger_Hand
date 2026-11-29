@@ -1,39 +1,16 @@
-"""The Assistant page: a chat with the assistant on the left, the proposals it sent on the right.
+"""这个文件是助手页 Assistant：左边跟助手聊天，右边是助手发出去的提议。
 
-Streamlit runs this file, through the entry ``app.py``, every time the
-person sends a message, uploads a file or presses a button on this page;
-what was sent has been handed to the flows just before
-(``assistant_turns``), so the page only draws what is kept
-(``assistant_session``).
-
-At the top, one line always says which ledger the assistant reaches, read
-from the parts this tab reaches (``assistant_ledger.parts_now``): the demo
-ledger, an invented book in memory, as a plain line; or the person's own
-ledger page, as a coloured box that cannot be mistaken for the demo's.
-Under it, the block that chooses between them and starts the assistant
-link (``assistant_link_panel``). With a cloud plug, a line beside it
-always says that what is said here, and what the assistant looks up in
-the ledger, is sent to the service (``cloud_notice``). When no ledger is
-connected, the page says so in one fixed sentence and greys the input
-out; nothing is sent. With the ledger page chosen but not connected, the input
-stays open, and what is typed is answered by the page itself: not
-connected, and how to connect, without asking the model
-(``assistant_turns``). Under the chat is the screenshot area, the Record
-page's own, with keys and a screenshot of this page's
-(``screenshot_panel.draw_panel``): greyed out while a question waits for
-its answer, with a refused step limit, as the chat input is, and while
-the ledger page is not connected, so that no screenshot is read for
-nothing.
-
-New chat forgets this chat; a question left unanswered is dropped with it.
-The chat lasts as long as the browser tab; only the assistant's record on
-this machine keeps what was said on disk (``assistant_turns``).
-
-When the program's parts cannot be built, the page says why, as the Record
-page does, and shows nothing else.
-
-Names defined here: ``LEDGER_LINE_KEY``, ``NOTICE_KEY``, ``INPUT_KEY``,
-``LOG_KEY``, ``NEW_CHAT_KEY``, ``PANEL`` and ``main``.
+人每发消息、传文件或点按钮，Streamlit 都从头跑一遍这个文件。
+发的内容已先交给流程（``assistant_turns``），页面只画留下来的东西。
+顶上常驻一行话说连的是哪本账本：演示账本是普通字，自己的账本页是彩色框。
+它下面是选账本、启动助手链接的那块（``assistant_link_panel``）。
+用云端插头时，旁边有云端提醒（``cloud_notice``）。
+没有账本连着，输入框变灰，什么都不送。
+选了账本页但没连上，输入框照开，页面自己答「没连上、怎么连」，不问模型。
+聊天框下面是截图区（``screenshot_panel.draw_panel``），键和存截图的地方是助手页自己的。
+「New chat」忘掉这段聊天，没答的追问一起丢；聊天只活到标签页关掉。
+零件建不起来时，页面说为什么，别的都不画。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -99,12 +76,13 @@ def _draw_ledger_line(parts: Parts) -> None:
 
 
 def main() -> None:
-    """Draw the page."""
+    """这个函数画整个助手页。"""
     try:
         kept = session.parts()
     except AssemblyError as error:
         st.error(sayings.assembly_failed(error))
         return
+    # 画页面和交给流程的都用 parts_now 给的零件，它带着这个标签页选的账本。
     parts = assistant_ledger.parts_now(kept)
     _draw_ledger_line(parts)
     cloud_notice.draw(cloud_notice.assistant_words(parts.settings), ASSISTANT_NOTICE_KEY)
@@ -136,6 +114,7 @@ def main() -> None:
             args=(INPUT_KEY,),
             disabled=stop is not None,
         )
+        # 这几种时候不念截图：有追问等着、没账本、步数设置被拒、账本页没连上。
         busy = (
             waiting
             or parts.ledger is None

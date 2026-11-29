@@ -1,65 +1,18 @@
-"""One plain sentence for every way something can fail: what happened, and what you can do.
+"""这个文件管每一种失败在页面上说的那一句人话：出了什么事、你能做什么。
 
-The interface never shows a failure as a raw error. Each kind of failure is
-looked up here and said in English: the six kinds of model failure, a reply
-that cannot be read as a table, a passage that is not sent (empty, too long,
-not valid text), a setting or a change refused, every kind of storage
-failure (a book written by a newer version among them), an export refused
-and an export file not written or not marked. Every enumeration of kinds
-has an entry for each of its members, and a test walks them, so a new kind
-cannot go without a sentence.
+界面从不把失败原样显示成报错，每种失败都在这里查出一句话。
+包括：模型的六种失败、读不成表的回答、没发出去的一段话。
+还有被拒的设置或改动、小账的各种失败（包括被新版本写过）。
+再有被拒的导出，和没写成或没标记的导出文件。
+每个枚举的每个成员都有一句，有测试走一遍，新种类不会漏。
 
-A model failure of one kind may be said differently for each status code
-the server answered with: ``MODEL_FAILURES_BY_STATUS`` is looked up first,
-by kind and status. It holds the statuses with which a cloud service turns
-a call down as a server error: a key refused (401, 403) and a request
-refused (400), the latter with the start of what the server answered. Next
-comes ``MODEL_FAILURES_BY_PLUG``, by kind and the plug the settings choose:
-a model the cloud service does not have is not one to install with Ollama.
-A rate-limited call whose server said how long to wait is said with that
-wait (``RATE_LIMITED_FOR``). A failure known only by its kind, without a
-status code or a wait, is looked up the same way (``model_kind_trouble``).
-
-With a cloud plug (cloud, or a service such as deepseek), ``CLOUD_FAILURES``
-is looked up before all of these, by kind and status code, then by kind:
-it speaks of the service and the internet, not of Ollama, names the
-variable that service's key is read from, and says plainly that nothing
-was sent to the local model instead. A server error with no status of its
-own there (500, 503, 422, none at all) is said as the service's error, not
-with the local sentence that sends you to the server's own log. No sentence there quotes what the
-service answered: a service may write the key back in a form that cannot
-be hidden. A model failure is never followed by a call to another model:
-the program says what happened and stops.
-
-An uploaded screenshot that was not read is said by its problem
-(``SCREENSHOT_FAILURES``, one sentence for each ``UploadProblem``), with the
-file's size and the limit in MB, and the vision model's name. When the
-server could not be asked for the vision model, the failure follows, looked
-up as above but with the vision model's name in place of the model's. When
-the vision model failed while reading, so does the failure, looked up the
-same way (``vision_trouble``), except two, which would point the wrong way
-for a screenshot, since a picture is sent without a reply table and there is
-no passage to put another way: a request turned down with status 400
-(``VISION_REFUSED``) and a reply not in the agreed form
-(``VISION_MALFORMED``).
-
-What a sentence fills in comes from the settings the parts were built from
-(the address, the model's name, the time allowed) or from the failure itself
-(a status code, the start of the server's answer, the wait it asked for, a
-file's path, a reason). The key never appears: the settings keep it hidden,
-no sentence names it, and the start of a server's answer has the key hidden
-once more here, in every form a server may write it back, although the
-plugs never let it through.
-
-Names defined here: ``MODEL_FAILURES``, ``MODEL_FAILURES_BY_STATUS``,
-``MODEL_FAILURES_BY_PLUG``, ``CLOUD_FAILURES``, ``RATE_LIMITED_FOR``, ``REPLY_UNREADABLE``,
-``PASSAGE_REFUSALS``, ``STORAGE_FAILURES``, ``ASSEMBLY_FAILURES``,
-``WRITE_FAILURES``, ``SCREENSHOT_FAILURES``, ``VISION_REFUSED``,
-``VISION_MALFORMED``, ``model_failed``, ``model_trouble``,
-``model_kind_trouble``, ``screenshot_not_read``, ``vision_trouble``,
-``passage_refused``, ``book_trouble``,
-``assembly_failed``, ``export_refused``, ``export_not_written`` and
-``export_not_marked``.
+模型的失败先按状态码找句子，再按插头找，最后按种类找。用云端插头时先查 ``CLOUD_FAILURES``。
+云端的句子说服务和网络，不说 Ollama。
+它写明密钥从哪个环境变量读，并说明没有改送本机模型。
+这些句子从不引用服务器回答的原文，因为服务器可能把密钥换个写法写回来。
+模型失败之后不会换另一个模型再调，程序只说发生了什么，然后停下。
+传来的截图没念成，按原因说（``SCREENSHOT_FAILURES``），带文件大小、上限和念截图的模型名。
+句子里的值来自零件建成时的设置，或失败本身。密钥从不出现：设置把它藏着，这里再藏一次。
 """
 
 from __future__ import annotations
@@ -90,11 +43,10 @@ from ledger_hand.settings import (
 from ledger_hand.ui.setting_text import written
 from ledger_hand.wiring import AssemblyError, AssemblyProblem
 
-# What went wrong with the model, and what can be done. {address} is where
-# the model was asked, {model} its name, {seconds} the time allowed,
-# {status} the server's status code, when it gave one, {said} the start of
-# what the server answered, when there was something, and {wait} the
-# seconds the server asked to wait.
+# 模型出了什么错、能做什么。下面是句子里的几个空位。
+# {address} 是问模型的地址。{model} 是模型名。{seconds} 是允许的秒数。
+# {status} 是服务器给的状态码，有才有。{said} 是服务器回答的开头，有才有。
+# {wait} 是服务器要求等的秒数。
 MODEL_FAILURES: Mapping[ModelErrorKind, str] = MappingProxyType(
     {
         ModelErrorKind.UNREACHABLE: (
@@ -125,14 +77,14 @@ MODEL_FAILURES: Mapping[ModelErrorKind, str] = MappingProxyType(
     }
 )
 
-# The key is set in the environment only, so that is where it is put right.
+# 密钥只能在环境变量里设，所以要改也得回环境变量里改。
 _KEY_REFUSED = (
     "The model server at {address} did not take the key{status}. Check "
     f"{Variable.KEY.value} in the environment, where the key is set, and that it may use "
     "{model}; then start the program again."
 )
 
-# The same, said for one status code of one kind; looked up before the above.
+# 同一种错，按某个状态码说的句子；比上面那张表先查。
 MODEL_FAILURES_BY_STATUS: Mapping[tuple[ModelErrorKind, int], str] = MappingProxyType(
     {
         (ModelErrorKind.SERVER_ERROR, 401): _KEY_REFUSED,
@@ -145,8 +97,8 @@ MODEL_FAILURES_BY_STATUS: Mapping[tuple[ModelErrorKind, int], str] = MappingProx
     }
 )
 
-# The same, said for one plug of one kind; looked up after the status codes. A
-# cloud service keeps its own list of models; none of them is installed here.
+# 同一种错，按某个插头说的句子；在状态码之后查。
+# 云端服务有它自己的模型清单，那些模型不装在这台机器上。
 MODEL_FAILURES_BY_PLUG: Mapping[tuple[ModelErrorKind, Plug], str] = MappingProxyType(
     {
         (ModelErrorKind.MODEL_NOT_FOUND, Plug.CLOUD): (
@@ -162,9 +114,9 @@ MODEL_FAILURES_BY_PLUG: Mapping[tuple[ModelErrorKind, Plug], str] = MappingProxy
     }
 )
 
-# What a cloud service's failure means, by kind and status code, then by kind
-# alone (``None``); looked up first with the cloud or the deepseek plug.
-# {service} is the service's name, {key_variable} where its key is read from.
+# 云端服务的失败是什么意思，先按种类加状态码查，再只按种类查（状态码写 ``None``）。
+# 用 cloud 或 deepseek 插头时最先查这张表。
+# {service} 是服务名，{key_variable} 是它的密钥从哪个环境变量读。
 _NOT_LOCAL = "Nothing was sent to the local model instead."
 _BACK_TO_LOCAL = f"{Variable.PLUG.value} to {Plug.LOCAL.value} on the Settings page"
 _CLOUD_KEY_REFUSED = (
@@ -198,33 +150,33 @@ CLOUD_FAILURES: Mapping[tuple[ModelErrorKind, int | None], str] = MappingProxyTy
             "{service} turned the call away because it was called too often. Wait a little, "
             f"then try again. {_NOT_LOCAL}"
         ),
-        # Every server error with no sentence above: 500, 502, 503, a 404 that is not a
-        # missing model, 422 and the like, and one with no status at all.
+        # 上面没有专门句子的服务器错误都归这里。
+        # 有 500、502、503、422、不是缺模型的 404，和没有状态码的。
         (ModelErrorKind.SERVER_ERROR, None): (
             "{service} at {address} reported an error of its own{status}. Wait a while, "
             f"then try again. {_NOT_LOCAL}"
         ),
     }
 )
-# Rate limited by a cloud service that said how long to wait.
+# 云端服务说了要等多久的限流。
 _CLOUD_RATE_LIMITED_FOR = (
     "{service} turned the call away because it was called too often, and asked to wait "
     f"{{wait}} seconds. Wait that long, then try again. {_NOT_LOCAL}"
 )
 
-# Rate limited, when the server said how long to wait.
+# 限流，且服务器说了要等多久。
 RATE_LIMITED_FOR = (
     "The model server turned the call away because it was called too often, and asked to "
     "wait {wait} seconds. Wait that long, then try again."
 )
 
-# The model answered, but no reply could be read as the table it was asked for.
+# 模型答了，但没有一条回答能读成要的那张表。
 REPLY_UNREADABLE = (
     "The model's replies could not be read as the table it was asked for, so they could not "
     "be used. Try again, or put the passage another way."
 )
 
-# Why a passage was not sent. The empty one is said as it always was.
+# 一段话为什么没发出去。空的那条的说法和以前一样。
 PASSAGE_REFUSALS: Mapping[PassageProblem, str] = MappingProxyType(
     {
         PassageProblem.EMPTY: "the passage is empty",
@@ -240,9 +192,9 @@ PASSAGE_REFUSALS: Mapping[PassageProblem, str] = MappingProxyType(
     }
 )
 
-# What happened to the book, and what can be done. Nothing is written to a book
-# that is refused, unless SQLite first rolled back a write to it that had been
-# cut off part way; the book's own message, said after the sentence, then says so.
+# 小账出了什么事、能做什么。被拒的小账什么都不写。
+# 只有一种例外：SQLite 先把上次写到一半被打断的那次写入撤回了。
+# 这时句子后面接的小账自己的话会说明。
 _ELSEWHERE = f"or point {DATA_DIRECTORY_VARIABLE} at another folder and start the program again"
 STORAGE_FAILURES: Mapping[StorageErrorKind, str] = MappingProxyType(
     {
@@ -281,7 +233,7 @@ STORAGE_FAILURES: Mapping[StorageErrorKind, str] = MappingProxyType(
     }
 )
 
-# Why the parts could not be built, and what can be done.
+# 零件为什么建不起来、能做什么。
 ASSEMBLY_FAILURES: Mapping[AssemblyProblem, str] = MappingProxyType(
     {
         AssemblyProblem.SETTING_REFUSED: (
@@ -296,7 +248,7 @@ ASSEMBLY_FAILURES: Mapping[AssemblyProblem, str] = MappingProxyType(
     }
 )
 
-# Why an export file was not written, and what can be done.
+# 导出文件为什么没写成、能做什么。
 WRITE_FAILURES: Mapping[WriteProblem, str] = MappingProxyType(
     {
         WriteProblem.NAME_TAKEN: (
@@ -311,9 +263,8 @@ WRITE_FAILURES: Mapping[WriteProblem, str] = MappingProxyType(
 )
 
 
-# Why an uploaded screenshot was not read, and what can be done. {size} is the
-# file's size and {limit} the limit, both in MB; {model} is the vision model's
-# name and {address} where the server is.
+# 传来的截图为什么没念成、能做什么。
+# {size} 是文件大小，{limit} 是上限，都用 MB；{model} 是念截图的模型名，{address} 是服务器地址。
 _SETTINGS_PAGE = "on the Settings page"
 SCREENSHOT_FAILURES: Mapping[UploadProblem, str] = MappingProxyType(
     {
@@ -362,11 +313,11 @@ SCREENSHOT_FAILURES: Mapping[UploadProblem, str] = MappingProxyType(
         ),
     }
 )
-# The problems a model's failure is said after, when there is one.
+# 这两种原因后面，有模型的失败就接上模型失败的那句话。
 _WITH_TROUBLE = frozenset({UploadProblem.VISION_MODEL_UNCHECKED, UploadProblem.MODEL_FAILED})
 
-# Said for the vision model in place of the sentences for status 400 and for a
-# reply not in the agreed form, which speak of the reply table and the passage.
+# 念截图的模型用这两句，代替状态码 400 和「回答不合格式」的句子。
+# 因为那两句说的是回答表和一段话，对截图说不通。
 VISION_REFUSED = (
     "The model server at {address} turned the request down as it was sent{status}.{said} "
     f"Check {_SETTINGS_PAGE} that {{model}}, named by {Variable.VISION_NAME.value}, is a "
@@ -379,10 +330,9 @@ VISION_MALFORMED = (
 
 
 def screenshot_not_read(outcome: UploadNotRead, settings: ModelSettings) -> str:
-    """What is said when an uploaded screenshot was not read: what happened, and what to do.
+    """这个函数给出传来的截图没念成时说的话：出了什么事、该怎么办。
 
-    ``settings`` are those the parts were built from: the vision model, and
-    the address, are theirs.
+    ``settings`` 是建零件用的设置，念截图的模型名和地址都取自它。
     """
     said = SCREENSHOT_FAILURES[outcome.problem].format(
         size=_megabytes_up(outcome.size_bytes),
@@ -400,10 +350,9 @@ def screenshot_not_read(outcome: UploadNotRead, settings: ModelSettings) -> str:
 
 
 def vision_trouble(error: ModelError, settings: ModelSettings) -> str:
-    """The sentence for the vision model's ``error`` while reading, naming the vision model.
+    """这个函数给出念截图的模型在念的时候出错 ``error`` 的那句话，句子里写念截图的模型名。
 
-    Looked up as ``model_trouble`` does, but for status 400 and for a reply
-    not in the agreed form, which have sentences of their own here.
+    查法和 ``model_trouble`` 一样，只有状态码 400 和回答不合格式这两种有自己的句子。
     """
     vision = replace(settings, model=settings.vision_model)
     if error.kind is ModelErrorKind.MALFORMED_REPLY:
@@ -414,13 +363,17 @@ def vision_trouble(error: ModelError, settings: ModelSettings) -> str:
 
 
 def _megabytes_up(size: int) -> str:
-    """``size`` bytes in MB with two decimals, rounded up, so a file over the limit shows over."""
+    """这个函数把 ``size`` 字节换成 MB，留两位小数，只进不舍，这样超限的文件显示出来也是超限的。
+
+    举例：5,500,000 字节 → 答 "5.25"（5.2452 向上取到 5.25）。
+    举例：1,048,576 字节正好 1 MB → 答 "1.00"。
+    """
     hundredths = -(-size * 100 // BYTES_PER_MB)
     return f"{hundredths // 100}.{hundredths % 100:02d}"
 
 
 def model_failed(failure: Failure, settings: ModelSettings) -> str:
-    """What is said when a passage ended because the model failed, or its replies were unusable."""
+    """这个函数给出一段话因为模型失败、或它的回答没法用而结束时说的话。"""
     said = f"The model gave no usable reply while {failure.step.value}, so nothing was recorded."
     if failure.error is None:
         return f"{said} {REPLY_UNREADABLE}"
@@ -428,21 +381,19 @@ def model_failed(failure: Failure, settings: ModelSettings) -> str:
 
 
 def model_trouble(error: ModelError, settings: ModelSettings) -> str:
-    """The sentence for ``error``: by its kind and status code if there is one, then by its
-    kind and the plug the settings choose, else by its kind.
+    """这个函数给出 ``error`` 对应的那句话。
 
-    A rate-limited call whose server said how long to wait is said with the
-    wait, in whole seconds, rounded up.
+    先按种类加状态码找；没有就按种类加设置选的插头找；再没有就只按种类。
+    限流且服务器说了要等多久，就把等的秒数说出来，取整数、向上取。
     """
     template = _template(error.kind, error.status, error.retry_after_seconds, settings.plug)
     return _filled(template, settings, error)
 
 
 def model_kind_trouble(kind: ModelErrorKind, settings: ModelSettings) -> str:
-    """The sentence for a model failure known only by its kind, looked up as ``model_trouble`` does.
+    """这个函数给出只知道种类的模型失败的那句话，查法和 ``model_trouble`` 一样。
 
-    With no status code and no wait, it is the kind's sentence for the plug the
-    settings choose, or else the kind's own.
+    没有状态码、没有等待时间，就用设置选的插头对应的那句，没有再用这个种类自己的。
     """
     return _filled(_template(kind, None, None, settings.plug), settings, None)
 
@@ -450,9 +401,9 @@ def model_kind_trouble(kind: ModelErrorKind, settings: ModelSettings) -> str:
 def _template(
     kind: ModelErrorKind, status: int | None, wait_seconds: float | None, plug: Plug
 ) -> str:
-    """By kind and status, then by kind and plug, then a rate-limited call's wait, then by kind.
+    """这个函数选句子：按种类加状态码，再按种类加插头，再看限流的等待，最后只按种类。
 
-    With a cloud plug, ``CLOUD_FAILURES`` comes first, by kind and status, then by kind.
+    用云端插头时，最先查 ``CLOUD_FAILURES``：按种类加状态码，再按种类。
     """
     if plug is not Plug.LOCAL:
         cloud = _cloud_template(kind, status, wait_seconds)
@@ -473,7 +424,7 @@ def _template(
 def _cloud_template(
     kind: ModelErrorKind, status: int | None, wait_seconds: float | None
 ) -> str | None:
-    """A cloud service's sentence for the failure, when there is one."""
+    """这个函数给出云端服务对这种失败的句子，没有就是 ``None``。"""
     if kind is ModelErrorKind.RATE_LIMITED and wait_seconds is not None:
         return _CLOUD_RATE_LIMITED_FOR
     if status is not None and (kind, status) in CLOUD_FAILURES:
@@ -482,7 +433,7 @@ def _cloud_template(
 
 
 def _filled(template: str, settings: ModelSettings, error: ModelError | None) -> str:
-    """``template`` with the settings' values, and the failure's own when there is one."""
+    """这个函数把设置里的值填进 ``template``，有失败本身的值也一起填。"""
     service = SERVICES.get(settings.plug)
     return template.format(
         service="The service" if service is None else service.name,
@@ -497,7 +448,10 @@ def _filled(template: str, settings: ModelSettings, error: ModelError | None) ->
 
 
 def _said(error: ModelError, settings: ModelSettings) -> str:
-    """The start of what the server answered, as a sentence; nothing when it sent nothing."""
+    """这个函数把服务器回答的开头写成一句话；它什么都没发就返回空字符串。
+
+    回答里出现任何一个密钥，都先藏起来再写。
+    """
     if not error.snippet:
         return ""
     shown = error.snippet
@@ -507,27 +461,30 @@ def _said(error: ModelError, settings: ModelSettings) -> str:
 
 
 def _wait(error: ModelError) -> str:
-    """The wait the server asked for, in whole seconds rounded up, at least 1."""
+    """这个函数给出服务器要求等的秒数，取整数、向上取，至少是 1。
+
+    举例：服务器要求等 2.3 秒 → 答 "3"。
+    举例：服务器要求等 0.2 秒 → 答 "1"。
+    """
     if error.retry_after_seconds is None:
         return ""
     return written(max(1, math.ceil(error.retry_after_seconds)))
 
 
 def passage_refused(problem: PassageProblem) -> str:
-    """What is said when a passage was not sent to the model."""
+    """这个函数给出一段话没发给模型时说的话。"""
     return f"Nothing was sent to the model: {PASSAGE_REFUSALS[problem]}."
 
 
 def book_trouble(error: StorageError) -> str:
-    """What happened to the book and what can be done, with the book's own words and its path."""
+    """这个函数给出小账出了什么事、能做什么，后面接小账自己的话和它的路径。"""
     return f"{STORAGE_FAILURES[error.kind]} ({error.message})"
 
 
 def assembly_failed(error: AssemblyError) -> str:
-    """What is said when the parts could not be built, or a change could not be applied.
+    """这个函数给出零件建不起来、或改动没法应用时说的话。
 
-    A refused change names the setting and its rule; anything else says the
-    program cannot start, and why.
+    改动被拒，就说是哪项设置和它的规矩；别的情况说程序启动不了和为什么。
     """
     if error.problem is AssemblyProblem.CHANGE_REFUSED:
         return f"Not applied: {error.detail}. {ASSEMBLY_FAILURES[error.problem]}"
@@ -535,7 +492,7 @@ def assembly_failed(error: AssemblyError) -> str:
 
 
 def export_refused(issues: Sequence[ExportIssue]) -> str:
-    """Every reason an export was refused, one to a line; nothing was written or marked."""
+    """这个函数列出导出被拒的每个原因，一行一个；什么都没写、没标记。"""
     lines = [
         "Nothing was exported and nothing was marked as exported: the saved trades cannot "
         "be written as a file as they are."
@@ -545,13 +502,16 @@ def export_refused(issues: Sequence[ExportIssue]) -> str:
 
 
 def export_not_written(problem: WriteProblem, detail: str | None) -> str:
-    """What is said when the export file could not be written; nothing was marked."""
+    """这个函数给出导出文件没写成时说的话；什么都没标记。"""
     said = f"Nothing was exported and nothing was marked as exported. {WRITE_FAILURES[problem]}"
     return said if not detail else f"{said} ({detail})"
 
 
 def export_not_marked(path: Path | None, error: StorageError | None) -> str:
-    """What is said when the file was written but its trades could not be marked as exported."""
+    """这个函数给出文件写成了、但里面的买卖没能标成已导出时说的话。
+
+    这时下次导出会把它们再写一遍，所以两个文件只留一个。
+    """
     said = (
         f"The file was written to {path}, but its trades could not be marked as exported, "
         "so the next export writes them again; keep only one of the two files."

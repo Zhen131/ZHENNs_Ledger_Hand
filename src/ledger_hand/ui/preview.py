@@ -1,28 +1,18 @@
-"""The table of what will be recorded: one row per trade, with Don't save, Save and Discard all.
+"""这个文件管记账页右边那张「将要记录什么」的表，和表下面的按钮。
 
-``rows`` turns a ``Progress`` into the table's cells, one row per trade in
-passage order: where the trade stands, the time, the coin, buy or sell, the
-quantity, the price and the total side by side (so a total written where the
-price belongs shows at a glance), the fee and its coin, the platform and the
-note. A trade that is complete shows its record; any other shows its
-draft as it stands, with blanks where nothing is known yet. The amount the
-program worked out from the other two is marked, read from the record, so
-the mark appears only once the trade has passed the check. So is the fee
-coin of a complete trade whose fee the ledger leaves out of the cost (paid
-in a third coin; the core says which), and a sentence under the table says
-why.
+``rows`` 把 ``Progress`` 变成表里的格子，一笔买卖一行，按这段话里出现的先后排。
+一行里有：这笔买卖到哪一步、时间、币、买卖方向、数量、成交价、成交金额。
+后面是手续费和它的币、平台、备注。成交价和成交金额并排放，写错栏一眼就看得出。
+完整的买卖显示记录，其余的显示草稿现在的样子，还不知道的留空。
+程序用另外两个数算出来的那个数标星号。星号从记录里读，所以通过检查才有。
+手续费用第三种币付、账本不算进成本的，手续费币后面标 "(not in cost)"，表下面有一句说明。
+数字按账本的写法，从精确小数写出来。
+时间写成日期，或日期加钟点，用这笔买卖自己的时区，后面跟时区名。
+``draw`` 画表，表不能改，要改一个值得靠回答追问。
+表下面是每笔一个 Don't save，再加 Save 和 Discard all，流程允许了才能点。
 
-Numbers are written as the ledger writes them, from exact decimals; a draft
-value the ledger could not hold is written out as the exact decimal it is.
-A time is shown as a date, or a date and a wall-clock time, in the trade's
-own zone, followed by that zone's name.
-
-``draw`` shows the table, which cannot be edited (a value is changed by
-answering a question), and under it the controls: Don't save for each
-trade, Save and Discard all. Each is usable only when the flow offers it.
-
-Names defined here: ``COLUMNS``, ``CALCULATED_MARK``, ``FEE_LEFT_OUT_MARK``,
-``rows``, ``draw`` and the keys of the controls.
+这个文件不管能不能保存、哪笔能留空，那是流程的 ``Progress`` 说了算。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -43,7 +33,7 @@ SAVE_KEY = "save_button"
 DISCARD_KEY = "discard_all_button"
 DONT_SAVE_KEY = "dont_save_trade_{number}"
 
-# Where a trade stands comes first, so it is in sight however narrow the window.
+# 「Status」放在最前面，窗口再窄也看得见这笔买卖到哪一步。
 COLUMNS = (
     "#",
     "Status",
@@ -59,11 +49,11 @@ COLUMNS = (
     "Note",
 )
 CALCULATED_MARK = " *"
-# After the fee coin of a complete trade whose fee the ledger leaves out of the cost.
+# 加在手续费币后面：这笔买卖完整，且账本不把手续费算进成本。
 FEE_LEFT_OUT_MARK = " (not in cost)"
-# The star stands alone in the sentence, so the caption does not read it as Markdown.
+# 星号在句子里单独站着，说明文字就不会把它当 Markdown。
 _LEGEND = "An amount marked * was worked out by the program from the other two."
-# Wide enough for a date, a time and a zone name, and for a status with its reason.
+# 宽到放得下日期、钟点和时区名，也放得下带原因的状态。
 _WIDTHS = {"#": 40, "Status": 140, "Time": 220}
 _AMOUNT_COLUMNS = {Amount.QUANTITY: "Quantity", Amount.PRICE: "Price", Amount.TOTAL: "Total"}
 _STATUS = {
@@ -75,16 +65,20 @@ _STATUS = {
 
 
 def rows(progress: Progress | None) -> list[dict[str, str]]:
-    """One row of cells per trade, in passage order; none when nothing is being recorded."""
+    """这个函数给每笔买卖一行格子，按这段话里出现的先后；没有在记录的买卖就是空表。
+
+    举例：花 30 USDT 买 ADA、成交价 0.31，数量是程序算的 → 数量那格是 "96.77419355 *"。
+    举例：买 0.004 个 BTC、成交价 63250，成交金额是程序算的 → 成交金额那格是 "253 *"。
+    """
     if progress is None:
         return []
     return [_row(number, trade) for number, trade in enumerate(progress.trades, start=1)]
 
 
 def draw(progress: Progress | None) -> None:
-    """Show the table and, under it, the controls the flow offers now."""
+    """这个函数画表，和表下面流程现在允许的那些按钮。"""
     found = rows(progress)
-    # The key is on a container: a table that cannot be selected from takes none of its own.
+    # 键放在外面的容器上，因为这张表不能选中，自己带不了键。
     with st.container(key=TABLE_KEY):
         st.dataframe(
             {column: [row[column] for row in found] for column in COLUMNS},
@@ -172,7 +166,7 @@ def _number(value: Decimal | None) -> str:
     try:
         return write_number(value)
     except ValueError:
-        # A draft may hold a value the ledger cannot; show it as the exact decimal it is.
+        # 草稿里可能有账本存不下的值，照它原来的精确小数显示。
         return format(value, "f")
 
 
@@ -181,7 +175,7 @@ def _time(occurred: OccurredTime | None) -> str:
         return ""
     value = occurred.value
     if isinstance(value, datetime):
-        # The wall clock of the trade's own zone; the zone's name follows.
+        # 显示这笔买卖自己时区的钟点，后面接时区名。
         spec = "seconds" if occurred.precision is TimePrecision.SECOND else "minutes"
         shown = value.replace(tzinfo=None).isoformat(sep=" ", timespec=spec)
     else:

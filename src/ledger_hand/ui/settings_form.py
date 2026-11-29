@@ -1,21 +1,16 @@
-"""Changing the model settings on the page: one input for each, Apply, and back to the defaults.
+"""这个文件管设置页上改模型设置的表单：每项一个输入框、Apply 按钮、回到默认值的按钮。
 
-Every model setting but the two keys has an input holding its value now, as it
-would be typed into the environment. Apply hands the ones whose text was
-changed, together with those changed before, to the wiring module, which
-reads the environment first and puts the changes in with the settings'
-own reading and checks (``session.rebuild``). When that works, the parts
-are built again from the result, so the next call to the model, even in the
-middle of a passage, uses the new values; when a change is refused, the
-page says which setting and what its rule is, and nothing changes. "Back to
-the environment and the defaults" drops every change made here.
+除了两个密钥，每项模型设置都有一个输入框。
+框里是现在的值，写成能打进环境变量的样子。
+点 Apply，把文字改过的几项，连同之前改过的，一起交给 wiring 模块。
+wiring 先读环境变量，再用设置自己的读法和检查把改动放进去（``session.rebuild``）。
+成功了就重新建零件，所以下一次调模型，哪怕在一段话中间，也用新值。
+被拒了，页面说是哪项设置、它的规矩是什么，什么都不变。
+「Back to the environment and the defaults」丢掉在这里做的所有改动。
 
-A key is not an input: the page says only whether there is one. Nothing
-here reads the environment or writes anything; the changes last as long as
-the browser tab (``session``).
-
-Names defined here: ``CHANGEABLE``, ``APPLY_KEY``, ``RESET_KEY``,
-``NOTE_KEY``, ``input_key``, ``draw``, ``apply`` and ``reset``.
+密钥不是输入框，页面只说有没有。
+这个文件不读环境变量，也不写任何东西；改动只活到浏览器标签页关掉（``session``）。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -35,17 +30,17 @@ APPLY_KEY = "settings_apply"
 RESET_KEY = "settings_reset"
 NOTE_KEY = "settings_note"
 
-# What is said once the parts were built again: which values changed, to what.
+# 零件重新建好后说的话：哪些值变了、变成什么。
 type _Saying = Callable[[Sequence[Variable], ModelSettings], str]
 
 
 def input_key(variable: Variable) -> str:
-    """The key of the input for ``variable``, such as ``setting_temperature``."""
+    """这个函数给出 ``variable`` 那个输入框的 key，比如 ``setting_temperature``。"""
     return f"setting_{variable.name.lower()}"
 
 
 def draw(settings: ModelSettings) -> None:
-    """Show one input for each setting but the key, Apply, the way back, and the last word."""
+    """这个函数画除密钥外每项设置的输入框、Apply、回默认值的按钮和最后一句话。"""
     st.subheader("Change a setting")
     st.caption(
         "Type a new value and press Apply. A blank value takes the default, as a blank "
@@ -68,7 +63,7 @@ def draw(settings: ModelSettings) -> None:
 
 
 def apply() -> None:
-    """Build the parts again with every change typed so far; or say why not, changing nothing."""
+    """这个函数带着到现在打的所有改动重新建零件；建不成就说为什么，什么都不改。"""
     before = session.parts().settings
     wanted = dict(session.changes())
     for variable in CHANGEABLE:
@@ -79,7 +74,7 @@ def apply() -> None:
 
 
 def reset() -> None:
-    """Drop every change made on the page: back to the environment and the defaults."""
+    """这个函数丢掉在页面上做的所有改动，回到环境变量和默认值。"""
     _rebuild({}, session.parts().settings, said=sayings.settings_reset)
 
 

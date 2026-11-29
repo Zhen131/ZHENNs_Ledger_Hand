@@ -1,39 +1,18 @@
-"""The assistant page's proposal cards: one for each proposal of this chat, and the demo buttons.
+"""这个文件管助手页上的提议牌：这段聊天里每个提议一张，和演示用的按钮。
 
-Each card says the proposal's identifier, which message sent it, what it
-holds, and where it stands now. One message that recorded several trades
-leaves one proposal for each trade the ledger took: its card stays one, and
-lists each with its own status and, on the demo ledger, its own buttons.
-With the demo ledger, where it stands is asked of the ledger every time
-the page is drawn (``standing.standing``); Refresh draws the page again,
-and so asks again. A ledger that cannot say is said as such, never as the
-last status seen.
+每张牌说提议的标识、是哪条消息发的、里面是什么、现在到哪一步。
+一条消息记了好几笔买卖，账本收下几笔就有几个提议，但牌还是一张，一笔一行。
+演示账本上，每行有自己的状态和按钮。
 
-With the ledger page, a card says that its proposals were sent to the
-pending list on the ledger page and wait for the person to press Save
-there, one line each. The ledger page is asked only when "Check with the
-ledger" is pressed on a card: every proposal of that card is asked, and
-what came back is kept in this tab (``assistant_session.checked``) and
-shown until the next check; drawing the page asks nothing, since a ledger
-page left in the background can take most of a minute to answer. There is
-no Refresh then. What came back is said in one of seven ways
-(``assistant_card_words.page_status``): still waiting; saved;
-rejected; void, with the ledger's words; void because the ledger page
-disconnected, which is not a rejection; the ledger page not connected, so
-it could not be asked; and the ledger no longer able to say (its page
-reloaded) or not answering in time, as the plug's failure words say.
+演示账本：每次画页面都问账本提议到哪了（``standing.standing``），Refresh 就是再问一次。
+账本答不上来，就照实说答不上来，不拿上次看到的状态顶替。
+账本页：牌上说提议已发到待确认清单，等人在账本页点 Save。
+只有点 "Check with the ledger" 才去问账本页，问这张牌的每个提议。
+答案存在这个标签页（``assistant_session.checked``）。
+画页面本身什么都不问，因为留在后台的账本页可能要将近一分钟才答。
 
-The demo buttons, "Save in the demo ledger" and "Reject", are drawn only
-when the parts say the ledger is the demo ledger (``standing.LedgerKind``)
-and the proposal waits: they do what the person does on the real ledger's
-own page, on the invented book alone. With any other ledger this block is
-not drawn: a proposal is confirmed on the ledger's own page.
-
-Every sentence on a card is worked out in ``assistant_card_words``; this
-module only lays them out, with the buttons.
-
-Names defined here: ``CARDS_KEY``, ``REFRESH_KEY``, ``card_key``,
-``check_key``, ``save_key``, ``reject_key`` and ``draw``.
+演示按钮只在账本是演示账本、提议还在等时画。别的账本要在它自己的页面上确认。
+牌上的话都在 ``assistant_card_words`` 里算好，这个文件只负责摆放和按钮。
 """
 
 from __future__ import annotations
@@ -61,27 +40,27 @@ REFRESH_KEY = "assistant_refresh"
 
 
 def card_key(proposal: str) -> str:
-    """The key of the card of ``proposal``."""
+    """这个函数给出 ``proposal`` 那张牌的键。"""
     return f"assistant_card_{proposal}"
 
 
 def check_key(proposal: str) -> str:
-    """The key of the "Check with the ledger" button of the card of ``proposal``."""
+    """这个函数给出 ``proposal`` 那张牌上 "Check with the ledger" 按钮的键。"""
     return f"assistant_check_{proposal}"
 
 
 def save_key(proposal: str) -> str:
-    """The key of the demo save button of ``proposal``."""
+    """这个函数给出 ``proposal`` 的演示保存按钮的键。"""
     return f"assistant_demo_save_{proposal}"
 
 
 def reject_key(proposal: str) -> str:
-    """The key of the demo reject button of ``proposal``."""
+    """这个函数给出 ``proposal`` 的演示拒绝按钮的键。"""
     return f"assistant_demo_reject_{proposal}"
 
 
 def draw(parts: Parts, cards: Sequence[Card]) -> None:
-    """Show a card for each proposal of this chat, newest first, and Refresh on the demo."""
+    """这个函数给这段聊天的每个提议画一张牌，新的在上；演示账本上再画 Refresh。"""
     page = parts.ledger_kind is LedgerKind.PAGE
     with st.container(key=CARDS_KEY):
         st.subheader("Proposals sent")
@@ -110,10 +89,9 @@ def draw(parts: Parts, cards: Sequence[Card]) -> None:
 
 
 def _card(parts: Parts, card: Card, *, demo: bool) -> None:
-    """One card for one thing sent; each of its proposals with its own status and buttons.
+    """这个函数给发出去的一件事画一张牌，里面每个提议有自己的状态和按钮。
 
-    With one proposal, the card is as it always was; with more, one line
-    for each, numbered in the order the trades were said and taken.
+    只有一个提议时一行；有几个就一笔一行，编号按买卖说出来、被收下的顺序。
     """
     ledger = parts.ledger
     content = card.content
@@ -127,7 +105,7 @@ def _card(parts: Parts, card: Card, *, demo: bool) -> None:
 
 
 def _page_card(card: Card) -> None:
-    """One card on the ledger page: each proposal as last checked, and the button to check."""
+    """这个函数画账本页上的一张牌：每个提议上次查到的状态，和去查的按钮。"""
     content = card.content
     checked = assistant_session.checked()
     with st.container(key=card_key(card.proposal), border=True):

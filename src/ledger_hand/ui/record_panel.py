@@ -1,21 +1,16 @@
-"""The settings page's part on the assistant's record: where it is, what it holds, how to clear it.
+"""这个文件管设置页上讲助手记录的那一块：文件在哪、里面是什么、怎么清掉。
 
-Drawn under the rest of the settings page, and only once the parts are
-built. It says which file the record is, that it is plain text holding
-what the person said to the assistant, word for word, with its numbers,
-kept on this computer only, and how many entries it holds now; when the
-file cannot be read, it says so and why (``assistant_record_words``).
-Reading it changes nothing.
+这一块画在设置页其余部分下面，零件建好了才画。
+它说记录是哪个文件，是纯文本，存着人对助手说的原话和数字。
+它还说记录只留在这台电脑上，现在有几条。
+文件读不了时，说读不了和原因（``assistant_record_words``）。读文件不会改任何东西。
 
-Clearing takes two presses: "Clear the assistant's record" asks first,
-and only "Yes, delete the record" deletes the file
-(``assistant_record.clear_record``); "Keep it" asks no more. A file this
-program cannot read can be cleared too, and the question then says that
-once deleted it is gone. Nothing here is drawn as an error box: none of it
-stops the program.
+清除要按两次：先点 "Clear the assistant's record" 会问一句，再点 "Yes, delete the record" 才删文件。
+点 "Keep it" 就不再问。程序读不了的文件也能清，这时问的话会说：删了就没了。
+这一块不用错误框：这里的事都不会让程序停下来。
 
-Names defined here: ``RECORD_KEY``, ``CLEAR_KEY``, ``CONFIRM_KEY``,
-``KEEP_KEY`` and ``draw``.
+这个文件不管记录怎么读写，那是 ``assistant_record`` 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -43,7 +38,7 @@ _DONE_KEY = "ledger_hand.settings.record_clear_done"
 
 
 def draw(places: DataPlaces | None) -> None:
-    """Draw the part on the assistant's record kept where ``places`` say."""
+    """这个函数画 ``places`` 指的那个助手记录的一块；没有数据文件夹就说没有记录。"""
     with st.container(key=RECORD_KEY):
         st.subheader("The assistant's record")
         if places is None:

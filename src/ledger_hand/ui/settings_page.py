@@ -1,27 +1,18 @@
-"""The Settings page: every model setting, its value now, its default and why; changes for this tab.
+"""这个文件是设置页 Settings：每项模型设置的现值、默认值和为什么这样默认，以及改动。
 
-Above the table, one line says which plug talks to the model now (local
-or cloud), at which address, and whether there is a key. Then one row for
-each model setting the settings module names (``Variable``), so a setting
-added there appears here by itself: its value now, its default, what it
-sets and why its default is what it is, all as the settings module holds
-them (``settings.ABOUT``). The key shows only whether there is one.
-Under the table, the settings but the key can be changed (``settings_form``)
-for this browser tab only; reopening the page or restarting the program goes
-back to the environment and the defaults. The data folder is shown and
-cannot be changed here. Under it, the two switches of matching names of
-assets on the Assistant page, as they are now, and where the file of the
-user's answers is (``NAMES_WORDS``); then the assistant's record on this
-machine: where the file is, what it holds, how many entries, and a button
-to clear it (``record_panel``).
+表上面一行话，说现在哪个插头在跟模型说话、连到哪个地址、有没有密钥。
+表里每项模型设置一行（``Variable``）：现值、默认值、它管什么、为什么默认是这个。
+这些都照 ``settings.ABOUT`` 存的写。设置模块里加了新的一项，这里自动出现。
+temperature、最长回复这些模型参数都在这里看。
+表下面的表单能改除密钥外的设置（``settings_form``），只对这个浏览器标签页有效。
+重开页面或重启程序，就回到环境变量和默认值。数据文件夹只显示，不能改。
+再往下是助手页「按名字对上资产」的两个开关，和存人回答的文件（``NAMES_WORDS``）。
+最后是助手记录（``record_panel``）。
 
-When the parts cannot be built (a setting in the environment refused, or a
-machine zone without a name), the page still opens: it says why, and shows
-every setting's default and why, without values and without the inputs,
-since a setting in the environment is put right in the environment.
-
-Names defined here: ``PLUG_KEY``, ``TABLE_KEY``, ``FOLDER_KEY``, ``NAMES_KEY``,
-``SCOPE``, ``NAMES_WORDS``, ``rows`` and ``main``.
+零件建不起来时页面照样打开。
+它说为什么，只显示默认值和原因，不显示现值，也不给输入框。
+因为环境里被拒的设置要回环境里改。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -45,7 +36,7 @@ PLUG_KEY = "settings_plug"
 TABLE_KEY = "settings_table"
 FOLDER_KEY = "settings_data_folder"
 NAMES_KEY = "settings_asset_names"
-# What the two switches of matching names do, what turning each off does, and the file.
+# 这段话说两个名字对照开关管什么、关掉会怎样、以及那个文件。
 NAMES_WORDS = (
     'When a name of an asset the ledger\'s list does not know is said ("微软"), the '
     "Assistant page matches it by the program's table of common company names "
@@ -66,7 +57,7 @@ _DEFAULTS = ModelSettings()
 
 
 def rows(settings: ModelSettings | None) -> dict[str, list[str]]:
-    """The table's columns: one row per setting; no value now when ``settings`` is ``None``."""
+    """这个函数给出表的各列，每项设置一行；``settings`` 是 ``None`` 就没有「现值」那一列。"""
     table: dict[str, list[str]] = {"Setting": [variable.value for variable in Variable]}
     if settings is not None:
         table["Now"] = [shown(settings, variable) for variable in Variable]
@@ -77,7 +68,7 @@ def rows(settings: ModelSettings | None) -> dict[str, list[str]]:
 
 
 def main() -> None:
-    """Draw the page."""
+    """这个函数画整个设置页。"""
     st.header("Settings")
     st.caption(SCOPE)
     try:

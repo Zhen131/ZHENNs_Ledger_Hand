@@ -1,35 +1,17 @@
-"""One plain sentence for every way the assistant page can fail: what happened, and what to do.
+"""这个文件管助手页上每一种失败的那一句人话：出了什么事、该怎么办。
 
-The assistant page shows no raw error either. Beside the program's reply it
-says each failure that reply rests on, looked up here:
+助手页也不显示原始报错。回答旁边把这条回答背后的每个失败说出来，话都在这里查。
+- 模型的失败，和记账页说得一样（``failure_words.model_trouble``）。
+- 账本的每种失败（``LEDGER_FAILURES``），后面接账本自己的话。
+- 页面自己停下的几种（``STOPS``）：步数到顶、程序接手也没做成、没连账本、步数设置被拒。
+- 演示保存或拒绝没做成（``DEMO_WORDS``）。
+- 念不了截图的各种原因，和记账页说得一样，只有一种例外。
+例外是问模型服务器有没有念截图的模型，答案读不懂，或被它以状态 400 拒绝。
+记账页这时叫人换个说法，这里说清真正的意思（``VISION_LIST_UNCLEAR``）。
+意思是服务器没答清楚，要查它在不在跑、列表里有没有念截图的模型。
 
-- the six kinds of model failure, as the Record page says them
-  (``failure_words.model_trouble``), and a recording that failed because of
-  the model (``failure_words.model_failed``);
-- every kind of ledger failure (``LEDGER_FAILURES``, one sentence for each
-  ``LedgerErrorKind``), with the ledger's own words after it;
-- the ways the page itself stops (``STOPS``, one sentence for each
-  ``Stop``): the step limit reached, the program's taking over that still
-  found nothing, no ledger connected, and a step limit set in the
-  environment that was refused (the assistant runs on every plug: a cloud
-  plug's failures are said as the Record page says them);
-- a demo save or reject that did nothing (``DEMO_WORDS``, one for each
-  ``standing.DemoOutcome`` that is not done);
-- every way a screenshot is not read, as the Record page says them
-  (``failure_words.screenshot_not_read``), except one. When the model
-  server could not be asked whether it has the vision model because its
-  answer could not be read, or it turned the question down with status
-  400, the Record page passes on the general sentence, which tells the
-  person to put the passage another way. Here the page says what is meant
-  (``VISION_LIST_UNCLEAR``): the server's answer was not clear, so check
-  that it is running and that the vision model is in its list.
-
-The Record page's sentences are not changed by this file. A test walks every
-table here against its enumeration, so a new kind cannot go without one.
-
-Names defined here: ``Stop``, ``STOPS``, ``LEDGER_FAILURES``, ``DEMO_WORDS``,
-``VISION_LIST_UNCLEAR``, ``ledger_trouble``, ``stop_words``,
-``failure_lines``, ``demo_words`` and ``screenshot_not_read``.
+助手在每种插头上都能跑，云端插头的失败也按记账页的说法说。
+有测试把每张表对着枚举走一遍，新种类不会漏。记账页的话不受这个文件影响。
 """
 
 from __future__ import annotations
@@ -56,7 +38,7 @@ from ledger_hand.ui import failure_words
 
 
 class Stop(enum.Enum):
-    """Why the assistant page stopped, or will not start, by itself."""
+    """这个枚举是助手页自己停下、或不肯开始的原因。"""
 
     STEP_LIMIT = "the model was asked as often as one turn allows"
     TAKEOVER_FAILED = "the program took over and still could not do it"
@@ -67,7 +49,7 @@ class Stop(enum.Enum):
     NAMES_REFUSED = "a setting of how the names of assets are matched was refused"
 
 
-# {steps} is how many times the model may be asked in one turn.
+# 里面的 {steps} 是一轮最多能问模型几次。
 STOPS: Mapping[Stop, str] = MappingProxyType(
     {
         Stop.STEP_LIMIT: (
@@ -153,18 +135,20 @@ VISION_LIST_UNCLEAR = (
 
 
 def ledger_trouble(error: LedgerError) -> str:
-    """The sentence for a ledger's failure, with the ledger's own words after it."""
+    """这个函数给出账本一次失败的那句话，后面接账本自己的话。"""
     return f"{LEDGER_FAILURES[error.kind]} ({error.message})"
 
 
 def stop_words(stop: Stop, steps: int, detail: str = "") -> str:
-    """The sentence for ``stop``; ``steps`` is how many times one turn may ask the model,
-    ``detail`` the settings' own words on a refused setting."""
+    """这个函数给出 ``stop`` 对应的那句话。
+
+    ``steps`` 是一轮最多能问模型几次；``detail`` 是某项设置被拒时，设置自己说的原因。
+    """
     return STOPS[stop].format(steps=steps, detail=detail)
 
 
 def failure_lines(said: Said, settings: ModelSettings, steps: int) -> tuple[str, ...]:
-    """Every failure ``said`` rests on, one sentence each, in the order they came."""
+    """这个函数列出 ``said`` 背后的每个失败，一个一句，按出现的先后。"""
     lines: list[str] = []
     turn = said.turn
     if turn is not None and turn.failure is not None:
@@ -195,13 +179,13 @@ def _trouble(error: ModelError | LedgerError, settings: ModelSettings) -> str:
 
 
 def demo_words(done: DemoDone) -> str:
-    """What is said when a demo save or reject did nothing, with the ledger's words."""
+    """这个函数说演示保存或拒绝没做成时的话，后面接账本自己的话。"""
     said = DEMO_WORDS[done.outcome]
     return said if done.failure is None else f"{said} {ledger_trouble(done.failure)}"
 
 
 def screenshot_not_read(outcome: UploadNotRead, settings: ModelSettings) -> str:
-    """What is said when a screenshot was not read: as the Record page says it, but one."""
+    """这个函数说截图没念成时的话：和记账页说得一样，只有一种例外。"""
     error = outcome.error
     unclear = error is not None and (
         error.kind is ModelErrorKind.MALFORMED_REPLY

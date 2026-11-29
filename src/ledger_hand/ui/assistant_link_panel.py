@@ -1,28 +1,15 @@
-"""The block at the top of the assistant page: which ledger it reaches, and the assistant link.
+"""这个文件管助手页顶上那一块：助手连的是哪本账本，和助手链接的状态。
 
-The person chooses between the demo ledger and their own ledger page; the
-choice takes at once, with no restart, and clears this tab's chat
-(``assistant_ledger.switch``). The choice's control is offered the kept
-choice before it is drawn, since Streamlit forgets a control's value while
-another page is shown.
+人在演示账本和自己的账本页之间选。选了立刻生效、不用重启，并清掉这个标签页的聊天。
+画控件之前先把留下的选择给它，因为切到别的页面时 Streamlit 会忘掉控件的值。
 
-With the ledger page chosen, the block says where the one assistant link
-stands (``assistant_link_words.STATE_WORDS``), read each time the page is
-drawn, with Refresh to read it again, and holds Start and Stop. A start
-that failed is said in a plain sentence with what to do. While the link
-runs, it shows the port, the three steps to connect the ledger page, and
-"Show token". The token is drawn only after "Show token" is pressed, as
-read-only text that can be copied, and is not drawn at all once "Hide
-token" is pressed: no password box, which would send it to the browser
-whether shown or not, and it is never kept in the session. Without the
-ledger's folder the block says what to set instead.
+选了账本页，这一块说那条助手链接现在怎样，每次画页面都重读，Refresh 可以再读，还有 Start 和 Stop。
+启动失败，用一句话说原因和怎么办。
+链接在跑时，显示接口、连账本页的三步，和 "Show token"。
+令牌点了 "Show token" 才画出来，是只读、能复制的文本；点 "Hide token" 后一点都不画。
+不用密码框，因为密码框不管显示不显示都会把令牌送到浏览器。令牌也从不存进会话。
 
-A setting of the first ledger that was refused is said here too: the tab
-then starts with the demo ledger.
-
-Names defined here: ``PANEL_KEY``, ``CHOICE_KEY``, ``START_KEY``, ``STOP_KEY``,
-``LINK_REFRESH_KEY``, ``SHOW_TOKEN_KEY``, ``HIDE_TOKEN_KEY``, ``STATE_KEY``,
-``TOKEN_KEY`` and ``draw``.
+第一本账本的设置被拒时，这里也说：这个标签页改用演示账本开头。
 """
 
 from __future__ import annotations
@@ -57,7 +44,7 @@ _CHOICE_LABELS = {
 
 
 def draw(parts: Parts) -> None:
-    """Draw the block: the choice, and the link while the ledger page is chosen."""
+    """这个函数画这一块：账本的选择，选了账本页时再画链接。"""
     with st.container(key=PANEL_KEY):
         if parts.first_ledger_refused is not None:
             st.warning(
@@ -104,7 +91,7 @@ def _link(found: LinkKeeper | NoLink) -> None:
 
 
 def _token(found: LinkKeeper) -> None:
-    """The token, drawn only while shown; asked of the keeper each time, never kept."""
+    """这个函数只在点了显示时画令牌；每次向 keeper 要，从不存下来。"""
     if not assistant_session.token_shown():
         st.button("Show token", key=SHOW_TOKEN_KEY, on_click=assistant_ledger.show_token)
         return

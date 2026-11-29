@@ -1,46 +1,18 @@
-"""The tables the assistant page lays out from what the flows handed back, cell by cell.
+"""这个文件管助手页上的表：把流程交回来的东西，一格一格摆成表。
 
-Each function turns one part of a ``conversation.Said`` into rows of text
-cells, one dictionary a row, for ``st.dataframe``; nothing is added or
-converted. Every figure is written in full (``assistant_numbers.shown``),
-except the money the ledger worked out by dividing: a holding's cost and
-unrealized gain or loss, and the realized ones of a trade or of a stretch
-of time, rounded as the ledger's own pages show money
-(``assistant_numbers.money_shown``: "351.42 USD"; 2026-11-28). The sums
-spent and received are totals said, added up, and are shown in full.
-The money a price, a total or a sum is in is always written beside it, as
-the result names it: a trade's own money, a fee's own asset, a sum's own
-money. No money is assumed.
+每个函数把 ``conversation.Said`` 的一部分变成一行行文字格子，给 ``st.dataframe`` 用。
+不加东西，不换算。每个数都完整写出来（``assistant_numbers.shown``）。
+只有账本除出来的钱例外，比如持仓成本、没卖出的盈亏。
+这些按账本自己页面显示钱的方式舍入（``assistant_numbers.money_shown``，2026-11-28 定）。
+花出去、收进来的合计，是把说出口的总额加起来的，完整显示。
+成交价、成交金额和合计后面，总写着它用的钱，照结果给的，不猜。
 
-- ``proposed_rows``: the trades sent as one proposal, numbered as said;
-  when the ledger turned some down, or a card with cells left empty waits
-  there, each row also says, under ``IN_THE_LEDGER``, whether it waits in
-  the ledger (and which cells are still to be filled in) or was not taken
-  and why. A cell a card left empty reads ``none``.
-- ``lookup_rows``: what a read tool found: trades, the sums of a stretch of
-  time, holdings or assets. Its header (the days, the asset, the side, the
-  counts) is the program's (``lookups.header_lines``). The sums are one row
-  a money, with its buys and sells counted and its fees, which
-  ``FEES_INSIDE`` says are inside its sums when taken in that money; a
-  holding names the asset's own money, every figure of it in that money.
-  A trade known only to its day shows its day alone.
-- ``change_rows``: a change, the trade before and after side by side, one
-  row a part, the parts that change marked; or a deletion, the trade alone.
-- ``listed_rows``: the trades a change or deletion found, numbered from 1
-  as the program numbered them when it asked which.
-- ``cash_rows``: the ledger's cash balances, one row a money, in its
-  order, each in its own money, 0 and below 0 as given; never a total.
-
-Under a table of holdings or of sums, ``NO_CASH`` says that it holds no cash
-balance: the assistant cannot look up cash yet. When the ledger has a tool
-for cash balances (as it said when the reply was made, never asked again
-while the page draws), ``NO_CASH_ASKABLE`` says instead how to see them.
-Either is laid out on the page only, never handed to the model.
-
-Names defined here: ``CHANGED_MARK``, ``IN_THE_LEDGER``, ``FEES_INSIDE``, ``NO_CASH``,
-``NO_CASH_ASKABLE``, ``cash_rows``, ``proposed_rows``,
-``lookup_rows``,
-``change_rows`` and ``listed_rows``.
+- ``proposed_rows``：作为一个提议发出去的买卖，一笔一行。
+- ``lookup_rows``：读工具查到的买卖、一段时间的合计、持仓或资产。
+- ``change_rows``：改一笔，改前改后并排；或删一笔，只列这笔。
+- ``listed_rows``：改或删时找到的买卖，从 1 编号。
+- ``cash_rows``：账本的现金余额，一种钱一行，从不合计。
+持仓表和合计表下面，``NO_CASH`` 说这张表没有现金余额；账本有查现金的工具时，改说另一句。
 """
 
 from __future__ import annotations
@@ -83,12 +55,13 @@ def _figure(
     with_money: bool = True,
     write: Callable[[Decimal], str] = money_shown,
 ) -> str:
-    """A figure of the ledger's: the amount and its money, or why it was not worked out.
+    """这个函数把账本给的一个数写成文字：数额加它的钱，或者说为什么没算出来。
 
-    The amount is money the ledger worked out, rounded as its pages show it
-    (``money_shown``), unless ``write`` says otherwise. Example: "351.42 USD";
-    with ``with_money`` off and written in full, "43,337.11" (a sum in a row
-    that names its money already); "not worked out: ..." or "-" for none.
+    数额是账本算出来的钱，默认按账本页面的方式舍入（``money_shown``）。
+    ``write`` 可以换写法。
+    举例：351.42325119992 USD → 答 "351.42 USD"。
+    举例：``with_money`` 关掉、按原样写 → 答 "43,337.11"（这一行已经写了它的钱）。
+    没算出来 → 答 "not worked out: ..."；没有这个数 → 答 "-"。
     """
     if figure is None:
         return "-"
@@ -112,8 +85,10 @@ def _trade_cells(facts: TradeFacts) -> Row:
 
 
 def _proposed_cells(trade: TradeFacts | TradeCard) -> Row:
-    """A trade's cells as ``_trade_cells`` writes them; a card's empty cell reads
-    ``EMPTY_CELL``, and a figure with its money is said by ``with_money``."""
+    """这个函数给出一笔买卖的格子，写法同 ``_trade_cells``。
+
+    留空的格子写成 ``EMPTY_CELL``。数和它的钱由 ``with_money`` 一起写。
+    """
     if isinstance(trade, TradeFacts):
         return _trade_cells(trade)
     whole = trade.facts
@@ -148,12 +123,12 @@ def proposed_rows(
     trades: Sequence[TradeFacts | TradeCard],
     checks: Sequence[TradeCheck] = (),
 ) -> list[Row]:
-    """One row for each trade sent, with its number in what was said and its note.
+    """这个函数给每笔发出去的买卖一行，带它在原话里的编号和备注。
 
-    When the ledger turned any of them down (``checks``, one for each trade),
-    or a card waits that cannot be saved yet, each row also says whether it
-    waits in the ledger or was not taken, and why (68B3, addition 1); when
-    it took them all whole, the rows are as before.
+    账本拒了几笔（``checks``，一笔一个），或有留空的牌时，每行多一格。
+    这一格说它在账本里等着，还是没被收下，和为什么。
+    出处 68B3 附加第 1 条。
+    账本全收下时，行和以前一样。
     """
     rows = [
         {"#": str(number), **_proposed_cells(facts), "Note": facts.note or "-"}
@@ -163,7 +138,7 @@ def proposed_rows(
         c.outcome is CheckOutcome.PASSED and c.ready is not False for c in checks
     ):
         return rows
-    # Beside the number, so it is seen without scrolling a wide table sideways.
+    # 放在编号旁边，这样不用把宽表横着拉就能看到。
     return [
         {"#": row["#"], IN_THE_LEDGER: _in_the_ledger(check), **row}
         for row, check in zip(rows, checks, strict=True)
@@ -177,7 +152,7 @@ def _in_the_ledger(check: TradeCheck) -> str:
             "on the ledger's page before you save it"
         )
     if check.outcome is CheckOutcome.PASSED and check.ready is False:
-        # Nothing empty, yet not ready: what the ledger found, chosen by its code alone.
+        # 没有留空、却还没准备好：只凭账本给的代码来选说哪句。
         problem = check.problem
         if problem is not None and problem.code == MISMATCH_CODE:
             return (
@@ -217,13 +192,13 @@ def _group_realized(totals: CurrencyTotals) -> str:
     return said
 
 
-# Said under every summary: a fee taken in the group's own money is inside its
-# two sums already (the ledger's assistant-link/README.md, rule 7).
+# 每张合计表下面都说这句：用这一组自己的钱付的手续费，已经算在它的两个合计里。
+# 依据是账本的 assistant-link/README.md 第 7 条。
 FEES_INSIDE = "Fees paid in a group's own money are already inside its spent and received."
 
-# Said under every table of holdings or of sums (the product owner, 2026-11-25).
+# 每张持仓表和合计表下面都说这句（2026-11-25 产品负责人定）。
 NO_CASH = "This table holds no cash balance: the assistant cannot look up cash yet."
-# Said instead under such a table when the ledger has a tool for cash balances.
+# 账本有查现金余额的工具时，这样的表下面改说这句。
 NO_CASH_ASKABLE = (
     "This table holds no cash balance; ask how much of a money you still have, such as "
     '"how much cash do I have", to see the cash balances.'
@@ -231,7 +206,7 @@ NO_CASH_ASKABLE = (
 
 
 def cash_rows(balances: CashBalances) -> list[Row]:
-    """The ledger's cash balances, one row a money, as it gave them; nothing added up."""
+    """这个函数给出账本的现金余额，一种钱一行，照它给的写，不加总。"""
     return [
         {"Money": row.code, "Name": row.name, "Balance": f"{shown(row.balance)} {row.code}"}
         for row in balances.balances
@@ -246,7 +221,7 @@ def _summary(summary: PeriodSummary) -> list[Row]:
                 "Money": totals.currency,
                 "Buys": str(totals.buy_count),
                 "Sells": str(totals.sell_count),
-                # Sums of totals said: few places already, and kept as said (2026-11-28).
+                # 这是说出口的总额加起来的，小数位本来就少，照原样显示（2026-11-28）。
                 "Spent on buys": _figure(totals.spent, with_money=False, write=shown),
                 "Received from sells": _figure(totals.received, with_money=False, write=shown),
                 "Realized": _group_realized(totals),
@@ -293,7 +268,7 @@ def _asset(asset: Asset) -> Row:
 
 
 def lookup_rows(lookup: Lookup) -> list[Row]:
-    """One row for each trade, sum, holding or asset the read tool found."""
+    """这个函数给读工具查到的每笔买卖、合计、持仓或资产各一行。"""
     if lookup.tool is ToolName.LIST_TRADES:
         return [_ledger_trade(trade) for trade in lookup.trades]
     if lookup.tool is ToolName.GET_PERIOD_SUMMARY:
@@ -308,7 +283,10 @@ def _parts(facts: TradeFacts) -> Row:
 
 
 def change_rows(before: LedgerTrade, after: TradeFacts | None) -> list[Row]:
-    """A change: one row a part, before and after, the parts that change marked; a deletion: one."""
+    """这个函数给出改一笔的表：一个部分一行，改前改后并排，变了的标出来。
+
+    删一笔时只列这笔。
+    """
     was = _parts(before.facts)
     if after is None:
         return [{"Part": part, "In the ledger": value} for part, value in was.items()]
@@ -325,7 +303,7 @@ def change_rows(before: LedgerTrade, after: TradeFacts | None) -> list[Row]:
 
 
 def listed_rows(trades: Sequence[LedgerTrade]) -> list[Row]:
-    """The trades found, numbered from 1 in the order the program listed them."""
+    """这个函数给出找到的买卖，按程序列出的先后从 1 编号。"""
     return [
         {"#": str(number), **_ledger_trade(trade)} for number, trade in enumerate(trades, start=1)
     ]

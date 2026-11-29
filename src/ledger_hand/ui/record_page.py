@@ -1,19 +1,16 @@
-"""The Record page: the chat and the screenshot area on the left; the table, Save and Export right.
+"""这个文件是记账页 Record：左边聊天和截图区，右边是表、Save 和 Export。
 
-Streamlit runs this file, through the entry ``app.py``, every time the
-person sends a message, uploads a file or presses a button on this page;
-what was sent, uploaded or pressed has been handed to the flows just before
-(``turns``), so the page only draws what is kept (``session``). The
-screenshot area is under the chat (``screenshot_panel``).
+人每发消息、传文件、点按钮，Streamlit 都通过入口 ``app.py`` 从头跑这个文件。
+发的、传的、点的，在这之前已经交给流程处理了（``turns``）。
+所以这个页面只画留下来的东西（``session``）。
+截图区在聊天框下面（``screenshot_panel``）。
 
-With a cloud plug, a line at the top always says that every passage typed
-is sent to the service (``cloud_notice``).
+用云端插头时，顶上有一行常驻提醒：每一段打的话都会送到那家服务（``cloud_notice``）。
+程序的零件建不起来时，页面只说为什么，别的都不画；设置页仍然能打开。
+建不起来有两种：某项设置被拒，或机器时区没有程序认得的名字。
 
-When the program's parts cannot be built (a setting refused, or a machine
-zone without a name the program takes), the page says why and shows
-nothing else; the Settings page still opens.
-
-Names defined here: ``main``.
+这个文件不管表怎么画，那是 ``preview`` 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -34,7 +31,7 @@ from ledger_hand.wiring import AssemblyError
 
 
 def main() -> None:
-    """Draw the page."""
+    """这个函数画整个记账页。"""
     try:
         parts = session.parts()
     except AssemblyError as error:

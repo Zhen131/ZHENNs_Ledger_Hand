@@ -1,14 +1,12 @@
-"""The Export button, the warning that always stands beside it, and what became of the last export.
+"""这个文件管 Export 按钮、按钮旁常驻的红字警告，和上一次导出的结果。
 
-Export writes the saved trades not exported yet into a new file in the
-exports folder and marks them as exported (``turns.export_saved``); the page
-then says where the file is and how many trades it holds, that there was
-nothing new, or why nothing was written or marked. Beside the button, always
-and in red, the page says that the file must not be imported into the ledger
-yet: the ledger's import replaces the whole ledger with what the file holds.
+点 Export 会把还没导出的已保存买卖写进导出文件夹里的一个新文件，并标记为已导出。
+页面接着说文件在哪、里面有几笔，或者说没有新东西，或者说为什么没写、没标。
+按钮旁边永远用红字提醒：这个文件现在不能导入账本。
+因为账本的导入会用文件里的内容替换整本账本。
 
-Names defined here: ``EXPORT_KEY``, ``WARNING_KEY``, ``RESULT_KEY``,
-``WARNING`` and ``draw``.
+这个文件不管导出文件怎么写，那是 ``turns.export_saved`` 往下的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -29,7 +27,7 @@ WARNING = (
 
 
 def draw(parts: Parts) -> None:
-    """Show Export, the warning beside it, and the last export's outcome."""
+    """这个函数画 Export 按钮、旁边的警告和上一次导出的结果。"""
     st.subheader("Export")
     st.button(
         "Export",

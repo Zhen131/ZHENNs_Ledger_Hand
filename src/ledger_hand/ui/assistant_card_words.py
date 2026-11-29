@@ -1,36 +1,17 @@
-"""What the assistant page's proposal cards say: what a card holds and where it stands.
+"""这个文件管助手页提议牌上说的话：一张牌里有什么、现在到哪一步。
 
-The cards themselves are drawn by ``assistant_cards``; every sentence on
-them is worked out here, by plain functions that draw nothing, so a test
-reads the words without a page and a new look for the page keeps them:
+牌本身由 ``assistant_cards`` 画，牌上每句话都在这里用不画东西的普通函数算好。
+这样测试不用开页面就能读到话，页面换样子也不用改话。
 
-- ``card_contents``: what one thing said sent, one ``CardContent`` for
-  each kind sent: its kind (``CardKind``: trades to record, or a change or
-  a deletion of one trade), its proposals, and what it holds in words
-  ("1 trade to record", "change of trade t-06"). The card on the page
-  (``card_title``, ``proposal_label``) and the line under the reply
-  ("Sent to the ledger: ...") both say it from here.
-- ``status_text``: where a proposal stands on the demo ledger
-  (``STATUS_WORDS``), or that the ledger could not be asked.
-- ``page_status``: where a proposal of a card of one kind stands on the
-  ledger page as last checked (``PAGE_STATUS_WORDS``; saved, the trade
-  written, changed or deleted, by the kind), or that it was not checked yet
-  (``NOT_CHECKED``), let go when the page disconnected
-  (``DISCONNECTED_VOID``), or could not be asked (``PAGE_NOT_CONNECTED``).
-- ``SENT_TO_PAGE``: the line above the cards on the ledger page.
+- ``card_contents``：一条回答发了什么，每一种发一个 ``CardContent``。
+  里面有种类（记录买卖，或改、删一笔）、提议、用话说的内容。
+- ``status_text``：演示账本上一个提议到哪一步，或者账本没法问。
+- ``page_status``：账本页上一个提议上次查到的状态，或者还没查、断开作废了、没法问。
+- ``SENT_TO_PAGE``：账本页上牌上面那一行话。
 
-It does not ask the ledger anything: where a proposal stands is handed in.
-
-Why: the words were spelled out beside the page's drawing code, and what
-a card holds twice over (on the card and under the reply); a card told
-what it holds only by its words. Moved here on 2026-11-28, so the kind is
-known once and the words are said once.
-
-Names defined here: ``Recording``, ``CardKind``, ``CardContent``,
-``card_contents``, ``named``, ``card_title``, ``proposal_label``,
-``STATUS_WORDS``, ``PAGE_STATUS_WORDS``, ``SENT_TO_PAGE``, ``NOT_CHECKED``,
-``DISCONNECTED_VOID``, ``PAGE_NOT_CONNECTED``, ``status_text`` and
-``page_status``.
+这个文件不问账本任何事，提议到哪一步由调用方交进来。
+为什么搬到这里：牌上的话原来写在画页面的代码旁边，一张牌里有什么还说两遍。
+2026-11-28 搬过来，让种类只认一次、话只说一次。
 """
 
 from __future__ import annotations
@@ -49,23 +30,21 @@ from ledger_hand.ui.assistant_failure_words import ledger_trouble
 
 
 class Recording(enum.Enum):
-    """The one kind of card that is not a change or a deletion: trades to record."""
+    """这个枚举是不属于改和删的那一种牌：记录买卖。"""
 
     RECORD = "record"
 
 
-# Which kind of thing a card holds: trades to record, or a change or a
-# deletion of one trade (the flows' own ``EditKind``).
+# 一张牌里装的是哪一种：记录买卖，或者改、删一笔买卖（流程自己的 ``EditKind``）。
 type CardKind = Recording | EditKind
 
 
 @dataclass(frozen=True, kw_only=True)
 class CardContent:
-    """One kind of thing sent by one thing said: its kind, its proposals, what it holds.
+    """这个数据类是一句话发出去的一种东西：种类、提议、用话说的内容。
 
-    Example: two trades recorded at once are ``Recording.RECORD``,
-    ``("proposal-1", "proposal-2")`` and "2 trades to record"; a deletion
-    is ``EditKind.DELETE``, ``("proposal-3",)`` and "delete of trade t-03".
+    举例：一次记了两笔买卖 → ``Recording.RECORD``、两个提议、"2 trades to record"。
+    举例：删一笔 → ``EditKind.DELETE``、一个提议、"delete of trade t-03"。
     """
 
     kind: CardKind
@@ -74,8 +53,7 @@ class CardContent:
 
 
 def card_contents(said: Said) -> tuple[CardContent, ...]:
-    """What ``said`` sent to the ledger: trades to record first, then a change or a
-    deletion; none when nothing was sent."""
+    """这个函数给出 ``said`` 发给账本的东西：先是记录买卖，再是改或删；什么都没发就是空。"""
     cards: list[CardContent] = []
     if said.sent is not None:
         trades = said.sent.trades
@@ -89,28 +67,27 @@ def card_contents(said: Said) -> tuple[CardContent, ...]:
 
 
 def named(content: CardContent) -> str:
-    """The proposals of ``content`` by their identifiers: "proposal-1, proposal-2"."""
+    """这个函数用标识列出 ``content`` 的提议，比如 "proposal-1, proposal-2"。"""
     return ", ".join(content.proposals)
 
 
 def card_title(content: CardContent, exchange: int) -> str:
-    """The first line of a card: its proposals, what it holds, which message sent it.
+    """这个函数给出牌的第一行：它的提议、里面是什么、是哪条消息发的。
 
-    Example: "proposal-1, proposal-2: 2 trades to record, sent by message 1".
+    举例：两笔买卖 → 答 "proposal-1, proposal-2: 2 trades to record, sent by message 1"。
     """
     return f"{named(content)}: {content.holds}, sent by message {exchange}"
 
 
 def proposal_label(content: CardContent, number: int, proposal: str) -> str:
-    """What starts the status line of one of a card's proposals: nothing when it has one.
+    """这个函数给出一个提议的状态行开头；牌上只有一个提议就什么都不加。
 
-    Example: "Trade 2 (proposal-2). " for the second of two trades recorded.
+    举例：记了两笔买卖，第二笔 → 答 "Trade 2 (proposal-2). "。
     """
     return f"Trade {number} ({proposal}). " if len(content.proposals) > 1 else ""
 
 
-# Where a proposal stands on the demo ledger, asked each time the page is
-# drawn: one sentence for each status (``status_text`` starts it "Status: ").
+# 提议在演示账本上到哪一步，每次画页面都问：每种状态一句（``status_text`` 在前面加 "Status: "）。
 STATUS_WORDS: Mapping[ProposalStatus, str] = MappingProxyType(
     {
         ProposalStatus.PENDING: "waiting for you to confirm on the ledger's own page",
@@ -120,9 +97,8 @@ STATUS_WORDS: Mapping[ProposalStatus, str] = MappingProxyType(
     }
 )
 
-# Where a proposal stands on the ledger page, as last checked: one sentence
-# for each status (``page_status`` starts it "Status: " and, once saved,
-# adds the trade by the card's kind).
+# 提议在账本页上到哪一步，照上次查到的：每种状态一句。
+# ``page_status`` 在前面加 "Status: "，保存后再按牌的种类接上那笔买卖。
 PAGE_STATUS_WORDS: Mapping[ProposalStatus, str] = MappingProxyType(
     {
         ProposalStatus.PENDING: "still waiting in the pending list on your ledger page",
@@ -135,8 +111,7 @@ SENT_TO_PAGE = (
     "Sent to the pending list on your ledger page; each waits for you to press Save there. "
     "Press Check with the ledger to ask where they stand."
 )
-# What follows "saved in your ledger" when the ledger names the trade, by the
-# card's kind: the trade written, or the trade changed or deleted (2026-11-28).
+# 账本说出是哪笔买卖时，接在 "saved in your ledger" 后面的话，按牌的种类选（2026-11-28）。
 _SAVED_AS: Mapping[CardKind, str] = MappingProxyType(
     {
         Recording.RECORD: ", as trade {trade}",
@@ -145,9 +120,8 @@ _SAVED_AS: Mapping[CardKind, str] = MappingProxyType(
     }
 )
 NOT_CHECKED = "Status: sent, waiting for you to press Save on your ledger page (not checked yet)"
-# The code the ledger gives a proposal it voided because the ledger page
-# disconnected from the assistant: said apart (``DISCONNECTED_VOID``), since
-# the person did not reject it and can send it again.
+# 账本页和助手断开、账本因此作废一个提议时给的代码。
+# 这种单独说（``DISCONNECTED_VOID``），因为不是人拒绝的，而且能再发一次。
 _DISCONNECTED = "ASSISTANT_DISCONNECTED"
 DISCONNECTED_VOID = (
     "void because your ledger page disconnected from the assistant, not because you "
@@ -160,10 +134,10 @@ PAGE_NOT_CONNECTED = (
 
 
 def status_text(now: Standing) -> str:
-    """What a card on the demo ledger says of one proposal, asked just now.
+    """这个函数给出演示账本上的牌对一个提议说的话，是刚问来的结果。
 
-    Example: "Status: saved"; "Status: could not be asked. ..." with the
-    ledger's trouble in words when it could not say.
+    举例：提议已保存 → 答 "Status: saved"。
+    账本答不上来 → 答 "Status: could not be asked. ..."，后面用话说账本出了什么事。
     """
     if now.status is not None:
         said = f"Status: {STATUS_WORDS[now.status]}"
@@ -177,16 +151,14 @@ def status_text(now: Standing) -> str:
 
 
 def page_status(now: Standing | None, kind: CardKind) -> str:
-    """What a card of ``kind`` on the ledger page says of one proposal: as last checked, or not.
+    """这个函数给出账本页上 ``kind`` 这种牌对一个提议说的话，照上次查到的；没查过就说没查。
 
-    Saved, a recording names the trade it wrote ("saved in your ledger, as
-    trade t-12"); a change or a deletion names the trade it changed or
-    deleted ("saved in your ledger: trade t-03 was deleted"). Every other
-    status reads the same for each kind.
+    举例：记录买卖，保存后 → 答 "saved in your ledger, as trade t-12"。
+    举例：删一笔，保存后 → 答 "saved in your ledger: trade t-03 was deleted"。
+    别的状态，每种牌说得一样。
 
-    Why: the ledger names the trade deleted as the one saved, and "as trade
-    t-03" read as if a new trade had been saved (the product owner's
-    walkthrough of 2026-11-27).
+    为什么：账本把被删的那笔也当成保存的那笔报回来。
+    写成 "as trade t-03" 会被读成存了一笔新买卖（2026-11-27 产品负责人走查时发现）。
     """
     if now is None:
         return NOT_CHECKED

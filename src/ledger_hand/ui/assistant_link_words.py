@@ -1,27 +1,18 @@
-"""What the assistant page says about reaching the ledger page: one plain sentence for each case.
+"""这个文件管助手页上讲「连账本页」的固定说法，每种情况一句话。
 
-The assistant page can reach the person's own ledger page through the
-ledger's assistant link (``ledger.link_keeper``). Everything the page says
-about that link is written here, in plain English, never a raw error:
+助手页能通过账本的助手链接（``ledger.link_keeper``）连到人自己的账本页。
+页面上关于这条链接的话都写在这里，是人话，不直接给原始报错：
 
-- ``STATE_WORDS``: one sentence for each ``LinkState``, with what to do;
-- ``START_FAILURES``: one sentence for each way the link can fail to start
-  (``LinkFailure``), with what to do; the ledger's own words follow it when
-  there are any (``start_failed``);
-- ``NO_LINK_WORDS``: why there is no link to start at all (``LinkNotSet``);
-- ``THREE_STEPS``: how the person connects the ledger page;
-- ``not_connected``: what is said in the chat when something is typed
-  while the ledger page is not connected: nothing is sent and the model is
-  not asked;
-- ``SWITCHED``: what is said when the tab switches ledger and its chat is
-  cleared.
+- ``STATE_WORDS``：每种 ``LinkState`` 一句，带上该怎么办。
+- ``START_FAILURES``：链接起不来的每种原因（``LinkFailure``）一句，带上该怎么办。
+  有账本自己的话就接在后面（``start_failed``）。
+- ``NO_LINK_WORDS``：根本没法启动链接的原因（``LinkNotSet``）。
+- ``THREE_STEPS``：人怎么连上账本页。
+- ``not_connected``：账本页没连上时人打了字，聊天里说的话。这时什么都不送，也不问模型。
+- ``SWITCHED``：标签页换了账本、聊天被清掉时说的话。
 
-The token is never part of any sentence here. A test walks every table
-against its enumeration, so a new kind cannot go without one.
-
-Names defined here: ``STATE_WORDS``, ``START_FAILURES``, ``NO_LINK_WORDS``,
-``THREE_STEPS``, ``SWITCHED``, ``start_failed``, ``no_link`` and
-``not_connected``.
+这些话里永远没有令牌。有测试把每张表对着它的枚举走一遍，新种类不会漏。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -131,18 +122,22 @@ SWITCHED = (
 
 
 def start_failed(error: LedgerLinkError) -> str:
-    """The sentence for a start that failed, with what was seen after it."""
+    """这个函数给出启动失败那一句，后面接上看到的细节。"""
     said = START_FAILURES[error.failure]
     return f"{said} ({error.detail})" if error.detail else said
 
 
 def no_link(missing: NoLink) -> str:
-    """Why there is no link to start, and what to set."""
+    """这个函数说为什么没有链接可启动，以及要设什么。"""
     return NO_LINK_WORDS[missing.reason].format(detail=missing.detail)
 
 
 def not_connected(state: LinkState | None, port: int | None, page_port: int | None) -> str:
-    """What is said when something is typed while the ledger page is not connected."""
+    """这个函数给出账本页没连上时人打了字，聊天里说的话。
+
+    话的内容是：什么都没送、模型也没问。再按状态接上该怎么办；
+    链接自己停了就只接状态那句，还没启动过就叫人先点 Start。
+    """
     head = "Your ledger page is not connected yet, so nothing was sent and the model was not asked."
     if state is LinkState.GONE:
         return f"{head} {STATE_WORDS[state]}"

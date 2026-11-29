@@ -1,26 +1,15 @@
-"""What the assistant page says about one thing said: who wrote the reply, what was sent, how.
+"""这个文件管助手页上讲「这句话是怎么做出来的」：谁写的回答、送了什么、怎么做的。
 
-Every line here is read off what the flows handed back (``conversation.Said``);
-nothing is worked out again.
+这里每一行都是从流程交回来的结果（``conversation.Said``）里直接读的，不重新算。
 
-- ``words_by_line``: who wrote the words the person is told, as the result
-  says (``Said.words_by``); for a question, who wrote its sentence too
-  (``Question.writer``).
-- ``sent_line``: the program's own word on what reached the ledger this
-  time, said under every reply: a proposal to record, a change, a deletion,
-  or nothing.
-- ``how_lines``: how it was done, for the part of the page that opens on a
-  click: which way it went; the money moved said that the assistant does
-  not record, and what the ledger said of its cash, when either came up;
-  each step of the model, each tool it asked for
-  with the arguments given (those dropped unread named), a short piece of
-  what was handed back, or why the call was a wrong step, or that it was
-  not run; whether the program took over; how many steps the model took
-  out of how many allowed; and how many times the recording asked the
-  model, counted apart from the steps.
+- ``words_by_line``：说给人听的话是谁写的。追问还说它那一句是谁写的。
+- ``sent_line``：这一次有什么到了账本，每条回答下面都说。
+  可能是一个记录提议、一个修改、一个删除，或者什么都没有。
+- ``how_lines``：点开才看到的那一块，说走的哪条路、模型每一步要了哪个工具和参数。
+  还说交回来什么、是不是程序接手、模型用了几步。
 
-Names defined here: ``RESULT_SHOWN``, ``words_by_line``, ``sent_line`` and
-``how_lines``.
+这个文件不管这些行怎么摆，那是 ``assistant_view`` 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -32,13 +21,12 @@ from ledger_hand.flows.cash_answers import seen_words
 from ledger_hand.flows.conversation import Route, Said, WordsBy
 from ledger_hand.ui.assistant_card_words import card_contents, named
 
-# What was handed back can run to a whole list; a line of it is enough to see
-# what it was, and the table above shows the rest.
+# 交回来的东西可能是一整张清单；一行就够看出是什么，上面的表有其余的。
 RESULT_SHOWN = 160
 
 
 def words_by_line(said: Said) -> str:
-    """Who wrote the reply, as the result says."""
+    """这个函数说回答是谁写的，照结果里记的。"""
     by = said.words_by
     if by is WordsBy.QUESTION and said.recorded is not None:
         question = said.recorded.question
@@ -48,10 +36,11 @@ def words_by_line(said: Said) -> str:
 
 
 def sent_line(said: Said) -> str:
-    """What reached the ledger this time, by the program's own word, as its card says it.
+    """这个函数照程序自己的话，说这一次有什么到了账本，和牌上写的一样。
 
-    Example: "Sent to the ledger: proposal-1 (1 trade to record), waiting
-    for you to confirm"; "Sent to the ledger: nothing".
+    举例：有一个提议 → 答 "Sent to the ledger: proposal-1 (1 trade to record), waiting
+    for you to confirm"。
+    举例：什么都没有 → 答 "Sent to the ledger: nothing"。
     """
     contents = card_contents(said)
     if not contents:
@@ -87,7 +76,7 @@ def _step_lines(number: int, step: Step) -> list[str]:
 
 
 def how_lines(said: Said, steps: int) -> tuple[str, ...]:
-    """How ``said`` was done, one line each; ``steps`` is how many one turn allows."""
+    """这个函数把 ``said`` 是怎么做出来的，一行一行列出来；``steps`` 是一轮最多几步。"""
     lines = [f"Way: {said.route.value}"]
     if said.cash is not None:
         lines.append(f"Caught as a question about cash: {said.cash.value}")
