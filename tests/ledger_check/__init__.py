@@ -1,5 +1,4 @@
-"""Tests of the ledger tier (``scripts/ledger_check.py``) that need no ledger checkout.
+"""这个文件是账本那一档中，不需要账本代码也能跑的测试所在的文件夹。
 
-Also holds the one sample for the ledger tier that is written by hand rather
-than exported by this program.
+文件夹里还放着一份手写的样例文件，不是本程序导出的。
 """

@@ -1,9 +1,9 @@
-"""Tests of how the ledger tier starts the checkout's own ``tsx``, by the system named.
+"""这个文件测账本那一档怎么启动账本文件夹自带的 `tsx`，按系统分开看。
 
-Elsewhere than Windows it is ``node_modules/.bin/tsx`` itself, as before. On
-Windows that file is a shell script Windows cannot start, so ``node`` runs
-the entry the ``tsx`` package names (``bin``: one path, or one per command
-name). Each test names its system, so all run on every system.
+不是 Windows 时，直接启动 `node_modules/.bin/tsx` 这个文件。
+在 Windows 上，那个文件是 Windows 启动不了的脚本，所以改由 `node` 去跑 `tsx` 包写明的入口。
+它存在是为了防 Windows 上因为启动不了而整档报错。
+每条测试自己写明系统名，所以在任何系统上都能跑。
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ def _package(ledger: Path, bin_value: object, *, entry: str | None = "dist/cli.m
 def test_elsewhere_than_windows_the_script_in_bin_is_started_itself(
     tmp_path: Path, platform: str
 ) -> None:
+    """系统是 macOS 或 Linux（`darwin`、`linux`）时，启动命令就是 `.bin/tsx` 那个文件本身。"""
     (tmp_path / LEDGER_TSX).parent.mkdir(parents=True)
     (tmp_path / LEDGER_TSX).write_text("", encoding="utf-8")
     _package(tmp_path, "./dist/cli.mjs")
@@ -41,6 +42,7 @@ def test_elsewhere_than_windows_the_script_in_bin_is_started_itself(
 
 
 def test_elsewhere_than_windows_a_missing_script_says_so(tmp_path: Path) -> None:
+    """系统是 macOS 时，`.bin/tsx` 文件不存在，就返回一句说明原因的话，不返回命令。"""
     _package(tmp_path, "./dist/cli.mjs")
 
     assert isinstance(tsx_command(tmp_path, "darwin"), str)
@@ -50,6 +52,10 @@ def test_elsewhere_than_windows_a_missing_script_says_so(tmp_path: Path) -> None
 def test_on_windows_node_runs_the_entry_the_package_names(
     tmp_path: Path, bin_value: object
 ) -> None:
+    """在 Windows 上，包里的入口写成一条路径，或写成「`tsx` 对应一条路径」。
+
+    两种写法得到的命令都是 `node` 加这个入口。
+    """
     _package(tmp_path, bin_value)
 
     command = tsx_command(tmp_path, "win32")
@@ -69,12 +75,17 @@ def test_on_windows_node_runs_the_entry_the_package_names(
 def test_on_windows_no_entry_to_run_says_why(
     tmp_path: Path, bin_value: object, entry: str | None
 ) -> None:
+    """在 Windows 上找不到入口，返回说明原因的话。
+
+    四种情况：入口文件不存在；只写了别的命令名；没写入口；入口写成空字符串。
+    """
     _package(tmp_path, bin_value, entry=entry)
 
     assert isinstance(tsx_command(tmp_path, "win32"), str)
 
 
 def test_on_windows_no_package_says_why(tmp_path: Path) -> None:
+    """在 Windows 上，`.bin/tsx` 在而 `tsx` 的包说明文件不在，也返回说明原因的话。"""
     (tmp_path / LEDGER_TSX).parent.mkdir(parents=True)
     (tmp_path / LEDGER_TSX).write_text("", encoding="utf-8")
 
@@ -93,6 +104,10 @@ class _Ran:
 def test_both_runs_start_with_the_tsx_command_then_the_same_arguments(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """两次运行（检查买卖文件、查时区偏移）的命令，都以 `tsx` 的启动命令开头。
+
+    后面都是 `--no-cache`、`--tsconfig` 和配置文件，再跟各自的脚本和参数。
+    """
     ran = _Ran()
     monkeypatch.setattr(ledger_check, "tsx_command", lambda ledger: ["START", "TSX"])
     monkeypatch.setattr(ledger_check.subprocess, "run", ran)
@@ -128,6 +143,7 @@ def test_both_runs_start_with_the_tsx_command_then_the_same_arguments(
 def test_no_tsx_to_run_is_said_and_nothing_is_started(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """找不到 `tsx` 可跑时，两次运行都返回那句说明的话，一个进程也不启动。"""
     ran = _Ran()
     monkeypatch.setattr(ledger_check, "tsx_command", lambda ledger: "no entry")
     monkeypatch.setattr(ledger_check.subprocess, "run", ran)

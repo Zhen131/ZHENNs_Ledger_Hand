@@ -1,29 +1,9 @@
-"""What the ledger tier checks: the sample files, what each should get, and the export's limits.
+"""这个文件列出账本那一档要检查的样例：每份样例文件、各自应得的结果、导出的上限。
 
-``scripts/ledger_check.py`` reads these cases and does the checking; this
-module only says what to check, as plain data, beside the invented trades it
-is made from.
-
-- ``light_cases``: sample files for the ledger to judge, each with what it
-  should get and the date the ledger is to take as today.
-- ``heavy_cases``: one sample file exactly as large as the ledger reads, built
-  only when the tier runs.
-- ``limit_refusals``: inputs one past the ledger's limits of one file, which
-  the export itself must refuse, built only when the tier runs.
-- ``zone_agreed_cases``: the trades of the two samples that allow for the gap
-  between the two time zone databases, to be judged strictly once the trades
-  the two databases disagree on are left out. Which trades those are is
-  known only when the tier runs and asks both sides, so the tier builds these
-  samples itself.
-
-One sample is not exported directly: ``flow_export_text`` saves invented
-trades in a book in a temporary folder and takes the file the export flow
-writes, so that what the flow writes is judged by the ledger too.
-
-Most samples are exported with the same today they are judged on, because
-that is the promise: what the export lets through on a given day, the ledger
-accepts on that day. One sample is judged a day earlier on purpose, to show
-that the ledger really is given the today it is meant to be given.
+账本那一档的脚本读这里的清单去检查，这里只写要查什么，不动手查。
+每份样例旁边就是编出来的买卖，样例由它们导出。
+它存在是为了让「导出放行的文件，账本在同一天也收下」这条约定有一张写明的清单。
+大样例和超限输入只在这一档真跑时才造。
 """
 
 from __future__ import annotations
@@ -52,28 +32,23 @@ from tests.export.samples import APP_NAME, APP_VERSION, BUDAPEST, CREATED, EXPOR
 HAND_WRITTEN_EXAMPLE = Path(__file__).parent / "hand_written_example.json"
 DAY_BEFORE_ACROSS = attack.ACROSS_TODAY - timedelta(days=1)
 
-# The ledger's import preflight, which judges these files since it took the
-# checks of a schema 5 file over from ``parseBackupJson`` (2026-11-17), first
-# upgrades a schema 5 file to its own schema. When the upgrade fails for
-# what is wrong in the file, it reports one line more that sums up the rest:
-# this code, at this path, saying this. Every expectation may have it beside
-# other errors; alone it is an error like any other. Source, in the ledger
-# (dev 3f4223e): src/features/backup/backupSchemaUpgrade.ts, lines 86 and
-# 171 (the code); src/features/backup/backupImportPreflight.ts, lines 259 to
-# 262 (added to the hard errors).
+# 账本导入前会先做一次预检，用它来判这些文件。
+# 预检先把第 5 版的文件升级成账本自己的版本。
+# 升级因为文件本身有错而失败时，预检会多报一条汇总。
+# 这一条的代码、路径、话都是固定的，就是下面这个。
+# 它可以和别的错误同时出现；单独出现时，当作普通的错处理。
+# 出处：账本里的 `backupSchemaUpgrade.ts` 和 `backupImportPreflight.ts`（旧注释所记，这次没有核）。
 UPGRADE_SUMMED_UP = ("BACKUP_SCHEMA_UPGRADE_FAILED", "ledgerData", "could not be upgraded")
 
-# The upgrade adds three cash currencies to a schema 5 file's assets, so the
-# limit the preflight reports is the schema 5 limit plus three: 503, not 500,
-# and a file of 501 coins holds 504 then. Source, in the ledger (dev
-# 3f4223e): src/core/validation/resourcePolicy.ts, line 27 (503 = 500 + the
-# 3 the upgrade adds) and line 35 (assets: 503). This program still writes
-# schema 5 and its own limit stays 500 (MAX_COINS_PER_FILE).
+# 升级会给第 5 版文件的资产多加 3 种现金币。
+# 所以预检报的币上限是 503，不是 500；501 种币的文件升级后有 504 种。
+# 本程序仍写第 5 版，自己的上限还是 500（`MAX_COINS_PER_FILE`）。
+# 出处：账本里的 `resourcePolicy.ts`（旧注释所记，这次没有核）。
 UPGRADE_ADDED_ASSETS = 3
 
 
 class Expect(enum.Enum):
-    """What the ledger should say about a sample file."""
+    """账本对一份样例文件应该说什么，一共四种。"""
 
     ACCEPTED = "accepted with no error"
     HOLDINGS_ONLY = "refused only for selling more than is held"
@@ -83,7 +58,10 @@ class Expect(enum.Enum):
 
 @dataclass(frozen=True)
 class Case:
-    """One sample file. ``planted`` lists (code, path, a piece of the message) for ``PLANTED``."""
+    """一份样例文件，带它的名字、造法和应得的结果。
+
+    结果是 `PLANTED` 时，`planted` 列出故意写进去的每一处错：错误代码、路径、报错话里的一小段。
+    """
 
     name: str
     build: Callable[[], str]
@@ -94,10 +72,10 @@ class Case:
 
 @dataclass(frozen=True)
 class AgreedCase:
-    """The trades of the sample named ``source``, without those the two databases disagree on.
+    """名为 `source` 的那份样例，去掉两个时区库意见不一的买卖后剩下的买卖。
 
-    Judged strictly: accepted with no error. ``trades`` are exported again,
-    on ``today``, once the tier knows which of them to leave out.
+    这份要严格地判：必须被收下，一处错也不许有。
+    等这一档查清该去掉哪几笔，`trades` 再按 `today` 重新导出。
     """
 
     name: str
@@ -109,7 +87,7 @@ class AgreedCase:
 
 @dataclass(frozen=True)
 class LimitRefusal:
-    """An input the export must refuse for one of the ledger's limits, with the number found."""
+    """一份导出必须拒绝的输入：它超了账本的某一个上限，并带上导出报出的那个数。"""
 
     name: str
     build: Callable[[], str | ExportRefused]
@@ -120,6 +98,7 @@ class LimitRefusal:
 def export(
     trades: list[StoredTrade], coins: CoinTable = BUILT_IN_TABLE, today: date = TODAY
 ) -> str | ExportRefused:
+    """这个函数把一批买卖导出成文件文字，被导出拒绝时返回拒绝的结果。"""
     return export_backup(
         trades,
         coins,
@@ -133,6 +112,7 @@ def export(
 def text_of(
     trades: list[StoredTrade], coins: CoinTable = BUILT_IN_TABLE, today: date = TODAY
 ) -> str:
+    """这个函数把一批买卖导出成文件文字，被导出拒绝就当场报错，样例不该被拒。"""
     result = export(trades, coins, today)
     if isinstance(result, ExportRefused):
         raise AssertionError(f"the export refused a sample: {result}")
@@ -140,7 +120,10 @@ def text_of(
 
 
 def _future_on_the_day_before(text: str) -> tuple[tuple[str, str, str], ...]:
-    """The errors the ledger gives for ``text`` judged on the day before its today."""
+    """这个函数列出账本按「前一天」判 `text` 时报的错。
+
+    晚于前一天的买卖，各报一条「日期在未来」。
+    """
     trades = json.loads(text)["ledgerData"]["trades"]
     return tuple(
         ("LEDGER_IMPORT_FUTURE_FACT", f"trades[{place}].occurredAt", trade["occurredAt"][:10])
@@ -150,7 +133,7 @@ def _future_on_the_day_before(text: str) -> tuple[tuple[str, str, str], ...]:
 
 
 def light_cases() -> list[Case]:
-    """Every sample file but the very large one, in the order they are reported."""
+    """这个函数列出除超大文件以外的每份样例，顺序就是报告里的顺序。"""
     broken = samples.broken_texts()
     across = text_of(attack.across_zones(), today=attack.ACROSS_TODAY)
     at_limit = text_of(attack.coins_at_limit(), attack.coins_at_limit_coins())
@@ -222,7 +205,7 @@ def light_cases() -> list[Case]:
                 (
                     "LEDGER_RESOURCE_COLLECTION_LIMIT_EXCEEDED",
                     "assets",
-                    # The numbers after the upgrade: see UPGRADE_ADDED_ASSETS.
+                    # 这是升级之后的数，见 `UPGRADE_ADDED_ASSETS`。
                     f"{MAX_COINS_PER_FILE + 1 + UPGRADE_ADDED_ASSETS} > "
                     f"{MAX_COINS_PER_FILE + UPGRADE_ADDED_ASSETS}",
                 ),
@@ -266,7 +249,10 @@ def light_cases() -> list[Case]:
 
 
 def zone_agreed_cases() -> list[AgreedCase]:
-    """The two samples that allow for the zone-data gap, again, without the trades it touches."""
+    """这个函数列出那两份允许时区库有差的样例。
+
+    去掉受影响的买卖后再导出一次，就是这里的清单。
+    """
     return [
         AgreedCase(
             "attack-last-days-where-zone-data-agree.json",
@@ -284,7 +270,7 @@ def zone_agreed_cases() -> list[AgreedCase]:
 
 
 def flow_trades() -> tuple[list[StoredTrade], CoinTable]:
-    """The golden sample's trades and one in a coin the user confirmed, with the coin table."""
+    """这个函数造黄金样例的买卖，再加一笔用户确认过的币 PIKA 的买入，并给出对应的币表。"""
     coins = BUILT_IN_TABLE.with_confirmed("PIKA")
     pika = samples.saved(
         "flow-pika",
@@ -304,11 +290,10 @@ def flow_trades() -> tuple[list[StoredTrade], CoinTable]:
 
 
 def flow_export_text() -> str:
-    """The file the export flow writes from a book of invented trades, in a temporary folder.
+    """这个函数在临时文件夹里建一本账，存进编的买卖，返回导出流程写出的文件文字。
 
-    Each trade is saved as a passage of its own, the coin the user confirmed
-    with the trade that uses it; the export runs at the samples' export
-    moment in Budapest, so its today is the samples' today.
+    每笔买卖各存成一段话；用户确认的那个币，跟用它的那笔一起存。
+    导出按样例的导出时刻、在布达佩斯时区做，所以它的「今天」就是样例的「今天」。
     """
     trades, _ = flow_trades()
     with tempfile.TemporaryDirectory(prefix="ledger-hand-flow-") as scratch:
@@ -342,7 +327,7 @@ def _size_of(trades: list[StoredTrade]) -> int:
 
 
 def heavy_cases() -> list[Case]:
-    """A file exactly as large as the ledger reads; about 128 MiB, so built only when run."""
+    """这个函数列出恰好是账本读取上限那么大的文件，约 128 MiB，所以只在真跑时才造。"""
     return [
         Case(
             f"file-of-{MAX_FILE_BYTES}-bytes.json",
@@ -353,7 +338,7 @@ def heavy_cases() -> list[Case]:
 
 
 def limit_refusals() -> list[LimitRefusal]:
-    """One past each of the ledger's limits of one file; the export itself must refuse each."""
+    """这个函数列出比账本每个单文件上限都多一点的输入，导出自己必须一一拒绝。"""
     many_coins = MAX_COINS_PER_FILE + 1
     return [
         LimitRefusal(
