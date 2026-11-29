@@ -82,15 +82,13 @@ import argparse
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from fractions import Fraction
 from pathlib import Path
 from typing import TextIO
 
-from evals.compare import Row, row_of
+from evals.compare import DASH, Row, condition, longest, relative, row_of
 from evals.gold import Split
-from evals.methods import method_of
 from evals.records import Results, read_results
-from evals.tables import summarize
+from evals.tables import ratio, summarize
 from ledger_hand.extraction.reply_table import Field
 
 # What the runs must share to be compared.
@@ -142,19 +140,11 @@ these hold:
 3. no more wrong values with no issue about them than `first`.
 """
 
-_DASH = "-"
 _APART = "not_to_record"
 
 
 def _prompt(results: Results) -> str:
     return str(results.run.get("prompt"))
-
-
-def _condition(results: Results, key: str) -> object:
-    # A run line without a method was made before there was a choice: one list.
-    if key == "method":
-        return method_of(results.run).value
-    return results.run.get(key)
 
 
 def _check_run(results: Results) -> None:
@@ -166,7 +156,7 @@ def _check_run(results: Results) -> None:
 
 def _check_same(runs: Sequence[Results], keys: Sequence[str]) -> None:
     for key in keys:
-        values = [_condition(results, key) for results in runs]
+        values = [condition(results, key) for results in runs]
         if any(value != values[0] for value in values):
             shown = ", ".join(f"`{_prompt(r)}` {v}" for r, v in zip(runs, values, strict=True))
             raise ValueError(f"the runs differ in {key}: {shown}")
@@ -194,12 +184,6 @@ def _ordered(runs: Sequence[tuple[Results, str]]) -> list[tuple[Results, str]]:
     return sorted(runs, key=lambda pair: _prompt(pair[0]) != BASELINE)
 
 
-def _ratio(part: int, whole: int) -> str:
-    if whole == 0:
-        return f"{part} / 0 (-)"
-    return f"{part} / {whole} ({float(Fraction(100 * part, whole)):.1f}%)"
-
-
 def _scores_table(rows: Sequence[Row]) -> list[str]:
     lines = [
         "| Version | Well-formed | Whole trades right | One trade | Several trades | Missed "
@@ -208,19 +192,12 @@ def _scores_table(rows: Sequence[Row]) -> list[str]:
     ]
     for row in rows:
         lines.append(
-            f"| `{row.prompt}` | {_ratio(row.well_formed, row.sentences)} "
-            f"| {_ratio(row.whole_right, row.gold_trades)} | {_ratio(*row.one_trade)} "
-            f"| {_ratio(*row.several_trades)} | {row.missed} | {row.extra} "
-            f"| {_ratio(*row.made_up)} | {_ratio(*row.no_trade)} |"
+            f"| `{row.prompt}` | {ratio(row.well_formed, row.sentences)} "
+            f"| {ratio(row.whole_right, row.gold_trades)} | {ratio(*row.one_trade)} "
+            f"| {ratio(*row.several_trades)} | {row.missed} | {row.extra} "
+            f"| {ratio(*row.made_up)} | {ratio(*row.no_trade)} |"
         )
     return lines
-
-
-def _longest(results: Results, seconds: object) -> str:
-    found = next(
-        (line["id"] for line in results.sentences if line.get("seconds") == seconds), _DASH
-    )
-    return f"{seconds} ({found})"
 
 
 def _cost_table(runs: Sequence[tuple[Results, Row]]) -> list[str]:
@@ -241,7 +218,7 @@ def _cost_table(runs: Sequence[tuple[Results, Row]]) -> list[str]:
             f"| {row.half_copies_any} | {row.half_copies_not_right} "
             f"| {row.time_in_another_language} | {row.cut_off_sentences} | {row.calls} "
             f"| {count} | {row.seconds} | {each:.2f} | {timing['first_sentence_seconds']} "
-            f"| {_longest(results, timing['longest_sentence_seconds'])} "
+            f"| {longest(results, timing['longest_sentence_seconds'])} "
             f"| `{row.results_file}` |"
         )
     return lines
@@ -264,7 +241,7 @@ def _fields_table(runs: Sequence[Results]) -> list[str]:
         for group in every:
             right = group["field_right"]
             assert isinstance(right, dict)
-            cells.append(_ratio(int(right[field.value]), int(str(group["pairs"]))))
+            cells.append(ratio(int(right[field.value]), int(str(group["pairs"]))))
         lines.append(f"| {field.value} | {' | '.join(cells)} |")
     return lines
 
@@ -284,7 +261,7 @@ class _Said:
 def _checks(checks: object) -> str:
     assert isinstance(checks, list)
     passed = ["passes" if str(text).startswith("not stopped") else "stopped" for text in checks]
-    return ", ".join(passed) or _DASH
+    return ", ".join(passed) or DASH
 
 
 def _per_sentence(results: Results) -> dict[str, _Said]:
@@ -293,9 +270,9 @@ def _per_sentence(results: Results) -> dict[str, _Said]:
     assert isinstance(scored, list) and isinstance(apart, list)
     said: dict[str, _Said] = {}
     for row in scored:
-        wrong = ", ".join(row["wrong_fields"]) or _DASH
+        wrong = ", ".join(row["wrong_fields"]) or DASH
         said[str(row["id"])] = _Said(
-            "scored", str(row["result"]), str(row["drafts"]), int(row["whole_right"]), wrong, _DASH
+            "scored", str(row["result"]), str(row["drafts"]), int(row["whole_right"]), wrong, DASH
         )
     for row in apart:
         said[str(row["id"])] = _Said(
@@ -303,7 +280,7 @@ def _per_sentence(results: Results) -> dict[str, _Said]:
             str(row["result"]),
             str(row["drafts"]),
             None,
-            _DASH,
+            DASH,
             _checks(row["checks"]),
         )
     return said
@@ -311,20 +288,20 @@ def _per_sentence(results: Results) -> dict[str, _Said]:
 
 def _shown(said: _Said, field: str) -> str:
     value = getattr(said, field)
-    return _DASH if value is None else str(value)
+    return DASH if value is None else str(value)
 
 
 def _fewer(runs: Sequence[Results], every: Sequence[dict[str, _Said]], name: str) -> str:
     """The candidates that get fewer trades of a scored sentence whole right than ``first``."""
     base = every[0][name].whole_right
     if base is None:
-        return _DASH
+        return DASH
     fewer = []
     for results, said in zip(runs[1:], every[1:], strict=True):
         right = said[name].whole_right
         if right is not None and right < base:
             fewer.append(f"`{_prompt(results)}`")
-    return ", ".join(fewer) or _DASH
+    return ", ".join(fewer) or DASH
 
 
 _COLUMNS = (
@@ -610,11 +587,6 @@ def final_markdown(earlier: tuple[Results, str], later: tuple[Results, str]) -> 
     return "\n".join(lines) + "\n"
 
 
-def _relative(path: Path) -> str:
-    parts = path.resolve().parts
-    return "/".join(parts[parts.index("evals") :]) if "evals" in parts else path.name
-
-
 def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
     """Print the comparison, the choice or the final line; 2 when the runs do not allow it."""
     parser = argparse.ArgumentParser(prog="python -m evals.compare_sets", description=__doc__)
@@ -624,7 +596,7 @@ def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
     way.add_argument("--final", action="store_true", help="the final set against an earlier run")
     options = parser.parse_args(arguments)
     try:
-        runs = [(read_results(path), _relative(path)) for path in options.results]
+        runs = [(read_results(path), relative(path)) for path in options.results]
     except (OSError, ValueError) as error:
         print(f"cannot read: {error}", file=out)
         return 2

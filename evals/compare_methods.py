@@ -37,22 +37,20 @@ import argparse
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from fractions import Fraction
 from pathlib import Path
 from typing import TextIO
 
-from evals.compare import Row, row_of
+from evals.compare import DASH, Row, relative, row_of
 from evals.gold import Group, Split
 from evals.methods import Method, method_of
 from evals.records import Results, read_results
-from evals.tables import rescore, summarize
+from evals.tables import ratio, rescore, summarize
 from ledger_hand.extraction.passage import Passage
 from ledger_hand.extraction.segments import PieceMissed, segments_of
 from ledger_hand.extraction.split_table import read_split_reply
 from ledger_hand.ports import FinishReason, ModelReply, ReplyRecord
 
 _NAMES = {Method.ONE_LIST: "one list", Method.SPLIT_FIRST: "split first"}
-_DASH = "-"
 
 
 @dataclass(frozen=True)
@@ -94,12 +92,6 @@ def method_row(results: Results, results_file: str) -> MethodRow:
     )
 
 
-def _ratio(part: int, whole: int) -> str:
-    if whole == 0:
-        return f"{part} / 0 (-)"
-    return f"{part} / {whole} ({float(Fraction(100 * part, whole)):.1f}%)"
-
-
 def method_markdown(rows: Sequence[MethodRow]) -> str:
     """The rows as two Markdown tables: the scores by number of trades, then counts and cost."""
     scores = [
@@ -110,10 +102,10 @@ def method_markdown(rows: Sequence[MethodRow]) -> str:
     for each in rows:
         row = each.row
         scores.append(
-            f"| {_NAMES[each.method]} | {_ratio(row.well_formed, row.sentences)} "
-            f"| {_ratio(row.whole_right, row.gold_trades)} | {_ratio(*row.one_trade)} "
-            f"| {_ratio(*each.two_trades)} | {_ratio(*each.three_or_more)} "
-            f"| {_ratio(*row.no_trade)} | {row.missed} | {row.extra} | {_ratio(*row.made_up)} |"
+            f"| {_NAMES[each.method]} | {ratio(row.well_formed, row.sentences)} "
+            f"| {ratio(row.whole_right, row.gold_trades)} | {ratio(*row.one_trade)} "
+            f"| {ratio(*each.two_trades)} | {ratio(*each.three_or_more)} "
+            f"| {ratio(*row.no_trade)} | {row.missed} | {row.extra} | {ratio(*row.made_up)} |"
         )
     counts = [
         "| Way | Wrong values with no issue | A total put as the price | Half copies (any) "
@@ -196,14 +188,14 @@ def split_markdown(one_list: Results, split_first: Results) -> str:
         gold = line.get("gold") or []
         assert isinstance(gold, list)
         listed = split.get("trades_listed")
-        same = _DASH if listed is None else ("yes" if listed == len(gold) else "no")
+        same = DASH if listed is None else ("yes" if listed == len(gold) else "no")
         segments = split.get("segments") or []
         extracted = len(segments) if split.get("route") == "SEGMENTS" else 0
         sid = str(line["id"])
         lines.append(
-            f"| {sid} | {len(gold)} | {_DASH if listed is None else listed} | {same} "
-            f"| {extracted} | {split.get('route', _DASH)} | {before.get(sid, _DASH)} "
-            f"| {after.get(sid, _DASH)} |"
+            f"| {sid} | {len(gold)} | {DASH if listed is None else listed} | {same} "
+            f"| {extracted} | {split.get('route', DASH)} | {before.get(sid, DASH)} "
+            f"| {after.get(sid, DASH)} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -251,11 +243,6 @@ def missed_pieces_markdown(split_first: Results) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _relative(path: Path) -> str:
-    parts = path.resolve().parts
-    return "/".join(parts[parts.index("evals") :]) if "evals" in parts else path.name
-
-
 def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
     """Print the rows of the two runs, how the second split; with ``--choose``, the rule's pick."""
     parser = argparse.ArgumentParser(prog="python -m evals.compare_methods", description=__doc__)
@@ -268,7 +255,7 @@ def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
     except (OSError, ValueError) as error:
         print(f"cannot read: {error}", file=out)
         return 2
-    rows = [method_row(results, _relative(path)) for path, results in runs]
+    rows = [method_row(results, relative(path)) for path, results in runs]
     print(method_markdown(rows), file=out)
     print(split_markdown(runs[0][1], runs[1][1]), file=out)
     print(missed_pieces_markdown(runs[1][1]), file=out)

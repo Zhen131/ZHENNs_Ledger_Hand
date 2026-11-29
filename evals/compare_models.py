@@ -59,16 +59,14 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Mapping, Sequence
-from fractions import Fraction
 from pathlib import Path
 from typing import TextIO
 
-from evals.compare import Row, row_of
+from evals.compare import DASH, Row, condition, longest, relative, row_of
 from evals.gold import Split
-from evals.methods import method_of
 from evals.records import Results, read_results
 from evals.scoring import ResultKind
-from evals.tables import summarize
+from evals.tables import ratio, summarize
 from ledger_hand.extraction.reply_table import Field
 from ledger_hand.ports import ModelErrorKind
 
@@ -84,20 +82,12 @@ SAME_CONDITIONS = (
     "split_table_sha256",
 )
 _EMPTY_REPLY = "has an empty reply"
-_DASH = "-"
 # How a run whose first line does not have the parameter compared is named.
 _NOT_SENT = "not sent"
 
 
 def _model(results: Results) -> str:
     return str(results.run.get("model"))
-
-
-def _condition(results: Results, key: str) -> object:
-    # A run line without a method was made before there was a choice: one list.
-    if key == "method":
-        return method_of(results.run).value
-    return results.run.get(key)
 
 
 def _parameters(results: Results) -> Mapping[str, object]:
@@ -175,7 +165,7 @@ def check_comparable(first: Results, second: Results, parameter: str | None = No
     if _same_model(first, second) and not _same_model_let_through(first, second, parameter):
         raise ValueError(f"both runs are of the model {_model(first)}")
     for key in SAME_CONDITIONS:
-        one, other = _condition(first, key), _condition(second, key)
+        one, other = condition(first, key), condition(second, key)
         if one != other:
             raise ValueError(f"the two runs differ in {key}: {one} and {other}")
     differing = _differing_parameters(first, second)
@@ -191,12 +181,6 @@ def check_comparable(first: Results, second: Results, parameter: str | None = No
     ids = [sorted(str(line["id"]) for line in r.sentences) for r in (first, second)]
     if ids[0] != ids[1]:
         raise ValueError("the two runs hold different sentences")
-
-
-def _ratio(part: int, whole: int) -> str:
-    if whole == 0:
-        return f"{part} / 0 (-)"
-    return f"{part} / {whole} ({float(Fraction(100 * part, whole)):.1f}%)"
 
 
 def _conditions_line(first: Results, second: Results, parameter: str | None) -> str:
@@ -235,19 +219,12 @@ def _scores_table(runs: Sequence[tuple[Results, Row, str]]) -> list[str]:
     ]
     for _, row, label in runs:
         lines.append(
-            f"| {label} | {_ratio(row.well_formed, row.sentences)} "
-            f"| {_ratio(row.whole_right, row.gold_trades)} | {_ratio(*row.one_trade)} "
-            f"| {_ratio(*row.several_trades)} | {row.missed} | {row.extra} "
-            f"| {_ratio(*row.made_up)} | {_ratio(*row.no_trade)} |"
+            f"| {label} | {ratio(row.well_formed, row.sentences)} "
+            f"| {ratio(row.whole_right, row.gold_trades)} | {ratio(*row.one_trade)} "
+            f"| {ratio(*row.several_trades)} | {row.missed} | {row.extra} "
+            f"| {ratio(*row.made_up)} | {ratio(*row.no_trade)} |"
         )
     return lines
-
-
-def _longest(results: Results, seconds: object) -> str:
-    found = next(
-        (line["id"] for line in results.sentences if line.get("seconds") == seconds), _DASH
-    )
-    return f"{seconds} ({found})"
 
 
 def _cost_table(runs: Sequence[tuple[Results, Row, str]]) -> list[str]:
@@ -268,7 +245,7 @@ def _cost_table(runs: Sequence[tuple[Results, Row, str]]) -> list[str]:
             f"| {row.half_copies_any} | {row.half_copies_not_right} "
             f"| {row.time_in_another_language} | {row.cut_off_sentences} | {row.calls} "
             f"| {count} | {row.seconds} | {each:.2f} | {timing['first_sentence_seconds']} "
-            f"| {_longest(results, timing['longest_sentence_seconds'])} "
+            f"| {longest(results, timing['longest_sentence_seconds'])} "
             f"| `{row.results_file}` |"
         )
     return lines
@@ -320,7 +297,7 @@ def _fields_table(first: Results, second: Results, labels: tuple[str, str]) -> l
         "| --- | --- | --- |",
     ]
     for field in Field:
-        cells = [_ratio(int(g["field_right"][field.value]), int(g["pairs"])) for g in every]
+        cells = [ratio(int(g["field_right"][field.value]), int(g["pairs"])) for g in every]
         lines.append(f"| {field.value} | {cells[0]} | {cells[1]} |")
     return lines
 
@@ -332,11 +309,11 @@ def _per_sentence(results: Results) -> dict[str, tuple[str, str, str, str, str]]
     assert isinstance(scored, list) and isinstance(apart, list)
     rows: dict[str, tuple[str, str, str, str, str]] = {}
     for row in scored:
-        wrong = ", ".join(row["wrong_fields"]) or _DASH
+        wrong = ", ".join(row["wrong_fields"]) or DASH
         shown = (str(row["result"]), str(row["drafts"]), str(row["whole_right"]), wrong)
         rows[str(row["id"])] = ("scored", *shown)
     for row in apart:
-        shown = (str(row["result"]), str(row["drafts"]), _DASH, _DASH)
+        shown = (str(row["result"]), str(row["drafts"]), DASH, DASH)
         rows[str(row["id"])] = ("not_to_record", *shown)
     return rows
 
@@ -419,11 +396,6 @@ def _apart_lines(first: Results, second: Results) -> list[str]:
     return lines + (differing_parameter_lines(first, second) or ["- none"])
 
 
-def _relative(path: Path) -> str:
-    parts = path.resolve().parts
-    return "/".join(parts[parts.index("evals") :]) if "evals" in parts else path.name
-
-
 def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
     """Print the comparison of two runs; 2 when one cannot be read or they cannot be compared."""
     parser = argparse.ArgumentParser(prog="python -m evals.compare_models", description=__doc__)
@@ -438,7 +410,7 @@ def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
     except (OSError, ValueError) as error:
         print(f"cannot read: {error}", file=out)
         return 2
-    files = (_relative(options.first), _relative(options.second))
+    files = (relative(options.first), relative(options.second))
     try:
         text = comparison_markdown(runs[0], runs[1], files, options.parameter)
     except ValueError as error:

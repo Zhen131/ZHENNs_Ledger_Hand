@@ -27,7 +27,8 @@ number, the whole trades right among the sentences that show it.
 
 Names defined here: ``Row``, ``row_of``, ``rows_markdown``, ``choose``,
 ``Choice``, ``choice_markdown``, ``writing_scores``, ``writing_markdown``,
-``TECHNIQUES``, ``TIE_ORDER`` and ``main``.
+``TECHNIQUES``, ``TIE_ORDER``, ``DASH``, ``relative``, ``condition``, ``longest`` and
+``main``.
 """
 
 from __future__ import annotations
@@ -36,14 +37,14 @@ import argparse
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from fractions import Fraction
 from pathlib import Path
 from typing import TextIO
 
 from evals.extra_counts import extra_counts
 from evals.gold import Group, Split
+from evals.methods import method_of
 from evals.records import Results, read_results
-from evals.tables import rescore, summarize
+from evals.tables import ratio, rescore, summarize
 from evals.writings import Writing, writings_of
 
 # Each version's technique, and the one thing it changes from ``first``.
@@ -155,12 +156,6 @@ def row_of(results: Results, results_file: str) -> Row:
     )
 
 
-def _ratio(part: int, whole: int) -> str:
-    if whole == 0:
-        return f"{part} / 0 (-)"
-    return f"{part} / {whole} ({float(Fraction(100 * part, whole)):.1f}%)"
-
-
 def _technique(prompt: str) -> tuple[str, str]:
     return TECHNIQUES.get(prompt, ("-", "-"))
 
@@ -176,10 +171,10 @@ def rows_markdown(rows: Sequence[Row]) -> str:
         technique, change = _technique(row.prompt)
         scores.append(
             f"| `{row.prompt}` | {technique} | {change} "
-            f"| {_ratio(row.well_formed, row.sentences)} "
-            f"| {_ratio(row.whole_right, row.gold_trades)} | {_ratio(*row.one_trade)} "
-            f"| {_ratio(*row.several_trades)} | {row.missed} | {row.extra} "
-            f"| {_ratio(*row.made_up)} | {_ratio(*row.no_trade)} |"
+            f"| {ratio(row.well_formed, row.sentences)} "
+            f"| {ratio(row.whole_right, row.gold_trades)} | {ratio(*row.one_trade)} "
+            f"| {ratio(*row.several_trades)} | {row.missed} | {row.extra} "
+            f"| {ratio(*row.made_up)} | {ratio(*row.no_trade)} |"
         )
     counts = [
         "| Version | Wrong values with no issue | A total put as the price "
@@ -266,14 +261,31 @@ def writing_markdown(runs: Sequence[tuple[str, Results]]) -> str:
     lines = [head, "| --- |" + " --- |" * len(runs)]
     columns = [writing_scores(results) for _, results in runs]
     for writing in Writing:
-        cells = " | ".join(_ratio(*column[writing]) for column in columns)
+        cells = " | ".join(ratio(*column[writing]) for column in columns)
         lines.append(f"| {writing.value} | {cells} |")
     return "\n".join(lines) + "\n"
 
 
-def _relative(path: Path) -> str:
+DASH = "-"
+
+
+def relative(path: Path) -> str:
+    """The path as the tables name a run's file: from ``evals`` on, or the bare file name."""
     parts = path.resolve().parts
     return "/".join(parts[parts.index("evals") :]) if "evals" in parts else path.name
+
+
+def condition(results: Results, key: str) -> object:
+    """What the run was made with under ``key``; a run with no method was made with one list."""
+    if key == "method":
+        return method_of(results.run).value
+    return results.run.get(key)
+
+
+def longest(results: Results, seconds: object) -> str:
+    """The slowest time and the sentence that took it, ``-`` when none is found."""
+    found = next((line["id"] for line in results.sentences if line.get("seconds") == seconds), DASH)
+    return f"{seconds} ({found})"
 
 
 def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
@@ -287,7 +299,7 @@ def main(arguments: Sequence[str], *, out: TextIO = sys.stdout) -> int:
     except (OSError, ValueError) as error:
         print(f"cannot read: {error}", file=out)
         return 2
-    rows = [row_of(results, _relative(path)) for path, results in runs]
+    rows = [row_of(results, relative(path)) for path, results in runs]
     print(rows_markdown(rows), file=out)
     if options.choose:
         try:

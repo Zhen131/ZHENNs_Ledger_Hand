@@ -26,7 +26,7 @@ gives back a JSON value with:
 
 ``markdown`` writes that summary as the tables of the results record.
 
-Names defined here: ``summarize``, ``markdown``, ``rescore`` and
+Names defined here: ``summarize``, ``markdown``, ``rescore``, ``ratio`` and
 ``GROUP_ORDER``.
 """
 
@@ -273,7 +273,8 @@ def summarize(results: Results) -> dict[str, object]:
 # --- writing the summary as tables ----------------------------------------------
 
 
-def _ratio(part: object, whole: object) -> str:
+def ratio(part: object, whole: object) -> str:
+    """``part / whole (percent)``, or ``part / 0 (-)`` when ``whole`` is 0."""
     top, bottom = int(str(part)), int(str(whole))
     if bottom == 0:
         return f"{top} / 0 (-)"
@@ -291,10 +292,10 @@ def _group_table(groups: Mapping[str, Mapping[str, object]]) -> list[str]:
         g = groups[name]
         lines.append(
             f"| {name.strip() if not name.startswith(' ') else '- ' + name.strip()} "
-            f"| {g['sentences']} | {_ratio(g['well_formed'], g['sentences'])} "
-            f"| {_ratio(g['whole_right'], g['gold_trades'])} | {g['missed']} | {g['extra']} "
-            f"| {_ratio(g['made_up_fields'], g['gold_empty_fields'])} "
-            f"| {_ratio(g['no_trade_right'], g['no_trade_sentences'])} |"
+            f"| {g['sentences']} | {ratio(g['well_formed'], g['sentences'])} "
+            f"| {ratio(g['whole_right'], g['gold_trades'])} | {g['missed']} | {g['extra']} "
+            f"| {ratio(g['made_up_fields'], g['gold_empty_fields'])} "
+            f"| {ratio(g['no_trade_right'], g['no_trade_sentences'])} |"
         )
     return lines
 
@@ -303,9 +304,7 @@ def _field_table(group: Mapping[str, object]) -> list[str]:
     right = group["field_right"]
     assert isinstance(right, dict)
     lines = ["| Field | Right / pairs |", "| --- | --- |"]
-    lines += [
-        f"| {field.value} | {_ratio(right[field.value], group['pairs'])} |" for field in Field
-    ]
+    lines += [f"| {field.value} | {ratio(right[field.value], group['pairs'])} |" for field in Field]
     return lines
 
 
