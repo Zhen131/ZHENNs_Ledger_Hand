@@ -1,4 +1,7 @@
-"""The assistant's system prompt, first version: rules, no example.
+"""这个文件是助手系统提示词的第一版：只有规矩，没有例子。
+用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
+
+The assistant's system prompt, first version: rules, no example.
 
 It tells the model what it is (the keeper of one person's private trading
 ledger, nothing more), that it works only through the tools, and the rules

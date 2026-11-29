@@ -1,4 +1,8 @@
-"""The assistant's system prompt, fifth version: the fourth one's words, one rule changed.
+"""这个文件是助手系统提示词的第五版：用第四版的字，只改了一条规矩。
+用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
+产品现在用的就是这一版，flows/assisting.py 引用它。
+
+The assistant's system prompt, fifth version: the fourth one's words, one rule changed.
 
 The fourth version told the model to call list_trades first before a
 change or a deletion, while the tools that change and delete a trade say

@@ -1,4 +1,7 @@
-"""The assistant's system prompt, fourth version: the first one's words, changed in two places.
+"""这个文件是助手系统提示词的第四版：第一版的字，只改了两条规矩。
+用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
+
+The assistant's system prompt, fourth version: the first one's words, changed in two places.
 
 The second and third versions added rules about asking the ledger, and on
 the measure the model then often wrote a tool's name as its reply instead

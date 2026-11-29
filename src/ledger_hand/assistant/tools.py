@@ -1,36 +1,15 @@
-"""The tools the assistant's model is handed: eight, by name, with what each takes.
+"""这个文件管给模型的八个工具：每个工具叫什么、带哪些参数。
 
-The model may fill a tool's arguments in two ways only, and every argument
-says which (``ArgumentKind``): it picks one of a fixed list of choices, or
-it copies a piece of what the user said, word for word. It never writes a
-number or a date of its own: what was copied is turned into a number or a
-moment by the program, later, and checked against the user's words first
-(``judging``). So no argument here is a number, and none is a date in a
-format; a test walks the list to keep it so.
+模型填参数只有两种办法（ArgumentKind）：从固定清单里选一个，
+或者原样抄用户说过的一小段话。模型自己从不写数字和日期。
+抄来的话由程序之后转成数字或时间，转之前先拿用户原话核对。
+所以这里没有一个参数是数字，也没有带格式的日期，有测试一个个查。
 
-The eight tools, their names as the ledger's list of tools has them:
+八个工具的名字见 ToolName，参数除非标了必填，都可以不给。
+每个工具的参数表里，没点名的参数一概不许带。
+propose_trade_add 不带参数：买卖由程序从用户原话读出，不由模型交过来。
 
-- ``list_assets``, ``get_positions``: read the ledger; they take nothing.
-- ``get_proposal_status``: where the last proposal of this chat stands.
-- ``list_trades``: trades by ``period`` (copied, such as "10月6号"),
-  ``asset`` (copied, such as "BTC") and ``side`` (a choice: buy or sell).
-- ``get_period_summary``: the sums of a ``period`` (copied), of an
-  ``asset`` (copied).
-- ``propose_trade_add``: the user is telling of a trade already filled.
-  It takes nothing: the trade itself is read from the user's words by the
-  program, not handed over by the model.
-- ``propose_trade_update``: change one trade, found by the same three
-  arguments as ``list_trades``, or by ``trade`` (copied: which of the
-  trades just listed the user picks, such as "第二笔"); ``field`` (a choice,
-  required: which part to change) and ``new_value`` (copied, required).
-- ``propose_trade_delete``: delete one trade, found the same way.
-
-Every argument may be left out unless it is marked required. A tool's
-schema allows no argument it does not name.
-
-Names defined here: ``ToolName``, ``ArgumentKind``, ``Need``, ``Argument``,
-``Tool``, ``SIDE_CHOICES``, ``FIELD_CHOICES``, ``NUMBER_FIELDS``, ``TOOLS``,
-``tool_named`` and ``tool_specs``.
+这个文件不管模型调得合不合规矩，那是 judging.py 的事。
 """
 
 from __future__ import annotations
@@ -42,7 +21,7 @@ from ledger_hand.ports import JsonSchema, ToolSpec
 
 
 class ToolName(enum.Enum):
-    """The eight tools; the values are the names the model is told."""
+    """八个工具的名字；值就是告诉模型的那个名字。"""
 
     LIST_ASSETS = "list_assets"
     LIST_TRADES = "list_trades"
@@ -55,7 +34,7 @@ class ToolName(enum.Enum):
 
 
 class ArgumentKind(enum.Enum):
-    """The only two ways the model may fill an argument."""
+    """模型填参数的仅有两种办法。"""
 
     CHOICE = "choice"
     """One of a fixed list of words."""
@@ -64,7 +43,7 @@ class ArgumentKind(enum.Enum):
 
 
 class Need(enum.Enum):
-    """Whether an argument must be given."""
+    """参数是必填还是可以不给。"""
 
     REQUIRED = "required"
     OPTIONAL = "optional"
@@ -72,7 +51,7 @@ class Need(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class Argument:
-    """One argument of a tool: its name, how it is filled, what it means, and its choices."""
+    """一个工具的一个参数：名字、怎么填、什么意思、可选的清单。"""
 
     name: str
     kind: ArgumentKind
@@ -87,19 +66,19 @@ class Argument:
 
 @dataclass(frozen=True, kw_only=True)
 class Tool:
-    """One tool: its name, what it does, and its arguments."""
+    """一个工具：名字、做什么、带哪些参数。"""
 
     name: ToolName
     description: str
     arguments: tuple[Argument, ...] = ()
 
     def argument(self, name: str) -> Argument | None:
-        """The argument called ``name``; ``None`` when the tool has none of that name."""
+        """这个方法按名字找参数；工具没有这个名字的参数就返回 None。"""
         return next((argument for argument in self.arguments if argument.name == name), None)
 
 
 SIDE_CHOICES = ("buy", "sell")
-# The parts of a trade that can be changed.
+# 一笔买卖里能被改的那些部分。
 FIELD_CHOICES = (
     "quantity",
     "price",
@@ -113,7 +92,7 @@ FIELD_CHOICES = (
     "side",
     "asset",
 )
-# The parts whose new value is a number, checked as one when it is copied.
+# 新值是数字的那几个部分；抄来的新值要当数字来核对。
 NUMBER_FIELDS = frozenset({"quantity", "price", "total", "fee"})
 
 _COPY = "Copy it word for word from the user's message; never convert or rewrite it."
@@ -227,7 +206,7 @@ _BY_NAME = {tool.name.value: tool for tool in TOOLS}
 
 
 def tool_named(name: str) -> Tool | None:
-    """The tool the model calls ``name``; ``None`` when there is no such tool."""
+    """这个函数找模型叫 ``name`` 的那个工具；没有这个工具就返回 None。"""
     return _BY_NAME.get(name)
 
 
@@ -247,7 +226,7 @@ def _schema(tool: Tool) -> JsonSchema:
 
 
 def tool_specs() -> tuple[ToolSpec, ...]:
-    """The tools as the model port hands them to the model."""
+    """这个函数把八个工具整理成模型接口交给模型的样子。"""
     return tuple(
         ToolSpec(name=tool.name.value, description=tool.description, parameters=_schema(tool))
         for tool in TOOLS

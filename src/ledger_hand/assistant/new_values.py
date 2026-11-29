@@ -1,59 +1,14 @@
-"""The new value of a change, read from the user's words, and the trade it makes.
+"""这个文件管两件事：从用户的话读出新值，和把新值放进找到的那笔买卖。
 
-The model copies the new value from what the user said; the program reads
-it, by the field it is for, and never guesses. Two steps:
+read_new_value 先只读话本身，那时还没找到买卖，按要改的那一栏来读。
+changed_trade 再把值放进找到的买卖，要用到这笔买卖现有的数。
+程序从不猜。模型抄来的新值只是用户的原话，数是程序读出来的。
+出来的买卖里每个数，不是账本的、用户的，就是程序算的，没有一个是模型的。
 
-``read_new_value`` reads the words alone, before any trade is found:
-
-- quantity, price, total, fee: one number, read by ``core.numbers``; a
-  number read with a caution ("1.500" may be one thousand five hundred)
-  is not taken. It must be above zero; a fee may be zero. A unit beside it
-  is kept, and checked once the trade is known. Every word for money that
-  recording reads may stand as the unit ("2欧元", "2 bucks").
-- time: read by ``core.timeparse``. Only a moment is taken: a day with no
-  time of day, a time with a caution ("3点" with no half of the day), a
-  time the clocks showed twice, one in the future and words that cannot be
-  read are not; no clock time is made up and no earlier one kept.
-- side: one of the fixed words for a buy or a sell.
-- asset, the money it is priced in, the asset the fee is taken in: one
-  asset of the ledger, by its code, name or another name the coin table
-  gives it; the money it is priced in must be one that can price a trade.
-  For the last two, a word for money is read first, as recording reads it
-  ("美元" is USD, "U" is USDT); a vague one ("美金") changes nothing, and
-  the user is asked to say USDT or USD.
-- platform, note: the words as they are, within the ledger's length.
-
-``changed_trade`` then puts the value into the trade found:
-
-- a unit with a number must name what that field holds now: the trade's
-  asset for the quantity (a counter such as "个" is taken there too), the
-  money it is priced in for the price and the total, the asset the fee is
-  taken in for the fee. A word for money is read by the one table of
-  words for money recording reads (``ledger_table``): "U" is USDT and
-  "美元" the US dollar (settled on 2026-11-25). Any other unit, or one not
-  known, changes nothing, and the reply says what the unit was read as and
-  what the field is in: the program changes one thing at a time;
-- a vague word for money ("美金", "刀", "bucks") fits a field whose money
-  is USDT or the US dollar now, and is taken as that money
-  (``vague_taken_as``): the same trade names the money outright, as in
-  recording (the product owner's rule of 2026-11-25). The caller says so
-  in the reply. With any other money, it changes nothing;
-- a value the trade already has changes nothing;
-- a new quantity, price or total that leaves quantity times price away
-  from the total, beyond the ledger's tolerance, is not put in alone: the
-  program works out, by the ledger's own rules (``core.validation``), what
-  each of the other two would become, and the user says which follows
-  (``Fixes``). One that cannot be worked out to fit the ledger is not
-  offered; with none left, nothing changes.
-
-Every figure in the trade that comes out is the ledger's, the user's, or
-worked out by the program; none is the model's. The words the trade was
-recorded from are kept as they were.
-
-Names defined here: ``NumberValue``, ``TimeValue``, ``SideValue``,
-``AssetValue``, ``TextValue``, ``NewValue``, ``NotTaken``, ``Fix``,
-``Fixes``, ``Unchanged``, ``TakenAs``, ``read_new_value``,
-``changed_trade``, ``vague_taken_as`` and ``with_fix``.
+这个文件不管怎么找到那笔买卖，也不管发提议，那在 flows/editing.py。
+一个决定：「美金」「刀」这类含糊的钱词，当成这一栏现在用的那种钱。
+条件是这一栏现在用 USDT 或美元；记账时同一笔买卖直接说明钱，也是这个规矩。
+2026-11-25 产品负责人定。
 """
 
 from __future__ import annotations
@@ -88,13 +43,13 @@ _NUMBER_FIELDS = {
 }
 _ASSET_FIELDS = frozenset({"asset", "quote_currency", "fee_currency"})
 _TEXT_FIELDS = {"platform": PLATFORM_MAX_LENGTH, "note": NOTE_MAX_LENGTH}
-# Which of the other two amounts is offered first to follow a changed one.
+# 改了某一个数后，另外两个里先提供哪个跟着变。
 _FOLLOWERS = {
     Amount.QUANTITY: (Amount.TOTAL, Amount.PRICE),
     Amount.PRICE: (Amount.TOTAL, Amount.QUANTITY),
     Amount.TOTAL: (Amount.PRICE, Amount.QUANTITY),
 }
-# The words the program uses for each field when it speaks.
+# 程序说话时，每一栏用的叫法。
 FIELD_WORDS = {
     "quantity": "quantity",
     "price": "price",
@@ -112,7 +67,7 @@ FIELD_WORDS = {
 
 @dataclass(frozen=True)
 class NumberValue:
-    """A number read, and the unit written with it, as written, if there was one."""
+    """读出的一个数，和写在它旁边的单位（照原样写）；没有单位就是 None。"""
 
     value: Decimal
     unit: str | None = None
@@ -120,7 +75,7 @@ class NumberValue:
 
 @dataclass(frozen=True)
 class TimeValue:
-    """A moment read, with its offset, and the name of the zone it was read in."""
+    """读出的一个时刻，带着时区偏移，和读它时用的时区名。"""
 
     moment: datetime
     zone: str | None = None
@@ -133,7 +88,7 @@ class SideValue:
 
 @dataclass(frozen=True)
 class AssetValue:
-    """The code of one asset of the ledger."""
+    """账本里一个资产的代码。"""
 
     code: str
 
@@ -148,14 +103,14 @@ type NewValue = NumberValue | TimeValue | SideValue | AssetValue | TextValue
 
 @dataclass(frozen=True)
 class NotTaken:
-    """The new value is not taken, and why, in the program's words for the user."""
+    """新值没被采用，以及为什么，用程序的话写给用户看。"""
 
     words: str
 
 
 @dataclass(frozen=True)
 class Fix:
-    """One way to put the three amounts back in step: which follows, and all three after."""
+    """把数量、成交价、成交金额改回对得上的一种办法：哪个跟着变，和改完后的三个数。"""
 
     follows: Amount
     quantity: Decimal
@@ -165,7 +120,7 @@ class Fix:
 
 @dataclass(frozen=True)
 class Fixes:
-    """The new amount leaves the three out of step: the ways to put them back, to choose from."""
+    """新的数让数量、成交价、成交金额对不上：几种改回去的办法，让用户选。"""
 
     changed: Amount
     fixes: tuple[Fix, ...]
@@ -173,7 +128,7 @@ class Fixes:
 
 @dataclass(frozen=True)
 class Unchanged:
-    """The trade already has this value: there is nothing to change."""
+    """这笔买卖已经是这个值，没有要改的。"""
 
 
 def _not_read(words: str, field: str, why: str) -> NotTaken:
@@ -186,7 +141,21 @@ def _not_read(words: str, field: str, why: str) -> NotTaken:
 def read_new_value(
     field: str, words: str, assets: Sequence[Asset], *, now: datetime, zone: str
 ) -> NewValue | NotTaken:
-    """The new value for ``field``, read from the user's ``words``, or why it is not taken."""
+    """这个函数按要改的栏 field，从用户的话 words 读出新值，读不出就说为什么。
+
+    - quantity、price、total、fee：一个数，由 core.numbers 读。
+      带提醒的数不收（"1.500" 可能是一千五）。要大于 0，手续费可以是 0。
+      数旁边的单位留着，找到买卖后再核对。
+    - time：由 core.timeparse 读，只收一个具体时刻。
+      只有日子、没说上下午的 "3点"、钟走过两次的、将来的，都不收。
+    - side：买或卖的固定词之一。
+    - asset、记价的钱、手续费用的资产：账本里的一个资产，按代码、名字或币表给的别名认。
+      后两个先按记账读钱词的办法读（「美元」是 USD，「U」是 USDT）。
+      含糊的（「美金」）不改，请用户说 USDT 或 USD。
+    - platform、note：原话照收，只要不超过账本的长度。
+
+    什么时候出错：读不出就返回 NotTaken。栏名不认识，抛 ValueError。
+    """
     if field in _NUMBER_FIELDS:
         return _number(field, words, assets)
     if field == "time":
@@ -206,9 +175,9 @@ def read_new_value(
 def _number(field: str, words: str, assets: Sequence[Asset]) -> NumberValue | NotTaken:
     names = [name for asset in assets for name in (asset.code, asset.name)]
     table = table_of(assets)
-    # The words for money recording reads go to the reader too ("2欧元", "2 bucks");
-    # not the table's other unit words ("股"), which would change a quantity's reading.
-    # Those are the counters of a price's "a piece" instead ("70一股").
+    # 记账读的钱词也交给读数的那段（"2欧元"、"2 bucks"）。
+    # 表里别的单位词（"股"）不交，否则会改变数量的读法。
+    # 那些词改作成交价里「一个」的量词用（"70一股"）。
     money_units = table.money_units if table is not None else ()
     counters = tuple(table.extra_units) if table is not None else ()
     units = (*names, *money_units)
@@ -249,12 +218,12 @@ def _time(words: str, now: datetime, zone: str) -> TimeValue | NotTaken:
 
 @dataclass(frozen=True)
 class _Named:
-    """What a word said for a money or an asset names, as the ledger's tables read it.
+    """这个类是一个钱词或资产词，按账本的表读出来指什么。
 
-    ``codes`` holds the codes it names: one, none, or several assets.
-    ``vague`` is a vague word for money ("美金"), which names none by itself;
-    ``missing`` a word for a money the ledger lacks ("欧元" with no EUR),
-    its code in ``codes``.
+    codes 是它指的代码：一个、没有，或几个资产。
+    vague 为真，说明它是含糊的钱词（「美金」），自己指不到任何一个。
+    missing 为真，说明它是账本没有的那种钱的词（没有 EUR 时的「欧元」），
+    代码放在 codes 里。
     """
 
     codes: frozenset[str] = frozenset()
@@ -262,11 +231,11 @@ class _Named:
     missing: bool = False
 
     def fits(self, code: str) -> bool:
-        """Whether the word may stand for ``code``, what a part of the trade is in now.
+        """这个方法问这个词能不能指 code，也就是这一栏现在用的东西。
 
-        A vague word fits USDT or the US dollar, as the user's rule takes it
-        for the money the same trade names outright (2026-11-25): a fee of
-        1 USD changed to "2美金" is 2 USD. It never fits BTC.
+        含糊的词适用 USDT 或美元，和记账时同一笔买卖直接说明钱的规矩一样
+        （2026-11-25 定）。举例：手续费原来是 1 USD，改成「2美金」就是 2 USD。
+        它从不适用 BTC。
         """
         if self.vague:
             return code in VAGUE_MONEY_CODES
@@ -274,14 +243,12 @@ class _Named:
 
 
 def _named(word: str, assets: Sequence[Asset], *, as_money: bool) -> _Named:
-    """What ``word`` names: with ``as_money``, a money first, then an asset of the ledger.
+    """这个函数问 word 指什么：有 as_money 时先当钱读，再当账本的资产读。
 
-    A money is read only by the table of words for money recording reads
-    (``ledger_table``, through ``AssetTable.money`` and ``missing_money``):
-    "美元" is USD, "U" is USDT, "刀" is vague. Any other word is an asset
-    by its code, its name or another name the coin table gives it
-    (``narrowing.assets_named``), as before. Without ``as_money``, or when
-    the ledger prices trades in no money, only the assets' names count.
+    钱只按记账读钱词的那张表读（ledger_table）：
+    「美元」是 USD，「U」是 USDT，「刀」含糊。
+    别的词按资产读：代码、名字，或币表给的别名（narrowing.assets_named）。
+    没有 as_money，或账本不用任何钱记价时，只认资产的名字。
     """
     table = table_of(assets) if as_money else None
     if table is not None:
@@ -294,13 +261,13 @@ def _named(word: str, assets: Sequence[Asset], *, as_money: bool) -> _Named:
         if missing is not None:
             return _Named(frozenset({missing}), missing=True)
         if found.reading is not MoneyReading.NOT_MONEY:
-            # A word two moneys of the ledger answer to names neither.
+            # 账本里有两种钱都叫这个词，那它不指其中任何一个。
             return _Named()
     return _Named(assets_named(word, assets))
 
 
 def _asset(field: str, words: str, assets: Sequence[Asset]) -> AssetValue | NotTaken:
-    # The two parts that hold a money read words for money as recording does.
+    # 记价的钱和收手续费的资产这两栏，按记账读钱词的办法读。
     named = _named(words, assets, as_money=field != "asset")
     if named.vague:
         return NotTaken(
@@ -325,17 +292,17 @@ def _asset(field: str, words: str, assets: Sequence[Asset]) -> AssetValue | NotT
 
 
 def _holds(field: str, trade: TradeFacts) -> str:
-    """The asset whose amount ``field`` is, in ``trade``."""
+    """这个函数给出 trade 里，field 这一栏的数是用哪个资产计的。"""
     if field == "quantity":
         return trade.asset
     return trade.fee_asset if field == "fee" else trade.quote
 
 
 def _unit_named(field: str, unit: str, assets: Sequence[Asset]) -> _Named | None:
-    """What ``unit``, written with the new number for ``field``, names; ``None`` for nothing.
+    """这个函数问写在 field 新数旁边的单位 unit 指什么；什么也不指就返回 None。
 
-    A counter before a quantity's unit is passed over ("个BTC" is BTC), and
-    a counter alone ("个") names nothing, so it fits any quantity.
+    数量的单位前面的量词先去掉（「个BTC」是 BTC）。
+    只有量词（「个」）指不到什么，所以适合任何数量。
     """
     rest = unit.strip()
     if field == "quantity":
@@ -346,7 +313,7 @@ def _unit_named(field: str, unit: str, assets: Sequence[Asset]) -> _Named | None
 
 @dataclass(frozen=True)
 class TakenAs:
-    """A vague word for money written with a new number, and the money it was taken as."""
+    """写在新数旁边的含糊钱词，和它被当成的那种钱。"""
 
     unit: str
     code: str
@@ -355,10 +322,10 @@ class TakenAs:
 def vague_taken_as(
     field: str, value: NewValue, trade: TradeFacts, assets: Sequence[Asset]
 ) -> TakenAs | None:
-    """The money a vague word with the new number was taken as; ``None`` when none was.
+    """这个函数给出新数旁边的含糊钱词被当成的那种钱；没有就返回 None。
 
-    Example: the fee of a trade is 1 USD and the new value is "2美金":
-    "美金" was taken as USD, the money the fee is in now. The caller says so.
+    举例：手续费原来是 1 USD，新值是「2美金」→ 答 USD，也就是手续费现在用的钱。
+    调用方要在回话里说明这一点。
     """
     if not isinstance(value, NumberValue) or value.unit is None:
         return None
@@ -369,7 +336,7 @@ def vague_taken_as(
     return TakenAs(value.unit, code)
 
 
-# What to change alone, for each part, when its unit names another money or asset.
+# 当单位指的是别的钱或资产时，每一栏该单独去改的那一栏。
 _CHANGED_ALONE = {
     "quantity": "asset",
     "price": "quote_currency",
@@ -379,10 +346,10 @@ _CHANGED_ALONE = {
 
 
 def _other_unit(field: str, unit: str, code: str, named: _Named) -> NotTaken:
-    """Why a unit that does not name what ``field`` is in now changes nothing.
+    """这个函数写单位不指 field 现在用的东西时，为什么什么都不改。
 
-    Example: the fee is in USD and the unit is "欧元": "'欧元' is EUR, but
-    the fee is in USD now", then one change at a time.
+    举例：手续费用 USD，单位是「欧元」→ 说明 "'欧元' is EUR, but the fee is in USD now"，
+    再说程序一次只改一样。
     """
     words = FIELD_WORDS[field]
     if named.vague:
@@ -401,11 +368,26 @@ def _other_unit(field: str, unit: str, code: str, named: _Named) -> NotTaken:
 def changed_trade(
     field: str, value: NewValue, trade: TradeFacts, assets: Sequence[Asset]
 ) -> TradeFacts | Fixes | Unchanged | NotTaken:
-    """``trade`` with ``field`` set to ``value``, or the choice to make, or why not."""
+    """这个函数把 value 放进 trade 的 field 栏，返回下面四种结果之一。
+
+    - 改好的买卖（TradeFacts）。
+    - Fixes：新数让数量乘成交价离成交金额太远，让用户选哪个跟着变。
+    - Unchanged：这笔买卖本来就是这个值，不用改。
+    - NotTaken：不能改，里面是说明。
+
+    数带的单位必须是这一栏现在用的东西：数量用这笔的资产（"个" 这类量词也收）。
+    成交价和成交金额用记价的钱，手续费用收手续费的资产。
+    别的单位不改：程序一次只改一样。
+    含糊的钱词（「美金」「刀」"bucks"）在这一栏现在用 USDT 或美元时，当成那种钱。
+    钱词按记账读钱词的同一张表读：「U」是 USDT，「美元」是美元（2026-11-25 定）。
+    让用户选时，程序按账本的规则（core.validation）算出另外两个数各会变多少。
+    算不出合规矩的不提供；一个都没有就不改。
+    举例：手续费原来是 1 USD，新值「2美金」→ 答手续费是 2 的那笔买卖。
+    """
     if isinstance(value, NumberValue):
         return _with_number(field, value, trade, assets)
     if isinstance(value, TimeValue):
-        # A time of day said now replaces a trade known only to its day.
+        # 现在说的具体时刻，取代只知道日子的那笔买卖的日期。
         changed = dataclasses.replace(
             trade, occurred=value.moment, zone=value.zone or trade.zone, date_only=False
         )
@@ -479,5 +461,5 @@ def _with_amounts(trade: TradeFacts, amounts: dict[Amount, Decimal]) -> TradeFac
 
 
 def with_fix(trade: TradeFacts, fix: Fix) -> TradeFacts:
-    """``trade`` with the three amounts of ``fix``."""
+    """这个函数把 fix 里的三个数放进 trade。"""
     return dataclasses.replace(trade, quantity=fix.quantity, price=fix.price, total=fix.total)

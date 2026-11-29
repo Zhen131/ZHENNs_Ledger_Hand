@@ -1,34 +1,10 @@
-"""What a read tool found, kept as the ledger gave it, and laid out as a header and a table.
+"""这个文件管一件事：读账本的工具查到了什么，原样存着，并摆成表头加表。
 
-The program, not the model, lays out what the ledger hands back for a read
-tool. A ``Lookup`` keeps it as it came: the trades, the sums of a stretch of
-time, the holdings or the assets, every figure the ledger's own value; and,
-for the two tools that are narrowed, the ``Conditions`` the ledger was
-actually asked with: the days, the asset and the side, and a sentence for
-each thing the model asked for that was not used. Nothing here adds,
-rounds or converts a figure, and money of two kinds is never added
-together.
+摆表的是程序，不是模型。这里不加、不舍入、不换算任何数字，
+两种钱也永远不相加。买卖超过 MOST_TRADES_SHOWN 笔，只显示最近的。
 
-``lookup_lines`` lays a lookup out as plain lines, the header first: the
-script prints them, and they are what the model's explanation is checked
-against (``explanation``). A figure is written out in full, as the ledger
-holds it; how a screen shows it (thousands marks, places) is the screen's
-business.
-
-A list of trades longer than ``MOST_TRADES_SHOWN`` shows only the latest
-ones, in time order, and says how many there are in all.
-
-``trade_row`` and ``conditions_lines`` lay out one trade, and the
-conditions trades were found by, the same way, for the program's words
-when it changes or deletes a trade. ``header_lines`` gives the header
-alone, for a screen that lays the rows out as a table of its own.
-
-A trade known only to its day is shown with its day alone, never as
-midnight (``when_text``).
-
-Names defined here: ``MOST_TRADES_SHOWN``, ``CUT_WORDS``, ``Conditions``,
-``Lookup``, ``latest_trades``, ``when_text``, ``lookup_lines``,
-``header_lines``, ``trade_row`` and ``conditions_lines``.
+这个文件不管模型在表旁边说什么，那是 explanation.py 的事。
+一个决定：只知道日子的买卖只显示日子，不写成午夜（when_text）。
 """
 
 from __future__ import annotations
@@ -51,18 +27,16 @@ from ledger_hand.core.ledger_records import (
 from ledger_hand.core.time_range import Period
 from ledger_hand.core.trade import Side
 
-# A list in a chat is read at a glance; twenty trades is about one screen,
-# and keeps what is handed to the model short. This is a guess, to be
-# checked against how the person reads the list.
+# 聊天里的清单要一眼读完，20 笔大约一屏，也让交给模型的东西短。
+# 这是猜的，要核。要看真人怎么读这个清单。
 MOST_TRADES_SHOWN = 20
 
 
 @dataclass(frozen=True, kw_only=True)
 class Conditions:
-    """What a lookup was actually narrowed by; ``None`` for a part that does not narrow it.
+    """这个类是一次查询实际用了哪些限制；不起限制作用的部分是 None。
 
-    ``not_narrowed`` holds one sentence for each thing the model asked for
-    that the program did not use, and why.
+    not_narrowed 里，模型要了但程序没用的每件事，写一句，说明为什么。
     """
 
     period: Period | None = None
@@ -73,12 +47,11 @@ class Conditions:
 
 @dataclass(frozen=True, kw_only=True)
 class Lookup:
-    """What one read tool found.
+    """这个类是一个读工具查到的东西。
 
-    ``trades`` are the trades shown, at most ``MOST_TRADES_SHOWN``;
-    ``trade_count`` is how many the ledger listed or summed in all. ``cut``
-    says the ledger listed only its latest ``MOST_TRADES_LISTED`` trades,
-    and older ones matched too.
+    trades 是显示出来的买卖，最多 MOST_TRADES_SHOWN 笔。
+    trade_count 是账本列出或汇总的总笔数。
+    cut 为真，说明账本只列了最近 MOST_TRADES_LISTED 笔，更早的也符合条件。
     """
 
     tool: ToolName
@@ -92,7 +65,10 @@ class Lookup:
 
 
 def latest_trades(trades: Sequence[LedgerTrade]) -> tuple[LedgerTrade, ...]:
-    """The latest ``MOST_TRADES_SHOWN`` of ``trades``, which come in time order."""
+    """这个函数取 trades 里最近的 MOST_TRADES_SHOWN 笔；trades 已按时间排好。
+
+    举例：按时间排好的 25 笔买卖 → 答第 6 到第 25 笔，一共 20 笔。
+    """
     return tuple(trades[-MOST_TRADES_SHOWN:])
 
 
@@ -140,7 +116,10 @@ def _header(lookup: Lookup) -> list[str]:
 
 
 def when_text(facts: TradeFacts) -> str:
-    """When a trade happened: its day and time, or its day alone when only that is known."""
+    """这个函数写出一笔买卖是什么时候发生的：日子加时间，只知道日子就只写日子。
+
+    举例：2026 年 10 月 6 日 14 点 30 分 → 答 "2026-10-06 14:30"。
+    """
     if facts.date_only:
         return facts.day.isoformat()
     return facts.occurred.strftime("%Y-%m-%d %H:%M")
@@ -221,30 +200,30 @@ def _rows(lookup: Lookup) -> list[str]:
 
 _NOTHING = "Nothing in the ledger matches."
 
-# Said when the ledger listed only its latest trades (68B2, part 9).
+# 账本只列了最近几笔时说的话（68B2 第 9 部分）。
 CUT_WORDS = (
     f"Only the latest {MOST_TRADES_LISTED} trades were taken; older ones are not counted here."
 )
 
 
 def lookup_lines(lookup: Lookup) -> tuple[str, ...]:
-    """The header, then one line a row; one fixed line when there is no row."""
+    """这个函数先给表头，再一行一行摆行；没有行就给固定的一句话。"""
     rows = _rows(lookup)
     return (*_header(lookup), *(rows or [_NOTHING]))
 
 
 def header_lines(lookup: Lookup) -> tuple[str, ...]:
-    """The header alone, as ``lookup_lines`` begins: the days, the asset, the side, the counts."""
+    """这个函数只给表头：日子、资产、买卖方向、笔数。和 lookup_lines 开头一样。"""
     return tuple(_header(lookup))
 
 
 def trade_row(trade: LedgerTrade) -> str:
-    """One trade on one line, as a list of trades shows it."""
+    """这个函数把一笔买卖写成一行，和买卖清单里的写法一样。"""
     return _trade_row(trade)
 
 
 def conditions_lines(conditions: Conditions) -> tuple[str, ...]:
-    """The days, the asset and the side trades were found by, as a list's header has them."""
+    """这个函数给出找买卖用的日子、资产和方向，写法和清单的表头一样。"""
     side = f"{conditions.side.value}s" if conditions.side else "buys and sells"
     return (
         f"Time: {_period_words(conditions.period)}",

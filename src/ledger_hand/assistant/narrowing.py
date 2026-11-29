@@ -1,51 +1,13 @@
-"""Whether the asset and the side the model gave a read tool are ones the user asked for.
+"""这个文件管一件事：模型给读工具的资产和买卖方向，是不是用户要的。
 
-The model fills a lookup's ``asset`` and ``side`` itself. Copied word for
-word they would often be refused ("BTC" for the user's "比特币"), and taken
-as they stand they could narrow a lookup the user never narrowed. So for
-the two read tools that take them (``list_trades``, ``get_period_summary``)
-the program checks them against what the user said, and uses one only when
-the user said it; otherwise the lookup is not narrowed by it, and the
-header says so. Neither is a wrong step. (Decided on 2026-11-24.)
+模型自己填查询的 asset 和 side。要它原样抄，常被拒。
+比如用户说「比特币」，模型写的是 "BTC"。
+照单全收，又可能收窄用户从没要收窄的查询。
+所以 list_trades 和 get_period_summary 的这两项，程序拿用户的话来对。
+用户说过才用；没说过就不收窄，并在表头里说明。这两种都不算错步。
+2026-11-24 定。
 
-The asset, in four steps:
-
-1. The ways an asset of the ledger is named: its code and its name, letter
-   case aside, and the other names the coin table gives the coin with that
-   code ("比特币" and "大饼" for BTC). The coin table's names count only for
-   a code the ledger has.
-2. Finding them in what the user said: a name in Latin letters or digits is
-   found only as a whole word, with no letter or digit beside it ("ETH" is
-   not in "something"); longer names are found first, and a shorter one
-   inside a longer one does not count ("比特币" is not found in "比特币现金").
-   Every coin in the coin table takes part in this, so that a longer name
-   of a coin the ledger lacks still covers the shorter one. Both kinds of
-   name come from one place, the names the ledger's list makes
-   (``ledger_table.names_of``), which recording uses too. Words for money
-   ("U", "刀") are not among them.
-3. The model's word names an asset of the ledger: it is used when the user
-   named that asset in what they said just now, or, when they named no
-   asset just now, in what they said the time before ("那上个月呢"). Any
-   other way it is dropped (``AssetDropped``).
-4. The model's word names no asset of the ledger: when it looks like a code
-   (2 to 10 letters or digits, one letter at least) and the user said it,
-   as a whole word, just now, the ledger has no such asset
-   (``NoSuchAsset``); the program says so and asks nothing of the ledger.
-   Any other word ("币", "coin", "crypto", or one the user never said) is
-   dropped; a few English words for coins or assets in general look like
-   a code and are listed so as never to be taken for one.
-
-The side: only the fixed words for a buy and a sell of
-``extraction.answer_words`` count. Words that name both sides together
-("买卖", "buy and sell") are taken out first; English words are found as
-whole words. The side is used when only words of that side are left, or,
-as with the asset, when what the user said just now names no side at all
-and what they said the time before names only that side ("那ETH呢" after
-"10月我卖了哪些BTC"); otherwise it is dropped (``SideDropped``).
-
-Names defined here: ``AssetUsed``, ``AssetDropped``, ``NoSuchAsset``,
-``SideUsed``, ``SideDropped``, ``check_asset``, ``check_side`` and
-``assets_named``.
+这个文件不管模型调用合不合规矩，那是 judging.py 的事。
 """
 
 from __future__ import annotations
@@ -63,14 +25,14 @@ from ledger_hand.extraction.answer_words import SIDE_WORDS
 
 @dataclass(frozen=True)
 class AssetUsed:
-    """The lookup is narrowed to the asset with this code."""
+    """查询收窄到这个代码的资产。"""
 
     code: str
 
 
 @dataclass(frozen=True)
 class AssetDropped:
-    """The model's word is not used, and why, in one sentence for the header."""
+    """模型给的资产词没被用，以及为什么，一句话，放进表头。"""
 
     given: str
     why: str
@@ -78,27 +40,27 @@ class AssetDropped:
 
 @dataclass(frozen=True)
 class NoSuchAsset:
-    """The user named an asset the ledger does not have: the word they said."""
+    """用户点了账本里没有的资产，这里存他说的那个词。"""
 
     word: str
 
 
 @dataclass(frozen=True)
 class SideUsed:
-    """The lookup is narrowed to this side."""
+    """查询收窄到这个买卖方向。"""
 
     side: Side
 
 
 @dataclass(frozen=True)
 class SideDropped:
-    """The model's side is not used, and why, in one sentence for the header."""
+    """模型给的买卖方向没被用，以及为什么，一句话，放进表头。"""
 
     given: str
     why: str
 
 
-# Words for coins or assets in general, never a code, though some look like one.
+# 泛指币或资产的词，永远不是代码，尽管有些长得像代码。
 _GENERAL_WORDS = frozenset(
     {
         "coin",
@@ -126,12 +88,10 @@ def _plain(text: str) -> str:
 
 
 def _forms(assets: Sequence[Asset]) -> Mapping[str, str]:
-    """Every name of every known asset or coin, in plain form, to the code it names.
+    """这个函数把每个已知资产或币的每个名字（理平后的写法）对到它的代码。
 
-    The names are those the asset table made of the ledger's list gives
-    (``ledger_table.names_of``): what the ledger's assets go by, and the
-    names that only cover. The ledger's own codes and names come last, so
-    they win over the coin table's where both claim one.
+    名字来自 ledger_table.names_of。
+    账本自己的代码和名字排在最后，两边抢同一个名字时，账本的赢。
     """
     forms: dict[str, str] = {}
     for form, code in names_of(assets).in_lookup_order():
@@ -140,7 +100,7 @@ def _forms(assets: Sequence[Asset]) -> Mapping[str, str]:
 
 
 def _found_codes(text: str, forms: Mapping[str, str]) -> list[str]:
-    """The codes named in ``text``, longest names first, each covering what it holds."""
+    """这个函数找出 text 里点到的代码：长名字先找，它盖住里面包含的短名字。"""
     left = _plain(text)
     found: list[str] = []
     for form in sorted(forms, key=len, reverse=True):
@@ -156,13 +116,13 @@ def _found_codes(text: str, forms: Mapping[str, str]) -> list[str]:
 
 
 def assets_named(text: str, assets: Sequence[Asset]) -> frozenset[str]:
-    """The codes of the ledger's assets that ``text`` names."""
+    """这个函数给出 text 点到的、账本里有的资产代码。"""
     codes = {asset.code for asset in assets}
     return frozenset(code for code in _found_codes(text, _forms(assets)) if code in codes)
 
 
 def _ledger_code(given: str, assets: Sequence[Asset]) -> str | None:
-    """The code of the ledger's asset the model's word names, if it names one."""
+    """这个函数给出模型的词指的账本资产的代码；不指任何账本资产就返回 None。"""
     codes = {asset.code for asset in assets}
     code = _forms(assets).get(_plain(given))
     return code if code in codes else None
@@ -171,7 +131,17 @@ def _ledger_code(given: str, assets: Sequence[Asset]) -> str | None:
 def check_asset(
     given: str, assets: Sequence[Asset], said_now: str, said_before: str | None
 ) -> AssetUsed | AssetDropped | NoSuchAsset:
-    """Whether to narrow a lookup to the asset the model gave, ``given``."""
+    """这个函数问要不要把查询收窄到模型给的资产 given，返回三种结果之一。
+
+    AssetUsed：模型的词指账本里的一个资产，而且用户刚说的话点了它。
+    用户刚说的话没点任何资产，而上一句话点了它，也用（「那上个月呢」）。
+    NoSuchAsset：模型的词不是账本的资产，却像代码，而且用户刚说的话里整词出现过。
+    像代码是指 2 到 10 个字母或数字，至少有一个字母。
+    这时程序直接告诉用户账本没有这个资产，不问账本。
+    AssetDropped：其余情况，模型的词不用，如 "币"、"coin"、用户从没说过的词。
+
+    只有账本里有的代码，才认币表给的别名。
+    """
     code = _ledger_code(given, assets)
     if code is None:
         word = given.strip()
@@ -195,7 +165,7 @@ def _whole_words(text: str) -> frozenset[str]:
     return frozenset(re.findall(r"[a-z0-9]+", _plain(text)))
 
 
-# Words that name both sides at once; taken out before the side is looked for.
+# 同时说两边的词；找方向之前先拿掉。
 _BOTH_SIDES = (
     "买入卖出",
     "买进卖出",
@@ -224,10 +194,15 @@ def _sides_said(text: str, words: Iterable[tuple[str, Side]]) -> frozenset[Side]
 
 
 def check_side(given: str, said_now: str, said_before: str | None = None) -> SideUsed | SideDropped:
-    """Whether to narrow a list of trades to the side the model chose, ``given``.
+    """这个函数问要不要把买卖清单收窄到模型选的方向 given。
 
-    ``said_before`` is what the user said the time before in this chat; its
-    side is kept only when nothing said just now names a side at all.
+    只认 extraction.answer_words 里买和卖的固定词。
+    同时说两边的词（「买卖」、buy and sell）先拿掉，英文词要整词匹配。
+    只剩下 given 这一边，就用它。
+    said_before 是用户上一句话。刚说的话没点方向，而上一句只点了这一边，也用它：
+    「那ETH呢」接在「10月我卖了哪些BTC」后面。
+
+    其余情况返回 SideDropped，不收窄。
     """
     side = Side(given)
     said = _sides_said(said_now, SIDE_WORDS.items())

@@ -1,32 +1,13 @@
-"""Whether a period the model copied was cut out of a longer time the user said.
+"""这个文件管一件事：模型抄的时间，是不是从用户说的一段更长的时间里切出来的。
 
-Judging a copy (``judging``) only makes sure that the period is a piece of
-the user's words and that no number is cut in two. "9月" is such a piece
-of "把9月13号那笔BTC的时间改成…", and taken as it stands it covers all of
-September: a lookup is wider than asked, and a change or a deletion finds
-another trade than the one the user meant. So a period is also checked
-here: wherever the copied words stand in what the user said, they are
-stretched to the left and to the right, a character at a time, up to
-``MOST_STRETCHED`` characters each way, and each stretch is read whole as
-a stretch of time (``core.time_range.read_period``). When some stretch
-reads as days other than the copied words do (or the copied words read as
-none at all), the words stand there cut out of a longer time. Only when
-they stand so everywhere they are found is the period cut
-(``is_cut``); words found once on their own are a fair copy. Where they
-stand in what the user said just now is all that counts; only when they
-are not there is what the user said before looked at, as for an asset
-(``narrowing``). A stretch never ends inside a run of digits or a word,
-so "October" in "October 2026" is not stretched to "October 2". "10月" in
-"10月份" or "今年10月" reads as the same days stretched, and is not cut.
+比如 "9月" 是 "把9月13号那笔BTC的时间改成…" 的一部分。
+单看它盖住整个九月，查询就比用户要的宽，改或删会找到别的买卖。
+做法是把抄的话在用户原话里向左右各伸长一些，每次伸长的读成时间。
+读出的日子和抄的话自己读出的不同，就说明它是切出来的。
 
-This only looks around the words the model copied. When the model gives
-no period, nothing is looked for in what the user said, and a longer time
-found by stretching is never used in place of the model's words: a cut
-period is a wrong step (``cut_misstep``), told to the model as any period
-that is not the user's words is. (Decided on 2026-11-25, after a change
-found a trade on 12 September for words that named 13 September.)
-
-Names defined here: ``MOST_STRETCHED``, ``is_cut`` and ``cut_misstep``.
+这个文件不管抄的话是不是用户说过的，那是 judging.py 的事。
+一个决定：切出来的时间算错步（cut_misstep）。
+2026-11-25 定：一次修改按 9 月 13 日的字，找到了 9 月 12 日的买卖。
 """
 
 from __future__ import annotations
@@ -38,9 +19,9 @@ from datetime import datetime
 from ledger_hand.assistant.judging import Misstep, MisstepKind
 from ledger_hand.core.time_range import Period, read_period
 
-# How far the copied words are stretched each way. It must reach across
-# the other end of a range, such as "到10月15号" (7 characters) or
-# " to October 15" (14), and the word before one, such as "from ".
+# 抄的话向左右各伸长的最大字数。它要够得着区间的另一头，
+# 比如「到10月15号」（7 个字）、" to October 15"（14 个字），
+# 和区间前面的词，比如 "from "。
 MOST_STRETCHED = 16
 
 
@@ -54,7 +35,7 @@ def _days(text: str, now: datetime, zone: str) -> tuple[object, object] | None:
 
 
 def _inside(text: str, at: int) -> bool:
-    """Whether ``at`` falls inside a run of digits or a word of Latin letters."""
+    """这个函数问 at 这个位置，是不是落在一串数字或一个拉丁字母词的中间。"""
     if at <= 0 or at >= len(text):
         return False
     before, after = text[at - 1], text[at]
@@ -64,10 +45,9 @@ def _inside(text: str, at: int) -> bool:
 
 
 def _cut_here(said: str, start: int, end: int, own: object, now: datetime, zone: str) -> bool:
-    """Whether the words at ``start:end`` of ``said`` stand cut out of a longer time.
+    """这个函数问 said 里 start:end 这几个字，是不是从更长的时间里切出来的。
 
-    A stretch never ends inside a run of digits or a word: "October 2026"
-    is not read as "October 2".
+    伸长的两头不许落在数字串或词的中间："October 2026" 不会被读成 "October 2"。
     """
     for left in range(MOST_STRETCHED + 1):
         if start - left < 0:
@@ -88,7 +68,7 @@ def _cut_here(said: str, start: int, end: int, own: object, now: datetime, zone:
 
 
 def _places(words: str, said: str) -> list[int]:
-    """Where ``words`` start in ``said``."""
+    """这个函数找出 words 在 said 里每一次开始的位置。"""
     places = []
     start = said.find(words)
     while start != -1:
@@ -98,11 +78,13 @@ def _places(words: str, said: str) -> list[int]:
 
 
 def is_cut(words: str, user_said: Sequence[str], now: datetime, zone: str) -> bool:
-    """Whether the period ``words`` stands cut out of a longer time.
+    """这个函数问时间 words 是不是从一段更长的时间里切出来的。
 
-    Where it stands in what the user said just now is all that counts;
-    only when it is nowhere in that is what they said before looked at.
-    It is cut when it stands cut wherever it is looked at.
+    只看它在用户刚说的那句话里的位置；那句话里没有，才看更早说的。
+    它在每个被看的位置都是切出来的，才算切出来。
+
+    举例：用户说「把9月13号那笔BTC的时间改成…」，words 是 "9月" → 答 True。
+    举例：用户说「今年10月份」，words 是 "10月" → 答 False，伸长后还是同样的日子。
     """
     piece = _plain(words)
     if not piece or not user_said:
@@ -120,7 +102,7 @@ def is_cut(words: str, user_said: Sequence[str], now: datetime, zone: str) -> bo
 
 
 def cut_misstep(words: str) -> Misstep:
-    """The wrong step a cut period is; worded as any period that is not the user's words."""
+    """这个函数返回切出来的时间算的那个错步，说法和别的「不是用户原话」的时间一样。"""
     return Misstep(
         kind=MisstepKind.NOT_COPIED,
         detail=(

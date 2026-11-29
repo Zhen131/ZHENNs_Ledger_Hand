@@ -1,35 +1,15 @@
-"""What the program hands back to the model for one tool call, as JSON text.
+"""这个文件管一件事：程序把一次工具调用的结果，写成 JSON 文字交还给模型。
 
-Each function here turns one answer into the text of a ``ToolResult``: the
-ledger's assets, holdings, trades or sums; where a proposal stands; or one
-of the program's own answers, which carry a ``status`` word the model can
-go by:
+结果有三类：账本的资产、持仓、买卖或汇总；一条提议到哪了；程序自己的回答。
+程序自己的回答带一个 status 词，让模型照着办：
+- not_connected：这个工具的活还没做；no_proposal：这场聊天里没有提议可问。
+- wrong_step：调用没被收下，problem 说为什么；ledger_error：账本拒了，带它的码和话。
+- not_run：调用没执行；answered_by_program：程序已经自己告诉了用户。
+- 记账、改或删的结局，只给一个词，不带数字，剩下的由程序告诉用户。
 
-- ``not_connected``: the tool is on the list but its work is not built yet;
-- ``no_proposal``: there is no proposal in this chat to ask about;
-- ``wrong_step``: the call was not taken, and ``problem`` says why;
-- ``ledger_error``: the ledger refused, with its code and its sentence;
-- ``not_run``: the call was not run, because its step went to recording,
-  or because the program answered the user itself in that step;
-- ``answered_by_program``: the program told the user something itself
-  (a time it cannot read, an asset the ledger does not have), and the
-  ``message`` is what it said;
-- for a call to record a trade, how the program's recording of what the
-  user said ended (``recording_text``), in one word and with no figure:
-  the program, not the model, tells the user the rest;
-- for a call to change or delete a trade, how the program's change ended
-  (``editing_text``), the same way; and for every other call of that step,
-  that it was not run (``not_done_text``): one change or deletion at a time.
-
-Amounts are written as exact decimal text, never as JSON numbers, so the
-model reads the digits the ledger has. Money is always named beside an
-amount. A figure that was not worked out is written as its reason.
-
-Names defined here: ``assets_text``, ``positions_text``,
-``lookup_text``, ``status_text``, ``not_connected_text``,
-``no_proposal_text``, ``misstep_text``, ``period_misstep_text``,
-``ledger_error_text``, ``not_run_text``, ``answered_by_program_text``, ``skipped_text``,
-``recording_text``, ``editing_text`` and ``not_done_text``.
+数一律写成精确的十进制文字，不写成 JSON 数，所以模型读到的就是账本的位数。
+钱永远写在数旁边；没算出来的数，写成原因。
+这个文件不管给用户看的表和话，那是 lookups.py 的事。
 """
 
 from __future__ import annotations
@@ -70,7 +50,7 @@ def _figure(figure: Figure) -> dict[str, str]:
 
 
 def assets_text(assets: Sequence[Asset]) -> str:
-    """The ledger's assets."""
+    """这个函数写账本里的资产。"""
     return _text(
         {
             "assets": [
@@ -88,8 +68,8 @@ def assets_text(assets: Sequence[Asset]) -> str:
 
 
 def _position_entry(position: Position) -> dict[str, object]:
-    # "bought_with" keeps its name for the model (68B2, part 11): it now holds
-    # the asset's own money, which every figure of the holding is in.
+    # "bought_with" 这个名字为模型保留（68B2 第 11 部分）：
+    # 现在里面放的是资产自己的钱，持仓的每个数都用它计。
     entry: dict[str, object] = {
         "asset": position.asset,
         "bought_with": position.currency,
@@ -103,7 +83,7 @@ def _position_entry(position: Position) -> dict[str, object]:
 
 
 def positions_text(positions: Sequence[Position]) -> str:
-    """What is held, one holding for each asset, every figure in the asset's own money."""
+    """这个函数写手里持有的东西：每个资产一条，每个数都用资产自己的钱计。"""
     return _text({"positions": [_position_entry(position) for position in positions]})
 
 
@@ -135,7 +115,7 @@ def _trade_entry(trade: LedgerTrade) -> dict[str, object]:
 
 
 def _sum(figure: Figure) -> object:
-    """A sum of one group: its digits alone, as before, or why it was not worked out."""
+    """这个函数写一组的和：只有数字，或者没算出来的原因。"""
     if isinstance(figure, MoneyAmount):
         return _number(figure.amount)
     return {"not_worked_out": figure.reason}
@@ -148,8 +128,8 @@ def _group_entry(totals: CurrencyTotals, *, several: bool) -> dict[str, object]:
         "received_from_sells": _sum(totals.received),
         "realized_profit": _figure(totals.realized),
     }
-    # With one group the summary's own count and fees say it all; with two
-    # or more, each group says its own (68B2, part 7).
+    # 只有一组钱时，汇总自己的笔数和手续费就够了。
+    # 有两组以上时，每组各说各的（68B2 第 7 部分）。
     if several:
         entry["buy_count"] = totals.buy_count
         entry["sell_count"] = totals.sell_count
@@ -190,12 +170,10 @@ def _conditions_data(conditions: Conditions) -> dict[str, object]:
 
 
 def lookup_text(lookup: Lookup) -> str:
-    """What a read tool found, as the model is handed it: the trades shown, never more.
+    """这个函数写读工具查到的东西，交给模型的样子：只含显示出来的买卖，不多。
 
-    A list of trades or a summary comes with the conditions it was looked
-    up with; a list of trades with the count of all of them and of those
-    shown. The holdings and the assets are as ``positions_text`` and
-    ``assets_text`` write them.
+    买卖清单或汇总，带着查询用的条件；买卖清单还带总笔数和显示的笔数。
+    持仓和资产，照 positions_text 和 assets_text 的写法。
     """
     if lookup.tool is ToolName.GET_POSITIONS:
         return positions_text(lookup.positions)
@@ -225,11 +203,12 @@ def _state_entry(state: ProposalState) -> dict[str, object]:
 
 
 def status_text(states: Sequence[ProposalState]) -> str:
-    """Where the proposals of the last thing sent stand: one, as before, or each of several.
+    """这个函数写最近发出的那些提议到哪了：一条就写一条，几条就逐条写。
 
-    Several proposals (a call to record more than one trade) are said one
-    by one under ``proposals``; ``status`` is theirs when they agree and
-    ``mixed`` when not, and ``proposal`` is the first.
+    几条提议（一次记了不止一笔买卖）在 proposals 下逐条说。
+    status 在大家一致时就是那个状态，不一致时是 mixed；proposal 是第一条。
+
+    什么时候出错：一条提议也没有，抛 ValueError。
     """
     if not states:
         raise ValueError("there is at least one proposal to say")
@@ -244,25 +223,24 @@ def status_text(states: Sequence[ProposalState]) -> str:
 
 
 def not_connected_text() -> str:
-    """The answer to a tool whose work is not built yet."""
+    """这个函数写对「活还没做」的工具的回答。"""
     return _text({"status": "not_connected", "message": "This feature is not connected yet."})
 
 
 def no_proposal_text() -> str:
-    """The answer to asking about a proposal when this chat has made none."""
+    """这个函数写这场聊天没提过议、却被问到提议时的回答。"""
     return _text({"status": "no_proposal", "message": "No proposal has been made in this chat."})
 
 
 def misstep_text(misstep: Misstep) -> str:
-    """The answer to a call that was not taken: what was wrong with it."""
+    """这个函数写对没被收下的调用的回答：它错在哪。"""
     return _text({"status": "wrong_step", "kind": misstep.kind.value, "problem": misstep.detail})
 
 
 def period_misstep_text(misstep: Misstep, said: str) -> str:
-    """The answer to a period that is not the user's words: what is wrong, and their words.
+    """这个函数写对「不是用户原话」的时间的回答：错在哪，和用户的原话。
 
-    ``said`` is what the user just said, as they said it; nothing the program
-    worked out (a date, a range) is added.
+    said 是用户刚说的话，原样；程序算出来的东西（日期、区间）一概不加。
     """
     return _text(
         {
@@ -279,8 +257,7 @@ def period_misstep_text(misstep: Misstep, said: str) -> str:
     )
 
 
-# What two failures mean, which their codes alone do not say (the ledger's
-# assistant-link/README.md, rules 4 and 5).
+# 两种失败的含义，光看码说不清（账本的 assistant-link/README.md 第 4、5 条）。
 _MEANINGS = {
     LedgerErrorKind.TIMED_OUT: (
         "The ledger did not answer in time. A proposal may still have reached it: do not "
@@ -295,7 +272,7 @@ _MEANINGS = {
 
 
 def ledger_error_text(error: LedgerError) -> str:
-    """The answer to a call the ledger refused."""
+    """这个函数写对账本拒绝的调用的回答。"""
     data = {"status": "ledger_error", "code": error.code, "message": error.message}
     meaning = _MEANINGS.get(error.kind)
     if meaning is not None:
@@ -304,22 +281,22 @@ def ledger_error_text(error: LedgerError) -> str:
 
 
 def not_run_text() -> str:
-    """The answer to a call not run, because another call of its step went to recording."""
+    """这个函数写对没执行的调用的回答：同一步里另一个调用转去记账了。"""
     return _text({"status": "not_run", "message": "Not run: this step went to recording."})
 
 
 def answered_by_program_text(words: str) -> str:
-    """The answer to a call after which the program told the user something itself."""
+    """这个函数写对一个调用的回答：之后程序自己告诉了用户一些话。"""
     return _text({"status": "answered_by_program", "message": words})
 
 
 def skipped_text() -> str:
-    """The answer to a call not run, because the program answered the user in its step."""
+    """这个函数写对没执行的调用的回答：程序在这一步里已经答了用户。"""
     return _text({"status": "not_run", "message": "Not run: the program answered the user."})
 
 
 def recording_text(ending: str) -> str:
-    """The answer to a call to record a trade: how the program's recording of it ended."""
+    """这个函数写对记账调用的回答：程序接手的记账是怎么结束的。"""
     return _text(
         {
             "status": ending,
@@ -329,7 +306,7 @@ def recording_text(ending: str) -> str:
 
 
 def editing_text(ending: str) -> str:
-    """The answer to a call to change or delete a trade: how the program's change ended."""
+    """这个函数写对改或删调用的回答：程序接手的修改是怎么结束的。"""
     return _text(
         {
             "status": ending,
@@ -339,7 +316,7 @@ def editing_text(ending: str) -> str:
 
 
 def not_done_text() -> str:
-    """The answer to a call not run, because another call of its step changes or deletes."""
+    """这个函数写对没执行的调用的回答：同一步里另一个调用要改或删，一次只办一个。"""
     return _text(
         {
             "status": "not_run",

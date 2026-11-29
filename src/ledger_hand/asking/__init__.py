@@ -1,15 +1,13 @@
-"""Asking: the follow-up question written as one sentence for the person at the keyboard.
+"""这个文件夹管一件事：把追问写成一句话，给键盘前的人看。
 
-What to ask is decided by the program (``core.followup``); this package only
-words it. ``question_text`` hands the facts the program settled to the
-model, which plays a meticulous bookkeeper (``prompts/bookkeeper.py``) and
-writes one English question, and checks what comes back. When the model
-fails, or writes something that is not one plain question, or brings in a
-number, a coin or a word that is not among the facts, the program's own
-sentence for that question (``templates``) is used instead. The label that
-says which trade and which field is asked about is always the program's.
+问什么由程序定（core/followup.py），这里只管措辞。
+question_text.py 把程序定好的事实交给模型。
+模型扮一位细心的记账员（提示词在 prompts/bookkeeper.py），写一句英文问句。
+程序再检查回来的话。
+模型出错，或写的不是一个朴素问句，就换成程序自己的句子（templates.py）。
+句子带进事实里没有的数字、币或词，也一样换。
+说明问的是哪一笔哪一栏的标签，永远是程序写的。
 
-This package imports only ``core`` and the ports file. It reads no clock, no
-time zone of the machine and no environment variable. The layering check
-enforces it.
+这个文件夹只引用 core 和 ports 文件。它不读时钟、不读本机时区、
+不读环境变量，分层检查会盯着这一条。
 """

@@ -1,43 +1,13 @@
-"""One follow-up question in words: the program's label, and a sentence the model writes.
+"""这个文件管一件事：把一条追问写成一句话，由模型措辞，跑偏了就换成程序的句子。
 
-``write_question`` takes the facts the program settled about one question
-(``QuestionFacts``), a model port and the coin table, and gives back a
-``WrittenQuestion``: the label, the sentence, who wrote it, and why the
-program's own sentence was used when it was.
+问什么由程序定，模型只管措辞。标签说明问的是哪一笔的哪一栏。
+它永远由程序写，放在句子前面，所以句子跑偏也不会让人答错问题。
+模型拿到事实和 persona 提示词（见 asking/prompts/bookkeeper.py），
+回一个 {"question": "..."}，程序再检查这个回复。
 
-What is asked is the program's: the model only words it. The label, which
-says which trade and which field the question is about ("Trade 1 of 2:
-price"), is always written by the program and goes before the sentence, so a
-sentence that goes astray cannot make the person answer about the wrong
-thing. The model gets the facts and the persona prompt and answers with
-``{"question": "..."}``; the reply is checked, and the program's own
-sentence (``templates``) is used instead when:
-
-- the model port raised (unreachable, timed out, any of its kinds);
-- the reply is not that shape, or was cut off;
-- the sentence is not one plain question: empty, more than one line, longer
-  than ``MAX_SENTENCE_LENGTH`` characters, not ending in a question mark, or
-  holding more than one;
-- the sentence brings in something that is not among the facts: a run of
-  digits, a word the coin table knows, or a piece of Chinese writing that
-  the facts do not hold; and, when the caller names the words for money,
-  a word for money the facts do not name (so that a question about a
-  trade priced in USD never asks for USDT);
-- with the ledger's own asset table, the sentence calls the asset by a
-  word that does not fit it: "coin" for a share or for an asset not
-  recognised yet, or "币" at all (``Fallback.WRONG_ASSET_WORD``).
-
-With the ledger's own table (``QuestionFacts.asset`` set), the label and
-the facts name the asset cells "asset" and "fee asset", the reasons are
-given in the ledger's table's words (``core.asset_words``), and the facts
-say what the asset traded is called. With the built-in table nothing here
-changes.
-
-The model is asked once; it is never asked again for the same question.
-
-Names defined here: ``write_question``, ``QuestionFacts``,
-``WrittenQuestion``, ``Writer``, ``Fallback``, ``facts_text``, ``label_of``,
-``QUESTION_TABLE`` and ``MAX_SENTENCE_LENGTH``.
+这个文件不管问哪一栏、为什么问，那是 core/followup.py 的事。
+程序自己的句子在 templates.py。
+一个决定：同一条追问只问模型一次，不会再问第二次。
 """
 
 from __future__ import annotations
@@ -63,9 +33,9 @@ from ledger_hand.ports import (
     Role,
 )
 
-# Long enough for any plain question about one field, short enough to read at a glance.
+# 够一个栏的朴素问句用，又短到一眼读得完。
 MAX_SENTENCE_LENGTH = 240
-# A reply far longer than any one question is not parsed at all.
+# 回复比任何一条问句都长得多，就根本不去解析。
 _MAX_REPLY_CHARACTERS = 10_000
 
 _QUESTION_KEY = "question"
@@ -85,14 +55,14 @@ _ARTICLE = {AssetWord.SHARE: "a", AssetWord.COIN: "a", AssetWord.ASSET: "an"}
 
 
 class Writer(enum.Enum):
-    """Who wrote the sentence."""
+    """句子是谁写的。"""
 
     MODEL = "the model"
     PROGRAM = "the program"
 
 
 class Fallback(enum.Enum):
-    """Why the program's own sentence was used."""
+    """为什么用了程序自己的句子。"""
 
     MODEL_FAILED = "the model could not be asked"
     REPLY_UNREADABLE = "the model's reply was not the agreed shape"
@@ -103,19 +73,16 @@ class Fallback(enum.Enum):
 
 @dataclass(frozen=True)
 class QuestionFacts:
-    """What the question may draw on, as the program settled it.
+    """这个类装着程序定好的事实，追问只许依据它们。
 
-    ``trade`` counts from 1, of ``trades``. ``known`` are the cells already
-    filled, as (name, value) in words. ``quoted`` is the passage's own words
-    about the field, when there are some. ``notes`` are the program's lines
-    shown beside the question; ``choices`` the answers to choose from, when
-    there are some. ``word`` is the coin word a confirmation is about.
-    ``money`` is the code of the money the trade is priced in, given to the
-    model and named in the program's sentence for a price or a total; empty
-    when it is not known; ``None`` with the built-in asset table, whose
-    sentences name USDT. ``asset`` is what the ledger's own table calls
-    the trade's asset (a share, a coin, an asset); ``None`` with the
-    built-in table.
+    trade 从 1 数起，一共 trades 笔。known 是已填的栏，写成（栏名，值）。
+    quoted 是原话里说到这一栏的那几个字，没有就是 None。
+    notes 是程序摆在问题旁边的提醒，choices 是供选的答案。
+    word 是确认币时问到的那个词。
+    money 是这笔买卖用哪种钱记价，会交给模型。
+    问成交价或成交金额时，程序的句子里要点这个钱的名字。
+    不知道是哪种钱时为空；用内置资产表时是 None，句子里写 USDT。
+    asset 是账本自己的资产表怎么叫这笔的资产；内置表时是 None。
     """
 
     trade: int
@@ -132,7 +99,7 @@ class QuestionFacts:
 
 @dataclass(frozen=True)
 class WrittenQuestion:
-    """The label, the sentence, who wrote it, why not the model when not, and the calls."""
+    """一条写好的追问：标签、句子、谁写的、没用模型的原因、模型调用的记录。"""
 
     label: str
     sentence: str
@@ -142,12 +109,15 @@ class WrittenQuestion:
 
     @property
     def text(self) -> str:
-        """The label and the sentence together, as shown."""
+        """这个属性把标签和句子拼在一起，就是显示给用户的样子。"""
         return f"{self.label} {self.sentence}"
 
 
 def label_of(facts: QuestionFacts) -> str:
-    """Which trade and which field the question is about, in the program's words."""
+    """这个函数用程序自己的话，说清这条追问问的是哪一笔的哪一栏。
+
+    举例：两笔买卖里的第一笔，问成交价 → 答 "[Trade 1 of 2: price]"。
+    """
     asked = facts.asked
     if isinstance(asked, AskWhichCell):
         about = " or ".join(cell.value for cell in asked.cells)
@@ -159,7 +129,7 @@ def label_of(facts: QuestionFacts) -> str:
 
 
 def facts_text(facts: QuestionFacts) -> str:
-    """The facts as the model is given them, one per line."""
+    """这个函数把事实写成交给模型的文字，一行一条。"""
     asked = facts.asked
     ledger = facts.asset is not None
     lines = [f"Trade: {facts.trade} of {facts.trades}"]
@@ -193,11 +163,19 @@ def write_question(
     parameters: ModelParameters | None = None,
     money_words: frozenset[str] = frozenset(),
 ) -> WrittenQuestion:
-    """The question for ``facts``: the model's sentence when it will do, else the program's.
+    """这个函数给 facts 写出追问：模型的句子能用就用，不能用就换程序的。
 
-    ``money_words`` are the words for money, in lookup form, that the
-    model's sentence may not bring in when the facts do not hold them; the
-    built-in asset table hands in none.
+    换成程序自己的句子，有这几种原因（见 Fallback）：
+
+    - 模型接口出了错：连不上、超时，或别的错。
+    - 回复不是约定的样子，或者被截断了。
+    - 句子不是一个朴素的问句：空的、多行的、超过 MAX_SENTENCE_LENGTH 的。
+    - 句子的结尾不是问号，或者有不止一个问号。
+    - 句子带进了事实里没有的数字、币或中文，或者没提过的货币。
+    - 用账本自己的资产表时，句子用错资产词，比如把股票叫 coin。
+
+    money_words 是句子不许自己带进来的货币词，写成查表用的样子。
+    内置资产表不传这个。
     """
     label = label_of(facts)
     given = facts_text(facts)
@@ -227,7 +205,7 @@ def _program_s(
 
 
 def _sentence(reply: ModelReply) -> str | None:
-    """The sentence in the reply, stripped, or ``None`` when the reply is not the shape."""
+    """这个函数取出回复里的句子并去掉首尾空白；回复不是约定的样子就返回 None。"""
     if reply.record.finish is FinishReason.LENGTH_LIMIT or len(reply.text) > _MAX_REPLY_CHARACTERS:
         return None
     try:
@@ -251,7 +229,7 @@ def _is_one_question(sentence: str) -> bool:
 
 
 def _adds_facts(sentence: str, given: str, coins: CoinTable) -> bool:
-    """Whether the sentence holds digits, a coin or Chinese writing the facts do not hold."""
+    """这个函数问句子里有没有事实里没有的数字、币或中文。"""
     folded = given.casefold()
     if any(run not in given for run in _DIGITS.findall(sentence)):
         return True
@@ -265,7 +243,7 @@ def _adds_facts(sentence: str, given: str, coins: CoinTable) -> bool:
 
 
 def _adds_money(sentence: str, given: str, money_words: frozenset[str]) -> bool:
-    """Whether the sentence names, as a whole word, money the facts do not name."""
+    """这个函数问句子里有没有一个完整的货币词，是事实没提过的。"""
     if not money_words:
         return False
     named = {word.upper() for word in _LETTERS_AND_DIGITS.findall(given)}
@@ -276,7 +254,7 @@ def _adds_money(sentence: str, given: str, money_words: frozenset[str]) -> bool:
 
 
 def _wrong_asset_word(sentence: str, asset: AssetWord | None) -> bool:
-    """Whether, with the ledger's table, the sentence says "币", or "coin" of a non-coin."""
+    """这个函数问账本的资产表下，句子有没有说「币」，或把不是币的叫 coin。"""
     if asset is None:
         return False
     if _COIN_HANZI in sentence:

@@ -1,27 +1,15 @@
-"""How one turn of the assistant's chat went, kept as values that never change.
+"""这个文件管一件事：助手一轮聊天是怎么走的，记成不会再改的值。
 
-- ``Chat``: the chat so far, everything in it: what the user and the
-  assistant said, every tool call the model made and what the program handed
-  back for it (the trades the ledger listed, with their identifiers, among
-  them), and the proposals made in it. The next turn is handed it whole, so
-  that what the user says next can be tied to what was listed before.
-- ``Ending``: why the turn ended.
-- ``TakenCall`` and ``RefusedCall``: one tool call, and what the program
-  handed back for it, or the wrong step it was and why; a read tool's call
-  also keeps what it found (``lookups.Lookup``), which the program lays
-  out for the user. ``NotRunCall``: a call that was not run, because its
-  step went to recording, or the program answered the user in it.
-- ``Step``: one answer of the model: its text, and the calls in it, in order.
-- ``TurnResult``: what the assistant says at the end, why the turn ended,
-  every step, the chat to hand the next turn, the failure that stopped
-  it, if one did, and, when the model's last words were not used, why
-  (``explanation.Withheld``); the lookups of the turn, in order.
+从大到小，这里有这几个类：
+- TurnResult：一轮的结果。含助手最后的话、为什么结束、每一步、交给下一轮的聊天。
+- Step：模型的一次回答，含文字和按顺序排的调用。
+- TakenCall、RefusedCall、NotRunCall：一次调用，分别是收下、判错、没执行。
+- Chat：到现在为止的整场聊天，下一轮整个交给它。
+- Ending：这一轮为什么结束。
 
-``TWO_MISSTEPS_REPLY`` and ``STEP_LIMIT_REPLY`` are the program's own words
-when it stops the model.
-
-Names defined here: ``Ending``, ``Chat``, ``TakenCall``, ``RefusedCall``,
-``NotRunCall``, ``Step``, ``TurnResult``, ``TWO_MISSTEPS_REPLY`` and ``STEP_LIMIT_REPLY``.
+TWO_MISSTEPS_REPLY 和 STEP_LIMIT_REPLY 是程序叫停模型时说的话。
+这个文件不管一轮怎么跑，那是 flows/assisting.py 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -44,7 +32,18 @@ STEP_LIMIT_REPLY = (
 
 
 class Ending(enum.Enum):
-    """Why a turn ended."""
+    """这一轮为什么结束。
+
+    - ANSWERED：模型写完了回答。
+    - STEP_LIMIT：模型问满了一轮允许的次数，还没答。
+    - TWO_MISSTEPS：模型连续错了两步。
+    - MODEL_FAILED：问不了模型。
+    - LEDGER_FAILED：连不上账本，或出了模型修不好的错。
+    - RECORDING：模型选了记账，之后由程序接着读用户的原话。
+    - EDITING：模型选了改或删一笔，之后由程序接手。
+    - ANSWERED_BY_PROGRAM：程序自己答了用户，没问账本。
+      比如读不懂的时间，或账本里没有的资产。
+    """
 
     ANSWERED = "answered"
     """The model wrote its answer."""
@@ -67,10 +66,10 @@ class Ending(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class Chat:
-    """The chat so far, and the proposals made in it, oldest first.
+    """这个类是到现在为止的整场聊天，和聊天里提过的提议，旧的在前。
 
-    Each item of ``proposals`` is one thing sent: the identifiers of the
-    proposals it left waiting in the ledger, one for each trade taken.
+    proposals 的每一项是发出的一次提议：它在账本里留下的待确认提议的编号，
+    每笔买卖一个。
     """
 
     items: tuple[ChatItem, ...] = ()
@@ -78,7 +77,7 @@ class Chat:
 
     @property
     def user_said(self) -> tuple[str, ...]:
-        """Everything the user said in the chat, in order."""
+        """这个属性按顺序给出用户在聊天里说过的每一句话。"""
         return tuple(
             item.content
             for item in self.items
@@ -88,9 +87,12 @@ class Chat:
 
 @dataclass(frozen=True, kw_only=True)
 class TakenCall:
-    """A call taken: the call as the model made it, the tool it named, the names of the
-    arguments dropped unread (for a tool that takes none), what was handed back, and for
-    a read tool what it found."""
+    """这个类是一次被收下的调用。
+
+    call 是模型原样的调用，tool 是它叫的工具，result 是回给模型的话。
+    dropped 是没读就丢掉的参数的名字，只有不带参数的工具才有。
+    lookup 是读账本的工具查到的东西，别的工具是 None。
+    """
 
     call: ToolCall
     tool: ToolName
@@ -101,7 +103,7 @@ class TakenCall:
 
 @dataclass(frozen=True, kw_only=True)
 class RefusedCall:
-    """A call that was a wrong step: the call, why, and what was handed back for it."""
+    """这个类是一次判错的调用：调用本身、错在哪、回给模型的话。"""
 
     call: ToolCall
     misstep: Misstep
@@ -110,8 +112,10 @@ class RefusedCall:
 
 @dataclass(frozen=True, kw_only=True)
 class NotRunCall:
-    """A call not run, because its step went to recording or to a change, or the program
-    answered the user in it, and what was handed back for it."""
+    """这个类是一次没执行的调用，加上回给模型的话。
+
+    没执行是因为这一步转去了记账或改账，或者程序已经在这一步里答了用户。
+    """
 
     call: ToolCall
     result: str
@@ -119,23 +123,23 @@ class NotRunCall:
 
 @dataclass(frozen=True, kw_only=True)
 class Step:
-    """One answer of the model: its text, and its calls in order, each taken or refused."""
+    """这个类是模型的一次回答：文字，加按顺序排的调用，每个调用是收下或判错。"""
 
     text: str
     calls: tuple[TakenCall | RefusedCall | NotRunCall, ...]
 
     @property
     def wrong(self) -> bool:
-        """Whether any call of the step was a wrong step."""
+        """这个属性问这一步里有没有判错的调用。"""
         return any(isinstance(call, RefusedCall) for call in self.calls)
 
 
 @dataclass(frozen=True, kw_only=True)
 class TurnResult:
-    """How one turn went: the last word, why it ended, its steps, the chat, the failure.
+    """这个类是一轮的结果：最后一句话、为什么结束、各步、聊天、失败。
 
-    ``withheld`` says why the model's last words gave way to the program's,
-    when they did; the step keeps the model's words for the record.
+    withheld 说明模型最后的话为什么让位给了程序的话，没让位就是 None。
+    让位时，那一步仍留着模型的原话，备查。
     """
 
     reply: str
@@ -147,7 +151,7 @@ class TurnResult:
 
     @property
     def lookups(self) -> tuple[Lookup, ...]:
-        """What every read tool of the turn found, in order."""
+        """这个属性按顺序给出这一轮每个读工具查到的东西。"""
         return tuple(
             call.lookup
             for step in self.steps

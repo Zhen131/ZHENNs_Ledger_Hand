@@ -1,47 +1,14 @@
-"""Judging one tool call the model made: taken as it stands, or a wrong step and why.
+"""这个文件管一件事：模型每调一次工具，程序先判这次调用合不合规矩。
 
-A tool call is untrusted input. ``judge`` takes it, with everything the
-user has said in this chat so far, and gives back an ``Accepted`` call (the
-tool and its arguments as text), or a ``Misstep`` saying what is wrong, in
-words the model is shown so that it can try again. A call is a wrong step
-when:
+工具调用不可信。judge 拿到一次调用和用户本次聊天说过的全部话，
+返回 Accepted（收下这次调用），或 Misstep（错在哪一步）。
+Misstep 的说明是写给模型看的话，让它能重试。错步有六种，见 MisstepKind。
 
-- its tool is not one of the eight (``UNKNOWN_TOOL``);
-- it gives a tool that takes arguments one it does not take (``UNKNOWN_ARGUMENT``), leaves
-  out a required one (``MISSING_ARGUMENT``), gives one that is not text
-  (``NOT_TEXT``), or a choice that is not on its list (``NOT_A_CHOICE``);
-- a copied argument is not a piece of anything the user said
-  (``NOT_COPIED``).
-
-Whether a copied argument is a piece of the user's words is judged the way
-extraction judges a copied phrase (``extraction.passage``): full and half
-width and runs of whitespace are tidied, letter case is not, and a phrase
-that cuts a number in two is not a piece ("0.0016" is not a piece of "改成
-0.00167"). A new value for a number field is judged as a number, as a
-copied number is in extraction. A phrase is looked for in each thing the
-user said, one at a time.
-
-A tool that takes no argument at all (``list_assets``, ``get_positions``,
-``get_proposal_status``, ``propose_trade_add``) is taken whatever arguments
-the model gave it: they are dropped, unread, and only their names are
-kept, so that the record can say what was dropped. The model often hands
-``propose_trade_add`` the trade's figures, though the tool says to give
-nothing; dropping them keeps a trade told from costing a wrong step, and
-no figure the model wrote reaches the ledger. A tool that does take
-arguments still counts one it does not know as a wrong step: a time put
-under a name of the model's own would otherwise be dropped without a
-word, and the lookup would quietly cover everything. (Decided on
-2026-11-24, after the first measure of the first step.)
-
-An optional argument given as blank text counts as not given: a model often
-fills every argument it sees, and an empty one says nothing the program
-could take for the user's words.
-
-``judge_argument`` judges one argument alone, by the same rules, for the
-program that has to say which arguments of a wrong call were right.
-
-Names defined here: ``MisstepKind``, ``Misstep``, ``Accepted``, ``judge`` and
-``judge_argument``.
+这个文件不管工具怎么执行，也不管抄来的话怎么转成数字，那在别处。
+一个决定：不带参数的工具，模型给什么参数都不读，只记下名字。
+因为模型常给 propose_trade_add 塞买卖的数字。
+丢掉它们就不会白判错，也保证模型写的数字进不了账本。2026-11-24 定（第一步第一次量分之后）。
+带参数的工具遇到不认识的参数仍算错步，否则查询范围会悄悄变成全部。
 """
 
 from __future__ import annotations
@@ -64,7 +31,15 @@ from ledger_hand.ports import ToolCall
 
 
 class MisstepKind(enum.Enum):
-    """What is wrong with a tool call."""
+    """工具调用错在哪一步。
+
+    - UNKNOWN_TOOL：叫的工具不是八个之一。
+    - UNKNOWN_ARGUMENT：给了工具没有的参数。
+    - MISSING_ARGUMENT：漏了必填的参数。
+    - NOT_TEXT：参数不是文字。
+    - NOT_A_CHOICE：选项不在清单里。
+    - NOT_COPIED：抄的话不是用户说过的话的一部分。
+    """
 
     UNKNOWN_TOOL = "unknown_tool"
     UNKNOWN_ARGUMENT = "unknown_argument"
@@ -76,7 +51,7 @@ class MisstepKind(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class Misstep:
-    """A wrong step: its kind, and what is wrong in one sentence the model is shown."""
+    """一个错步：哪一种，加一句给模型看的说明。"""
 
     kind: MisstepKind
     detail: str
@@ -84,10 +59,10 @@ class Misstep:
 
 @dataclass(frozen=True, kw_only=True)
 class Accepted:
-    """A call taken: its tool, the arguments given, all text, and the names of those dropped.
+    """被收下的调用：工具、给的参数（都是文字）、被丢掉的参数的名字。
 
-    ``dropped`` names what the model gave a tool that takes no argument; the
-    values are not kept here, so nothing after judging can use them.
+    dropped 是模型塞给不带参数的工具的那些参数的名字。
+    它们的值不留，所以判完之后没有任何地方能用到。
     """
 
     tool: ToolName
@@ -96,7 +71,13 @@ class Accepted:
 
 
 def judge(call: ToolCall, user_said: Sequence[str]) -> Accepted | Misstep:
-    """Judge ``call`` against the tools and everything the user said in this chat."""
+    """这个函数拿 call 对照八个工具和用户本次聊天说过的话，判它合不合规矩。
+
+    可选参数给了空白文字，算没给。
+    模型常把看到的参数全填上，而空的参数不是用户的话。
+
+    什么时候出错：不抛错，错了就返回 Misstep，让模型改了再调。
+    """
     tool = tool_named(call.name)
     if tool is None:
         return Misstep(
@@ -147,6 +128,10 @@ def _problem(
                 f"{argument.name!r} must be one of {', '.join(argument.choices)}, not {value!r}."
             ),
         )
+    # 抄来的话是不是用户原话的一部分，和 extraction.passage 判抄来的片段一样。
+    # 全角半角、连续空白先理平，大小写不理；切断数字的片段不算。
+    # 举例："0.0016" 不是 "改成 0.00167" 的一部分。
+    # 数字栏的新值按数字来判。用户的每句话单独找一遍。
     as_number = argument.name == "new_value" and given.get("field") in NUMBER_FIELDS
     find = _find_number if as_number else _find
     if any(isinstance(find(Passage(said), value), Piece) for said in user_said):
@@ -163,12 +148,12 @@ def _problem(
 def judge_argument(
     tool: ToolName, name: str, given: Mapping[str, object], user_said: Sequence[str]
 ) -> Misstep | None:
-    """What is wrong with the argument ``name`` of a call to ``tool`` alone; ``None``: nothing.
+    """这个函数单独判一次调用里的一个参数 name，没毛病就返回 None。
 
-    ``given`` is every argument of the call, so that a new value is judged
-    as a number when the field the call names is one. An argument the tool
-    does not take, one that is not text and one left out are each wrong
-    here, whatever the rest of the call is.
+    given 是这次调用的全部参数：调用指明的栏是数字栏时，新值要按数字判。
+    工具没有的参数、不是文字的参数、漏掉的参数，在这里各算错。
+    不管这次调用的其余部分怎么样。
+    程序用它说清一次错调用里哪些参数是对的。
     """
     known = tool_named(tool.value)
     argument = known.argument(name) if known is not None else None

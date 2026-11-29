@@ -1,40 +1,11 @@
-"""The program's own words when it changes or deletes a trade, with the tables it shows.
+"""这个文件管一件事：程序改或删一笔买卖时自己说的话，和带的表。
 
-None of these words is written by the model, and every figure in them is
-the ledger's, the user's, or worked out by the program. Each function gives
-the whole reply for one ending: a fixed English sentence, and the lines of
-a table under it, one line each.
+这些话没有一句是模型写的，里面每个数不是账本的、用户的，就是程序算的。
+每个函数写出一种结局的整段回话：一句固定的英文，下面一行一行的表。
+各种结局是哪个函数，看函数自己的说明。
 
-- ``picking_words``: more than one trade matches; the list, numbered from 1
-  in time order, under the conditions it was found by, and the question.
-- ``too_many_words``: more match than are listed; the latest, and a request
-  to say more.
-- ``choosing_words``: a new amount leaves the three out of step; the ways
-  to put them back, numbered, and the question.
-- ``sent_words``: a proposal waits in the ledger: that sentence, and what
-  the trade was found by. The trade before and after, or the trade to
-  delete, is not said again in it: the page lays it out in a table under
-  the reply, as a recording's figures are (2026-11-28).
-- ``change_lines``: the trade before and after, side by side, the parts
-  that change marked, or the trade to delete, one line each, for the
-  try-out script, which has no table.
-- ``not_found_words``: nothing matches, and what was looked for.
-- ``date_not_as_said_words``: a date the model wrote is not the user's
-  words: what it wrote, what the user said, and an example to say instead.
-- ``this_year_line``: the line added when the user's date was looked for
-  read as this year, the model having put this year to it.
-- ``vague_money_line``: the line added when a vague word for money with
-  the new number ("2美金") was taken as the money the part is in now.
-- the fixed sentences for the rest.
-
-Names defined here: ``NO_CONDITIONS``, ``CANCELLED``, ``NOTHING_TO_CHANGE``,
-``GONE``, ``MAYBE_SENT``, ``PERIOD_AGAIN``, ``THIS_YEAR_WORDS``,
-``DATE_NOT_AS_SAID``, ``VAGUE_TAKEN_WORDS``, ``VALUE_AGAIN``,
-``picking_words``, ``too_many_words``, ``choosing_words``, ``change_lines``,
-``sent_words``,
-``not_found_words``, ``refused_words``, ``failed_words``,
-``date_not_as_said_words``, ``this_year_line``, ``vague_money_line`` and
-``not_done_words``.
+一个决定：改后、改前或要删的那笔，不在回话里再说一遍。
+页面在回话下面用表摆出来，和记账的数字一样。2026-11-28 定。
 """
 
 from __future__ import annotations
@@ -63,8 +34,8 @@ GONE = (
     "That trade is no longer in the ledger as it was listed, so nothing was proposed. "
     "Please say again which trade you mean."
 )
-# The ledger's own rule 4 (assistant-link/README.md): a proposal it did not
-# answer in time may still have reached it, so it is never sent again.
+# 账本自己的第 4 条规矩（assistant-link/README.md）：
+# 一个没及时答复的提议，可能已经到了账本，所以永不重发。
 MAYBE_SENT = (
     "The ledger did not answer in time, so this may already be waiting there. Nothing "
     "was sent again. Please look at the ledger's pending list first."
@@ -73,20 +44,17 @@ PERIOD_AGAIN = (
     "I could not tell which day's trade you mean, so nothing was proposed. "
     "Please say it again with the date, such as '9月25号那笔ADA'."
 )
-# Added to the reply when the user's date was looked for read as this year,
-# the model having put this year to it (2026-11-27). "read as this year" is
-# the word to look for.
+# 模型给用户的日期加了今年的年份，日期被当作今年读时，加在回话里（2026-11-27）。
+# 要找的是 "read as this year" 这几个字。
 THIS_YEAR_WORDS = "The date was read as this year ({year})."
-# Said when a date the model wrote is not the user's words and was not let
-# through (2026-11-27). "Dates are taken only as you said them" is the word
-# to look for.
+# 模型写的日期不是用户原话、又没放行时说的话（2026-11-27）。
+# 要找的是 "Dates are taken only as you said them" 这几个字。
 DATE_NOT_AS_SAID = (
     'I could not use the date: the assistant wrote "{written}", but you said "{yours}". '
     "Dates are taken only as you said them. Please say it again with the date as you "
     'mean it, such as "{example}".'
 )
-# A year at the start or the end of a date, any year: what is left is looked
-# for in the user's words.
+# 日期开头或结尾的年份，哪一年都行。拿掉之后剩下的，去用户的话里找。
 _ANY_YEAR = re.compile(
     r"^\s*(?:[0-9]{4}\s*年|[0-9]{2}年|[〇零一二三四五六七八九]{4}年|[0-9]{4}[-/.])"
     r"|,?\s*[0-9]{4}\s*$"
@@ -95,11 +63,10 @@ _MONTHS = (
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
 )  # fmt: skip
-# How many years back an example date is looked for: far enough for 29 February.
+# 找例子日期最多往回找几年：够跨过一个 2 月 29 日。
 _YEARS_BACK = 8
-# Added to the reply of a change that goes on when a vague word for money
-# written with the new number was taken as the money the part is in now
-# (2026-11-28). "may mean USDT or the US dollar" is the word to look for.
+# 新数字带了含糊的钱词，被当成这一栏现在用的钱，修改照常办时，
+# 加在回话里（2026-11-28）。要找的是 "may mean USDT or the US dollar" 这几个字。
 VAGUE_TAKEN_WORDS = (
     '"{unit}" may mean USDT or the US dollar; it was taken as {code}, what the {field} is in now.'
 )
@@ -125,7 +92,7 @@ def _numbered(trades: Sequence[LedgerTrade]) -> list[str]:
 
 
 def picking_words(conditions: Conditions, trades: Sequence[LedgerTrade], why: str = "") -> str:
-    """More than one trade matches: the numbered list, and which one, asked."""
+    """这个函数写多笔买卖符合时的回话：编号清单，和问选哪一笔。"""
     lines = [*([why] if why else []), f"{len(trades)} trades match:"]
     lines += _found_by(conditions)
     lines += _numbered(trades)
@@ -134,7 +101,10 @@ def picking_words(conditions: Conditions, trades: Sequence[LedgerTrade], why: st
 
 
 def too_many_words(conditions: Conditions, count: int, latest: Sequence[LedgerTrade]) -> str:
-    """More match than are listed: the latest, and a request to say more. Nothing waits."""
+    """这个函数写符合的买卖比能列的多时的回话：列出最近的，请用户说得更具体。
+
+    这时没有提议在等。
+    """
     lines = [f"{count} trades match; these are the latest {len(latest)}:"]
     lines += _found_by(conditions)
     lines += [f"  {trade_row(trade)}" for trade in latest]
@@ -149,7 +119,7 @@ _AMOUNT_WORDS = {Amount.QUANTITY: "quantity", Amount.PRICE: "price", Amount.TOTA
 
 
 def choosing_words(trade: LedgerTrade, fixes: Fixes, why: str = "") -> str:
-    """A new amount leaves the three out of step: the ways to put them back, and which."""
+    """这个函数写数量乘成交价对不上成交金额时的回话：几种改回去的办法，问选哪种。"""
     facts = trade.facts
     changed = _AMOUNT_WORDS[fixes.changed]
     lines = [*([why] if why else [])]
@@ -188,11 +158,11 @@ def _parts(facts: TradeFacts) -> list[tuple[str, str]]:
 
 
 def change_lines(before: LedgerTrade, after: TradeFacts | None) -> list[str]:
-    """A change side by side, or the trade to delete, one line each.
+    """这个函数把一次修改前后并排写出，或把要删的那笔写成一行。
 
-    For a change, a header and one line a part, the parts that change
-    marked: "  platform | OKX | Binance  <- changed". For a deletion, the
-    trade on one line: "  2026-09-25 20:37 | buy | ADA | 640 | ...".
+    修改：一个表头，每个部分一行，有变的部分打上记号：
+    "  platform | OKX | Binance  <- changed"。
+    删除：那笔买卖一行："  2026-09-25 20:37 | buy | ADA | 640 | ..."。
     """
     if after is None:
         return [f"  {trade_row(before)}"]
@@ -204,16 +174,14 @@ def change_lines(before: LedgerTrade, after: TradeFacts | None) -> list[str]:
 
 
 def sent_words(proposal: str, conditions: Conditions, after: TradeFacts | None) -> str:
-    """A proposal waits in the ledger until confirmed there; and what the trade was found by.
+    """这个函数写提议已进账本、在那里等确认时的回话，和这笔买卖是怎么找到的。
 
-    Example: "I asked the ledger to delete this trade. It waits there as
-    proposal-1 until you confirm it; nothing is deleted before that." then
-    "Found by:" and its lines. ``after`` is the trade proposed for a
-    change, ``None`` for a deletion; the trade itself is in the page's table.
+    举例：删除时，先说 "I asked the ledger to delete this trade. ..."，
+    再接 "Found by:" 和各行。
+    after 是改的那笔提议的新样子，删除时是 None。买卖本身在页面的表里。
 
-    Why: the reply said the trade before and after line by line and the
-    table under it said it again; a recording's reply never says its
-    figures, its table does (decided on 2026-11-28).
+    为什么：以前回话把前后逐行说一遍，下面的表又说一遍。
+    记账的回话从不说数字，数字在表里。2026-11-28 定。
     """
     if after is None:
         first = (
@@ -229,31 +197,31 @@ def sent_words(proposal: str, conditions: Conditions, after: TradeFacts | None) 
 
 
 def not_found_words(conditions: Conditions) -> str:
-    """Nothing matches: say so, and what was looked for. Nothing is looked for more widely."""
+    """这个函数写没有买卖符合时的回话，和找的是什么。不会放宽范围再找。"""
     return "\n".join(["No trade matches, so nothing was proposed.", *_found_by(conditions)])
 
 
 def refused_words(message: str) -> str:
-    """The ledger's check turned the proposal down: its reason, and that nothing waits."""
+    """这个函数写账本的检查拒了这个提议时的回话：原因，和没有东西在等确认。"""
     return f"The ledger turned this down, so nothing waits to be confirmed: {message}"
 
 
 def failed_words(message: str) -> str:
-    """The ledger could not be asked."""
+    """这个函数写问不了账本时的回话。"""
     return f"The ledger could not be asked, so nothing was proposed: {message}"
 
 
 def date_not_as_said_words(
     written: str, user_said: Sequence[str], said: str, *, now: datetime, zone: str
 ) -> str:
-    """Why a date the model wrote was not used: what it wrote, what the user said, an example.
+    """这个函数说明模型写的日期为什么没被用：它写了什么、用户说了什么、改说什么。
 
-    ``said`` is the user's last sentence as said; it stands for the user's
-    words when the date, its year taken off, is not found in what they said.
-    The example is the user's date with the latest year it has already come
-    in, never a day ahead; with none, today. Example, on 2026-11-27: "2025年
-    8月3号" for "8月3号" gives the example "2026年8月3号"; "12月5号" gives
-    "2025年12月5号".
+    said 是用户最后一句话原样。日期去掉年份后在用户的话里找不到时，拿它当用户的话。
+    例子是用户的日期加上它已经过去的最近一年，永不是还没到的日子；没有就用今天。
+
+    举例，在 2026-11-27 这天：
+    模型写 "2025年8月3号"，用户说 "8月3号" → 例子是 "2026年8月3号"。
+    用户说 "12月5号" → 例子是 "2025年12月5号"。
     """
     rest = _ANY_YEAR.sub("", written, count=1).strip()
     found = bool(rest) and any(isinstance(Passage(one).find(rest), Piece) for one in user_said)
@@ -264,7 +232,7 @@ def date_not_as_said_words(
 
 
 def _example(yours: str, now: datetime, zone: str) -> str:
-    """The user's date with the latest year it has already come in, or today's date."""
+    """这个函数给出用户的日期加上它已经过去的最近一年；没有就给今天的日期。"""
     today = now.astimezone(zone_named(zone)).date()
     chinese = CHINESE_CHARACTER.search(yours) is not None
     for year in range(today.year, today.year - _YEARS_BACK, -1):
@@ -280,24 +248,24 @@ def _example(yours: str, now: datetime, zone: str) -> str:
 
 
 def this_year_line(year: int) -> str:
-    """The line added once the user's date, read as this year, was looked for."""
+    """这个函数写用户的日期被当作今年读之后，加在回话里的那一行。"""
     return THIS_YEAR_WORDS.format(year=year)
 
 
 def vague_money_line(taken: TakenAs, field: str) -> str:
-    """The line added when a vague word for money was taken as the money ``field`` is in.
+    """这个函数写含糊的钱词被当成 field 这一栏用的钱时，加在回话里的那一行。
 
-    Example: the fee 1 USD changed to "2美金" gives '"美金" may mean USDT or
-    the US dollar; it was taken as USD, what the fee is in now.'
+    举例：手续费原来是 1 USD，改成「2美金」→ 答
+    '"美金" may mean USDT or the US dollar; it was taken as USD,
+    what the fee is in now.'（实际是一行）。
     """
     return VAGUE_TAKEN_WORDS.format(unit=taken.unit, code=taken.code, field=FIELD_WORDS[field])
 
 
 def not_done_words(left: Sequence[tuple[str, str | None, str | None]]) -> str:
-    """What else was asked in the same step and not done: one change or deletion at a time.
+    """这个函数写同一步里还要求了、但没做的事：程序一次只改或删一笔。
 
-    ``left`` holds, for each change or deletion not done, the tool's name,
-    the field and the new value.
+    left 里每一项是一个没做的改或删：工具名、栏、新值。
     """
     parts = []
     for tool, field, value in left:

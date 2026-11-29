@@ -1,4 +1,8 @@
-"""The prompt that words a follow-up question: the model plays a meticulous bookkeeper.
+"""这个文件是追问措辞提示词的 bookkeeper-1 版。
+用的提示词技巧是 persona，派模型当一位细心的记账员。
+产品现在用的就是这一版，flows/recording.py 和 question_text.py 引用它。
+
+The prompt that words a follow-up question: the model plays a meticulous bookkeeper.
 
 The technique is a persona: the instructions open by giving the model a
 role, a meticulous bookkeeper who asks for exactly what is missing, one

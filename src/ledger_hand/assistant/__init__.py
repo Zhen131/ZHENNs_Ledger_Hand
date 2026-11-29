@@ -1,15 +1,12 @@
-"""Assistant: what the assistant's model is handed and how its calls are judged.
+"""这个文件夹管助手：交给助手的模型什么，以及怎么判它的工具调用。
 
-The model is handed eight tools (``tools``) and a system prompt
-(``prompting``, with its versions in ``prompts/``). Each tool call it makes
-is judged (``judging``) before anything is asked of the ledger: the tool
-must be on the list, its arguments must follow its schema, and every
-copied argument must be a piece of what the user said. What the program
-hands back for a call is written as JSON text (``results``), and how one
-turn of the chat went is kept as plain values (``outcome``).
+模型拿到八个工具（tools.py）和一条系统提示词（prompting.py，各版本在 prompts/）。
+模型每调一次工具，先在 judging.py 里判，判过才去问账本。
+工具要在清单里，参数要合工具的表，抄的参数要是用户说过的话。
+程序给调用的回话写成 JSON 文字（results.py），
+一轮聊天怎么走的，记成朴素的值（outcome.py）。
 
-The loop that strings these together, asking the model and the ledger in
-turn, is in ``flows/assisting.py``. This part imports only the core, the
-ports file and extraction (for judging a copied phrase). It reads no clock
-and no settings: the current moment and the zone are handed in.
+把这些串起来、轮流问模型和账本的循环，在 flows/assisting.py。
+这个文件夹只引用 core、ports 文件和 extraction（判抄来的话）。
+它不读时钟、不读设置：当前时刻和时区都由外面传进来。
 """

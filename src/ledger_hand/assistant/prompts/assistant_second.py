@@ -1,4 +1,7 @@
-"""The assistant's system prompt, second version: the first one's rules, and asking the ledger.
+"""这个文件是助手系统提示词的第二版：第一版的规矩，加上问账本要用的话。
+用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
+
+The assistant's system prompt, second version: the first one's rules, and asking the ledger.
 
 It keeps every rule of ``assistant-1`` and adds what asking the ledger
 needs now that the program answers it: the four things the assistant can

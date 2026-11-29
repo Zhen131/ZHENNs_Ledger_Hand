@@ -1,4 +1,7 @@
-"""The assistant's system prompt, third version: the first one's words, and a few rules more.
+"""这个文件是助手系统提示词的第三版：回到第一版的字，只加几条短规矩。
+用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
+
+The assistant's system prompt, third version: the first one's words, and a few rules more.
 
 The second version (``assistant-2``) set out the four questions the
 assistant answers in a paragraph of their own, naming a tool for each; on

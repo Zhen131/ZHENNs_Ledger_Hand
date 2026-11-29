@@ -1,34 +1,12 @@
-"""Reading the user's answer when the program asks which trade, or which amount follows.
+"""这个文件管一件事：程序问「哪一笔」或「哪个数跟着变」，读用户的回答。
 
-When more than one trade matches a change or a deletion, the program lists
-them, numbered from 1 in time order, and asks which one; when a change to
-the quantity, the price or the total leaves the three out of step, it asks
-which of the other two follows. The user's next words are the answer, and
-they are read here, by rules, never by the model.
+多笔买卖符合一次修改或删除时，程序按时间排好、从 1 编号列出来，问选哪笔。
+改数量、成交价或成交金额后，三个数对不上时，程序问另外两个里哪个跟着变。
+用户的下一句话就是回答，由规则来读，从不交给模型。
 
-``read_pick`` reads a number among the listed trades. Taken, after the
-answer is tidied (``extraction.answer_words.tidy``), and with nothing
-else in the answer:
-
-- a number written in digits: "2", "#2", "no. 2";
-- "第" and a number, in digits or Chinese ("第二", "第2"), with or
-  without "笔", "个", "条" or "项" after it, and "选" or "要" before it;
-- an English ordinal: "second", "2nd", "the second", "the second one",
-  "the second trade", up to the tenth;
-- the last one: "最后一笔", "最后一个", "最后那笔", "最后", "last",
-  "the last one", "the last trade".
-
-A number outside the list is not taken (``NotPicked`` says why), and
-nothing is guessed from anything else.
-
-``read_follower`` reads which of two amounts follows: "1" or "2" and the
-same ordinal words ("第一种", "the first one"), or the amount's name
-("总额", "total", "成交价", "price", "数量", "quantity"), alone or with
-"跟着变" and the like around it. A name not among the two offered is not
-taken.
-
-Names defined here: ``MOST_LISTED``, ``Picked``, ``NotPicked``,
-``read_pick``, ``read_follower`` and ``is_cancel``.
+read_pick 读一个编号，read_follower 读两个数里哪个跟着变。
+这个文件不管怎么列清单、怎么提问。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -41,9 +19,8 @@ from ledger_hand.core.followup import Cell
 from ledger_hand.core.trade import Amount
 from ledger_hand.extraction.answer_words import CANCEL_WORDS, CELL_WORDS, tidy
 
-# How many matching trades the program lists and asks about. More than this
-# is not read at a glance; the program then asks the user to say more. This
-# is a guess, to be checked against how the person reads the list.
+# 程序最多列出并询问几笔符合的买卖。再多就没法一眼读完，
+# 程序会请用户说得更具体些。这是猜的，要核。要看真人怎么读这个清单。
 MOST_LISTED = 10
 
 _CHINESE = {
@@ -96,25 +73,25 @@ _LAST = frozenset(
 
 @dataclass(frozen=True)
 class Picked:
-    """The trade picked: its number in the list, from 1."""
+    """选中的那笔买卖：它在清单里的编号，从 1 起。"""
 
     number: int
 
 
 @dataclass(frozen=True)
 class NotPicked:
-    """No trade was picked, and why, in one sentence for the user."""
+    """没选中买卖，以及为什么，一句话，给用户看。"""
 
     why: str
 
 
 def is_cancel(answer: str) -> bool:
-    """Whether the answer drops what is waiting, with the recording flow's own words."""
+    """这个函数问回答是不是要放弃手上等着的事，用记账流程自己的那批词。"""
     return tidy(answer) in CANCEL_WORDS
 
 
 def _number(answer: str, last: int) -> int | None:
-    """The number an answer says, by the rules above; ``None`` when it says none."""
+    """这个函数按 read_pick 的规则读出回答说的编号；没说编号就返回 None。"""
     text = tidy(answer)
     if text in _LAST:
         return last
@@ -132,7 +109,20 @@ def _number(answer: str, last: int) -> int | None:
 
 
 def read_pick(answer: str, count: int) -> Picked | NotPicked:
-    """Which of ``count`` listed trades the answer picks."""
+    """这个函数读用户的回答，看选中 count 笔里的哪一笔。
+
+    回答先经过 extraction.answer_words.tidy，除了编号不能有别的字。认这几种：
+
+    - 数字："2"、"#2"、"no. 2"。
+    - 「第」加数字（阿拉伯或中文），后面可带「笔」「个」「条」「项」，前面可带「选」「要」。
+    - 英文序数，到第十："second"、"2nd"、"the second one"。
+    - 最后一个：「最后一笔」「最后」、"last"、"the last one"。
+
+    举例：回答「第二笔」，count 是 5 → 答 Picked(number=2)。
+    举例：回答 "7"，count 是 5 → 答 NotPicked，说清清单从 1 到 5。
+
+    什么时候出错：不抛错。读不出编号，或编号不在 1 到 count 之间，返回 NotPicked。
+    """
     number = _number(answer, count)
     if number is None:
         return NotPicked(why=f"I could not read {answer.strip()!r} as the number of a trade.")
@@ -141,7 +131,7 @@ def read_pick(answer: str, count: int) -> Picked | NotPicked:
     return Picked(number=number)
 
 
-# The names of the three amounts, beside the recording flow's words for them.
+# 三个数的名字，加上记账流程里已有的叫法。
 _NAMES: dict[Amount, tuple[str, ...]] = {
     Amount.QUANTITY: CELL_WORDS[Cell.QUANTITY],
     Amount.PRICE: (*CELL_WORDS[Cell.PRICE], "成交价", "成交价格", "均价"),
@@ -151,7 +141,14 @@ _AROUND = re.compile(r"^(?:让|改)?(?P<name>.+?) ?(?:跟着变|跟着改|跟着
 
 
 def read_follower(answer: str, offered: Sequence[Amount]) -> Amount | None:
-    """Which of the ``offered`` amounts the answer says follows; ``None`` when it says none."""
+    """这个函数读用户的回答，看 offered 里哪个数跟着变；读不出就返回 None。
+
+    回答可以是 "1" 或 "2" 和同样的序数词（「第一种」、"the first one"）。
+    也可以是数的名字（「总额」"total"、「成交价」"price"、「数量」"quantity"）。
+    名字前后可带「跟着变」之类的话。不在 offered 里的名字不认。
+
+    举例：offered 是（成交价, 成交金额），回答「总额跟着变」→ 答成交金额。
+    """
     number = _number(answer, len(offered))
     if number is not None:
         return offered[number - 1] if 1 <= number <= len(offered) else None

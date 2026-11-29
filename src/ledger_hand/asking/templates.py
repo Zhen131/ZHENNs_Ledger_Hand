@@ -1,17 +1,17 @@
-"""The program's own sentence for each follow-up question.
+"""这个文件管一件事：每条追问由程序自己写的那句话。
 
-``template_sentence`` gives one plain English question for what is asked. It
-is used whenever the model's sentence will not do, so every question that
-can be asked has one, and it says nothing beyond what is asked and why: the
-facts around it (the words of the passage, the values already known, the
-choices) are shown beside the question by the program.
+template_sentence 给被问的东西返回一个朴素的英文问句。
+模型的句子不能用时就换上它，所以能问的每一条都有一句。
+句子只说问什么和为什么问；原话、已知的值、供选的答案，
+由程序摆在问题旁边。
 
-With the ledger's own asset table, the sentences that would say "coin" call
-the asset by what it is (``core.asset_words``): a share, a coin, or an
-asset while it is not recognised; the fee's asset is the "fee asset". With
-the built-in table every sentence stays as it was, word for word.
+用账本自己的资产表时，内置句子里的 coin 要改。
+改成这笔资产的实际名字（见 core/asset_words.py）。
+是股票就叫股票，是币就叫币，没认出就叫资产，手续费那边叫 fee asset。
+用内置表时，每句话和原来一模一样。
 
-Names defined here: ``template_sentence``.
+这个文件不管要不要问、问哪一栏，那是 core/followup.py 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from ledger_hand.core.asset_words import AssetWord, cell_name, problem_words
 from ledger_hand.core.followup import AMOUNT_CELLS, AskCell, AskWhichCell, Cell, ConfirmCoin
 from ledger_hand.core.validation import Missing, Violation
 
-# What to ask for a cell when it is missing or a value has to be given again.
+# 一栏缺了、或者要重新给值时，问什么。
 _ASK = {
     Cell.SIDE: "Was this trade a buy or a sell?",
     Cell.COIN: "Which coin was bought or sold in this trade?",
@@ -35,7 +35,7 @@ _ASK = {
     Cell.QUOTE: "Which currency was this trade priced in?",
 }
 
-# A few problems that are worth saying in the question itself.
+# 有几种毛病，值得直接写进问句里。
 _BECAUSE = {
     Violation.IN_THE_FUTURE: "That time lies in the future; when did this trade happen?",
     Violation.OFFSET_HAS_SECONDS: (
@@ -57,17 +57,16 @@ _BECAUSE = {
 }
 
 
-# The price and the total, asked with the money the trade is priced in named,
-# or with none named while it is not known; for an asset table made from the
-# ledger's list, which may price in more than USDT.
+# 问成交价和成交金额时，句子里点出这笔买卖用哪种钱记价。
+# 不知道是哪种钱时就不点。给用账本清单做的资产表用，它可能不止用 USDT 记价。
 _ASK_IN = {
     Cell.PRICE: "What was the price of one unit{in_money}?",
     Cell.TOTAL: "What was the total paid or received{in_money}, without the fee?",
 }
 
 
-# The sentences that would say "coin", for the ledger's own table: asked with no
-# kind of asset named, or with the trade's own (a share, a coin, an asset).
+# 内置表里说 coin 的那些句子，在账本自己的表下这样写。
+# 要么不点资产种类，要么点这笔自己的（股票、币、资产）。
 _LEDGER_ASK = {
     Cell.COIN: "Which asset was bought or sold in this trade?",
     Cell.FEE_COIN: "Which asset or currency was the fee paid in?",
@@ -96,13 +95,13 @@ def template_sentence(
     money: str | None = None,
     asset: AssetWord | None = None,
 ) -> str:
-    """The program's question for ``asked``; ``word`` is the coin word a confirmation is about.
+    """这个函数返回程序对 asked 问的那句话；word 是确认币时问到的那个词。
 
-    ``money`` is the code of the money the trade is priced in, named when
-    the price or the total is asked; empty when it is not known, so that no
-    money is named. ``None`` keeps the built-in sentences, which name USDT.
-    ``asset`` is what the ledger's own table calls the trade's asset (a
-    share, a coin, an asset); ``None`` keeps the built-in sentences.
+    money 是这笔买卖用哪种钱记价，问成交价或成交金额时点这个名字。
+    为空表示不知道是哪种钱，就不点名；None 沿用内置句子，里面写 USDT。
+    asset 是账本自己的资产表怎么叫这笔的资产；None 沿用内置句子。
+
+    举例：问成交价，money 是 "USD" → 答 "What was the price of one unit, in USD?"。
     """
     if asset is not None and not isinstance(asked, ConfirmCoin):
         ledger_s = _ledger_sentence(asked, asset)
@@ -132,7 +131,7 @@ def template_sentence(
 
 
 def _ledger_sentence(asked: AskCell | AskWhichCell, asset: AssetWord) -> str | None:
-    """The ledger's table's own sentence where the built-in one says "coin"; else ``None``."""
+    """这个函数在内置句子说 coin 的地方，给出账本的表自己的句子；别处返回 None。"""
     if isinstance(asked, AskWhichCell):
         return None if asked.cells == AMOUNT_CELLS else _LEDGER_FEE_BELOW
     if asked.because in _LEDGER_BECAUSE:
