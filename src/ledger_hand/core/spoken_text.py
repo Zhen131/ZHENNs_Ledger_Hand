@@ -1,50 +1,16 @@
-"""What the user said, tidied into the writing the rest of the program reads.
+"""这个文件管一件事：把用户说的原话，规整成程序后面好读的写法。
 
-``tidy_spoken`` takes one thing the user said and the time zone trades are
-recorded in, and gives back ``Tidied``: the words as they were said, the
-words tidied, and every change made, in the order of the words said
-(``Change``). It changes how a number or a time is written, never what it
-is:
+tidy_spoken 读一句原话和账本记买卖用的时区，返回 Tidied。
+Tidied 里有原话、规整后的话，和改过的每一处（Change，按原话里的先后排）。
+它只改数字和时间怎么写，不改它们是什么。
+汉字数变阿拉伯数字（「两千五百八十」写成「2580」），时间里的年月日时分也一样。
+分后面的秒、时间中间的「的」「呢」、和账本相同的时区说法，直接去掉。
+每一处改动都先检查，检查不过就不改。拿不准的一律原样放过。
+没有汉字的话原样返回，因为英文怎么读已经量过了。
 
-- a number said in number words becomes digits ("两千五百八十" is "2580");
-- a decimal with number words after the point becomes digits
-  ("0.0000五四二三八" is "0.000054238");
-- in a time, a year of two digits followed by a month becomes a year of
-  four ("二六年十月" is "2026年10月"), and a month, a day, an hour and a
-  minute become digits ("零九号" is "9号", "八点五分" is "8点05分");
-- seconds after a minute are dropped ("十二分三十一秒" is "12分");
-- "的", "呢", "这个" and "然后" between two parts of a time are dropped;
-- a time zone said with a time is dropped when it is the zone handed in
-  (``SPOKEN_ZONES``).
-
-Each change is checked before it is made, and a change that fails its check
-is not made at all. A number said in words must read, with ``read_number``,
-as the same value before and after, with no caution. A decimal with words
-after the point must be written digit for digit, and read with no caution.
-A time is checked as a whole: the time tidied must be read by ``read_time``
-(or, a year and a month alone, by ``read_period``) as one time, and as the
-same time the words said read as, when they read as one. A time that fails
-is left exactly as it was said, its numbers too.
-
-What is not sure is left as it was: a single number word ("两个"), a number
-ending in 一 that may begin the next word ("四百一股"), a number with a
-unit and then more of the amount ("二十块五"), an approximate amount, a
-share, a point that may be a clock or a decimal ("八点二五"), a minute of one
-word without 分 ("三点五"), a minute that goes on past a filler ("三点的五十
-分"), money or a while in 分 ("零点五分", "二十点五分钟"), and every time of a
-sentence that says another zone anywhere, or any zone not in
-``SPOKEN_ZONES`` ("按北京时间算，……"). Words with no Chinese character in them are
-handed back as they were: the way English is read was measured already.
-
-This module reads no clock and no settings; the zone is handed in. It does
-not decide what a number is for, and it does not change the words said: a
-caller keeps them (``Tidied.said``) for the trade's own record of them.
-
-Decided on 2026-11-25: the program tidies the words, the model is not asked
-to, so a number or a time is never read by a model that may change it.
-
-Names defined here: ``tidy_spoken``, ``Tidied``, ``Change``, ``ChangeKind``
-and ``SPOKEN_ZONES``.
+这个文件不读时钟和设置，不管数字是干什么用的，也不改原话。
+原话留在 Tidied.said 里，给那笔买卖自己的记录用。
+2026-11-25 定：规整由程序做，不让模型做，免得数字和时间被模型读错改掉。
 """
 
 from __future__ import annotations
@@ -62,8 +28,8 @@ from ledger_hand.core.time_wording import Refusal
 from ledger_hand.core.timeparse import TimeRecognised, TimeRefused, read_time
 from ledger_hand.core.zones import is_zone_name, zone_named
 
-# A time zone said aloud, and the zone it names. One more row is one more
-# way of saying a zone; nothing else needs to change.
+# 嘴上说的时区，和它指哪个时区。
+# 多加一行就多认一种说法，别处不用改。
 SPOKEN_ZONES: Mapping[str, str] = {
     "匈牙利时间": "Europe/Budapest",
     "布达佩斯时间": "Europe/Budapest",
@@ -73,7 +39,7 @@ SPOKEN_ZONES: Mapping[str, str] = {
 
 
 class ChangeKind(enum.Enum):
-    """What sort of change was made to the words said."""
+    """这个枚举是对原话改动的种类：汉字数、小数、年、月日、钟点、秒、多余的词、时区。"""
 
     NUMBER = "a number said in number words, written in digits"
     MIXED_DECIMAL = "a decimal with number words after the point, written in digits"
@@ -87,9 +53,9 @@ class ChangeKind(enum.Enum):
 
 @dataclass(frozen=True)
 class Change:
-    """One change: the words ``said`` at ``start`` to ``end`` became ``written``.
+    """这个类是一处改动：原话里从 start 到 end 的 said，改写成了 written。
 
-    ``written`` is empty for words dropped.
+    written 是空的，表示那几个字被去掉了。
     """
 
     kind: ChangeKind
@@ -101,7 +67,7 @@ class Change:
 
 @dataclass(frozen=True)
 class Tidied:
-    """The words said, as they were (``said``) and tidied (``text``), and each change."""
+    """这个类是规整的结果：原话 said、规整后的话 text，和每一处改动 changes。"""
 
     said: str
     text: str
@@ -109,13 +75,13 @@ class Tidied:
 
     @property
     def changed(self) -> bool:
-        """Whether anything was changed."""
+        """这个方法回答：有没有改过什么。"""
         return bool(self.changes)
 
 
-# The moment a time is read as, to check it. It lies far ahead, so that no
-# time said is turned away as in the future, and no date said without its
-# year is ambiguous because this year's has not come yet.
+# 检查一个时间时，把「现在」设在这个时刻（2100 年底）。
+# 设得很远，是为了让说的时间不被当成将来而拒绝。
+# 也让没写年的日期，不因为今年的还没到而有歧义。
 _CHECK_MOMENT = (2100, 12, 31, 23, 59)
 
 _CHINESE = CHINESE_CHARACTER
@@ -123,8 +89,8 @@ _DIGIT_WORDS = "零一二三四五六七八九"
 _DIGIT_VALUE = {word: value for value, word in enumerate(_DIGIT_WORDS)} | {"〇": 0, "两": 2}
 _NUMBER_CHARACTERS = "零一二两三四五六七八九十百千万亿"
 _SCALE_CHARACTERS = "百千万亿"
-# Characters a part of a time may not follow, so that a part never begins
-# inside a number ("五百三十点二" holds no clock).
+# 时间的某一部分前面不能是这些字，免得从一个数的中间开始。
+# 比如「五百三十点二」里没有钟点。
 _NOT_BEFORE_A_PART = f"0-9.:点〇{_NUMBER_CHARACTERS}"
 
 _FILLERS = ("这个", "然后", "的", "呢")
@@ -178,7 +144,7 @@ _PART_SHAPES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile("(?P<hour>[0-9]{1,2}):(?P<minute>[0-9]{2})(?P<second>:[0-9]{2})?(?![0-9])"),
     ),
 )
-# What only a year or a month says, read as a stretch of time when nothing else is said.
+# 只说了年或月、别的什么都没说的，当成一段时间来读。
 _PERIOD_KINDS = frozenset({"year", "short_year", "month", "month_word", "year_word"})
 
 _LATIN_ZONE = "(?:UTC|GMT|EST|EDT|PST|PDT|CST|CET|CEST)(?:\\s*[+-]\\s*[0-9]{1,2}(?::?[0-9]{2})?)?"
@@ -191,39 +157,38 @@ _ZONE_MARK_BEFORE = re.compile(
     f"|(?<![A-Za-z])(?i:{_LATIN_ZONE}))$"
 )
 
-# A minute said after a filler: the time goes on past its parts.
+# 多余的词后面还说了分或秒：这个时间比前面几部分走得更远。
 _MINUTE_AFTER = re.compile(f"[0-9{_NUMBER_CHARACTERS}]+[分秒]")
-# A zone said anywhere: 时区, 东X区 or 西X区, or a Latin name of one.
+# 句子里任何地方说到的时区：「时区」、东X区、西X区，或拉丁文的时区名。
 _OTHER_ZONE_MARK = re.compile(
     f"时区|[东西][{_NUMBER_CHARACTERS}0-9]{{1,3}}区"
     "|(?<![A-Za-z])(?i:UTC|GMT|EST|EDT|PST|PDT|CST|CET|CEST|JST|HKT|SGT|KST|AEST|AEDT)"
     "(?![A-Za-z])"
 )
-# How the zone trades are recorded in may be said with words between ("匈牙利那边的时间").
+# 账本的时区，说的时候地名和「时间」中间可以夹词（「匈牙利那边的时间」）。
 _SAME_ZONE_BETWEEN = ("", "的", "那边的", "这边的")
 
-# Units a number may stand before. A number followed by one is an amount.
+# 数后面可以跟的单位。后面跟着这些单位的数是一个数量。
 _UNITS = ("个", "股", "枚", "颗", "美金", "美元", "刀", "块", "欧", "欧元", "币", "份")
-# Units after which more of the amount may follow ("二十块五", "十二个半").
+# 这些单位后面还可能接着说数量的零头（「二十块五」「十二个半」）。
 _UNITS_WITH_CHANGE = (*_UNITS, "毛", "角", "分")
-# Words before an amount of money: a point after them is a decimal point.
+# 这些词后面是一笔钱：数里的「点」是小数点。
 _MONEY_WORDS = (
     "均价", "价格", "成交价", "股价", "手续费", "成交额", "总额", "花了", "数量", "成交量",
 )  # fmt: skip
 _BETWEEN_MONEY_WORD_AND_NUMBER = "是在呢了为：: "
 _ROUGHLY_BEFORE = ("大概", "大约", "约", "差不多", "将近")
 _ROUGHLY_AFTER = ("多", "余", "来", "几", "左右")
-# Words that hold number characters but say no amount, where the reading of
-# numbers alone would still find one.
+# 里面有数字字，却不是一个数量的词。只靠读数字的话，还是会被当成数量读出来。
 _NOT_AMOUNTS = ("十万火急", "一五一十", "千千万万", "万一", "千万")
-# After a number, a character of a time: the time, not the number, is tidied.
+# 数后面跟着这些字，说的是时间。要规整的是时间，不是那个数。
 _TIME_CHARACTERS = "月日号时分秒"
 
 _MIXED_DECIMAL = re.compile(
     f"(?<![0-9A-Za-z.])(?P<whole>[0-9]+)\\.(?P<fraction>[0-9]*[{_DIGIT_WORDS}]+)"
     f"(?![0-9.点{_NUMBER_CHARACTERS}])"
 )
-# A unit after a number, then, gaps aside, more of the amount ("二十块 五", "二十U五").
+# 数后面一个单位，隔开空格后又接着说数量的零头（「二十块 五」「二十U五」）。
 _UNIT_THEN_MORE = re.compile(
     " *(?P<unit>[A-Za-z]+|\\$|"
     + "|".join(sorted(_UNITS_WITH_CHANGE, key=len, reverse=True))
@@ -248,7 +213,7 @@ class _Part:
 
 @dataclass(frozen=True)
 class _Segment:
-    """Parts of one time said one after the other, and the fillers between them."""
+    """这个类是一个时间一部分接一部分说出来的那一串，加上中间多余的词。"""
 
     parts: tuple[_Part, ...]
     fillers: tuple[tuple[int, int], ...]
@@ -263,10 +228,15 @@ class _Segment:
 
 
 def tidy_spoken(text: str, zone: str) -> Tidied:
-    """``text`` tidied, for trades recorded in the zone named ``zone``.
+    """这个函数把原话 text 规整一遍，给按 zone 这个时区记买卖的账本用。
 
-    Raises ``ValueError`` when ``zone`` is not a time zone name: that is a
-    mistake of the calling code.
+    举例：「买了两千五百八十个ADA」→ 答「买了2580个ADA」。
+    「今天晚上八点五分买了」→ 答「今天晚上8点05分买了」。
+    「零九号八点十二分三十一秒」→ 答「9号8点12分」，秒被去掉。
+    账本是 Europe/Budapest，「匈牙利时间昨天八点整」→ 答「昨天8点整」。
+    句子里说了别的时区（「按北京时间算，今天八点五分」），里面的时间都不动。
+
+    什么时候出错：zone 不是时区名字，是调用方写错了，抛 ValueError。
     """
     if not is_zone_name(zone):
         raise ValueError(f"not a time zone name: {zone!r}")
@@ -287,6 +257,7 @@ def tidy_spoken(text: str, zone: str) -> Tidied:
 
 
 def _applied(text: str, changes: Sequence[Change]) -> str:
+    """这个函数把每一处改动落到原话上，返回改完的话。改动之间不能重叠。"""
     pieces: list[str] = []
     position = 0
     for change in changes:
@@ -299,10 +270,11 @@ def _applied(text: str, changes: Sequence[Change]) -> str:
     return "".join(pieces)
 
 
-# --- Times ---------------------------------------------------------------
+# --- 时间 ----------------------------------------------------------------
 
 
 def _segments(text: str) -> list[_Segment]:
+    """这个函数在原话里找出每一串确定是时间的话，一串里有一个或几个部分。"""
     segments: list[_Segment] = []
     position = 0
     while position < len(text):
@@ -327,7 +299,7 @@ def _segments(text: str) -> list[_Segment]:
 
 
 def _after_fillers(text: str, position: int) -> tuple[int, list[tuple[int, int]]]:
-    """Where the words after ``position`` go on once the fillers there are passed."""
+    """这个函数跳过 position 后面多余的词（「的」「呢」等），返回话接着往下的位置和跳过的那几段。"""
     gap: list[tuple[int, int]] = []
     while True:
         filler = next((word for word in _FILLERS if text.startswith(word, position)), None)
@@ -338,7 +310,7 @@ def _after_fillers(text: str, position: int) -> tuple[int, list[tuple[int, int]]
 
 
 def _part_at(text: str, position: int) -> _Part | None:
-    """The longest part of a time that begins at ``position``, if any does."""
+    """这个函数返回从 position 开始的最长的一个时间部分，没有就返回 None。"""
     if position > 0 and re.match(f"[{_NOT_BEFORE_A_PART}]", text[position - 1]):
         return None
     best: _Part | None = None
@@ -355,13 +327,14 @@ def _part_at(text: str, position: int) -> _Part | None:
 
 
 def _month_follows(text: str, position: int) -> bool:
+    """这个函数回答：position 后面（跳过多余的词）是不是紧跟着一个月。"""
     after, _gap = _after_fillers(text, position)
     following = _part_at(text, after)
     return following is not None and following.kind == "month"
 
 
 def _is_a_time(segment: _Segment) -> bool:
-    """Whether the parts surely say a time: two or more, or a clock that can be nothing else."""
+    """这个函数回答：这一串肯定是时间吗？两个部分以上，或者只可能是钟点的一个部分。"""
     if len(segment.parts) > 1:
         return True
     part = segment.parts[0]
@@ -371,13 +344,18 @@ def _is_a_time(segment: _Segment) -> bool:
         return False
     match = part.match
     if match["fen"] is not None:
-        # "零点五分" may be money, "二十点五分钟" a while: one word after 点 is not sure.
+        # 「零点五分」可能是钱，「二十点五分钟」可能是一段时间：点后只有一个字就拿不准。
         return len(match["minute"]) > 1 or match["minute"] == "十"
     return match["mark"] != "时" and (match["fixed"] is not None or match["mark"] == "点钟")
 
 
 def _time_changes(text: str, segment: _Segment, zone: str) -> tuple[list[Change], tuple[int, int]]:
-    """The changes to one time, and the stretch of words to keep out of the numbers' way."""
+    """这个函数算一个时间要做的改动，另外返回要让数字规整避开的那一段话。
+
+    旁边说的时区不是账本的时区，这个时间原样放过。
+    某一部分拿不准，或者改完整个时间读不通（_same_time），也原样放过，数字也不动。
+    旁边说的是账本自己的时区，就把那个时区说法去掉。
+    """
     before = _zone_before(text, segment.start)
     after = _zone_after(text, segment.end)
     start = before[1] if before is not None else segment.start
@@ -399,11 +377,10 @@ def _time_changes(text: str, segment: _Segment, zone: str) -> tuple[list[Change]
 
 
 def _goes_on_unsure(text: str, segment: _Segment) -> bool:
-    """Whether the time may go on past where its parts end, or may be a while, not a time.
+    """这个函数回答：这个时间是不是可能比各部分走得更远，或者其实是一段时间。
 
-    "三点的五十分" stops at "三点" for the parts, so the minute after the
-    filler would be lost; "二十点十五分钟" is a while. Either way the time is
-    left as said.
+    「三点的五十分」按部分只到「三点」，多余的词后面的分钟会丢。
+    「二十点十五分钟」说的是一段时间，不是钟点。两种都原样放过。
     """
     after, _gap = _after_fillers(text, segment.end)
     if _MINUTE_AFTER.match(text, after) is not None:
@@ -415,16 +392,14 @@ def _goes_on_unsure(text: str, segment: _Segment) -> bool:
 
 
 def _other_zone_said(text: str, zone: str) -> bool:
-    """Whether ``text`` says, or may say, a zone other than ``zone``, anywhere in it.
+    """这个函数回答：原话里任何地方，有没有说到 zone 以外的时区，或者可能是。
 
-    Any such words leave every time of the sentence as said: tidied, its
-    year would read, and the model might copy the time without the zone,
-    to be read in ``zone``, hours off. 时区, 东X区, 西X区 or a Latin name of a
-    zone always count. So does every 时间, unless it is the zone ``zone``
-    itself as ``SPOKEN_ZONES`` says it (with 的, 那边的 or 这边的 between
-    allowed: "匈牙利的时间"). A time of a trade said with 时间 ("成交的时间
-    是……") is left as said too, and asked about.
-    (Decided on 2026-11-25: none is let through but the ledger's own zone.)
+    有的话，这一句里所有的时间都原样放过。
+    否则规整后模型可能抄下时间、丢掉时区，被当成 zone 的时间读，差几个小时。
+    「时区」、东X区、西X区、拉丁文的时区名，一律算。
+    每个「时间」也算，除非它是 SPOKEN_ZONES 说的 zone 自己（中间可夹「的」「那边的」「这边的」）。
+    说买卖时间的「成交的时间是……」也原样放过，再追问。
+    2026-11-25 定：除了账本自己的时区，一个都不放过去。
     """
     if _OTHER_ZONE_MARK.search(text) is not None:
         return True
@@ -432,7 +407,7 @@ def _other_zone_said(text: str, zone: str) -> bool:
 
 
 def _the_same_zone(text: str, position: int, zone: str) -> bool:
-    """Whether the 时间 at ``position`` ends the zone ``zone`` as ``SPOKEN_ZONES`` says it."""
+    """这个函数回答：position 处的「时间」，是不是 zone 自己那个说法（SPOKEN_ZONES）的结尾。"""
     head = text[:position]
     for said, named in SPOKEN_ZONES.items():
         place = said.removesuffix("时间")
@@ -442,7 +417,10 @@ def _the_same_zone(text: str, position: int, zone: str) -> bool:
 
 
 def _zone_before(text: str, position: int) -> tuple[str, int, int] | None:
-    """A zone said just before a time: the zone it names ("" for one not known), where it is."""
+    """这个函数找时间前面紧挨着说的时区。
+
+    返回它指哪个时区（不认得的是空字符串）和它的位置。
+    """
     end = position
     while end > 0:
         filler = next((word for word in _FILLERS if text.endswith(word, 0, end)), None)
@@ -460,18 +438,22 @@ def _zone_before(text: str, position: int) -> tuple[str, int, int] | None:
     if mark is None:
         return None
     if mark["named"] is not None:
-        # Whether a word ending in 时间 is a zone is judged for the whole sentence.
+        # 以「时间」结尾的词算不算时区，由整句话一起判断。
         return None
     start = mark.start() if mark["named"] is None else max(0, mark.start() - 4)
     return "", start, end
 
 
 def _with_its_de(text: str, end: int) -> int:
+    """这个函数返回时区说法的结尾位置，后面紧跟一个「的」的话把它也算进去。"""
     return end + 1 if text.startswith("的", end) else end
 
 
 def _zone_after(text: str, position: int) -> tuple[str, int, int] | None:
-    """A zone said just after a time: the zone it names ("" for one not known), where it is."""
+    """这个函数找时间后面紧挨着说的时区。
+
+    返回它指哪个时区（不认得的是空字符串）和它的位置。
+    """
     start = position
     while start < len(text):
         filler = next((word for word in _FILLERS if text.startswith(word, start)), None)
@@ -488,13 +470,13 @@ def _zone_after(text: str, position: int) -> tuple[str, int, int] | None:
     if mark is None:
         return None
     if mark["named"] is not None:
-        # Whether a word ending in 时间 is a zone is judged for the whole sentence.
+        # 以「时间」结尾的词算不算时区，由整句话一起判断。
         return None
     return "", start, mark.end()
 
 
 def _zone_dropped(text: str, start: int, end: int) -> Change:
-    """The change that drops a zone said, and a mark left beside another one with it."""
+    """这个函数返回去掉一个时区说法的改动。它旁边剩下的标点如果挨着另一个标点，一起去掉。"""
     before = text[start - 1] if start > 0 else ""
     after = text[end] if end < len(text) else ""
     if after and after in _PUNCTUATION and (start == 0 or (before and before in _PUNCTUATION)):
@@ -506,7 +488,7 @@ def _zone_dropped(text: str, start: int, end: int) -> Change:
 
 
 def _part_changes(text: str, segment: _Segment) -> list[Change] | None:
-    """The changes to the parts of a time and the fillers between; ``None`` when one is unsure."""
+    """这个函数算一个时间各部分、和中间多余的词要做的改动，有一处拿不准就返回 None。"""
     changes: list[Change] = []
     for part in segment.parts:
         found = _changes_in(part)
@@ -520,6 +502,11 @@ def _part_changes(text: str, segment: _Segment) -> list[Change] | None:
 
 
 def _changes_in(part: _Part) -> list[Change] | None:
+    """这个函数算时间的一个部分要做的改动。
+
+    两位年份后面接着月的，补成四位（「二六年十月」→「2026年10月」）。
+    汉字的月、日、钟点写成数字，已经是数字的不动，拿不准返回 None。
+    """
     match = part.match
     if part.kind == "short_year":
         written = "20" + "".join(str(_DIGIT_VALUE.get(c, c)) for c in match["number"])
@@ -543,7 +530,7 @@ def _year_digits(said: str) -> str:
 def _written_out(
     kind: ChangeKind, match: re.Match[str], group: str, value: int | str
 ) -> list[Change]:
-    """One change for a group said in words; none for one written in digits already."""
+    """这个函数给用汉字说的那一组返回一处改动，已经是数字的不改，返回空。"""
     said = match[group]
     if said.isascii():
         return []
@@ -555,6 +542,11 @@ def _change(kind: ChangeKind, match: re.Match[str], group: str, written: str) ->
 
 
 def _clock_changes(match: re.Match[str]) -> list[Change] | None:
+    """这个函数算钟点要做的改动：钟点和分写成数字，分不足两位补零，秒去掉。
+
+    举例：「八点五分」→ 答「8点05分」。「十二分三十一秒」→ 答「12分」。
+    没有「分」字、只有一个字的分钟（「三点五」）拿不准，返回 None。
+    """
     changes: list[Change] = []
     if not match["hour"].isascii():
         hour = _small_number(match["hour"])
@@ -564,7 +556,7 @@ def _clock_changes(match: re.Match[str]) -> list[Change] | None:
     minute = match["minute"]
     if minute is not None and not minute.isascii():
         if match["fen"] is None and len(minute) < 2:
-            # "三点五" may be 3:05 or 3:50; it is asked about, not decided here.
+            # 「三点五」可能是 3:05，也可能是 3:50。这里不定，留给后面追问。
             return None
         value = _small_number(minute)
         if value is None:
@@ -584,7 +576,10 @@ def _clock_changes(match: re.Match[str]) -> list[Change] | None:
 
 
 def _small_number(said: str) -> int | None:
-    """A number from 0 to 99 said in words or written in digits; ``None`` when unsure."""
+    """这个函数把 0 到 99 的数读成整数，汉字和数字都行，拿不准返回 None。
+
+    举例：「零九」→ 答 9。「二十五」→ 答 25。「十」→ 答 10。
+    """
     if said.isascii():
         return int(said) if said.isdigit() else None
     shape = re.fullmatch(
@@ -597,7 +592,7 @@ def _small_number(said: str) -> int | None:
     else:
         value = 10 * (_DIGIT_VALUE[shape[2]] if shape[2] else 1)
         value += _DIGIT_VALUE[shape[3]] if shape[3] else 0
-    # The reading of numbers says the same, wherever it reads the words at all.
+    # 凡是读数字（read_number）能读的，它读出的值必须和这里一样。
     reading = read_number(said.lstrip("零") or said)
     if isinstance(reading, Recognised) and reading.value != value:
         return None
@@ -605,7 +600,13 @@ def _small_number(said: str) -> int | None:
 
 
 def _same_time(text: str, segment: _Segment, changes: Sequence[Change], zone: str) -> bool:
-    """Whether the time tidied reads as one time, the same one the words said read as, if any."""
+    """这个函数把改完的时间整个读一遍，查它读不读得通，读出来和原话一样不一样。
+
+    规整后的时间必须被 read_time 读成一个时间。
+    只有年和月的，改用 read_period 读成一段时间。
+    原话本来也能读成一个时间的，两边必须是同一个（精确到分）。
+    原话本来读成多个时间的，要留着追问，规整不能替用户定。
+    """
     if not changes:
         return True
     said = text[segment.start : segment.end]
@@ -627,21 +628,22 @@ def _same_time(text: str, segment: _Segment, changes: Sequence[Change], zone: st
     before_reading = read_time(said, now, zone)
     if isinstance(before_reading, TimeRecognised):
         return _to_the_minute(before_reading.time.value) == _to_the_minute(reading.time.value)
-    # Words that read as more than one time are asked about; tidying must not settle them.
+    # 原话能读成多个时间的，要追问，规整不能替用户定下来。
     return isinstance(before_reading, TimeRefused) and (
         before_reading.reason is Refusal.UNKNOWN_WORDING
     )
 
 
 def _to_the_minute(value: date) -> date:
-    """A moment without its seconds, since seconds are dropped; a day as it is."""
+    """这个函数去掉时刻的秒（因为规整会去掉秒），只有日期的原样返回。"""
     return value.replace(second=0) if isinstance(value, datetime) else value
 
 
-# --- Numbers -------------------------------------------------------------
+# --- 数 ------------------------------------------------------------------
 
 
 def _number_changes(text: str, kept: list[tuple[int, int]]) -> list[Change]:
+    """这个函数算原话里汉字数要做的改动，已经归给时间的那几段（kept）不碰。"""
     changes: list[Change] = []
     for match in _MIXED_DECIMAL.finditer(text):
         if _inside(kept, match.start(), match.end()):
@@ -660,10 +662,17 @@ def _number_changes(text: str, kept: list[tuple[int, int]]) -> list[Change]:
 
 
 def _inside(kept: Sequence[tuple[int, int]], start: int, end: int) -> bool:
+    """这个函数回答：start 到 end 这段，和已经留出的哪一段有没有重叠。"""
     return any(start < kept_end and kept_start < end for kept_start, kept_end in kept)
 
 
 def _mixed_decimal(text: str, match: re.Match[str]) -> Change | None:
+    """这个函数把小数点后是汉字的小数，一个字对一个数字写出来。
+
+    举例：「0.0000五四二三八」→ 答「0.000054238」。
+    写出来再读，必须没有提醒、没有单位，否则不改，返回 None。
+    小数最后一位是「一」的也不改，因为它可能是下一个词的开头。
+    """
     fraction = match["fraction"]
     if fraction.endswith("一") or _left_alone(text, match.start(), match.end(), []):
         return None
@@ -675,6 +684,14 @@ def _mixed_decimal(text: str, match: re.Match[str]) -> Change | None:
 
 
 def _said_number(text: str, start: int, end: int, kept: list[tuple[int, int]]) -> Change | None:
+    """这个函数把一处汉字数写成阿拉伯数字，有一点拿不准就返回 None。
+
+    举例：「两千五百八十」→ 答「2580」。
+    放心的条件：read_number 读出来没有提醒、没有单位，写成数字再读回来值不变。
+    这几种拿不准，都不改。
+    单个字的数（「两个」）。末尾的「一」可能是下一个词的开头（「四百一股」）。
+    点可能是钟点，也可能是小数点（「八点二五」）。
+    """
     said = text[start:end]
     before = text[start - 1] if start > 0 else ""
     after = text[end] if end < len(text) else ""
@@ -702,14 +719,19 @@ def _said_number(text: str, start: int, end: int, kept: list[tuple[int, int]]) -
 
 
 def _may_begin_next_word(said: str, after: str) -> bool:
-    """Whether a last 一 may be the start of the next word ("四百一股", "二十一个")."""
+    """这个函数回答：末尾的「一」是不是可能是下一个词的开头（「四百一股」「二十一个」）。"""
     if not said.endswith("一"):
         return False
     return not said[:-1].endswith(("十", "零")) or _CHINESE.fullmatch(after) is not None
 
 
 def _is_decimal(text: str, start: int, end: int) -> bool:
-    """Whether the one 点 in the words at ``start`` to ``end`` is surely a decimal point."""
+    """这个函数回答：start 到 end 这段里唯一的「点」是不是肯定是小数点，不是钟点。
+
+    条件有两条。点后全是数字字，整数部分不像钟点。
+    还要至少有一个旁证。整数部分大于 24，或带百千万亿。
+    或小数部分有 3 位以上。或后面跟着单位。或前面是管钱的词。
+    """
     said = text[start:end]
     if said.count("点") != 1:
         return False
@@ -732,6 +754,7 @@ def _is_decimal(text: str, start: int, end: int) -> bool:
 
 
 def _is_clock(text: str, start: int, end: int, point: int) -> bool:
+    """这个函数回答：这个「点」是不是钟点，看它前后有没有「分」「整」「半」「号」「上午」这类字。"""
     if text.startswith("分", end):
         return True
     if text.startswith(("整", "半", "一刻", "三刻", "钟"), point + 1):
@@ -746,6 +769,7 @@ def _is_clock(text: str, start: int, end: int, point: int) -> bool:
 
 
 def _unit_at(text: str, position: int, units: Sequence[str] = _UNITS) -> str | None:
+    """这个函数返回 position 后面紧跟的单位，没有就返回 None。英文字母和 $ 也算单位。"""
     rest = text[position:].lstrip(" ")
     if rest[:1].isascii() and rest[:1].isalpha() or rest.startswith("$"):
         return rest[0]
@@ -755,12 +779,13 @@ def _unit_at(text: str, position: int, units: Sequence[str] = _UNITS) -> str | N
 
 
 def _after_money_word(text: str, start: int) -> bool:
+    """这个函数回答：start 前面是不是紧挨着一个管钱的词（「成交价是」「花了」）。"""
     head = text[:start].rstrip(_BETWEEN_MONEY_WORD_AND_NUMBER)
     return head.endswith(_MONEY_WORDS)
 
 
 def _within(text: str, start: int, end: int, word: str) -> bool:
-    """Whether the words at ``start`` to ``end`` lie inside an occurrence of ``word``."""
+    """这个函数回答：start 到 end 这段，是不是落在原话里某一处 word 的范围之内。"""
     found = text.find(word, max(0, end - len(word)))
     while found != -1 and found <= start:
         if found + len(word) >= end:
@@ -770,7 +795,13 @@ def _within(text: str, start: int, end: int, word: str) -> bool:
 
 
 def _left_alone(text: str, start: int, end: int, kept: list[tuple[int, int]]) -> bool:
-    """Whether a number is left as it was said: roughly, a share, a time, or more after a unit."""
+    """这个函数回答：这个数要不要原样放过。
+
+    这几种都原样放过。大概的数量（「大约」「多」「左右」）。
+    占几分之几和百分之几的数。其实是时间的数。
+    数后面接单位又接零头的（「二十块五」）。
+    最后一种会把这一段记进 kept，不让后面再碰。
+    """
     after = text[end:]
     if text[:start].endswith("分之") or after.startswith(("%", "％", "成")):
         return True

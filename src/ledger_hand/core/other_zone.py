@@ -1,48 +1,13 @@
-"""Whether the user named a time zone other than the ledger's, so that the time can be marked.
+"""这个文件管一件事：看用户有没有说起账本时区以外的时区。说了，那格时间就能被打上标记。
 
-A trade's time is always written in the ledger's zone (``Setting.zone``):
-the program never converts it. When the user names another zone ("按北京时间
-算，下午3点……"), the time written may be hours off, so the cell is marked
-suspicious and the user is told (``flows/proposing.py``,
-``flows/record_words.py``). Nothing is changed and nothing is asked.
+买卖的时间永远按账本的时区（Setting.zone）写，程序从不换算。
+用户说「按北京时间算，下午3点……」时，写下的时间可能差几个小时。
+所以那一格标成可疑并告诉用户，不改动也不追问（flows/proposing.py、flows/record_words.py）。
 
-``other_zone_words`` reads the words as the user said them, before they were
-tidied, and gives back the first saying of another zone it finds, or
-``None``. It finds four kinds, wherever they stand:
-
-1. a place of ``PLACE_ZONES`` followed, in the same clause, by 时间 or 时区,
-   at most ``MOST_BETWEEN`` characters later and with no digit between
-   ("北京时间", "按纽约那个时间", "北京的成交时间"); in English, a place
-   followed by "time" with at most one word between ("Beijing local time").
-   A clause runs from one punctuation mark to the next; a point or a colon
-   between two digits ("0.1", "15:00") does not end one. An English place is
-   a whole word: "US" is never found in "USDT";
-2. 东X区 or 西X区 ("东八区");
-3. a Latin name of a zone, with or without an offset ("UTC+8", "EST"), but
-   not the two names the ledger's own zone goes by in winter and in summer
-   (``own_zone_names``: CET and CEST for Europe/Budapest), which name the
-   ledger's zone itself;
-4. 时区 or 当地时间, in a clause that names no place in the ledger's zone.
-
-A place in the ledger's zone ("匈牙利时间", "按布达佩斯的时间") is not another
-zone. 时间 with no place before it ("成交时间是……") is not either, and
-neither is a place with no 时间 after it ("按国内算", "北京下午三点"):
-those are not found, a known gap.
-
-The words given back are, for a place, from its first character to the last
-of 时间, 时区 or "time" ("北京的成交时间"); for the other kinds, the words
-themselves ("东八区", "UTC+8", "当地时间").
-
-This module reads no clock: the year whose names of the zone are wanted is
-handed in.
-
-Why at most three characters between a place and 时间 (decided on
-2026-11-27 by the session that hands out the work, on review): the sayings
-meant reach that far ("按北京那边的时间"), while four would take a share's
-name such as "中国平安成交时间" for a zone, in speech with no punctuation.
-
-Names defined here: ``PLACE_ZONES``, ``MOST_BETWEEN``, ``other_zone_words``
-and ``own_zone_names``.
+这个文件不读时钟，要哪一年的时区名字由调用方传进来。
+2026-11-27 复审时定：地名和「时间」之间最多隔 3 个字。
+因为「按北京那边的时间」够得着。
+隔 4 个字，没有标点时就会把「中国平安成交时间」里的股票名当成时区。
 """
 
 from __future__ import annotations
@@ -53,57 +18,57 @@ from datetime import datetime
 
 from ledger_hand.core.zones import zone_named
 
-# A place said with 时间 or 时区, and the zone it names. One more row is one
-# more place; nothing else needs to change. Every place of ``SPOKEN_ZONES``
-# is here, with the same zone (a test holds it).
+# 和「时间」「时区」连着说的地名，以及它指哪个时区。
+# 多加一行就多认一个地名，别处不用改。
+# SPOKEN_ZONES 里的每个地名这里都有，时区也一样（有测试守着）。
 PLACE_ZONES: Mapping[str, str] = {
-    "匈牙利": "Europe/Budapest",  # Hungary
-    "布达佩斯": "Europe/Budapest",  # Budapest
-    "北京": "Asia/Shanghai",  # Beijing: China has one zone
-    "中国": "Asia/Shanghai",  # China
-    "国内": "Asia/Shanghai",  # "at home", said by a speaker from China
-    "大陆": "Asia/Shanghai",  # mainland China
-    "上海": "Asia/Shanghai",  # Shanghai
-    "香港": "Asia/Hong_Kong",  # Hong Kong
-    "台湾": "Asia/Taipei",  # Taiwan
-    "东京": "Asia/Tokyo",  # Tokyo
-    "日本": "Asia/Tokyo",  # Japan
-    "新加坡": "Asia/Singapore",  # Singapore
-    "首尔": "Asia/Seoul",  # Seoul
-    "韩国": "Asia/Seoul",  # South Korea
-    "纽约": "America/New_York",  # New York
-    "美国": "America/New_York",  # the United States, taken as its eastern zone
-    "美东": "America/New_York",  # the eastern United States
-    "美西": "America/Los_Angeles",  # the western United States
-    "美国东部": "America/New_York",  # the eastern United States
-    "美国西部": "America/Los_Angeles",  # the western United States
-    "美股": "America/New_York",  # the US stock market's hours: New York
-    "华尔街": "America/New_York",  # Wall Street: New York
-    "伦敦": "Europe/London",  # London
-    "英国": "Europe/London",  # the United Kingdom
-    "悉尼": "Australia/Sydney",  # Sydney
-    "澳洲": "Australia/Sydney",  # Australia, taken as Sydney's zone
-    "迪拜": "Asia/Dubai",  # Dubai
-    "Beijing": "Asia/Shanghai",  # Beijing
-    "China": "Asia/Shanghai",  # China
-    "Shanghai": "Asia/Shanghai",  # Shanghai
-    "Hong Kong": "Asia/Hong_Kong",  # Hong Kong
-    "Tokyo": "Asia/Tokyo",  # Tokyo
-    "Japan": "Asia/Tokyo",  # Japan
-    "Singapore": "Asia/Singapore",  # Singapore
-    "Seoul": "Asia/Seoul",  # Seoul
-    "New York": "America/New_York",  # New York
-    "US": "America/New_York",  # the United States, taken as its eastern zone
-    "Eastern": "America/New_York",  # US Eastern time: New York
-    "Pacific": "America/Los_Angeles",  # US Pacific time: Los Angeles
-    "London": "Europe/London",  # London
-    "UK": "Europe/London",  # the United Kingdom
-    "Sydney": "Australia/Sydney",  # Sydney
-    "Hungary": "Europe/Budapest",  # Hungary
-    "Budapest": "Europe/Budapest",  # Budapest
+    "匈牙利": "Europe/Budapest",
+    "布达佩斯": "Europe/Budapest",
+    "北京": "Asia/Shanghai",  # 中国只有一个时区
+    "中国": "Asia/Shanghai",
+    "国内": "Asia/Shanghai",  # 中国人说「国内」指中国
+    "大陆": "Asia/Shanghai",
+    "上海": "Asia/Shanghai",
+    "香港": "Asia/Hong_Kong",
+    "台湾": "Asia/Taipei",
+    "东京": "Asia/Tokyo",
+    "日本": "Asia/Tokyo",
+    "新加坡": "Asia/Singapore",
+    "首尔": "Asia/Seoul",
+    "韩国": "Asia/Seoul",
+    "纽约": "America/New_York",
+    "美国": "America/New_York",  # 美国按东部时区算
+    "美东": "America/New_York",
+    "美西": "America/Los_Angeles",
+    "美国东部": "America/New_York",
+    "美国西部": "America/Los_Angeles",
+    "美股": "America/New_York",  # 美股的交易时间按纽约算
+    "华尔街": "America/New_York",
+    "伦敦": "Europe/London",
+    "英国": "Europe/London",
+    "悉尼": "Australia/Sydney",
+    "澳洲": "Australia/Sydney",  # 澳洲按悉尼的时区算
+    "迪拜": "Asia/Dubai",
+    "Beijing": "Asia/Shanghai",
+    "China": "Asia/Shanghai",
+    "Shanghai": "Asia/Shanghai",
+    "Hong Kong": "Asia/Hong_Kong",
+    "Tokyo": "Asia/Tokyo",
+    "Japan": "Asia/Tokyo",
+    "Singapore": "Asia/Singapore",
+    "Seoul": "Asia/Seoul",
+    "New York": "America/New_York",
+    "US": "America/New_York",  # 美国按东部时区算
+    "Eastern": "America/New_York",  # 美国东部时间，按纽约算
+    "Pacific": "America/Los_Angeles",  # 美国太平洋时间，按洛杉矶算
+    "London": "Europe/London",
+    "UK": "Europe/London",
+    "Sydney": "Australia/Sydney",
+    "Hungary": "Europe/Budapest",
+    "Budapest": "Europe/Budapest",
 }
 
-# How many characters may stand between a place and 时间 or 时区.
+# 地名和「时间」或「时区」之间最多隔几个字。
 MOST_BETWEEN = 3
 
 _LATIN_NAMES = "UTC|GMT|EST|EDT|PST|PDT|CST|CET|CEST|JST|HKT|SGT|KST|AEST|AEDT"
@@ -113,16 +78,18 @@ _LATIN_ZONE = re.compile(
 )
 _EAST_WEST = re.compile("[东西][零〇一二两三四五六七八九十0-9]{1,3}区")
 _ZONE_WORDS = re.compile("时区|当地时间")
-# The marks that end a clause; a point or a colon only when not between two digits.
+# 结束一个小句的标点。小数点和冒号夹在两个数字中间时不算结束（0.1、15:00）。
 _CLAUSE_END = re.compile("[，,。；;！!？?、（）()\\n]|(?<![0-9])[.:：]|[.:：](?![0-9])")
 _DIGIT = re.compile("[0-9０-９]")
 
 
 def own_zone_names(zone: str, year: int) -> frozenset[str]:
-    """The names the zone ``zone`` goes by in January and in July of ``year``.
+    """这个函数返回时区 zone 在 year 年 1 月和 7 月用的名字（冬天一个、夏天一个）。
 
-    Example: Europe/Budapest in 2026 gives CET and CEST. A zone named by an
-    offset only ("+08") gives that text, which no Latin name matches.
+    举例：Europe/Budapest 在 2026 年 → 答 CET 和 CEST。
+    只有偏移的时区（"+08"）答的就是那串字，没有拉丁文名字能对上它。
+
+    什么时候出错：zone 不是认的时区名字，抛 ValueError（zone_named 抛的）。
     """
     info = zone_named(zone)
     names = {datetime(year, month, 15, 12, tzinfo=info).tzname() for month in (1, 7)}
@@ -130,11 +97,18 @@ def own_zone_names(zone: str, year: int) -> frozenset[str]:
 
 
 def other_zone_words(said: str, zone: str, own_names: frozenset[str]) -> str | None:
-    """The first saying of a zone other than ``zone`` in ``said``, as said, or ``None``.
+    """这个函数在原话 said 里找第一处说到别的时区的话，原样返回，找不到返回 None。
 
-    ``own_names`` are the Latin names of ``zone`` itself (``own_zone_names``).
-    Example: "按北京时间算，下午3点买了0.1个ETH" with Europe/Budapest gives
-    "北京时间"; "按匈牙利时间算，……" gives ``None``.
+    said 是整理之前的原话。own_names 是 zone 自己的拉丁文名字（own_zone_names 给的）。
+    不论在哪，找四种：
+    1. PLACE_ZONES 里的地名，同一小句里后面跟「时间」或「时区」，
+       中间最多 MOST_BETWEEN 个字、没有数字。英文是地名后面最多隔一个词再跟 time。
+    2. 东X区、西X区。3. 拉丁文时区名（UTC+8、EST），账本自己时区的冬夏名字除外。
+    4. 小句里没有账本时区的地名时，出现的「时区」或「当地时间」。
+
+    举例：账本是 Europe/Budapest，"按北京时间算，下午3点买了0.1个ETH" → 答 "北京时间"。
+    "按匈牙利时间算" → 答 None。"东八区" → 答 "东八区"。
+    已知的漏洞：「成交时间是……」没有地名、「按国内算」没有「时间」，都找不到。
     """
     found: list[tuple[int, str]] = []
     for start, clause in _clauses(said):
@@ -151,7 +125,7 @@ def other_zone_words(said: str, zone: str, own_names: frozenset[str]) -> str | N
 
 
 def _clauses(said: str) -> list[tuple[int, str]]:
-    """Each clause of ``said``, with where it starts."""
+    """这个函数把 said 按标点切成小句，每句带上它在原话里从第几个字开始。"""
     clauses: list[tuple[int, str]] = []
     start = 0
     for mark in _CLAUSE_END.finditer(said):
@@ -162,8 +136,11 @@ def _clauses(said: str) -> list[tuple[int, str]]:
 
 
 def _in_clause(clause: str, zone: str) -> list[tuple[int, str]]:
-    """Each place said with 时间 or 时区 in ``clause`` naming another zone, and 时区 or 当地时间
-    said where no place of ``zone`` is, with where each starts."""
+    """这个函数在一个小句里找别的时区的说法，每处带上起点。
+
+    找两样。一样是连着「时间」「时区」说的、不属于 zone 的地名。
+    另一样是小句里没有 zone 的地名时，说的「时区」「当地时间」。
+    """
     found: list[tuple[int, str]] = []
     own_place = False
     for place, named in sorted(PLACE_ZONES.items(), key=lambda row: -len(row[0])):
@@ -180,10 +157,10 @@ def _in_clause(clause: str, zone: str) -> list[tuple[int, str]]:
 
 
 def _places(clause: str, place: str) -> list[int]:
-    """Where ``place`` starts in ``clause``; an English place only as a whole word.
+    """这个函数返回地名 place 在小句里每次出现的起点。英文地名必须是整个单词。
 
-    A place of two letters ("US", "UK") is matched in capitals only, so that
-    "us" in "give us time" is not one.
+    两个字母的地名（US、UK）只认大写，
+    所以 "give us time" 里的 us 不算，"USDT" 里的 US 也不算。
     """
     if not place.isascii():
         return [match.start() for match in re.finditer(re.escape(place), clause)]
@@ -193,7 +170,7 @@ def _places(clause: str, place: str) -> list[int]:
 
 
 def _zone_word_after(clause: str, position: int, *, english: bool) -> int | None:
-    """Where 时间, 时区 or "time" after a place at ``position`` ends, when it is near enough."""
+    """这个函数找地名后面的「时间」「时区」或 time，够近就返回它结束的位置，否则返回 None。"""
     if english:
         match = re.compile("(?:\\s+[A-Za-z]+)?\\s+time(?![A-Za-z])", re.IGNORECASE).match(
             clause, position

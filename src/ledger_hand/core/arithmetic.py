@@ -1,31 +1,17 @@
-"""Exact decimal arithmetic: the contexts every calculation in the core runs in.
+"""这个文件管一件事：core 里所有算数用的精确小数规则。
 
-Python's default decimal context keeps 28 significant digits and rounds a tie
-to the even digit, and the ``+ - * /`` operators and ``abs()`` use that
-context without saying so. A number in the ledger can be longer than 28
-digits, and the ledger rounds a tie up. So the core never calculates through
-the default context: it asks this module for a context and calls that
-context's methods (``multiply``, ``divide``, ``subtract`` and so on).
-Comparing two decimals needs no context; a comparison is always exact.
+Python 默认只留 28 位有效数字，遇到正好一半时舍到偶数。
++ - * / 和 abs() 会悄悄用这套默认规则。
+但账本里的数可能超过 28 位，而且账本遇到一半是往大的舍。
+所以 core 从不用默认规则，而是向这个文件要一套规则，再调它的方法（multiply、divide 等）。
+比较两个小数不需要规则，永远是精确的。
 
-``working_context`` is for the program's own arithmetic. ``ledger_context``
-reproduces the arithmetic of the ledger, for the places where a result has to
-come out exactly as the ledger would compute it.
+working_context 给程序自己算数用。ledger_context 给要和账本算得一模一样的地方用。
+每次调用都返回一套新的，所以调用方读自己的标志，不会看到别人的。
 
-Every call returns a context of its own, so a caller can read its flags (did
-the last division come out even?) without seeing anyone else's, and nothing
-here is shared state.
-
-This module only supplies the means to calculate. Which calculations a trade
-needs is decided in ``validation``.
-
-``written`` writes a number the program worked out for the user to read:
-in full, with no exponent and no zeros at its end (``without_ending_zeros``).
-A number the user said is written as it was said, by its caller.
-
-Names defined here: ``WORKING_PRECISION``, ``working_context``,
-``ledger_context``, ``round_half_up``, ``without_ending_zeros`` and
-``written``.
+这个文件不管一笔买卖要算哪些数，那是 validation 的事。
+written 把程序算出来给用户看的数写全，不用指数，末尾不留 0。
+用户自己说的数，由调用方照原样写。
 """
 
 from __future__ import annotations
@@ -34,49 +20,48 @@ from decimal import ROUND_HALF_UP, Context, Decimal, DivisionByZero, InvalidOper
 
 from ledger_hand.core.ledger_limits import ARITHMETIC_PRECISION
 
-# Wide enough to be exact where it matters. Two numbers inside the ledger's
-# digit limits multiply to at most 80 digits, and their product minus a third
-# such number needs at most 99. A quotient of two such numbers keeps at least
-# 92 digits after the point, far more than the 60 it takes for a second
-# rounding, to a number of places the ledger can hold, to give the same answer
-# as rounding the true quotient once.
+# 程序自己算数留 150 位有效数字，够宽，该精确的地方都是精确的。
+# 账本位数上限内的两个数相乘最多 80 位，再减第三个这样的数最多 99 位。
+# 两个这样的数相除，小数点后至少有 92 位。
+# 这比舍两次入也和只舍一次结果一样所需的 60 位多得多。
 WORKING_PRECISION = 150
 
-# An impossible operation stops the calculation instead of handing on a
-# not-a-number or an infinity for someone else to trip over.
+# 做不成的运算直接停下，不把非数或无穷大递给别人去踩坑。
 _TRAPS = (InvalidOperation, DivisionByZero, Overflow)
 
 
 def working_context() -> Context:
-    """A fresh context for the program's own arithmetic: wide, and rounding half up."""
+    """这个函数返回一套新的算数规则，给程序自己算数用：留 150 位，一半往大舍。"""
     return Context(prec=WORKING_PRECISION, rounding=ROUND_HALF_UP, traps=list(_TRAPS))
 
 
 def ledger_context() -> Context:
-    """A fresh context that calculates as the ledger does: 40 digits, rounding half up."""
+    """这个函数返回一套新的算数规则，和账本算得一样：留 40 位，一半往大舍。"""
     return Context(prec=ARITHMETIC_PRECISION, rounding=ROUND_HALF_UP, traps=list(_TRAPS))
 
 
 def round_half_up(value: Decimal, places: int) -> Decimal:
-    """``value`` with exactly ``places`` digits after the point, a tie rounded away from zero."""
+    """这个函数把 value 四舍五入到小数点后正好 places 位，正好一半时离零更远。
+
+    举例：2.345 舍到 2 位 → 答 2.35。0.5 舍到 0 位 → 答 1。
+    """
     return value.quantize(Decimal((0, (1,), -places)), context=working_context())
 
 
 def without_ending_zeros(value: Decimal) -> Decimal:
-    """``value`` with the zeros at its end left out, never in an exponent's form.
+    """这个函数去掉 value 末尾多余的 0，而且绝不用指数的写法。
 
-    Example: 1.0860 is 1.086, 6500.0 is 6500, 1E+2 is 100 and 1E+28 is
-    10000000000000000000000000000.
+    举例：1.0860 → 答 1.086。6500.0 → 答 6500。1E+2 → 答 100。
+    1E+28 → 答 10000000000000000000000000000。
 
-    It works to ``WORKING_PRECISION`` (150) digits, as every calculation
-    here does: a value whose whole part has more than 150 digits raises
-    ``InvalidOperation`` (1E+150 does, 1E+149 does not); any other value is
-    first rounded to 150 significant digits. The product of two figures
-    the ledger holds has at most 80.
+    它和这里所有计算一样按 150 位算。
+    整数部分超过 150 位就出错（1E+150 出错，1E+149 不出错）。
+    其余的数先舍到 150 位有效数字。账本里两个数的乘积最多 80 位，远够用。
 
-    Why: written with Python's default 28 digits, a whole number of 29
-    digits or more raised, and a trade with such a product was not sent at
-    all (the acceptance of 2026-11-28 found it).
+    为什么按 150 位：用 Python 默认的 28 位时，29 位以上的整数会出错。
+    这样的乘积那笔买卖就根本送不出去。2026-11-28 验收时发现。
+
+    什么时候出错：整数部分超过 150 位，抛 InvalidOperation。
     """
     context = working_context()
     normal = value.normalize(context=context)
@@ -86,10 +71,10 @@ def without_ending_zeros(value: Decimal) -> Decimal:
 
 
 def written(value: Decimal) -> str:
-    """``value`` written out in full, with no exponent and no zeros at its end. 1.0860 -> 1.086.
+    """这个函数把 value 写成文字：写全，不用指数，末尾不留 0。
 
-    It raises ``InvalidOperation`` only as ``without_ending_zeros`` does, for
-    a value whose whole part has more than 150 digits; any other value is
-    first rounded to 150 significant digits.
+    举例：1.0860 → 答 "1.086"。6500.0 → 答 "6500"。
+
+    什么时候出错：整数部分超过 150 位，抛 InvalidOperation，和 without_ending_zeros 一样。
     """
     return format(without_ending_zeros(value), "f")

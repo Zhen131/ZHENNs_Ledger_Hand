@@ -1,35 +1,33 @@
-"""A passage in the form it is compared in, to tell whether it was saved before.
+"""这个文件管一件事：把一段话改成拿来比较的写法，用来判断这段话以前存过没有。
 
-Two passages count as the same when they differ only in what a person does
-not mean to change: whitespace at either end, how many whitespace characters
-stand together, and whether a character is written full width or half width
-(``０．５`` and ``0.5``, ``ＢＴＣ`` and ``BTC``, the ideographic space and the
-ordinary one). Everything else counts: letter case, punctuation other than
-its width, and whether whitespace is there at all (``买了0.5`` and ``买了 0.5``
-are told apart).
+两段话只在人不在意的地方不同，就算同一段。
+不在意的有三样：两头的空白。连着的空白有几个。一个字是全角还是半角
+（０．５ 和 0.5，ＢＴＣ 和 BTC，全角空格和普通空格）。
+别的差别都算：字母大小写、标点（宽窄除外）、有没有空白（"买了0.5" 和 "买了 0.5" 不同）。
 
-Only characters that Unicode itself calls full width or half width are
-folded, each to its ordinary form; other compatibility characters, such as
-superscripts or circled digits, are kept as they are.
+只有 Unicode 自己标成全角或半角的字才折成普通写法。
+上标、带圈数字这类别的兼容字符保持原样。
 
-This module only rewrites text. It makes no fingerprint and decides nothing:
-the flows turn this form into a fingerprint and say what follows from a
-match.
-
-Names defined here: ``comparison_form``.
+这个文件只改写文字，不做指纹，也不下判断。
+把这个写法变成指纹、匹配上了怎么办，是各流程的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
 
 import unicodedata
 
-# What Unicode calls full width and half width: the forms of other characters
-# that differ from them only in the space they take up.
+# Unicode 里的全角（F）和半角（H）：和普通字符只差占多宽。
 _WIDTH_FORMS = frozenset({"F", "H"})
 
 
 def comparison_form(passage: str) -> str:
-    """``passage`` with width folded, each run of whitespace one space, and none around it."""
+    """这个函数把一段话折成比较用的写法。
+
+    全角折成半角，连着的空白变成一个空格，两头的空白去掉。
+
+    举例："  买了０．５ BTC " → 答 "买了0.5 BTC"。
+    """
     folded = "".join(
         unicodedata.normalize("NFKC", character)
         if unicodedata.east_asian_width(character) in _WIDTH_FORMS

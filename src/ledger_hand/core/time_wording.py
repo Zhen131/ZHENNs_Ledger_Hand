@@ -1,70 +1,16 @@
-"""The wording of a time phrase: which known parts it is made of, and what they say.
+"""这个文件管一件事：看一句时间的说法由哪些已知的部分组成，每个部分说的是什么。
 
-``read_phrase`` takes a short piece of text that is supposed to be one time,
-such as "昨天晚上 9 点 40" or "last Friday 3pm", and says what its words say
-without looking at any calendar or clock:
+read_phrase 读一小段话（「昨天晚上 9 点 40」「last Friday 3pm」），只看字面，不看日历和钟。
+返回四种之一：RightNow 是现在（「刚才」），SpanBack 是往前一段时间（「20 分钟前」）。
+OnADay 是哪一天，带不带钟点都行，钟点已按上午下午换成 24 小时制。
+Refusal 是不认得，或者有歧义。
 
-- ``RightNow``: the phrase means the present moment ("刚才", "just now");
-- ``SpanBack``: a span of time back from the present ("20 分钟前", "2 hours
-  ago");
-- ``OnADay``: a day, named as words and not yet as a date ("yesterday", "the
-  Friday of last week", "October 2"), with or without a clock time. The
-  clock time already has the half of the day applied, so it is on a 24-hour
-  clock;
-- a ``Refusal``: the wording is not one this module reads, or it can mean
-  more than one time.
+只读完全由已知部分组成的话。从左往右拆，每一部分都得是已知的，顺序也得是几种已知顺序之一。
+有一部分不认得或顺序不对，整句就不认得，不跳过，也不拿剩下的猜。
+中文的数用 numbers.read_number 读，用中文数字写的年份（「二〇二六」）一个字一个字读。
 
-Only wording made entirely of known parts is read. The text is taken apart
-from left to right, and every part must be one of those listed here: a word
-for the present, a span back, a day word, a weekday, a date, a half of the
-day, a clock time, and the few small words that join them ("at", "on", a
-comma). The parts must then stand in one of a few known orders. A single part
-that is not known, or known parts in another order, make the whole text
-unknown: nothing is skipped, and nothing is read from what is left over.
-
-Before it is taken apart, the text is put in a plain form: full-width
-characters become their ordinary forms, the ideographic space and the
-no-break space become ordinary gaps, a typographic apostrophe becomes a
-plain one, ordinary capital letters become small ones, and runs of gaps
-become one gap. A gap next to a Chinese character is dropped, since Chinese
-is written without gaps. Nothing else is changed: a letter in another form
-(mathematical, superscript), a digit of another script, a zero-width
-character and any other gap are not parts of any known word, so a text that
-holds one is not read. A text longer than ``MAX_PHRASE_LENGTH`` is not read
-at all; no time phrase is that long.
-
-Chinese numbers in counts, clock times and dates are read by
-``numbers.read_number``; a year written in Chinese digits ("二〇二六") is
-read digit by digit, since it is not said as a number.
-
-What this module decides from the words alone:
-
-- A clock time without a half of the day is read on a 24-hour clock; when its
-  hour is 12 or less, a ``TimeCaution`` says that no half was said.
-- A clock time that may fall on either side of midnight is ambiguous:
-  midnight itself ("晚上 12 点", "midnight", "12am", "24:00"), an evening
-  word with an hour after midnight ("晚上 1 点"), and the words for the dead
-  of night ("半夜", "深夜", "午夜"), with or without an hour.
-- A half of the day without a clock time ("昨天晚上", "Friday night", "10 月
-  2 号上午") says nothing more than the day, which is all that is kept, with
-  a ``TimeCaution`` that only a half of the day was said. Without a day
-  ("晚上", "in the evening") it is a half of today, as a clock time without a
-  day is a time of today; ``not_before`` then lets ``timeparse`` tell
-  whether that half has begun yet.
-- A half of the day that does not fit the hour ("早上 9pm", "下午 12 点") is
-  ambiguous; so is a single-digit minute said without 分 ("九点五" may be
-  9:05 or 9:50).
-- A date written with slashes, points or dashes and without the year in
-  front ("10/2", "2/10", "10.2") is ambiguous: places differ on whether the
-  month or the day comes first.
-
-Which actual date a day word means, and whether the time exists or lies in
-the future, is decided by ``timeparse`` with the present moment in hand.
-
-Names defined here: ``read_phrase``, ``MAX_PHRASE_LENGTH``, ``Refusal``,
-``TimeCaution``, ``Half``, ``WeekReckoning``, ``DaysBack``, ``Weekday``,
-``MonthDay``, ``DayOfMonth``, ``DaySpec``, ``Clock``, ``RightNow``,
-``SpanBack``, ``OnADay`` and ``Phrase``.
+这个文件不管那一天是几月几号，也不管那个时间存不存在、是不是将来，那是 timeparse 的事。
+一条不显然的决定：只靠字面就能判的歧义，在这里就判。细则在 _with_clock 等函数上。
 """
 
 from __future__ import annotations
@@ -77,13 +23,16 @@ from datetime import time, timedelta
 
 from ledger_hand.core.numbers import Recognised, read_number
 
-# Far longer than any time phrase, and short enough that a text of any length
-# is turned away before anything else is done with it.
+# 比任何一个时间说法都长得多，又足够短。
+# 这样再长的文本，也能在做别的事之前先被拒绝。
 MAX_PHRASE_LENGTH = 80
 
 
 class Refusal(enum.Enum):
-    """Why a time phrase was not turned into a time."""
+    """这个枚举是一句时间的说法没读成时间的四种原因。
+
+    不认得、有歧义、那天钟跳过了那个钟点、时间在将来。
+    """
 
     UNKNOWN_WORDING = "the wording is not one this program reads"
     AMBIGUOUS = "the wording can mean more than one time"
@@ -92,7 +41,10 @@ class Refusal(enum.Enum):
 
 
 class TimeCaution(enum.Enum):
-    """Something to keep in mind about a time that was recognised."""
+    """这个枚举是读出一个时间后要提醒的事。
+
+    没说上午下午、只说了半天、拨钟让钟点出现两次而另一个还没到。
+    """
 
     NO_HALF_OF_DAY = "no half of the day was said, so the hour was read on a 24-hour clock"
     ONLY_A_HALF_OF_DAY = (
@@ -104,7 +56,7 @@ class TimeCaution(enum.Enum):
 
 
 class Half(enum.Enum):
-    """A part of the day said with a clock time, or the a.m. or p.m. after one."""
+    """这个枚举是一天里的一段（凌晨、上午、下午等），或者钟点后面的 a.m.、p.m.。"""
 
     SMALL_HOURS = "the small hours"
     MORNING = "morning"
@@ -117,7 +69,7 @@ class Half(enum.Enum):
 
 
 class WeekReckoning(enum.Enum):
-    """Which one of the weekdays of that name is meant. A week starts on Monday."""
+    """这个枚举说「周五」这类说法指哪一个周五。一周从周一开始。"""
 
     LATEST = "the latest one, today included"
     LAST = "the latest one before today, but only where that is also the one of last week"
@@ -129,14 +81,14 @@ class WeekReckoning(enum.Enum):
 
 @dataclass(frozen=True)
 class DaysBack:
-    """A day counted back from today on the calendar: 0 is today, 1 yesterday, -1 tomorrow."""
+    """这个类是从今天往回数几天的一天：0 是今天，1 是昨天，-1 是明天。"""
 
     days: int
 
 
 @dataclass(frozen=True)
 class Weekday:
-    """A day of the week (0 is Monday, 6 is Sunday) and which one of that name."""
+    """这个类是星期几（0 是周一，6 是周日），和指的是哪一个。"""
 
     weekday: int
     reckoning: WeekReckoning
@@ -144,7 +96,7 @@ class Weekday:
 
 @dataclass(frozen=True)
 class MonthDay:
-    """A day of a month. The year is named, counted back from this one, or not said."""
+    """这个类是某月某日。年份可能写明了，可能是往回数几年，也可能没说。"""
 
     month: int
     day: int
@@ -154,7 +106,7 @@ class MonthDay:
 
 @dataclass(frozen=True)
 class DayOfMonth:
-    """A day of a month that was not named: counted back from this month, or not said."""
+    """这个类是没说月份的某一天（「8号」）：可能是往回数几个月，也可能没说。"""
 
     day: int
     months_back: int | None = None
@@ -165,7 +117,7 @@ DaySpec = DaysBack | Weekday | MonthDay | DayOfMonth
 
 @dataclass(frozen=True)
 class Clock:
-    """A time of day on a 24-hour clock. ``second`` is ``None`` when no second was said."""
+    """这个类是 24 小时制的一个钟点。没说秒的时候 second 是 None。"""
 
     hour: int
     minute: int
@@ -174,22 +126,22 @@ class Clock:
 
 @dataclass(frozen=True)
 class RightNow:
-    """The present moment."""
+    """这个类是现在这一刻。"""
 
 
 @dataclass(frozen=True)
 class SpanBack:
-    """A span of time back from the present moment."""
+    """这个类是从现在往前的一段时间。"""
 
     span: timedelta
 
 
 @dataclass(frozen=True)
 class OnADay:
-    """A day, and the time on it if one was said.
+    """这个类是哪一天，和那天的钟点（说了才有）。
 
-    ``not_before`` is the earliest time of day of a half of the day that was
-    said without a clock time ("this afternoon"); it is ``None`` otherwise.
+    只说了半天、没说钟点（「今天下午」）时，not_before 是那半天最早从几点算起。
+    别的情况它是 None。
     """
 
     day: DaySpec
@@ -203,7 +155,7 @@ Phrase = RightNow | SpanBack | OnADay
 
 @dataclass(frozen=True)
 class _SaidClock:
-    """A clock time as it was said: the hour (0 to 24) before any half is applied."""
+    """这个类是原话里说的钟点：钟点数（0 到 24），还没按上午下午换算。"""
 
     hour: int
     minute: int
@@ -213,10 +165,10 @@ class _SaidClock:
 
 @dataclass(frozen=True)
 class _Part:
-    """One known part of a phrase.
+    """这个类是一句话里一个已知的部分。
 
-    ``kind`` is the part's letter in the known orders (see ``_SHAPES``). A part
-    whose own words can mean more than one thing carries ``Refusal.AMBIGUOUS``.
+    kind 是它在已知顺序里的字母（见 _SHAPES）。
+    字面本身能指好几种意思的部分，带着 Refusal.AMBIGUOUS。
     """
 
     kind: str
@@ -227,7 +179,7 @@ class _Part:
     refusal: Refusal | None = None
 
 
-# The letters of the parts.
+# 各个部分的字母代号。
 _NOW = "N"
 _SPAN = "S"
 _DAY = "D"
@@ -239,9 +191,9 @@ _AT = "A"
 _ON = "O"
 _COMMA = "K"
 
-# The known orders. A clock part is a clock time with its own half of the day
-# around it; a bare hour ("at 3") needs "at" in front of it or a half after
-# it. The day comes first, or after the clock time as in "3pm on Friday".
+# 已知的顺序。钟点部分是一个钟点，连着它自己的上午下午。
+# 光有钟点数（「at 3」）的，前面要有 at，或者后面要有上午下午。
+# 日期排在最前面，或者像「3pm on Friday」那样排在钟点后面。
 _CLOCK_PART = f"(?:{_AT}?{_CLOCK}{_HALF}?|{_AT}?{_BARE_HOUR}{_HALF}|{_AT}{_BARE_HOUR})"
 _DAY_PART = f"(?:{_ON}?{_DAY}|{_DAY_AND_HALF})"
 _SHAPES = re.compile(
@@ -252,11 +204,10 @@ _SHAPES = re.compile(
     f"|{_HALF}"
 )
 
-# Full-width forms of the ASCII characters, and three characters that stand
-# for a plain gap or apostrophe, each mapped to its plain form. Ordinary
-# capitals become small letters; no other letter is touched, because some
-# letters of other alphabets turn into ASCII ones when made small (the Kelvin
-# sign becomes "k"), which would let them pass for ordinary words.
+# 全角的 ASCII 字符，和三个代表普通空格或撇号的字符，各自对应普通写法。
+# 普通大写字母变小写，别的字母不动。
+# 别种文字里有些字母变小写后会变成 ASCII 字母（开尔文符号变成 k）。
+# 那样它们就能冒充普通单词。
 _PLAIN_FORMS = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
 _PLAIN_FORMS.update(
     {
@@ -267,11 +218,10 @@ _PLAIN_FORMS.update(
 )
 _SMALL_LETTERS = {code: code + 32 for code in range(ord("A"), ord("Z") + 1)}
 _GAPS = re.compile(r"[ \t]+")
-# A gap beside any character outside ASCII, which in a known phrase is Chinese.
+# 非 ASCII 字符旁边的空白。在已知的说法里，这样的字符就是汉字。
 _GAP_BESIDE_CHINESE = re.compile(r" (?=[^\x00-\x7f])|(?<=[^\x00-\x7f]) ")
 
-# Digits are spelled out as 0-9 throughout: the shorthand for "a digit" would
-# also match the digits of every other script.
+# 数字一律写成 0-9。因为「任意数字」的简写，也会匹配别种文字的数字。
 _CHINESE_DIGITS = "一二两三四五六七八九"
 _CHINESE_CLOCK_NUMBER = f"[零{_CHINESE_DIGITS}十]{{1,3}}"
 _CHINESE_DATE_NUMBER = "[一二三四五六七八九十]{1,3}"
@@ -361,13 +311,13 @@ _HALF_WORDS: Mapping[str, Half] = {
     "night": Half.EVENING,
 }
 
-# Halves of the night that never say on which side of midnight they are.
+# 这几个说法从不说明在午夜的哪一边。
 _UNCLEAR_HALF_WORDS = ("半夜", "深夜", "午夜")
 
 _SUFFIXES: Mapping[str, Half] = {"am": Half.AM, "a.m": Half.AM, "pm": Half.PM, "p.m": Half.PM}
 
-# The hour on a 24-hour clock that each said hour stands for after a half of
-# the day. A said hour that is missing does not fit that half.
+# 说的钟点数跟在某一段时间后面，对应 24 小时制的几点。
+# 表里没有的钟点数，和那一段时间对不上。
 _HOURS_IN_HALF: Mapping[Half, Mapping[int, int]] = {
     Half.SMALL_HOURS: {hour: hour for hour in range(7)},
     Half.MORNING: {hour: hour for hour in range(1, 12)},
@@ -388,10 +338,9 @@ _HOURS_IN_HALF: Mapping[Half, Mapping[int, int]] = {
     Half.PM: {**{hour: hour + 12 for hour in range(1, 12)}, 12: 12},
 }
 
-# The earliest time of each half that may be said without a clock time: the
-# earliest hour it puts a clock time at, or the start of the day. A half of
-# today that has not begun yet is still to come. (The a.m. and p.m. are only
-# ever said with a clock time.)
+# 只说了半天、没说钟点时，每一段时间最早从几点算起。
+# 取它能放的最早钟点，或者一天的开头。今天那半天还没开始，就是将来。
+# （a.m. 和 p.m. 只会和钟点一起说，所以这里没有。）
 _EARLIEST_IN_HALF: Mapping[Half, time] = {
     Half.SMALL_HOURS: time(0),
     Half.MORNING: time(0),
@@ -461,17 +410,17 @@ _MONTHS_BACK: Mapping[str, int] = {
     "下月": -1,
 }
 
-# The fixed minutes after 点: on the hour, half past, a quarter, three quarters.
+# 「点」后面固定的分钟：整点、半、一刻、三刻。
 _FIXED_MINUTES: Mapping[str, int] = {"整": 0, "半": 30, "一刻": 15, "三刻": 45}
 
 
 def _any_of(words: Iterable[str]) -> str:
-    """A pattern for any one of ``words``, the longest tried first."""
+    """这个函数造一个正则，匹配 words 里的任何一个，先试最长的。"""
     return "(?:" + "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True)) + ")"
 
 
 def _english(pattern: str) -> str:
-    """``pattern`` that may not run on into more letters."""
+    """这个函数把正则 pattern 改成：后面不能再连着字母。"""
     return f"(?:{pattern})(?![a-z])"
 
 
@@ -486,7 +435,20 @@ _Reader = Callable[[re.Match[str]], _Part | None]
 
 
 def read_phrase(text: str) -> Phrase | Refusal:
-    """What the words of ``text`` say about a time, or why they say no single time."""
+    """这个函数读 text 的字面说了什么时间，或者说明为什么它没说出唯一的一个时间。
+
+    读之前先整理成普通写法。
+    全角变半角，全角空格和不换行空格变普通空格，弯撇号变直撇号。
+    大写字母变小写，连着的空白变成一个，汉字旁边的空白去掉。
+    别的一概不动。别种字母、别种文字的数字、零宽字符、别的空白，都不是已知词的一部分。
+    带着它们的话不读。
+    比 MAX_PHRASE_LENGTH 长的话直接不读。
+
+    举例：「昨天晚上 9 点 40」→ 答 OnADay：昨天，21 点 40 分。
+    「20 分钟前」→ 答 SpanBack：20 分钟。「晚上 12 点」→ 答 Refusal.AMBIGUOUS。
+
+    什么时候出错：不认得的话返回 Refusal.UNKNOWN_WORDING，不抛错。
+    """
     if len(text) > MAX_PHRASE_LENGTH:
         return Refusal.UNKNOWN_WORDING
     plain = _GAPS.sub(" ", text.translate(_PLAIN_FORMS).translate(_SMALL_LETTERS)).strip()
@@ -502,7 +464,7 @@ def read_phrase(text: str) -> Phrase | Refusal:
 
 
 def _parts(text: str) -> list[_Part] | None:
-    """``text`` taken apart into known parts; ``None`` when some stretch is no known part."""
+    """这个函数把 text 拆成已知的部分，有一段不是已知部分就返回 None。"""
     parts: list[_Part] = []
     position = 0
     while position < len(text):
@@ -518,7 +480,7 @@ def _parts(text: str) -> list[_Part] | None:
 
 
 def _part_at(text: str, position: int) -> tuple[_Part, int] | None:
-    """The first known part that begins at ``position``, and where it ends."""
+    """这个函数返回从 position 开始的第一个已知部分，和它结束的位置。"""
     for pattern, reader in _READERS:
         match = pattern.match(text, position)
         if match is not None:
@@ -528,7 +490,7 @@ def _part_at(text: str, position: int) -> tuple[_Part, int] | None:
 
 
 def _on_stands_before_a_weekday_or_date(parts: Sequence[_Part]) -> bool:
-    """Whether every "on" is followed by a weekday or a date, as in "on Friday"."""
+    """这个函数回答：每个 "on" 后面是不是都跟着星期几或日期，像 "on Friday"。"""
     for part, after in zip(parts, parts[1:], strict=False):
         if part.kind == _ON and not isinstance(after.day, Weekday | MonthDay | DayOfMonth):
             return False
@@ -536,7 +498,7 @@ def _on_stands_before_a_weekday_or_date(parts: Sequence[_Part]) -> bool:
 
 
 def _phrase(parts: Sequence[_Part]) -> Phrase | Refusal:
-    """The phrase that parts in a known order make up."""
+    """这个函数把按已知顺序排好的各部分，合成一个说法：现在、往前一段，或哪一天。"""
     first = parts[0]
     if first.kind == _NOW:
         return RightNow()
@@ -551,11 +513,11 @@ def _phrase(parts: Sequence[_Part]) -> Phrase | Refusal:
 
 
 def _without_clock(day: DaySpec, halves: Sequence[Half]) -> OnADay | Refusal:
-    """A day, perhaps with a half of it, and no clock time.
+    """这个函数读没有钟点的一天，可能带半天（「昨天晚上」「Friday night」）。
 
-    The half does not change which day it is, so only the day is kept, with a
-    caution. Two different halves ("this morning in the evening") contradict
-    each other.
+    半天不改变是哪一天，所以只留下那一天，带一条「只说了半天」的提醒。
+    没说哪天的半天（「晚上」）算今天的那半天，not_before 让 timeparse 判断它开始了没有。
+    两个不同的半天（「今天早上晚上」）互相矛盾，有歧义。
     """
     if not halves:
         return OnADay(day)
@@ -568,7 +530,12 @@ def _without_clock(day: DaySpec, halves: Sequence[Half]) -> OnADay | Refusal:
 
 
 def _with_clock(day: DaySpec, halves: Sequence[Half], said: _SaidClock) -> OnADay | Refusal:
-    """A day and a clock time, with every half of the day that was said around it."""
+    """这个函数读一天加一个钟点，钟点周围说的每个半天都要对得上。
+
+    举例：「晚上 9 点」→ 答 21 点。「3 点」没说上午下午 → 答 3 点，带「没说上午下午」的提醒。
+    「晚上 12 点」「晚上 1 点」可能在午夜哪一边，有歧义。
+    「早上 9pm」「下午 12 点」半天和钟点对不上，有歧义。
+    """
     constraints = [*halves, *([said.suffix] if said.suffix is not None else [])]
     if not constraints:
         clock = Clock(said.hour, said.minute, said.second)
@@ -586,19 +553,22 @@ def _with_clock(day: DaySpec, halves: Sequence[Half], said: _SaidClock) -> OnADa
 
 
 def _hour_in(half: Half, said_hour: int) -> int | Refusal:
-    """The hour on a 24-hour clock that ``said_hour`` stands for in ``half``."""
+    """这个函数返回 said_hour 在 half 这一段里，对应 24 小时制的几点。
+
+    举例：下午 3 点 → 答 15。上午 9 点 → 答 9。对不上的返回有歧义。
+    """
     if half in (Half.AM, Half.PM) and not 1 <= said_hour <= 12:
-        # "15pm" and "0am" are no way of writing a time.
+        # 「15pm」「0am」不是时间的写法。
         return Refusal.UNKNOWN_WORDING
     hour = _HOURS_IN_HALF[half].get(said_hour)
     return Refusal.AMBIGUOUS if hour is None else hour
 
 
-# --- reading single parts ---------------------------------------------------
+# --- 读单个部分 ------------------------------------------------------------
 
 
 def _whole(text: str) -> int | None:
-    """A whole number written in digits or said in Chinese number words."""
+    """这个函数把写成数字或汉字数的整数读成数，读不出来返回 None。"""
     if text[0] in "0123456789":
         return int(text)
     reading = read_number(text)
@@ -611,7 +581,7 @@ def _whole(text: str) -> int | None:
 
 
 def _count(text: str) -> int | None:
-    """A count of at least one: digits, Chinese number words, or an English word."""
+    """这个函数读不小于 1 的个数：数字、汉字数或英文单词（two、an）都行，读不出来返回 None。"""
     count = _ENGLISH_COUNTS.get(text)
     if count is None:
         count = _whole(text)
@@ -631,7 +601,10 @@ def _read_span(match: re.Match[str]) -> _Part | None:
 
 
 def _read_span_with_half(match: re.Match[str]) -> _Part | None:
-    """A span of half an hour, or of a whole number of hours and a half."""
+    """这个函数读半小时，或者几个半小时（「一个半小时前」）的一段时间。
+
+    举例：「半小时前」→ 答 30 分钟。「两个半小时前」→ 答 150 分钟。
+    """
     said_count = match.groupdict().get("count")
     hours = 0 if said_count is None else _count(said_count)
     if hours is None:
@@ -653,8 +626,8 @@ def _read_day_with_half(match: re.Match[str]) -> _Part | None:
     return _Part(_DAY_AND_HALF, day=DaysBack(days), half=half)
 
 
-# What a prefix before 周, 星期 or 礼拜 says about which weekday of that name
-# is meant. "上周五" and "上个星期五" are the Friday of last week.
+# 「周」「星期」「礼拜」前面的字，说明指哪一个星期几。
+# 「上周五」「上个星期五」是上一周的周五。
 _WEEK_PREFIXES: Mapping[str, WeekReckoning] = {
     "": WeekReckoning.LATEST,
     "上": WeekReckoning.LAST_WEEK,
@@ -670,11 +643,11 @@ _WEEK_PREFIXES: Mapping[str, WeekReckoning] = {
 
 
 def _chinese_reckoning(prefix: str, word: str) -> WeekReckoning | None:
-    """Which weekday of that name a Chinese prefix means.
+    """这个函数返回中文的前缀指哪一个星期几，不读的返回 None。
 
-    With 周 the measure word 个 does not belong to the week but to the day:
-    "上个周五" is "the previous Friday", which has the same two readings as
-    "last Friday", and "上上个周五", the Friday before that, is not read.
+    「周」前面的「个」属于那一天，不属于那一周。
+    「上个周五」是「上一个周五」，和 "last Friday" 一样有两种读法。
+    「上上个周五」不读。
     """
     if word == "周" and prefix == "上个":
         return WeekReckoning.LAST
@@ -700,7 +673,7 @@ def _in_range(value: int | None, low: int, high: int) -> int | None:
 
 
 def _chinese_year(text: str) -> int | None:
-    """A year in digits, or in Chinese digits read one by one ("二〇二六")."""
+    """这个函数读年份：数字，或者一个字一个字读的汉字数（「二〇二六」→ 答 2026）。"""
     if text[0] in "0123456789":
         return int(text)
     digits = [_CHINESE_YEAR_DIGITS[character] for character in text]
@@ -730,7 +703,10 @@ def _read_chinese_day_of_month(match: re.Match[str]) -> _Part | None:
 
 
 def _read_numeric_date(match: re.Match[str]) -> _Part | None:
-    """A date with its year in front, as in 2026-10-02, 2026/10/2 or 2026.10.2."""
+    """这个函数读年份写在前面的日期：2026-10-02、2026/10/2、2026.10.2。
+
+    年份在前，没有歧义。月或日超出范围返回 None。
+    """
     month = _in_range(int(match["month"]), 1, 12)
     day = _in_range(int(match["day"]), 1, 31)
     if month is None or day is None:
@@ -743,7 +719,7 @@ def _read_unclear_date(_match: re.Match[str]) -> _Part | None:
 
 
 def _ordinal_fits(day: int, ordinal: str | None) -> bool:
-    """Whether the ending written after a day number is the right one: 1st, 2nd, 11th."""
+    """这个函数回答：英文日期数字后面写的词尾对不对：1st、2nd、3rd、11th。"""
     if ordinal is None:
         return True
     endings = {1: "st", 2: "nd", 3: "rd"}
@@ -768,7 +744,7 @@ def _read_unclear_half(_match: re.Match[str]) -> _Part | None:
 
 
 def _chinese_minute(text: str) -> int | None:
-    """A minute or second said after 点 or 分: digits, 零 and a digit, or number words."""
+    """这个函数读「点」或「分」后面说的分钟或秒：数字、零加一个数字，或汉字数。"""
     if text[0] == "零" and len(text) == 2:
         return _whole(text[1])
     if text.startswith("零"):
@@ -777,7 +753,10 @@ def _chinese_minute(text: str) -> int | None:
 
 
 def _is_single_digit(text: str) -> bool:
-    """Whether ``text`` is one digit, which after 点 may stand for a minute or for tens."""
+    """这个函数回答：text 是不是只有一个数字。
+
+    「点」后面只有一个数字，可能是几分，也可能是几十分。
+    """
     return len(text) == 1 and text != "十"
 
 
@@ -790,7 +769,7 @@ def _read_chinese_clock(match: re.Match[str]) -> _Part | None:
         return _Part(_CLOCK, refusal=minute)
     second = None
     if match["second"] is not None:
-        # A second is said only after a minute that ends in 分.
+        # 秒只在以「分」结尾的分钟后面才会说。
         second = _in_range(_chinese_minute(match["second"]), 0, 59)
         if second is None or match["fen"] is None:
             return None
@@ -798,10 +777,14 @@ def _read_chinese_clock(match: re.Match[str]) -> _Part | None:
 
 
 def _chinese_clock_minute(match: re.Match[str]) -> int | Refusal | None:
-    """The minute after 点 or 时; ``None`` when what follows is no minute."""
+    """这个函数读「点」或「时」后面的分钟，后面跟的不是分钟就返回 None。
+
+    举例：「九点半」→ 答 30。「九点十五分」→ 答 15。「九点」→ 答 0。
+    只有一个数字又没有「分」的（「九点五」）有歧义，可能是 9:05 也可能是 9:50。
+    """
     said = match["minute"]
     if match["mark"] == "点钟":
-        # "九点钟" is nine o'clock and nothing more.
+        # 「九点钟」就是九点整，后面不能再跟别的。
         return None if match["fixed"] or said else 0
     if match["fixed"] is not None:
         return _FIXED_MINUTES[match["fixed"]]
@@ -827,7 +810,7 @@ def _read_suffixed_hour(match: re.Match[str]) -> _Part | None:
 
 
 def _suffix(text: str | None) -> Half | None:
-    """The half that an a.m. or p.m. stands for; ``None`` for none, or for "o'clock"."""
+    """这个函数返回 a.m. 或 p.m. 代表的那一段，没有或者是 "o'clock" 就返回 None。"""
     if text is None:
         return None
     return _SUFFIXES.get(text.rstrip("."))
@@ -836,11 +819,11 @@ def _suffix(text: str | None) -> Half | None:
 def _clock_part(
     hour: int | None, minute: int, second: int | None, suffix: Half | None
 ) -> _Part | None:
-    """A clock part; 24 o'clock is the end of the day, which is midnight again."""
+    """这个函数造一个钟点部分。24 点是一天的结尾，也就是又一个午夜，所以有歧义。"""
     if hour is None:
         return None
     if hour == 24:
-        # "24pm" is no way of writing a time, and nor is "24:30".
+        # 「24pm」「24:30」都不是时间的写法。
         if minute or second or suffix in (Half.AM, Half.PM):
             return None
         return _Part(_CLOCK, refusal=Refusal.AMBIGUOUS)
@@ -880,9 +863,8 @@ def _chinese_only(words: Iterable[str]) -> list[str]:
     return [word for word in words if not word.isascii()]
 
 
-# Every known part, in the order they are tried at each place in the text.
-# Where one part could begin like another, the longer or more particular one
-# comes first.
+# 所有已知的部分，在文本的每个位置都按这个顺序试。
+# 两个部分的开头可能一样时，长的或更具体的排在前面。
 _READERS: tuple[tuple[re.Pattern[str], _Reader], ...] = tuple(
     (re.compile(pattern), reader)
     for pattern, reader in (

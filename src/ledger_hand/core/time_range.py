@@ -1,58 +1,16 @@
-"""A stretch of time the user named ("10月", "last week", "最近7天") to two exact moments.
+"""这个文件管一件事：把用户说的一段时间（「10月」「last week」「最近7天」）读成两个精确的时刻。
 
-``read_period`` takes the words the model copied for a period, the current
-moment and the name of the time zone, and gives back one of these:
+read_period 读模型抄下来的那段话，连同现在的时刻和时区名，返回两种结果之一。
+Period 是从 start（含）到 end（不含），都是时区里的午夜，另带第一天和最后一天。
+PeriodRefused 是没读成：不认得、有歧义，或者整段都在今天之后。
 
-- ``Period``: from ``start`` (inclusive) to ``end`` (exclusive), both
-  midnight on the zone's wall clock, and the first and the last day of it;
-- ``PeriodRefused``: the words are not read (``UNKNOWN_WORDING``), can mean
-  more than one stretch of time (``AMBIGUOUS``), or the whole stretch lies
-  after today (``IN_THE_FUTURE``).
+它从不猜。读不懂的话不抛错，只返回 PeriodRefused。
+现在的时刻和时区由调用方传进来，这个文件不读时钟，也不读机器的时区。
+能读的说法分一天、一个月、一年、一周、往回数几天、从一段到另一段，中英文都行。
+各类的细则写在各自的读取函数上。
 
-It never guesses, and it never raises for a text it cannot read. It reads
-neither the clock nor the machine's zone: both are handed in.
-
-What it reads, in Chinese and in English:
-
-- one day: whatever ``timeparse.read_time`` reads as a day ("今天",
-  "10月6号", "Oct 6", "2026-10-06"). That reading is used as it stands, so
-  what it finds ambiguous ("10/6") or in the future ("明天") is so here too.
-  A phrase with a clock time, or a moment such as "刚才", names no stretch
-  of days and is not read;
-- one month: "10月", "10月份", "十月", "2026年10月", "上个月", "这个月",
-  "本月", "October", "Oct 2026", "last month", "this month". "May" and
-  "March" are also ordinary words ("May I ..."), so they count only with a
-  year after them or "in", "during", "last", "this" before them, or as a
-  side of a range that begins with "from" or "between";
-- one year: "今年", "去年", "2026年", "this year", "last year", "in 2026",
-  "the year 2026". Four digits alone ("2026") are not a year: a price or a
-  quantity is written the same way (decided on 2026-11-24);
-- one week, which starts on Monday: "这周", "本周", "上周", "this week",
-  "last week";
-- days counted back, today included: "最近7天", "过去30天", "近七天",
-  "last 7 days", "past 30 days";
-- a start and an end, each one of the above: "10月1号到10月15号",
-  "10月1号到15号", "from Oct 1 to Oct 15". The stretch runs from the first
-  day of the start to the last day of the end.
-
-A month without its year is this year's when its first day has come, so
-"11月" said on 24 November is all of November, its end still to come. When
-this year's has not begun, the answer is ``AMBIGUOUS``: last year's may be
-meant, and the program does not pick (the same rule as ``timeparse`` has
-for a date without its year). "Next month" and "明年" lie wholly in the
-future. A day is counted on the calendar: the day the clocks change is
-from one midnight to the next, 23 or 25 hours long.
-
-Before it is read, the text is tidied: compatibility forms become ordinary
-characters, letter case does not count, runs of whitespace count as one,
-whitespace beside a Chinese character goes, a full stop or question mark at
-the end goes, and so do a few words around a period that say nothing more
-("in", "during" in front; "的", "内", "里", "期间" behind).
-
-A stretch that begins before ``EARLIEST_YEAR`` is not read, whoever wrote it.
-
-Names defined here: ``PeriodRefusal``, ``Period``, ``PeriodRefused``,
-``PeriodReading``, ``EARLIEST_YEAR`` and ``read_period``.
+这个文件不管带钟点的时间和「刚才」，那是 timeparse 的事。
+2026-11-24 定：早于 EARLIEST_YEAR 的一段不读，当成数字读错了。
 """
 
 from __future__ import annotations
@@ -71,7 +29,7 @@ from ledger_hand.core.zones import zone_named
 
 
 class PeriodRefusal(enum.Enum):
-    """Why the words were not turned into a stretch of time."""
+    """这个枚举是一段话没读成一段时间的三种原因：不认得、有歧义、整段都在将来。"""
 
     UNKNOWN_WORDING = "the wording is not one this program reads as a stretch of time"
     AMBIGUOUS = "the wording can mean more than one stretch of time"
@@ -80,7 +38,7 @@ class PeriodRefusal(enum.Enum):
 
 @dataclass(frozen=True)
 class Period:
-    """From ``start`` (inclusive) to ``end`` (exclusive); its first and last day."""
+    """这个类是读出来的一段时间：从 start（含）到 end（不含），另带第一天和最后一天。"""
 
     start: datetime
     end: datetime
@@ -90,19 +48,18 @@ class Period:
 
 @dataclass(frozen=True)
 class PeriodRefused:
-    """The words were not turned into a stretch of time, and why."""
+    """这个类是没读成一段时间的结果，原因在 reason 里。"""
 
     reason: PeriodRefusal
 
 
 PeriodReading = Period | PeriodRefused
 
-# This is one person's ledger of their own trades, which are of recent
-# years; a stretch before this year is taken for a number misread, never
-# for a time. (Decided on 2026-11-24.)
+# 这是一个人自己的账本，买卖都是近几年的。
+# 早于 2000 年的一段，当成数字读错了，不当成时间。（2026-11-24 定。）
 EARLIEST_YEAR = 2000
 
-# A count of days back longer than this is taken as a slip, not read.
+# 往回数的天数超过这个数，当成说错了，不读。
 _MOST_DAYS_BACK = 3660
 
 _UNKNOWN = PeriodRefusal.UNKNOWN_WORDING
@@ -113,7 +70,18 @@ type _Days = tuple[date, date] | PeriodRefusal
 
 
 def read_period(text: str, now: datetime, zone: str) -> PeriodReading:
-    """The stretch of time ``text`` names, as seen from ``now`` in the zone named ``zone``."""
+    """这个函数把 text 读成一段时间，站在 now 这个时刻、zone 这个时区来看。
+
+    一天按日历数，拨钟那天从午夜到午夜是 23 或 25 小时。
+
+    举例：now 是 2026-11-24（布达佩斯），「11月」→ 答 11 月 1 日到 11 月 30 日。
+    end 是 12 月 1 日 0 点。今天还在这个月里，月底还没到也照给整个月。
+    「最近7天」→ 答 11 月 18 日到 11 月 24 日，含今天。
+    「12月」→ 返回 PeriodRefused，有歧义，因为今年的 12 月还没开始。
+
+    什么时候出错：读不懂的话不抛错，返回 PeriodRefused。
+    now 没有时区偏移，或者 zone 不是时区名字，抛 ValueError。
+    """
     if not isinstance(now, datetime) or now.utcoffset() is None:
         raise ValueError("the current moment must be a datetime that carries an offset")
     zone_info = zone_named(zone)
@@ -134,17 +102,17 @@ def read_period(text: str, now: datetime, zone: str) -> PeriodReading:
             last_day=last,
         )
     except OverflowError:
-        # Counted past the first or the last date Python holds.
+        # 数到了 Python 能存的最早或最晚日期之外。
         return PeriodRefused(_UNKNOWN)
 
 
 def _midnight(day: date, zone: ZoneInfo) -> datetime:
-    """The first moment of ``day`` on the zone's wall clock, even where midnight was skipped."""
+    """这个函数返回 day 这天在 zone 里的第一个时刻，那天午夜被钟跳过了也照给。"""
     wall = datetime(day.year, day.month, day.day, tzinfo=zone)
     return wall.astimezone(timezone.utc).astimezone(zone)
 
 
-# --- tidying ------------------------------------------------------------------
+# --- 先把话整理干净 -----------------------------------------------------------
 
 _GAPS = re.compile(r"\s+")
 _GAP_BESIDE_CHINESE = re.compile(r" (?=[^\x00-\x7f])|(?<=[^\x00-\x7f]) ")
@@ -153,12 +121,18 @@ _BEHIND = ("期间", "的", "内", "里")
 _ENDING_MARKS = ".?!。？！"
 
 
-# What only counts as a time with "in" or "during" before it: a bare year
-# and the month names that are also other words. The word is kept for them.
+# 前面必须有 in 或 during 才算时间的：单独的四位年份，和兼作别的词的月份名。
+# 这两种前面的那个词要留着。
 _NEEDS_A_MARK = re.compile(r"^(?:[1-9][0-9]{3}|may|march|mar)$")
 
 
 def _tidy(text: str) -> str:
+    """这个函数把话整理成好读的样子。
+
+    兼容写法换成普通字符，字母不分大小写，连着的空白算一个。
+    汉字旁边的空白去掉，结尾的句号问号去掉。
+    说一段时间时没有多余意思的词也去掉：前面的 in、during，后面的「的」「内」「里」「期间」。
+    """
     plain = unicodedata.normalize("NFKC", text).casefold()
     plain = _GAP_BESIDE_CHINESE.sub("", _GAPS.sub(" ", plain).strip())
     plain = plain.rstrip(_ENDING_MARKS).strip()
@@ -174,7 +148,7 @@ def _tidy(text: str) -> str:
         plain = shorter
 
 
-# --- a start and an end --------------------------------------------------------
+# --- 一个开头加一个结尾 -------------------------------------------------------
 
 _CHINESE_RANGE = re.compile(r"^(?:从)?(?P<start>.+?)(?:到|至|~)(?P<end>.+)$")
 _ENGLISH_RANGE = re.compile(
@@ -186,13 +160,19 @@ _BARE_DAY = re.compile(r"^(?P<day>[0-9]{1,2})(?:号|日)$")
 
 
 def _days(text: str, local_now: datetime, zone: str) -> _Days:
+    """这个函数把一段话读成「第一天到最后一天」，或者一个拒绝的原因。
+
+    说了开头和结尾的，每一头都是上面那些说法之一。
+    举例：「10月1号到10月15号」「10月1号到15号」「from Oct 1 to Oct 15」。
+    这一段从开头那段的第一天，到结尾那段的最后一天。
+    """
     found = _CHINESE_RANGE.match(text) or _ENGLISH_RANGE.match(text)
     if found is None:
         return _span(text, local_now, zone)
     words = dict(found.groupdict())
     start_words = words.get("start") or words.get("first") or words.get("bare") or ""
-    # "from May to June", "between March and May": the range's words mark the
-    # months; a bare "March to ..." does not.
+    # "from May to June"、"between March and May" 里，范围的词已经说明是月份。
+    # 单说 "March to ..." 就不能说明。
     marked = words.get("bare") is None
     start = _span(_marked(start_words, marked), local_now, zone)
     if isinstance(start, PeriodRefusal):
@@ -212,14 +192,14 @@ def _days(text: str, local_now: datetime, zone: str) -> _Days:
 
 
 def _marked(side: str, marked: object) -> str:
-    """A side of a range that is a month name like "may", marked when the range is."""
+    """这个函数处理范围的一头。它是 may 这类也是普通词的月份名，范围已说明是月份时，前面补上 in。"""
     if marked and side.strip() in _OTHER_WORDS:
         return f"in {side.strip()}"
     return side
 
 
 def _same_month(start: date, day: int) -> _Days:
-    """``day`` of the month ``start`` is in, as in "10月1号到15号"."""
+    """这个函数返回 start 所在月份的第 day 天，用来读「10月1号到15号」的结尾。"""
     try:
         end = start.replace(day=day)
     except ValueError:
@@ -227,10 +207,11 @@ def _same_month(start: date, day: int) -> _Days:
     return (end, end) if end >= start else _UNKNOWN
 
 
-# --- one stretch ---------------------------------------------------------------
+# --- 一整段 ---------------------------------------------------------------------
 
 
 def _span(text: str, local_now: datetime, zone: str) -> _Days:
+    """这个函数依次试月、年、周、往回数几天，都不是就当成一天来读。"""
     today = local_now.date()
     for reader in (_month, _year, _week, _days_back):
         found = reader(text.strip(), today)
@@ -240,6 +221,12 @@ def _span(text: str, local_now: datetime, zone: str) -> _Days:
 
 
 def _one_day(text: str, local_now: datetime, zone: str) -> _Days:
+    """这个函数把 text 当成一天来读，直接用 timeparse.read_time 的读法。
+
+    「今天」「10月6号」「Oct 6」「2026-10-06」都行。
+    read_time 觉得有歧义（「10/6」）或在将来（「明天」）的，这里也一样。
+    带钟点的话，或「刚才」这类时刻，不是一整天，不读。
+    """
     reading = read_time(text, local_now, zone)
     if isinstance(reading, TimeRefused):
         refusal = reading.reason.name
@@ -252,7 +239,7 @@ def _one_day(text: str, local_now: datetime, zone: str) -> _Days:
     return day, day
 
 
-# --- numbers -------------------------------------------------------------------
+# --- 数字 -----------------------------------------------------------------------
 
 _CHINESE_DIGITS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7}
 _CHINESE_DIGITS.update({"八": 8, "九": 9})
@@ -272,7 +259,10 @@ _ENGLISH_COUNTS = {
 
 
 def _whole(text: str) -> int | None:
-    """A count of 1 to 99 written in digits, in Chinese or as an English word."""
+    """这个函数把 1 到 99 的数读成整数，阿拉伯数字、汉字和英文单词都行。
+
+    举例：「十二」→ 答 12。"seven" → 答 7。「二十」→ 答 20。读不出来返回 None。
+    """
     if text.isascii() and text.isdigit():
         return int(text)
     if text in _ENGLISH_COUNTS:
@@ -287,7 +277,7 @@ def _whole(text: str) -> int | None:
     return high * 10 + low
 
 
-# --- months --------------------------------------------------------------------
+# --- 月 -------------------------------------------------------------------------
 
 _MONTHS = {
     "january": 1,
@@ -314,8 +304,8 @@ _ENGLISH_MONTH = re.compile(
     rf"^(?P<mark>in |during |last |this |the month of )?(?P<name>{_MONTH_NAMES})\.?"
     rf"(?:,? (?P<year>[1-9][0-9]{{3}}))?$"
 )
-# Month names that are also ordinary words ("May I ...", "march"): a time only
-# with a year after them or a word such as "in" before them.
+# 兼作普通词的月份名（"May I ..."、"march"）。
+# 后面有年份，或前面有 in 这类词，才算时间。
 _OTHER_WORDS = frozenset({"may", "march", "mar"})
 _MONTHS_AWAY = {
     "上上个月": -2,
@@ -334,6 +324,15 @@ _MONTHS_AWAY = {
 
 
 def _month(text: str, today: date) -> _Days | None:
+    """这个函数读「一个月」的说法，不是月份的话返回 None。
+
+    能读：「10月」「10月份」「十月」「2026年10月」「上个月」「这个月」「本月」，
+    以及 October、Oct 2026、last month、this month。
+    没写年的月份，第一天已经到了就是今年的，所以 11 月 24 日说「11月」是整个 11 月。
+    今年那个月还没开始，返回有歧义，因为可能指去年，这是和 timeparse 一样的规矩。
+    "next month" 整个在将来。May 和 March 也是普通词，只在后面有年份、
+    前面有 in、during、last、this，或在 from、between 开头的范围里，才算月份。
+    """
     if text in _MONTHS_AWAY:
         index = today.year * 12 + today.month - 1 + _MONTHS_AWAY[text]
         return _whole_month(index // 12, index % 12 + 1, today)
@@ -352,12 +351,13 @@ def _month(text: str, today: date) -> _Days | None:
     if found["year"] is not None:
         return _whole_month(int(found["year"]), month, today)
     if month > today.month:
-        # This year's has not begun; last year's may be meant. Not picked.
+        # 今年的还没开始，可能指去年的。不替用户挑。
         return _AMBIGUOUS
     return _whole_month(today.year, month, today)
 
 
 def _whole_month(year: int, month: int, today: date) -> _Days:
+    """这个函数返回 year 年 month 月的第一天和最后一天，那个月还没开始就返回「在将来」。"""
     first = date(year, month, 1)
     if first > today:
         return _FUTURE
@@ -365,7 +365,7 @@ def _whole_month(year: int, month: int, today: date) -> _Days:
     return first, following - timedelta(days=1)
 
 
-# --- years ---------------------------------------------------------------------
+# --- 年 -------------------------------------------------------------------------
 
 _YEARS_AWAY = {
     "前年": -2,
@@ -377,12 +377,18 @@ _YEARS_AWAY = {
     "this year": 0,
     "next year": 1,
 }
-# A year is read only with a mark: "年" after it, or "in", "during" or "year"
-# before it. Four digits alone are as often a price or a quantity ("1000个ADA").
+# 年份必须带标记才读：后面有「年」，或前面有 in、during、year。
+# 单独的四位数常常是成交价或数量（「1000个ADA」）。
 _YEAR = re.compile(r"^(?P<mark>in |during |(?:the )?year )?(?P<year>[1-9][0-9]{3})(?P<nian>年)?$")
 
 
 def _year(text: str, today: date) -> _Days | None:
+    """这个函数读「一年」的说法，不是年份的话返回 None。
+
+    能读：「今年」「去年」「2026年」，以及 this year、last year、in 2026、the year 2026。
+    单独的四位数（「2026」）不算年份，因为成交价和数量也这样写。2026-11-24 定。
+    「明年」整个在将来。
+    """
     if text in _YEARS_AWAY:
         year = today.year + _YEARS_AWAY[text]
     else:
@@ -398,7 +404,7 @@ def _year(text: str, today: date) -> _Days | None:
     return first, date(year, 12, 31)
 
 
-# --- weeks ---------------------------------------------------------------------
+# --- 周 -------------------------------------------------------------------------
 
 _WEEK_WORDS = ("周", "星期", "个星期", "礼拜", "个礼拜")
 _WEEKS_AWAY: dict[str, int] = {"last week": -1, "this week": 0, "next week": 1}
@@ -408,6 +414,11 @@ _WEEKS_AWAY["这一周"] = 0
 
 
 def _week(text: str, today: date) -> _Days | None:
+    """这个函数读「一周」的说法，一周从周一开始，不是周的话返回 None。
+
+    举例：今天是 2026-11-24（周二），「上周」→ 答 11 月 16 日到 11 月 22 日。
+    还有「这周」「本周」，以及 this week、last week。下周整个在将来。
+    """
     if text not in _WEEKS_AWAY:
         return None
     monday = today - timedelta(days=today.weekday()) + timedelta(weeks=_WEEKS_AWAY[text])
@@ -416,13 +427,20 @@ def _week(text: str, today: date) -> _Days | None:
     return monday, monday + timedelta(days=6)
 
 
-# --- days counted back -----------------------------------------------------------
+# --- 往回数几天 -----------------------------------------------------------------
 
 _CHINESE_BACK = re.compile(rf"^(?:最近|过去|近)(?P<count>[0-9]{{1,4}}|{_CHINESE_NUMBER})(?:天|日)$")
 _ENGLISH_BACK = re.compile(r"^(?:the )?(?:last|past) (?P<count>[0-9]{1,4}|[a-z]+) days$")
 
 
 def _days_back(text: str, today: date) -> _Days | None:
+    """这个函数读「往回数几天」的说法，今天算第一天，不是这种说法返回 None。
+
+    举例：今天是 2026-11-24，「最近7天」→ 答 11 月 18 日到 11 月 24 日。
+    还有「过去30天」「近七天」，以及 last 7 days、past 30 days。
+
+    什么时候出错：天数不是 1 到 3660，当成说错了，返回「不认得」。
+    """
     found = _CHINESE_BACK.match(text) or _ENGLISH_BACK.match(text)
     if found is None:
         return None

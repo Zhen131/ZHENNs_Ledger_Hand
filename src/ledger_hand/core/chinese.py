@@ -1,23 +1,21 @@
-"""Whether words hold a Chinese character: the one rule the program has for it.
+"""这个文件管一件事：判断一段话里有没有汉字。
 
-Tidying what the user said (``spoken_text``) leaves words with no Chinese
-character in them as they were, and the assistant extracts a trade from
-words with a Chinese character in them with the version of the prompt
-whose examples are written the way the owner speaks
-(``extraction.prompt_language``). Both ask the same pattern, kept here
-once so that the two cannot drift apart.
+原话规整（spoken_text）遇到没有汉字的话就原样放过。
+助手读买卖时，有汉字的话用例子按产品负责人说话方式写的提示词版本
+（extraction.prompt_language）。两处问的是同一个判断，所以只在这里写一遍，免得两边不一致。
 
-Names defined here: ``CHINESE_CHARACTER`` and ``holds_chinese``.
+这个文件不管怎么规整原话，也不管选哪一版提示词。
+没有特别的决定。
 """
 
 from __future__ import annotations
 
 import re
 
-# One character of the main block of Chinese characters, or the round zero "〇".
+# 汉字主区间里的任意一个字，或者圆圈的零「〇」。
 CHINESE_CHARACTER = re.compile("[一-鿿〇]")
 
 
 def holds_chinese(text: str) -> bool:
-    """Whether ``text`` holds at least one Chinese character."""
+    """这个函数回答：text 里有没有至少一个汉字。有就返回 True。"""
     return CHINESE_CHARACTER.search(text) is not None
