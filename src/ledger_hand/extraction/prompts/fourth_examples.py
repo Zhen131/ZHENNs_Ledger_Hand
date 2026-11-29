@@ -37,22 +37,15 @@ Names defined here: ``FOURTH_EXAMPLES`` and ``ADDED_EXAMPLES``.
 
 from __future__ import annotations
 
-from ledger_hand.extraction.prompting import Example, ExampleRow
+from ledger_hand.extraction.prompting import Example, example_row
 from ledger_hand.extraction.prompts.first_examples import FIRST_EXAMPLES
-from ledger_hand.extraction.reply_table import Field
-
-
-def _row(**cells: str) -> ExampleRow:
-    """A row from field names written as keywords; a field not given is empty."""
-    return {Field(name): text for name, text in cells.items()}
-
 
 ADDED_EXAMPLES: tuple[Example, ...] = (
     Example(
         "这个月工资到账了，照老规矩拿出10%换成币。周日晚上10点在OKX补了60U的SOL，138.4一个，"
         "手续费0.00043SOL",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="SOL",
                 price="138.4",
@@ -68,7 +61,7 @@ ADDED_EXAMPLES: tuple[Example, ...] = (
         "昨晚21:15在OKX用45U买了点LINK，15.3一个，手续费0.0029LINK。"
         "它上个月涨了20%又全跌回去，想先拿一点慢慢加",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="LINK",
                 price="15.3",
@@ -84,7 +77,7 @@ ADDED_EXAMPLES: tuple[Example, ...] = (
         "上周给AVAX挂了个限价单，打算拿去参加链上活动。"
         "前天下午2点OKX提示触发后成交1.42个，均价28.15，共40USDT，手续费0.00142AVAX",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="AVAX",
                 quantity="1.42个",
@@ -101,7 +94,7 @@ ADDED_EXAMPLES: tuple[Example, ...] = (
         "周五晚上9点在OKX分了两笔：ETH这周回调得有点多，补仓30USDT买到0.0127个，均价2,362，"
         "手续费0.0000127ETH；DOGE纯属手痒，20USDT买了92个，0.2174一个，手续费0.092DOGE",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="ETH",
                 quantity="0.0127个",
@@ -112,7 +105,7 @@ ADDED_EXAMPLES: tuple[Example, ...] = (
                 platform="OKX",
                 opinion="ETH这周回调得有点多",
             ),
-            _row(
+            example_row(
                 side="buy",
                 coin="DOGE",
                 quantity="92个",
@@ -129,7 +122,7 @@ ADDED_EXAMPLES: tuple[Example, ...] = (
         "DOT staking pays about 12% a year, so this morning I bought 20 at 4.15 on OKX, "
         "fee 0.02 DOT",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="DOT",
                 quantity="20",
@@ -144,7 +137,7 @@ ADDED_EXAMPLES: tuple[Example, ...] = (
     Example(
         "今天凌晨1点半OKX上再补30U的BTC，单价五万九千八，手续费0.0000005BTC，每周一次的定投，雷打不动",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="BTC",
                 price="五万九千八",
@@ -159,7 +152,7 @@ ADDED_EXAMPLES: tuple[Example, ...] = (
     Example(
         "Bought 3.2 ATOM at 7.84 on OKX yesterday, fee 0.0032 ATOM, a small bet before its upgrade",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="ATOM",
                 quantity="3.2 ATOM",

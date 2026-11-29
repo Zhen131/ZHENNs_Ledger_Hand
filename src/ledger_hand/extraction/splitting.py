@@ -72,13 +72,12 @@ from datetime import datetime
 
 from ledger_hand.core.assets import BUILT_IN_ASSETS, AssetTable
 from ledger_hand.core.trade import Side
-from ledger_hand.core.zones import is_zone_name
 from ledger_hand.extraction.extractor import (
     DEFAULT_ASKS_AGAIN,
-    MAX_ASKS_AGAIN,
     Extracted,
     Extraction,
     PassageRefused,
+    check_arguments,
     extract,
 )
 from ledger_hand.extraction.passage import Passage, PieceMiss
@@ -220,7 +219,7 @@ def split_then_extract(
     The arguments are ``extract``'s, and ``split_prompt`` the version of the
     prompt that splits; ``asks_again`` holds for the split as for extraction.
     """
-    _check_arguments(passage, now, zone, asks_again)
+    check_arguments(passage, now, zone, asks_again)
     problem = passage_problem(passage)
     if problem is not None:
         return SplitExtraction(PassageRefused(problem), Route.REFUSED, None, (), (), ())
@@ -244,19 +243,6 @@ _MISSED = {
     PieceMiss.NOT_IN_PASSAGE: Route.PIECE_NOT_IN_PASSAGE,
     PieceMiss.CUTS_A_NUMBER: Route.PIECE_CUTS_A_NUMBER,
 }
-
-
-def _check_arguments(passage: object, now: object, zone: object, asks_again: object) -> None:
-    if not isinstance(passage, str):
-        raise TypeError(f"the passage is text, not {type(passage).__name__}")
-    if not isinstance(now, datetime) or now.utcoffset() is None:
-        raise ValueError("the current moment must be a datetime that carries an offset")
-    if not is_zone_name(zone):
-        raise ValueError(f"not a time zone name: {zone!r}")
-    if isinstance(asks_again, bool) or not isinstance(asks_again, int):
-        raise TypeError(f"asks_again is a whole number, not {type(asks_again).__name__}")
-    if not 0 <= asks_again <= MAX_ASKS_AGAIN:
-        raise ValueError(f"asks_again must be from 0 to {MAX_ASKS_AGAIN}")
 
 
 def _split(

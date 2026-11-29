@@ -34,12 +34,12 @@ Names defined here: ``read_reply``, ``ReplyRow``, ``ReplyRows``,
 from __future__ import annotations
 
 import enum
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ledger_hand.core.trade import Side
 from ledger_hand.extraction.reply_table import COPIED_FIELDS, SIDE_WORDS, TRADES_KEY, Field
+from ledger_hand.extraction.strict_json import RepeatedKeyError, is_text, strict_json
 from ledger_hand.ports import FinishReason, ModelReply
 
 # Far longer than any answer to one passage, which is at most 16,384
@@ -96,10 +96,6 @@ class Unreadable:
     problem: ReplyProblem
 
 
-class _RepeatedKeyError(ValueError):
-    """An object in the reply writes one key twice."""
-
-
 class _NotTheTableError(Exception):
     """The parsed reply misses the table's shape; carries the problem."""
 
@@ -120,14 +116,8 @@ def read_reply(reply: ModelReply) -> ReplyRows | Unreadable:
     if len(reply.text) > MAX_REPLY_CHARACTERS:
         return Unreadable(ReplyProblem.TOO_LONG)
     try:
-        parsed = json.loads(
-            reply.text,
-            object_pairs_hook=_object_without_repeated_keys,
-            parse_constant=_refuse_constant,
-            parse_int=_number,
-            parse_float=_number,
-        )
-    except _RepeatedKeyError:
+        parsed = strict_json(reply.text, parse_int=_number, parse_float=_number)
+    except RepeatedKeyError:
         return Unreadable(ReplyProblem.REPEATED_KEY)
     except (ValueError, RecursionError):
         # RecursionError: lists or objects nested deeper than the parser goes.
@@ -136,17 +126,6 @@ def read_reply(reply: ModelReply) -> ReplyRows | Unreadable:
         return ReplyRows(_rows(parsed))
     except _NotTheTableError as error:
         return Unreadable(error.problem)
-
-
-def _object_without_repeated_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    found = dict(pairs)
-    if len(found) != len(pairs):
-        raise _RepeatedKeyError
-    return found
-
-
-def _refuse_constant(name: str) -> object:
-    raise ValueError(f"{name} is not JSON")
 
 
 def _number(_text: str) -> _Number:
@@ -166,26 +145,15 @@ def _row(item: object) -> ReplyRow:
     if not isinstance(item, dict):
         raise _NotTheTableError(ReplyProblem.ROW_NOT_AN_OBJECT)
     side_word = item.get(Field.SIDE.value, "")
-    if not _is_text(side_word):
+    if not is_text(side_word):
         raise _NotTheTableError(ReplyProblem.CELL_NOT_TEXT)
     if side_word not in SIDE_WORDS:
         raise _NotTheTableError(ReplyProblem.SIDE_NOT_ALLOWED)
     cells: dict[Field, str] = {}
     for field in COPIED_FIELDS:
         text = item.get(field.value, "")
-        if not _is_text(text):
+        if not is_text(text):
             raise _NotTheTableError(ReplyProblem.CELL_NOT_TEXT)
         if text.strip():
             cells[field] = text
     return ReplyRow(SIDE_WORDS[side_word], cells)
-
-
-def _is_text(value: object) -> bool:
-    """Whether ``value`` is a string that is valid Unicode, with no lone surrogate."""
-    if not isinstance(value, str):
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True

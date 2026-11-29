@@ -15,20 +15,13 @@ Names defined here: ``FIRST_EXAMPLES``.
 
 from __future__ import annotations
 
-from ledger_hand.extraction.prompting import Example, ExampleRow
-from ledger_hand.extraction.reply_table import Field
-
-
-def _row(**cells: str) -> ExampleRow:
-    """A row from field names written as keywords; a field not given is empty."""
-    return {Field(name): text for name, text in cells.items()}
-
+from ledger_hand.extraction.prompting import Example, example_row
 
 FIRST_EXAMPLES: tuple[Example, ...] = (
     Example(
         "昨天晚上 9 点 40 在币安买了 0.02 个比特币，价格 61,250，手续费 1.2 USDT，感觉还会涨",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="比特币",
                 quantity="0.02 个比特币",
@@ -43,7 +36,7 @@ FIRST_EXAMPLES: tuple[Example, ...] = (
     Example(
         "Sold 150 SOL at 182.4 on Kraken last night, taking some profit",
         (
-            _row(
+            example_row(
                 side="sell",
                 coin="SOL",
                 quantity="150 SOL",
@@ -57,7 +50,7 @@ FIRST_EXAMPLES: tuple[Example, ...] = (
     Example(
         "今天下午 3 点 buy 了 2 ETH @ 3,420 USDT，fee 付的 BNB 0.004",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="ETH",
                 quantity="2 ETH",
@@ -71,7 +64,7 @@ FIRST_EXAMPLES: tuple[Example, ...] = (
     Example(
         "昨天在 OKX 先买了 0.5 ETH，价格 3,380，又买了 200 个 ARB，0.92 一个，两笔手续费都是 0.1U",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="ETH",
                 quantity="0.5 ETH",
@@ -80,7 +73,7 @@ FIRST_EXAMPLES: tuple[Example, ...] = (
                 time="昨天",
                 platform="OKX",
             ),
-            _row(
+            example_row(
                 side="buy",
                 coin="ARB",
                 quantity="200 个 ARB",
@@ -94,14 +87,14 @@ FIRST_EXAMPLES: tuple[Example, ...] = (
     Example(
         "Swapped out of LINK today: sold 40 LINK at 14.6, then bought 0.25 ETH at 2,340",
         (
-            _row(
+            example_row(
                 side="sell",
                 coin="LINK",
                 quantity="40 LINK",
                 price="14.6",
                 time="today",
             ),
-            _row(
+            example_row(
                 side="buy",
                 coin="ETH",
                 quantity="0.25 ETH",
@@ -112,11 +105,11 @@ FIRST_EXAMPLES: tuple[Example, ...] = (
     ),
     Example("今天行情好无聊，啥也没做，晚上看会儿书", ()),
     Example("BTC touched 70k this morning, crazy. Not touching it.", ()),
-    Example("买了点大饼", (_row(side="buy", coin="大饼"),)),
+    Example("买了点大饼", (example_row(side="buy", coin="大饼"),)),
     Example(
         "Bought DOGE for 500 USDT in total on Oct 2, fee was 3 DOGE",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="DOGE",
                 total="500 USDT",
@@ -128,7 +121,7 @@ FIRST_EXAMPLES: tuple[Example, ...] = (
     Example(
         "刚才 sold 0.3 BTC，止盈一部分，at 67.2k",
         (
-            _row(
+            example_row(
                 side="sell",
                 coin="BTC",
                 quantity="0.3 BTC",

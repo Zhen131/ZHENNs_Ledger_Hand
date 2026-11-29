@@ -64,6 +64,11 @@ class PromptVersion:
             raise ValueError(f"the words for asking again must hold {PROBLEM_MARK} once")
 
 
+def example_row(**cells: str) -> ExampleRow:
+    """A row from field names written as keywords; a field not given is empty."""
+    return {Field(name): text for name, text in cells.items()}
+
+
 def example_reply(example: Example) -> str:
     """The table of ``example`` written as the model should write it."""
     rows = [{field.value: row.get(field, "") for field in Field} for row in example.rows]

@@ -37,6 +37,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ledger_hand.extraction.prompting import PROBLEM_MARK
+from ledger_hand.extraction.strict_json import RepeatedKeyError, is_text, strict_json
 from ledger_hand.ports import FinishReason, ModelReply
 
 # Far longer than any honest split of one passage, which is at most 16,384
@@ -102,28 +103,15 @@ def read_split_reply(reply: ModelReply) -> tuple[tuple[str, ...], ...] | SplitUn
     if len(reply.text) > MAX_SPLIT_REPLY_CHARACTERS:
         return SplitUnreadable(SplitProblem.TOO_LONG)
     try:
-        parsed = json.loads(
-            reply.text, object_pairs_hook=_without_repeated_keys, parse_constant=_refuse
-        )
-    except _NotTheTableError as error:
-        return SplitUnreadable(error.problem)
+        parsed = strict_json(reply.text)
+    except RepeatedKeyError:
+        return SplitUnreadable(SplitProblem.REPEATED_KEY)
     except (ValueError, RecursionError):
         return SplitUnreadable(SplitProblem.NOT_JSON)
     try:
         return _trades(parsed)
     except _NotTheTableError as error:
         return SplitUnreadable(error.problem)
-
-
-def _without_repeated_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    found = dict(pairs)
-    if len(found) != len(pairs):
-        raise _NotTheTableError(SplitProblem.REPEATED_KEY)
-    return found
-
-
-def _refuse(name: str) -> object:
-    raise ValueError(f"{name} is not JSON")
 
 
 def _trades(parsed: object) -> tuple[tuple[str, ...], ...]:
@@ -143,19 +131,9 @@ def _pieces(item: object) -> tuple[str, ...]:
         raise _NotTheTableError(SplitProblem.NO_PIECES_LIST)
     if len(pieces) > MAX_PIECES:
         raise _NotTheTableError(SplitProblem.TOO_MANY_PIECES)
-    if not all(_is_text(piece) for piece in pieces):
+    if not all(is_text(piece) for piece in pieces):
         raise _NotTheTableError(SplitProblem.PIECE_NOT_TEXT)
     return tuple(pieces)
-
-
-def _is_text(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 @dataclass(frozen=True)

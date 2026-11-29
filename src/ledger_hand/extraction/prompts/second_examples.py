@@ -29,22 +29,15 @@ Names defined here: ``SECOND_EXAMPLES`` and ``OWNER_EXAMPLES``.
 
 from __future__ import annotations
 
-from ledger_hand.extraction.prompting import Example, ExampleRow
+from ledger_hand.extraction.prompting import Example, example_row
 from ledger_hand.extraction.prompts.first_examples import FIRST_EXAMPLES
-from ledger_hand.extraction.reply_table import Field
-
-
-def _row(**cells: str) -> ExampleRow:
-    """A row from field names written as keywords; a field not given is empty."""
-    return {Field(name): text for name, text in cells.items()}
-
 
 OWNER_EXAMPLES: tuple[Example, ...] = (
     Example(
         "昨晚22:50在OKX又补了40U的SOL，142.6一个，手续费0.00028SOL。"
         "SOL这个月已经回调了-18%，越跌越想多攒一点，等反弹再说",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="SOL",
                 price="142.6",
@@ -61,7 +54,7 @@ OWNER_EXAMPLES: tuple[Example, ...] = (
         "今天凌晨1点10分在OKX补仓，50USDT成交4.0485个LINK，均价12.35，手续费0.0040485LINK；"
         "AVAX生态最近挺热闹，先拿小钱试试水，30USDT买了1.2096个，24.8一个，手续费0.0012096AVAX",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="LINK",
                 quantity="4.0485个LINK",
@@ -72,7 +65,7 @@ OWNER_EXAMPLES: tuple[Example, ...] = (
                 platform="OKX",
                 opinion="夜里睡不着看了眼行情，LINK从16一路跌到12出头，感觉已经跌出性价比了",
             ),
-            _row(
+            example_row(
                 side="buy",
                 coin="AVAX",
                 quantity="1.2096个",
@@ -88,7 +81,7 @@ OWNER_EXAMPLES: tuple[Example, ...] = (
     Example(
         "刚才在OKX用35U买了点XRP，0.5821一个，手续费0.0601XRP，它一直在0.6下面磨，等不及了",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="XRP",
                 price="0.5821",
@@ -103,7 +96,7 @@ OWNER_EXAMPLES: tuple[Example, ...] = (
     Example(
         "前天下午5点再补50U的ARB，OKX成交60.24个，0.83一个，手续费0.06024ARB，这次是分批建仓的第三笔",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="ARB",
                 quantity="60.24个",
@@ -120,7 +113,7 @@ OWNER_EXAMPLES: tuple[Example, ...] = (
         "LTC在66附近反复站稳，前几天就挂了限价单等着。"
         "今晚9点半触发后成交，OKX显示买到0.75个，均价66.2，共49.65USDT，手续费0.00075LTC",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="LTC",
                 quantity="0.75个",
@@ -138,7 +131,7 @@ OWNER_EXAMPLES: tuple[Example, ...] = (
         "手续费0.01025DOT；ATOM最近被朋友念叨了好几次，也买了4.5个，4.44一个，花了20USDT，"
         "手续费0.0045ATOM",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="DOT",
                 quantity="10.25个",
@@ -149,7 +142,7 @@ OWNER_EXAMPLES: tuple[Example, ...] = (
                 platform="OKX",
                 opinion="DOT跌到4块以下了",
             ),
-            _row(
+            example_row(
                 side="buy",
                 coin="ATOM",
                 quantity="4.5个",

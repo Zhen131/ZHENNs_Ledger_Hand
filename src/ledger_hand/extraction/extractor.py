@@ -130,7 +130,7 @@ def extract(
     time zone the trades are recorded in. ``asks_again`` is how many times the
     model is asked again after a reply that misses the table.
     """
-    _check_arguments(passage, now, zone, asks_again)
+    check_arguments(passage, now, zone, asks_again)
     problem = passage_problem(passage)
     if problem is not None:
         return PassageRefused(problem)
@@ -155,7 +155,8 @@ def extract(
     return ReplyUnreadable(tuple(problems), tuple(calls))
 
 
-def _check_arguments(passage: object, now: object, zone: object, asks_again: object) -> None:
+def check_arguments(passage: object, now: object, zone: object, asks_again: object) -> None:
+    """Refuse a passage, a moment, a zone or a count of asks again that is not what it must be."""
     if not isinstance(passage, str):
         raise TypeError(f"the passage is text, not {type(passage).__name__}")
     if not isinstance(now, datetime) or now.utcoffset() is None:

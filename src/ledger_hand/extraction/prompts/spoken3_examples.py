@@ -12,21 +12,14 @@ Names defined here: ``SPOKEN_EXAMPLES_3`` and ``SPOKEN_3_EXAMPLES``.
 
 from __future__ import annotations
 
-from ledger_hand.extraction.prompting import Example, ExampleRow
+from ledger_hand.extraction.prompting import Example, example_row
 from ledger_hand.extraction.prompts.spoken2_examples import SPOKEN_2_EXAMPLES
-from ledger_hand.extraction.reply_table import Field
-
-
-def _row(**cells: str) -> ExampleRow:
-    """A row from field names written as keywords; a field not given is empty."""
-    return {Field(name): text for name, text in cells.items()}
-
 
 SPOKEN_EXAMPLES_3: tuple[Example, ...] = (
     Example(
         "2026年8月25号上午10点08分在OKX买了30个SOL，均价148.6U，手续费是0.15个SOL，感觉还能涨，那天以太跌了不少。",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="SOL",
                 quantity="30个SOL",

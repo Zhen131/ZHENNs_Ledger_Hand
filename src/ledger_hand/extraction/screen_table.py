@@ -24,10 +24,10 @@ Names defined here: ``Kind``, ``NOT_TO_RECORD``, ``ScreenReport``,
 from __future__ import annotations
 
 import enum
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from ledger_hand.extraction.strict_json import RepeatedKeyError, is_text, strict_json
 from ledger_hand.ports import FinishReason, ModelReply
 
 # Far longer than any honest list of reports about one passage, which is at
@@ -120,28 +120,15 @@ def read_screen_reply(reply: ModelReply) -> tuple[ScreenReport, ...] | ScreenRep
     if len(reply.text) > MAX_SCREEN_REPLY_CHARACTERS:
         return ScreenReplyUnreadable(ScreenProblem.TOO_LONG)
     try:
-        parsed = json.loads(
-            reply.text, object_pairs_hook=_without_repeated_keys, parse_constant=_refuse
-        )
-    except _NotTheListError as error:
-        return ScreenReplyUnreadable(error.problem)
+        parsed = strict_json(reply.text)
+    except RepeatedKeyError:
+        return ScreenReplyUnreadable(ScreenProblem.REPEATED_KEY)
     except (ValueError, RecursionError):
         return ScreenReplyUnreadable(ScreenProblem.NOT_JSON)
     try:
         return _reports(parsed)
     except _NotTheListError as error:
         return ScreenReplyUnreadable(error.problem)
-
-
-def _without_repeated_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    found = dict(pairs)
-    if len(found) != len(pairs):
-        raise _NotTheListError(ScreenProblem.REPEATED_KEY)
-    return found
-
-
-def _refuse(name: str) -> object:
-    raise ValueError(f"{name} is not JSON")
 
 
 def _reports(parsed: object) -> tuple[ScreenReport, ...]:
@@ -160,16 +147,6 @@ def _report(item: object) -> ScreenReport:
     if not isinstance(kind, str) or kind not in _KINDS:
         raise _NotTheListError(ScreenProblem.KIND_NOT_ALLOWED)
     evidence = item.get(_EVIDENCE_KEY, "")
-    if not _is_text(evidence):
+    if not is_text(evidence):
         raise _NotTheListError(ScreenProblem.EVIDENCE_NOT_TEXT)
     return ScreenReport(_KINDS[kind], evidence)
-
-
-def _is_text(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True

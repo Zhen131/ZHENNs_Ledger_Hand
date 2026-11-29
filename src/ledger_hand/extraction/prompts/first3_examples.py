@@ -13,21 +13,14 @@ Names defined here: ``SHARE_EXAMPLES_3`` and ``FIRST_3_EXAMPLES``.
 
 from __future__ import annotations
 
-from ledger_hand.extraction.prompting import Example, ExampleRow
+from ledger_hand.extraction.prompting import Example, example_row
 from ledger_hand.extraction.prompts.first_examples import FIRST_EXAMPLES
-from ledger_hand.extraction.reply_table import Field
-
-
-def _row(**cells: str) -> ExampleRow:
-    """A row from field names written as keywords; a field not given is empty."""
-    return {Field(name): text for name, text in cells.items()}
-
 
 SHARE_EXAMPLES_3: tuple[Example, ...] = (
     Example(
         "上周五晚上10点在富途卖了5股NVDA，131.2美元一股，佣金0.99美元",
         (
-            _row(
+            example_row(
                 side="sell",
                 coin="NVDA",
                 quantity="5股",
@@ -41,7 +34,7 @@ SHARE_EXAMPLES_3: tuple[Example, ...] = (
     Example(
         "Bought 10 GOOG shares on Schwab this morning at 10:12, 172.5 USD each, commission 0",
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="GOOG",
                 quantity="10 GOOG shares",
@@ -58,7 +51,7 @@ SHARE_EXAMPLES_3: tuple[Example, ...] = (
             "晚上8点在富途买了3股NVDA，每股127美元，手续费1美元"
         ),
         (
-            _row(
+            example_row(
                 side="buy",
                 coin="ETH",
                 quantity="1.5 ETH",
@@ -66,7 +59,7 @@ SHARE_EXAMPLES_3: tuple[Example, ...] = (
                 time="前天上午",
                 platform="OKX",
             ),
-            _row(
+            example_row(
                 side="buy",
                 coin="NVDA",
                 quantity="3股",

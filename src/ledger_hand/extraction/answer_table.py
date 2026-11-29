@@ -26,11 +26,11 @@ Names defined here: ``Wanted``, ``AnswerPromptVersion``, ``ANSWER_TABLE``,
 from __future__ import annotations
 
 import enum
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ledger_hand.extraction.prompting import PROBLEM_MARK
+from ledger_hand.extraction.strict_json import RepeatedKeyError, is_text, strict_json
 from ledger_hand.ports import FinishReason, ModelReply
 
 # An answer is at most as long as a passage; a copy of a piece of it is
@@ -99,10 +99,6 @@ class CopyReplyUnreadable:
     problem: CopyProblem
 
 
-class _RepeatedKeyError(ValueError):
-    pass
-
-
 def read_copy_reply(reply: ModelReply) -> str | CopyReplyUnreadable:
     """The phrase in ``reply`` as the model wrote it (may be empty), or why it is not one."""
     if reply.record.finish is FinishReason.LENGTH_LIMIT:
@@ -110,33 +106,12 @@ def read_copy_reply(reply: ModelReply) -> str | CopyReplyUnreadable:
     if len(reply.text) > MAX_COPY_REPLY_CHARACTERS:
         return CopyReplyUnreadable(CopyProblem.TOO_LONG)
     try:
-        parsed = json.loads(
-            reply.text, object_pairs_hook=_without_repeated_keys, parse_constant=_refuse
-        )
-    except _RepeatedKeyError:
+        parsed = strict_json(reply.text)
+    except RepeatedKeyError:
         return CopyReplyUnreadable(CopyProblem.REPEATED_KEY)
     except (ValueError, RecursionError):
         return CopyReplyUnreadable(CopyProblem.NOT_JSON)
     phrase = parsed.get(_PHRASE_KEY) if isinstance(parsed, dict) else None
-    if not isinstance(phrase, str) or not _is_valid_text(phrase):
+    if not isinstance(phrase, str) or not is_text(phrase):
         return CopyReplyUnreadable(CopyProblem.NO_PHRASE)
     return phrase
-
-
-def _without_repeated_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    found = dict(pairs)
-    if len(found) != len(pairs):
-        raise _RepeatedKeyError
-    return found
-
-
-def _refuse(name: str) -> object:
-    raise ValueError(f"{name} is not JSON")
-
-
-def _is_valid_text(text: str) -> bool:
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
