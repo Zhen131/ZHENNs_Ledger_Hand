@@ -1,31 +1,8 @@
-"""Batches of edge-case trades made to find where this program and the ledger part ways.
-
-The ledger tier hands each batch to the ledger. The promise being tested:
-every trade the check (``validation.check_draft``) accepts is either exported
-and then accepted by the ledger, or refused by the export with a reason;
-never anything else. So every trade below goes through the real check first,
-and every batch is expected to be accepted, except the few made to be refused.
-
-- ``first_days``, ``earliest_moments``: 1 January and 2 January of the year 1,
-  in every time zone, to the day, the minute and the second.
-- ``last_days``: 31 December 9999 to the day and 30 December 9999 to the
-  minute and second, in every zone the check accepts them in; handed to the
-  ledger with that last day as its today.
-- ``characters``: texts, platforms and identifiers made of every awkward kind
-  of character.
-- ``numbers``: the largest and smallest amounts, worked-out amounts, fees that
-  only just fit.
-- ``across_zones``: one instant recorded in zones on both sides of midnight,
-  for a today when the day has turned in some of them and not in others;
-  ``every_zone_on_the_day``: that instant in every zone.
-- ``full_run``: buys followed by sales, selling everything that was bought,
-  with the other edges mixed in, so that the ledger runs every one of its
-  checks on it.
-- ``coins_at_limit``, ``file_at_size``, ``too_many_trades``: the ledger's limits
-  of one file, at the limit and one past it.
-
-Each function returns the trades; the coin table and today they need, where
-they are not the usual ones, come from the function next to it.
+"""这个文件造一批批边界上的买卖，专门去找本程序和账本意见不一致的地方。
+账本那一档把每一批交给账本。要验的约定是：检查（`validation.check_draft`）收下的买卖。
+它们要么导出后被账本收下，要么被导出拒绝并说明原因，不会有第三种。
+所以每笔买卖都先过真正的检查，除了故意造来被拒的几批，每一批都应该被收下。
+每个函数返回买卖；要用的币表和「今天」不是平常那个的，由旁边的同类函数给。
 """
 
 from __future__ import annotations
@@ -58,8 +35,9 @@ FLAGS = (
     "\N{REGIONAL INDICATOR SYMBOL LETTER H}\N{REGIONAL INDICATOR SYMBOL LETTER U}"
     "\N{REGIONAL INDICATOR SYMBOL LETTER C}\N{REGIONAL INDICATOR SYMBOL LETTER N}"
 )
-# Every kind of character a text could hold that a writer of JSON, a reader of
-# JSON or a counter of length might trip over.
+# 一段文字里可能有的各种怪字符：写 JSON 的、读 JSON 的、数长度的程序都可能在这里出错。
+# 里面有表情、家庭符号、国旗、带音标的字母、生僻字、阿拉伯字母。
+# 还有引号、反斜杠、换行和制表符、控制字符、看不见的字符、替换字符，和半个表情。
 AWKWARD = (
     f"{GRINNING_FACE}{FAMILY}{FLAGS}"
     "e\N{COMBINING ACUTE ACCENT} \U00020000 \N{ARABIC LETTER MEEM}\N{ARABIC LETTER REH}"
@@ -69,7 +47,7 @@ AWKWARD = (
     "\N{REPLACEMENT CHARACTER}\ud83d"
 )
 
-# The current moments of the check for the batches that need a later one.
+# 有几批要用更晚的检查时刻，这里是它们的当前时刻和「今天」。
 LATE_NOW = datetime(9999, 12, 31, 9, 59, tzinfo=timezone.utc)
 LAST_TODAY = date(9999, 12, 31)
 ACROSS_NOW = datetime(2026, 10, 5, 6, 46, tzinfo=timezone.utc)
@@ -77,6 +55,7 @@ ACROSS_TODAY = date(2026, 10, 5)
 
 
 def _buy(occurred: OccurredTime, **changes: object) -> TradeDraft:
+    """这个函数造一份买入草稿：买 1 个 BTC，成交价 1，手续费 0，`changes` 里的项再覆盖。"""
     draft = TradeDraft(
         side=Side.BUY,
         coin="BTC",
@@ -90,7 +69,7 @@ def _buy(occurred: OccurredTime, **changes: object) -> TradeDraft:
 
 
 def _taken(identifier: str, draft: TradeDraft, now: datetime) -> StoredTrade | None:
-    """``draft`` saved if the check accepts it at ``now``; ``None`` if it does not."""
+    """这个函数在检查于 `now` 收下 `draft` 时，返回存下的买卖；不收就返回 `None`。"""
     result = check_draft(draft, BUILT_IN_ASSETS, now)
     if not isinstance(result, TradeRecord):
         return None
@@ -98,7 +77,7 @@ def _taken(identifier: str, draft: TradeDraft, now: datetime) -> StoredTrade | N
 
 
 def _cut_to_length(text: str, length: int) -> str:
-    """The longest start of ``text`` no longer than ``length`` as the ledger counts it."""
+    """这个函数返回 `text` 开头最长的一段，按账本的数法不超过 `length`。"""
     cut = []
     used = 0
     for character in text:
@@ -111,15 +90,16 @@ def _cut_to_length(text: str, length: int) -> str:
 
 
 def _whole_minute_offset(moment: datetime) -> bool:
+    """这个函数回答：`moment` 和 UTC 的偏移是不是整数分钟。"""
     offset = moment.utcoffset()
     return offset is not None and not offset.total_seconds() % 60
 
 
-# --- the two ends of time ---------------------------------------------------
+# --- 时间的两头 --------------------------------------------------------------
 
 
 def first_days() -> list[StoredTrade]:
-    """1 January of the year 1, to the day, in every zone."""
+    """这个函数在每个时区各造一笔买入，发生在公元 1 年 1 月 1 日，只记到天。"""
     trades = []
     for place, zone in enumerate(zones_taken()):
         occurred = OccurredTime(date(1, 1, 1), TimePrecision.DAY, zone)
@@ -130,10 +110,9 @@ def first_days() -> list[StoredTrade]:
 
 
 def earliest_moments() -> list[StoredTrade]:
-    """Noon of 2 January of the year 1, to the minute and to the second, in every zone.
+    """这个函数造公元 1 年 1 月 2 日中午的买入，每个时区各按分钟和按秒记一笔。
 
-    Only the zones whose offset was then a whole number of minutes: the others
-    are refused by the export, which the tests of the export show.
+    只取那时偏移是整数分钟的时区，其余的会被导出拒绝，那由导出的测试去验。
     """
     trades = []
     for place, zone in enumerate(zones_taken()):
@@ -149,7 +128,10 @@ def earliest_moments() -> list[StoredTrade]:
 
 
 def last_days() -> list[StoredTrade]:
-    """31 December 9999 to the day, and 30 December 9999 to the minute and second."""
+    """这个函数造 9999 年 12 月 31 日只记到天的买入，和 12 月 30 日中午按分钟、按秒的买入。
+
+    每个时区各造，只记到天的那笔要检查收下才算。
+    """
     trades = []
     for place, zone in enumerate(zones_taken()):
         day = OccurredTime(date(9999, 12, 31), TimePrecision.DAY, zone)
@@ -165,15 +147,20 @@ def last_days() -> list[StoredTrade]:
     return trades
 
 
-# --- characters -------------------------------------------------------------
+# --- 字符 --------------------------------------------------------------------
 
 
 def characters_coins() -> CoinTable:
+    """这个函数造 `characters` 要用的币表：内置的币，加用户确认的 newtoken2026 和 1000。"""
     return BUILT_IN_TABLE.with_confirmed("newtoken2026").with_confirmed("1000")
 
 
 def characters() -> list[StoredTrade]:
-    """Awkward characters in every free text, and in identifiers."""
+    """这个函数造 10 笔买入：怪字符放进原话、备注、平台和编号，另有两个用户确认的币符号。
+
+    编号里有怪字符、空字符和半个表情，最长的一个按账本的数法是 128。
+    原话里有一笔长度凑到账本的上限。
+    """
     coins = characters_coins()
     on_day = OccurredTime(date(2026, 9, 20), TimePrecision.DAY, BUDAPEST)
     repeated = AWKWARD * (RAW_TEXT_MAX_LENGTH // len(AWKWARD) + 1)
@@ -201,15 +188,21 @@ def characters() -> list[StoredTrade]:
     return [saved(identifier, draft, coins) for identifier, draft in drafts.items()]
 
 
-# --- numbers ----------------------------------------------------------------
+# --- 数字 --------------------------------------------------------------------
 
 
 def numbers_coins() -> CoinTable:
+    """这个函数造 `numbers` 要用的币表：内置的币，加用户确认的 feecoin。"""
     return BUILT_IN_TABLE.with_confirmed("feecoin")
 
 
 def numbers() -> list[StoredTrade]:
-    """The largest and smallest amounts, amounts the program works out, fees that just fit."""
+    """这个函数造 11 笔买入：数量或成交价凑满 40 位数字的三笔，成交金额要舍入的一笔。
+
+    还有成交价或数量由程序算出的两笔，三个数差一分钱的一笔。
+    手续费刚好比数量小一点的一笔，手续费写 0 却标了币种 BTC 的一笔。
+    最后两笔用第三种币付手续费，一个内置币 BNB，一个用户确认的币。
+    """
     coins = numbers_coins()
     on_day = OccurredTime(date(2026, 9, 21), TimePrecision.DAY, BUDAPEST)
     tiny = Decimal("0.000000000000000001")
@@ -257,7 +250,7 @@ def numbers() -> list[StoredTrade]:
     return [saved(identifier, draft, coins) for identifier, draft in drafts.items()]
 
 
-# --- one instant on both sides of midnight ----------------------------------
+# --- 同一刻，跨在午夜两边 ----------------------------------------------------
 
 
 ACROSS_ZONES = (
@@ -272,10 +265,10 @@ ACROSS_ZONES = (
 
 
 def across_zones() -> list[StoredTrade]:
-    """An hour before 06:46 UTC on 5 October 2026, recorded in zones on both sides of midnight.
+    """这个函数造 2026 年 10 月 5 日 05:46 UTC 的买入，在七个时区各记一笔。
 
-    It is 5 October in some of them and 4 October in others; a day-precision
-    trade on 5 October in Kiritimati and on 4 October at UTC-12 is added.
+    这一刻在有的时区已是 10 月 5 日，在有的还是 10 月 4 日。
+    再加两笔只记到天的：基里巴斯 10 月 5 日，和 UTC-12 的 10 月 4 日。
     """
     instant = datetime(2026, 10, 5, 5, 46, tzinfo=timezone.utc)
     trades = []
@@ -296,7 +289,7 @@ def across_zones() -> list[StoredTrade]:
 
 
 def every_zone_on_the_day() -> list[StoredTrade]:
-    """The same instant, an hour before the check's now on 5 October 2026, in every zone."""
+    """这个函数在每个时区各造一笔买入，发生在 05:46 UTC，比检查的当前时刻早一小时。"""
     instant = datetime(2026, 10, 5, 5, 46, tzinfo=timezone.utc)
     trades = []
     for place, zone in enumerate(zones_taken()):
@@ -307,18 +300,18 @@ def every_zone_on_the_day() -> list[StoredTrade]:
     return trades
 
 
-# --- buys followed by sales -------------------------------------------------
+# --- 先买后卖 ----------------------------------------------------------------
 
 
 def full_run_coins() -> CoinTable:
+    """这个函数造 `full_run` 要用的币表：内置的币，加用户确认的 newcoin。"""
     return BUILT_IN_TABLE.with_confirmed("newcoin")
 
 
 def full_run() -> list[StoredTrade]:
-    """Buys, then sales of all or part of what was bought, with other edges mixed in.
+    """这个函数造八笔买卖：先买，再卖掉买到的全部或一部分，边界情况掺在其中。
 
-    Nothing is sold that was not bought before it, so the ledger's holdings
-    work out and it goes on to its last checks.
+    没有一笔卖的是之前没买过的，所以账本算得出持仓，能一路查到最后一项检查。
     """
     coins = full_run_coins()
     day = OccurredTime(date(2026, 9, 25), TimePrecision.DAY, BUDAPEST)
@@ -344,26 +337,27 @@ def full_run() -> list[StoredTrade]:
         return {"fee": Decimal(amount), "fee_coin": coin}
 
     drafts = [
-        # Bought to the day, sold later that day to the minute: the day comes first.
+        # 按天买入，同一天晚些时候按分钟卖出：只记到天的那笔排在前面。
         ("eth-buy", deal(Side.BUY, "ETH", "2.1", day)),
         ("eth-sell-all", deal(Side.SELL, "ETH", "2", at(18, 0), **fee_in("0.1", "ETH"))),
-        # A buy fee in the coin itself, then a sale of exactly what was left.
+        # 买入时手续费用本币付，之后卖出的 0.99 个，正好是买的 1 个扣掉手续费 0.01 后剩下的。
         ("sol-buy", deal(Side.BUY, "SOL", "1", at(9, 0), **fee_in("0.01", "SOL"))),
         ("sol-sell-rest", deal(Side.SELL, "SOL", "0.99", at(9, 30))),
-        # A sale with its fee in a third coin, partly.
+        # 只卖掉一部分，手续费用第三种币（BNB）付。
         ("btc-buy", deal(Side.BUY, "BTC", "0.5", at(10, 0, "Asia/Tokyo"))),
         ("btc-sell", deal(Side.SELL, "BTC", "0.2", at(11, 0), **fee_in("0.001", "BNB"))),
-        # A coin the user confirmed, bought and sold to the day.
+        # 用户确认的币，买和卖都只记到天。
         ("new-buy", deal(Side.BUY, "newcoin", "1000", day)),
         ("new-sell", deal(Side.SELL, "newcoin", "999.999999999999999999", day, **fee_in("1", "U"))),
     ]
     return [saved(identifier, draft, coins) for identifier, draft in drafts]
 
 
-# --- the ledger's limits of one file ----------------------------------------
+# --- 账本对一个文件的上限 ----------------------------------------------------
 
 
 def coins_at_limit_coins(count: int = MAX_COINS_PER_FILE) -> CoinTable:
+    """这个函数造 `count` 个用户确认的币的币表，再加内置的币，符号是 LIM0000 起。"""
     coins = BUILT_IN_TABLE
     for number in range(count):
         coins = coins.with_confirmed(f"LIM{number:04d}")
@@ -371,7 +365,7 @@ def coins_at_limit_coins(count: int = MAX_COINS_PER_FILE) -> CoinTable:
 
 
 def coins_at_limit(count: int = MAX_COINS_PER_FILE) -> list[StoredTrade]:
-    """One buy of each of ``count`` coins the user confirmed."""
+    """这个函数给 `count` 个用户确认的币各造一笔买入。"""
     coins = coins_at_limit_coins(count)
     on_day = OccurredTime(date(2026, 9, 22), TimePrecision.DAY, BUDAPEST)
     return [
@@ -381,7 +375,7 @@ def coins_at_limit(count: int = MAX_COINS_PER_FILE) -> list[StoredTrade]:
 
 
 def with_one_more_coin_card(text: str) -> str:
-    """``text`` with one more coin card, used by no trade, at the end of the coins."""
+    """这个函数返回 `text` 的副本，币卡列表末尾多了一张没有买卖用到的币卡。"""
     document = json.loads(text)
     assets = document["ledgerData"]["assets"]
     extra = dict(assets[-1], id="asset-hand-unused", symbol="UNUSED", name="UNUSED")
@@ -390,7 +384,7 @@ def with_one_more_coin_card(text: str) -> str:
 
 
 def too_many_trades(count: int = MAX_TRADES_PER_FILE + 1) -> list[StoredTrade]:
-    """``count`` buys, all one record under different identifiers, to be quick to build."""
+    """这个函数造 `count` 笔买入：记录都是同一份，只有编号不同，这样造得快。"""
     record = saved("t", _buy(OccurredTime(date(2026, 9, 23), TimePrecision.DAY, BUDAPEST))).record
     return [
         StoredTrade(id=f"many-{number:06d}", record=record, created_at=CREATED, updated_at=CREATED)
@@ -399,11 +393,10 @@ def too_many_trades(count: int = MAX_TRADES_PER_FILE + 1) -> list[StoredTrade]:
 
 
 def file_trades(size: int, measure: Callable[[list[StoredTrade]], int]) -> list[StoredTrade]:
-    """Trades whose export is exactly ``size`` bytes long.
+    """这个函数造一批买卖，导出的文件恰好是 `size` 个字节。
 
-    ``measure`` is a function from trades to the size of their export. Full
-    trades carry the longest original text there is, of plain letters, one
-    byte each; one last trade takes up the rest in its original text and note.
+    `measure` 把一批买卖导出，返回文件的字节数。
+    满的买卖原话取最长，全是单字节的字母。最后一笔把剩下的字节补在原话和备注里。
     """
     on_day = OccurredTime(date(2026, 9, 24), TimePrecision.DAY, BUDAPEST)
     full = saved("t", _buy(on_day, raw_text="a" * RAW_TEXT_MAX_LENGTH)).record

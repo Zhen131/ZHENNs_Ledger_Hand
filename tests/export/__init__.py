@@ -1,1 +1,1 @@
-"""Tests of the export, the invented trades they share, and the golden sample."""
+"""这个文件让 `tests/export` 成为一个包，这个文件夹里的测试都管导出 JSON。"""

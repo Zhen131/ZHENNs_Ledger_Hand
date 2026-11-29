@@ -1,27 +1,8 @@
-"""Invented trades to export: the golden sample's, and the ledger tier's other samples.
-
-Every trade here is made up and goes through the real check
-(``validation.check_draft``) before it is saved, so each one is a record this
-program would really produce. The current moment of that check, the moment of
-the export and the program's name and version are fixed, so nothing depends
-on the day the tests run.
-
-- ``golden_trades``: the trades of the golden sample, a committed file that
-  the export must reproduce byte for byte. They are never to be changed: a new
-  format, or a new set of trades, gets a golden sample of its own.
-- ``edge_trades``: trades at the edges of what the check lets through, to show
-  that the ledger accepts whatever the check accepts.
-- ``third_coin_fee_trades``: a buy whose fee was paid in a third coin, neither
-  USDT nor the coin bought. The ledger accepts it, but does not count such a
-  fee in the cost; whether this program should accept it is not settled, so it
-  stays out of the golden sample.
-- ``sell_only_trades``: a sale with no buy before it, which the ledger refuses
-  for selling more than is held.
-- ``broken_texts``: the golden sample's text with one mistake planted in each
-  copy, which the ledger must refuse for exactly that mistake.
-- ``every_zone_trades``: one trade recorded in each time zone this machine's
-  zone database knows and a trade's time may be recorded in, to show that the
-  ledger knows every such zone too.
+"""这个文件造导出测试共用的编造买卖：黄金样例的，和账本那一档的其他样例。
+每笔都是编的，存下前都过一遍真正的检查（`validation.check_draft`）。
+检查用的当前时刻、导出时刻、程序名和版本都定死，结果不随测试跑的那天变。
+黄金样例的买卖永远不改，新格式或新的一组买卖另做自己的样例。
+其余的样例各管一类：边界、第三种币付的手续费、只有卖出、故意写错、每个时区。
 """
 
 from __future__ import annotations
@@ -49,14 +30,13 @@ from ledger_hand.export.backup import (
 BUDAPEST = "Europe/Budapest"
 SHANGHAI = "Asia/Shanghai"
 
-# The current moment of the check, the moment of the export, and the date
-# on the machine that exports, which the ledger is also given as its today.
+# 检查用的当前时刻，导出时刻，和导出那台机器上的日期。
+# 日期也会作为账本的「今天」交给账本。
 NOW = datetime(2026, 10, 4, 10, 0, tzinfo=ZoneInfo(BUDAPEST))
 EXPORTED_AT = datetime(2026, 10, 4, 8, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 10, 4)
 
-# Fixed rather than the package's version, so that a new version of the
-# program does not change the golden sample.
+# 这里写定，不取程序包的版本号，免得程序升了版本，黄金样例跟着变。
 APP_NAME = "ledger-hand"
 APP_VERSION = "0.1.0"
 
@@ -70,11 +50,11 @@ GRINNING_FACE = "\N{GRINNING FACE}"
 
 
 def utc(day: int, hour: int, minute: int, second: int = 0, microsecond: int = 0) -> datetime:
-    """A bookkeeping moment in October 2026, in UTC."""
+    """这个函数造一个 2026 年 10 月的记账时刻，UTC。"""
     return datetime(2026, 10, day, hour, minute, second, microsecond, tzinfo=timezone.utc)
 
 
-# When a sample trade was saved, unless it says otherwise.
+# 样例买卖没特别说明时，就当作在这个时刻存下的。
 CREATED = utc(4, 7, 41)
 
 
@@ -85,7 +65,7 @@ def wall(
     *,
     fold: int = 0,
 ) -> OccurredTime:
-    """A moment read off the wall clock of ``zone``, to the minute or to the second."""
+    """这个函数造一个按 `zone` 墙上时钟读出的时刻，没给秒就到分钟，给了秒就到秒。"""
     year, month, day, hour, minute = when
     moment = datetime(year, month, day, hour, minute, second or 0, tzinfo=ZoneInfo(zone), fold=fold)
     precision = TimePrecision.MINUTE if second is None else TimePrecision.SECOND
@@ -93,13 +73,14 @@ def wall(
 
 
 def day(year: int, month: int, number: int, zone: str = BUDAPEST) -> OccurredTime:
+    """这个函数造一个只记到天的发生时间，默认用布达佩斯时区。"""
     return OccurredTime(date(year, month, number), TimePrecision.DAY, zone)
 
 
 def record(
     draft: TradeDraft, coins: CoinTable = BUILT_IN_TABLE, now: datetime = NOW
 ) -> TradeRecord:
-    """The record the check makes of ``draft``; a draft it does not accept is a mistake here."""
+    """这个函数返回检查把 `draft` 变成的记录；检查不收的草稿在这里算写错，会报 AssertionError。"""
     result = check_draft(draft, dataclasses.replace(BUILT_IN_ASSETS, coins=coins), now)
     if not isinstance(result, TradeRecord):
         raise AssertionError(f"the check did not accept a sample trade: {result}")
@@ -114,7 +95,7 @@ def saved(
     updated: datetime | None = None,
     now: datetime = NOW,
 ) -> StoredTrade:
-    """``draft`` checked and saved; created at the usual moment unless told otherwise."""
+    """这个函数造一笔已存下的买卖：先检查 `draft`，建立时刻没指定就用 `CREATED`。"""
     created = CREATED if created is None else created
     return StoredTrade(
         id=identifier,
@@ -127,7 +108,7 @@ def saved(
 def exported(
     trades: list[StoredTrade], coins: CoinTable = BUILT_IN_TABLE, today: date = TODAY
 ) -> str:
-    """The text of the file for ``trades``; a refusal is a mistake here."""
+    """这个函数返回 `trades` 导出的文件文字；导出被拒在这里算写错，会报 AssertionError。"""
     text = export_backup(
         trades,
         coins,
@@ -142,23 +123,23 @@ def exported(
 
 
 def number(text: str) -> Decimal:
+    """这个函数把文字 `text` 读成精确的小数。"""
     return Decimal(text)
 
 
-# --- the golden sample ------------------------------------------------------
+# --- 黄金样例 ---------------------------------------------------------------
 #
-# Between them, these four trades have: buys, and a buy followed by a sale of
-# part of it; a fee of zero, a fee in USDT and fees in the coin itself, on a
-# buy and on a sale; times known to the day, the minute and the second, in two
-# time zones; a platform and a note, each given and not given; amounts worked
-# out by the program; original texts in Chinese and in English; a coin with no
-# market on Binance; and a change made after the creation, with a part of a
-# second that is not written. They are handed over out of the order they
-# happened in.
+# 这四笔买卖合起来有：买入，以及买入后卖掉一部分；
+# 手续费为 0、用 USDT 付、买入和卖出各有用本币付的；
+# 时间精度到天、到分钟、到秒，用了两个时区；
+# 平台和备注各有写的也各有没写的；有程序自己算出来的金额；
+# 原话有中文也有英文；有一个币在币安没有市场；
+# 还有一笔建立之后又改过，修改时刻带不写出来的零点几秒。
+# 交给导出时，它们不按发生的先后排。
 
 
 def golden_trades() -> list[StoredTrade]:
-    """The trades of the golden sample, in the order they are handed to the export."""
+    """这个函数造黄金样例的四笔买卖，顺序就是交给导出的顺序。"""
     return [
         saved(
             "hand-trade-0001",
@@ -225,24 +206,24 @@ def golden_trades() -> list[StoredTrade]:
 
 
 def golden_text() -> str:
-    """The export of the golden trades, as it is now."""
+    """这个函数返回那四笔买卖现在导出的文件文字。"""
     return exported(golden_trades())
 
 
-# --- edges ------------------------------------------------------------------
+# --- 边界 -------------------------------------------------------------------
 
 LONGEST_SYMBOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
 
 
 def edge_coins() -> CoinTable:
-    """The built-in coins and two the user confirmed, one with the longest symbol there is."""
+    """这个函数造币表：内置的币，加用户确认的两个币，其中一个用最长的符号。"""
     return BUILT_IN_TABLE.with_confirmed("newcoin").with_confirmed(LONGEST_SYMBOL.lower())
 
 
 def _longest_texts() -> dict[str, str]:
-    """A platform, note and original text each exactly as long as the ledger allows.
+    """这个函数造三段文字：平台、备注、原话，长度各恰好是账本允许的最大值。
 
-    Lengths are as the ledger counts them: a face counts as two.
+    长度按账本的数法：一个表情算两。
     """
     raw = "今天买币" + GRINNING_FACE
     raw = raw * 2730 + "买买买买"
@@ -254,7 +235,12 @@ def _longest_texts() -> dict[str, str]:
 
 
 def edge_trades() -> list[StoredTrade]:
-    """Trades at the edges of what the check accepts; none of them is a sale."""
+    """这个函数造 11 笔贴着检查边界的买入，一笔卖出也没有。
+
+    有最大的数量和成交价、最小的数量和手续费、手续费刚好比数量小一点。
+    有平台前后带空白的、编号和符号都取最长的、三个数都给了的、成交价由程序算出的。
+    还有拨钟那天重复的 02:30 的两个时刻，和半小时偏移的加尔各答。
+    """
     coins = edge_coins()
     return [
         saved(
@@ -401,13 +387,17 @@ def edge_trades() -> list[StoredTrade]:
 
 
 def edge_text() -> str:
+    """这个函数返回那些边界买卖导出的文件文字。"""
     return exported(edge_trades(), edge_coins())
 
 
-# --- a fee in a third coin --------------------------------------------------
+# --- 用第三种币付的手续费 ----------------------------------------------------
 
 
 def third_coin_fee_trades() -> list[StoredTrade]:
+    """这个函数造一笔买入：买 0.5 个 ETH，手续费 0.001 个 BNB，不是 USDT 也不是买的币。
+    账本收这样的文件，本程序该不该收还没定，所以它不进黄金样例。
+    """
     return [
         saved(
             "third-coin-fee",
@@ -426,13 +416,17 @@ def third_coin_fee_trades() -> list[StoredTrade]:
 
 
 def third_coin_fee_text() -> str:
+    """这个函数返回那笔买入导出的文件文字。"""
     return exported(third_coin_fee_trades())
 
 
-# --- a sale alone -----------------------------------------------------------
+# --- 只有卖出 ----------------------------------------------------------------
 
 
 def sell_only_trades() -> list[StoredTrade]:
+    """这个函数造一笔卖出：卖 2 个 SOL，成交价 150，之前没有买入。
+    账本只会因为卖得比持仓多而拒收它。
+    """
     return [
         saved(
             "sell-only",
@@ -451,10 +445,11 @@ def sell_only_trades() -> list[StoredTrade]:
 
 
 def sell_only_text() -> str:
+    """这个函数返回那笔卖出导出的文件文字。"""
     return exported(sell_only_trades())
 
 
-# --- planted mistakes -------------------------------------------------------
+# --- 故意写错的 --------------------------------------------------------------
 
 
 def _with_change(text: str, change: Callable[[dict[str, object]], None]) -> str:
@@ -472,10 +467,11 @@ def _trade(data: dict[str, object], index: int) -> dict[str, object]:
 
 
 def broken_texts() -> dict[str, str]:
-    """Copies of the golden text, each with one mistake, by the name of the mistake.
+    """这个函数返回几份黄金样例文字的副本，每份故意错一处，用错处的名字当键。
 
-    In the golden text the first trade is the XMR buy in Shanghai, the third
-    the BTC buy in Budapest.
+    黄金样例里，第一笔是上海的 XMR 买入，第三笔是布达佩斯的 BTC 买入。
+    三处错：第一笔的成交金额写成 482.5，第一笔的手续费币种改成 BNB，
+    第三笔的时区名改成上海。
     """
     golden = golden_text()
 
@@ -495,16 +491,16 @@ def broken_texts() -> dict[str, str]:
     }
 
 
-# --- every time zone --------------------------------------------------------
+# --- 每个时区 ----------------------------------------------------------------
 
 
 def zone_candidates() -> list[str]:
-    """Every zone name this machine's zone database lists, and one it loads without listing it."""
+    """这个函数返回这台机器的时区库列出的每个时区名，外加一个能读出来却没列出的 `posixrules`。"""
     return sorted(available_timezones() | {"posixrules"})
 
 
 def zones_taken() -> list[str]:
-    """The candidates that a trade's time may be recorded in."""
+    """这个函数返回上面这些名字里，买卖时间可以用的那些。"""
     taken = []
     for name in zone_candidates():
         try:
@@ -516,7 +512,7 @@ def zones_taken() -> list[str]:
 
 
 def every_zone_trades() -> list[StoredTrade]:
-    """One buy in each zone a trade may be recorded in, all at the same instant."""
+    """这个函数在买卖时间可以用的每个时区各造一笔买入，发生的是同一个时刻。"""
     instant = datetime(2026, 9, 1, 12, 0, tzinfo=timezone.utc)
     return [
         saved(
@@ -538,4 +534,5 @@ def every_zone_trades() -> list[StoredTrade]:
 
 
 def every_zone_text() -> str:
+    """这个函数返回每个时区各一笔的买入导出的文件文字。"""
     return exported(every_zone_trades())

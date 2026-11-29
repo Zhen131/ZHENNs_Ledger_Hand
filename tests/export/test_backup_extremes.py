@@ -1,10 +1,7 @@
-"""The two ends of time: the export answers for every trade the check accepts, and never fails.
-
-A trade the check accepts is either exported or refused with a reason; the
-export raises for none of them. These tests go to the edges of what a
-``datetime`` can hold: 1 January of the year 1 and 31 December 9999, in every
-time zone, at day, minute and second precision, and bookkeeping moments at
-the same edges.
+"""这个文件测时间的两头：检查收下的买卖，导出要么写出，要么说明原因拒绝，从不崩溃。
+测试走到 `datetime` 能装下的边界：公元 1 年 1 月 1 日和 9999 年 12 月 31 日。
+每个时区、精度到天、到分钟、到秒都试，记账时刻的两端也试。
+它存在是为了防极早、极晚的时间在换算时区时越出年份范围，让导出报异常。
 """
 
 from __future__ import annotations
@@ -29,14 +26,14 @@ from tests.export.samples import APP_NAME, APP_VERSION, EXPORTED_AT, zones_taken
 
 ZONES = zones_taken()
 CREATED = datetime(2026, 10, 4, 7, 41, tzinfo=timezone.utc)
-# Late enough that 31 December 9999 has begun in every zone from UTC-09:59 to
-# UTC+14, and early enough that no zone's wall clock has passed the year 9999.
+# 这个时刻够晚：UTC-09:59 到 UTC+14 的每个时区，9999 年 12 月 31 日都已开始。
+# 也够早：没有一个时区的墙上时钟已越过 9999 年。
 LATE_NOW = datetime(9999, 12, 31, 9, 59, tzinfo=timezone.utc)
 EARLY_NOW = datetime(2026, 10, 4, 10, 0, tzinfo=timezone.utc)
 
 
 def accepted(occurred: OccurredTime, now: datetime) -> TradeRecord | None:
-    """The record the check makes of a plain buy at ``occurred``, or ``None``."""
+    """这个函数返回检查把发生在 `occurred` 的一笔普通买入变成的记录；检查不收就返回 `None`。"""
     draft = TradeDraft(
         side=Side.BUY,
         coin="BTC",
@@ -51,7 +48,7 @@ def accepted(occurred: OccurredTime, now: datetime) -> TradeRecord | None:
 
 
 def violations(occurred: OccurredTime, now: datetime) -> tuple[Violation, ...]:
-    """The rules the same plain buy at ``occurred`` breaks, as the check names them."""
+    """这个函数返回同样的买入在 `occurred` 违反的规矩，用检查给它们起的名字；检查必须是拒绝。"""
     draft = TradeDraft(
         side=Side.BUY,
         coin="BTC",
@@ -67,10 +64,9 @@ def violations(occurred: OccurredTime, now: datetime) -> tuple[Violation, ...]:
 
 
 def built_past_the_check(occurred: OccurredTime) -> TradeRecord:
-    """The record of the same plain buy at a time the check refuses, built past the check.
+    """这个函数造同样的买入的记录，发生在草稿检查会拒的时间，绕过了检查。
 
-    The export refuses an offset with seconds as well, as a second guard; this
-    is how that guard is reached.
+    导出对带秒的偏移也会再拒一次，当作第二道保险；这是走到那道保险的办法。
     """
     record = accepted(OccurredTime(date(1, 1, 1), TimePrecision.DAY, occurred.time_zone), EARLY_NOW)
     assert record is not None
@@ -79,6 +75,7 @@ def built_past_the_check(occurred: OccurredTime) -> TradeRecord:
 
 
 def saved(records: list[TradeRecord]) -> list[StoredTrade]:
+    """这个函数把记录按顺序存成买卖，编号是 t0000、t0001 这样往下排。"""
     return [
         StoredTrade(id=f"t{place:04d}", record=record, created_at=CREATED, updated_at=CREATED)
         for place, record in enumerate(records)
@@ -86,6 +83,7 @@ def saved(records: list[TradeRecord]) -> list[StoredTrade]:
 
 
 def export(trades: list[StoredTrade], **changes: Any) -> str | ExportRefused:
+    """这个函数导出 `trades`：今天是 9999 年 12 月 31 日，`changes` 里的项覆盖默认的参数。"""
     arguments: dict[str, Any] = {
         "exported_at": EXPORTED_AT,
         "today": date(9999, 12, 31),
@@ -97,7 +95,7 @@ def export(trades: list[StoredTrade], **changes: Any) -> str | ExportRefused:
 
 
 def instant(occurred: OccurredTime) -> timedelta:
-    """When a trade happened as the ledger orders it, worked out on its own."""
+    """这个函数独立算出一笔买卖发生的位置：墙上时间减去偏移，用来核对导出的排序。"""
     if isinstance(occurred.value, datetime):
         wall, offset = occurred.value.replace(tzinfo=None), occurred.value.utcoffset()
     else:
@@ -108,6 +106,7 @@ def instant(occurred: OccurredTime) -> timedelta:
 
 
 def assert_exported_in_order(trades: list[StoredTrade], text: str | ExportRefused) -> None:
+    """这个函数断言导出成功，写出的编号和 `trades` 一样，并且按发生的先后、再按编号排。"""
     assert isinstance(text, str), text
     written = [entry["id"] for entry in json.loads(text)["ledgerData"]["trades"]]
     by_id = {trade.id: trade for trade in trades}
@@ -116,10 +115,11 @@ def assert_exported_in_order(trades: list[StoredTrade], text: str | ExportRefuse
     assert keys == sorted(keys)
 
 
-# --- the first day ----------------------------------------------------------
+# --- 最早的一天 --------------------------------------------------------------
 
 
 def test_the_first_day_there_is_exports_in_every_zone() -> None:
+    """公元 1 年 1 月 1 日只记到天的买卖，在每个时区各一笔，都能一起导出，并按先后排好。"""
     records = [
         accepted(OccurredTime(date(1, 1, 1), TimePrecision.DAY, zone), EARLY_NOW) for zone in ZONES
     ]
@@ -133,6 +133,9 @@ def test_the_first_day_there_is_exports_in_every_zone() -> None:
     "zone", ["Asia/Tokyo", "Europe/Budapest", "Etc/GMT-14", "Pacific/Kiritimati"]
 )
 def test_the_first_day_east_of_utc_exports_alone(zone: str) -> None:
+    """东京、布达佩斯、UTC+14、基里巴斯四个时区，各自单独导出一笔。
+    买卖发生在公元 1 年 1 月 1 日，文件里日期原样写成 0001-01-01。
+    """
     record = accepted(OccurredTime(date(1, 1, 1), TimePrecision.DAY, zone), EARLY_NOW)
     assert record is not None
 
@@ -146,16 +149,20 @@ def test_the_first_day_east_of_utc_exports_alone(zone: str) -> None:
 def test_the_earliest_moments_in_every_zone_are_exported_or_refused_never_failed_on(
     precision: TimePrecision,
 ) -> None:
+    """公元 1 年 1 月 2 日中午，每个时区各一笔，精度分别是分钟和秒。
+    偏移带秒的时区，草稿检查拒绝，导出也拒绝，原因是偏移不是整数分钟。
+    偏移是整数分钟的时区，导出写出，并按先后排好。
+    """
     second = 1 if precision is TimePrecision.SECOND else 0
     records = []
     for zone in ZONES:
-        # Noon of 2 January of the year 1 on the zone's own wall clock; most
-        # zones then had an offset with seconds in it.
+        # 取这个时区墙上时钟的公元 1 年 1 月 2 日中午。
+        # 那时大多数时区的偏移带秒。
         local = datetime(1, 1, 2, 12, 0, second, tzinfo=ZoneInfo(zone))
         occurred = OccurredTime(local, precision, zone)
         record = accepted(occurred, EARLY_NOW)
         if occurred.value.utcoffset() % timedelta(minutes=1):
-            # The check refuses it and names the offset; built past the check.
+            # 草稿检查会拒，并点名是偏移带秒；这里绕过检查造出记录。
             assert record is None, zone
             assert violations(occurred, EARLY_NOW) == (Violation.OFFSET_HAS_SECONDS,), zone
             record = built_past_the_check(occurred)
@@ -177,10 +184,13 @@ def test_the_earliest_moments_in_every_zone_are_exported_or_refused_never_failed
     assert_exported_in_order(whole, export(whole))
 
 
-# --- the last day -----------------------------------------------------------
+# --- 最晚的一天 --------------------------------------------------------------
 
 
 def test_the_last_day_there_is_exports_in_every_zone_the_check_accepts_it_in() -> None:
+    """9999 年 12 月 31 日只记到天的买卖，在检查收下它的时区各一笔，能一起导出。
+    检查收下的时区多于一半，导出按先后排好。
+    """
     records = [
         accepted(OccurredTime(date(9999, 12, 31), TimePrecision.DAY, zone), LATE_NOW)
         for zone in ZONES
@@ -194,6 +204,9 @@ def test_the_last_day_there_is_exports_in_every_zone_the_check_accepts_it_in() -
 
 @pytest.mark.parametrize("precision", [TimePrecision.MINUTE, TimePrecision.SECOND])
 def test_the_latest_moments_in_every_zone_are_exported(precision: TimePrecision) -> None:
+    """9999 年 12 月 30 日中午，每个时区各一笔，精度分别是分钟和秒（59 秒）。
+    检查都收下，导出都能写出，并按先后排好。
+    """
     second = 59 if precision is TimePrecision.SECOND else 0
     records = []
     for zone in ZONES:
@@ -206,10 +219,13 @@ def test_the_latest_moments_in_every_zone_are_exported(precision: TimePrecision)
     assert_exported_in_order(trades, export(trades))
 
 
-# --- bookkeeping moments at the edges ---------------------------------------
+# --- 记账时刻的两端 ----------------------------------------------------------
 
 
 def test_bookkeeping_moments_at_both_ends_of_utc_are_written() -> None:
+    """建立时刻取公元 1 年 1 月 1 日零点，修改时刻和导出时刻取 9999 年末尾，
+    文件里分别写成 0001-01-01T00:00:00Z 和 9999-12-31T23:59:59Z。
+    """
     record = accepted(OccurredTime(date(2026, 10, 1), TimePrecision.DAY, "UTC"), EARLY_NOW)
     assert record is not None
     first = datetime(1, 1, 1, tzinfo=timezone.utc)
@@ -238,6 +254,10 @@ def test_bookkeeping_moments_at_both_ends_of_utc_are_written() -> None:
 def test_a_moment_outside_the_years_utc_can_hold_is_refused_where_it_comes_in(
     moment: datetime,
 ) -> None:
+    """这一刻换成 UTC 会越出年份范围：公元 1 年 1 月 1 日 00:30（东 1 区），
+    或 9999 年 12 月 31 日 23:30（西 1 区）。
+    存下买卖、导出、起文件名，三处都在它进来的地方报 ValueError。
+    """
     record = accepted(OccurredTime(date(2026, 10, 1), TimePrecision.DAY, "UTC"), EARLY_NOW)
     assert record is not None
     fine = datetime(2026, 10, 4, tzinfo=timezone.utc)
