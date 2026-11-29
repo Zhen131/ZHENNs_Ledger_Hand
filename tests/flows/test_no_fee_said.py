@@ -838,11 +838,9 @@ def test_copied_by_the_model_after_a_transfer_the_fee_said_none_is_0_as_it_was(
     left_empty(card, marked)
 
 
-@pytest.mark.parametrize(("tail", "copied"), [("手续费是零", "零"), ("手续费0", "0")])
-def test_the_fee_said_to_be_0_and_copied_as_a_number_is_0_with_no_new_mark(
-    tail: str, copied: str
-) -> None:
-    said, _ = said_with(MSFT + tail, [MSFT_ROW | {"fee": copied}])
+def test_the_fee_said_to_be_0_and_copied_as_a_number_is_0_with_no_new_mark() -> None:
+    """With "手续费0" copied as "0" it is the test of a fee the model copied as 0, above."""
+    said, _ = said_with(MSFT + "手续费是零", [MSFT_ROW | {"fee": "零"}])
 
     ((card, marked),) = sent(said)
     assert card.fee == Decimal(0) and card.fee_asset == "USD"
