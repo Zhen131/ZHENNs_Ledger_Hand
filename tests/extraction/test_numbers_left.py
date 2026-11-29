@@ -67,9 +67,21 @@ def test_a_total_said_in_two_moneys_and_not_read_leaves_both_amounts() -> None:
     assert left(passage, cells, assets=EURO) == ("128", "139")
 
 
-@pytest.mark.parametrize("fee", ["1块多", "零手续费"])
-def test_the_numbers_of_an_unread_fee_still_count_as_used(fee: str) -> None:
-    passage = f"买了0.1个BTC，价格65000，{'手续费1块多' if fee == '1块多' else fee}"
+@pytest.mark.parametrize(
+    ("said", "fee"),
+    [
+        ("手续费1块多", "1块多"),
+        ("零手续费", "零手续费"),
+        ("0手续费", "0手续费"),
+        ("手续费约1U", "约1U"),
+        ("手续费一个U", "一个U"),
+        ("手续费1到2U", "1到2U"),
+        ("手续费千分之一", "千分之一"),
+        ("手续费0.1%", "0.1%"),
+    ],
+)
+def test_the_numbers_of_an_unread_fee_still_count_as_used(said: str, fee: str) -> None:
+    passage = f"买了0.1个BTC，价格65000，{said}"
     cells = row(side="buy", coin="BTC", quantity="0.1个BTC", price="65000", fee=fee)
 
     assert left(passage, cells) == ()

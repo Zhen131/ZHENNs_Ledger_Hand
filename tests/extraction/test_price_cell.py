@@ -1,4 +1,5 @@
-"""Tests of how a price cell is read: "a piece" before or after the price of one.
+"""Tests of how a number cell is read: "a piece" before or after the price of one, and a
+wording that reads two ways in any cell.
 
 ``read_amount`` is tested straight, with the unit words and counters a
 row is read with, and then through ``extract`` with the scripted model.
@@ -13,7 +14,15 @@ import pytest
 
 from ledger_hand.core.assets import BUILT_IN_ASSETS, AssetTable
 from ledger_hand.core.ledger_table import table_of
-from ledger_hand.core.numbers import Doubt, NotANumber, Recognised, Unsure, read_amount
+from ledger_hand.core.numbers import (
+    AmountReading,
+    Doubt,
+    NotANumber,
+    Recognised,
+    Unsure,
+    read_amount,
+    read_number,
+)
 from ledger_hand.extraction.extractor import Extracted
 from ledger_hand.extraction.issues import IssueKind
 from ledger_hand.extraction.reply_table import Field
@@ -108,6 +117,75 @@ def test_where_the_price_was_read_from_leaves_the_a_piece_out() -> None:
     assert (whole.start, whole.end) == (0, 5)
 
 
+# --- a wording that reads two ways, in any cell -----------------------------------
+
+
+def amount(text: str, assets: AssetTable = BUILT_IN_ASSETS) -> object:
+    """``read_amount`` of a quantity, total or fee with the words of a row of ``assets``."""
+    units = (*assets.extra_units, *assets.money_units, "BTC")
+    return read_amount(text, units, tuple(assets.extra_units))
+
+
+@pytest.mark.parametrize(
+    ("text", "assets"),
+    [
+        ("30万一个", BUILT_IN_ASSETS),
+        ("30 万一个", BUILT_IN_ASSETS),
+        ("三十万一个", BUILT_IN_ASSETS),
+        ("30万一 个", BUILT_IN_ASSETS),
+        ("30万 一 个", BUILT_IN_ASSETS),
+        ("30万1个", BUILT_IN_ASSETS),
+        ("30 万 1 个", BUILT_IN_ASSETS),
+        ("30万１个", BUILT_IN_ASSETS),
+        ("30万一个BTC", BUILT_IN_ASSETS),
+        ("两万一个", BUILT_IN_ASSETS),
+        ("一千一个", BUILT_IN_ASSETS),
+        ("三万一个", BUILT_IN_ASSETS),
+        ("三千一股", EURO),
+    ],
+)
+def test_a_one_after_a_place_with_a_counter_after_it_reads_two_ways_in_any_cell(
+    text: str, assets: AssetTable
+) -> None:
+    read_as = amount(text, assets)
+
+    assert read_as == AmountReading(Unsure(Doubt.UNCLEAR_WORDING), 0, len(text), two_ways=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "30万一",
+        "三万一U",
+        "十一个",
+        "二十一个",
+        "两万零一个",
+        "一百一十一个",
+        "零点零一五二六三九一个",
+        "3万一千",
+        "一万一",
+        "一万一个月",
+        "千一个",
+        "30萬一個",
+    ],
+)
+def test_any_other_wording_of_a_cell_is_read_whole(text: str) -> None:
+    units = (*BUILT_IN_ASSETS.extra_units, *BUILT_IN_ASSETS.money_units, "BTC")
+
+    assert amount(text) == AmountReading(read_number(text, extra_units=units), 0, len(text))
+
+
+@pytest.mark.parametrize("text", ["30万一个BTC", "30万1个"])
+def test_a_price_with_a_counter_and_more_after_it_reads_two_ways(text: str) -> None:
+    assert read(text) == Unsure(Doubt.UNCLEAR_WORDING)
+
+
+def test_a_prices_counter_is_a_unit_of_the_whole_even_when_not_passed_as_one() -> None:
+    reading = read_amount("三千一股", counters=("股",), price=True)
+
+    assert reading.two_ways
+
+
 # --- through extract ------------------------------------------------------------
 
 
@@ -132,18 +210,6 @@ def test_a_copied_price_with_a_piece_fills_the_price_and_its_money() -> None:
     assert issue_kinds(result) == []
 
 
-def test_a_copied_price_that_reads_two_ways_is_left_empty_and_its_number_named() -> None:
-    passage = "买了0.1个BTC，30万一个"
-    cells = row(side="buy", coin="BTC", quantity="0.1个BTC", price="30万一个")
-
-    result = extracted(passage, cells, BUILT_IN_ASSETS)
-
-    assert result.drafts[0].price is None
-    assert issue_kinds(result) == [IssueKind.NUMBER_UNSURE]
-    left = [issue.numbers for issue in result.issues if issue.kind is IssueKind.NUMBERS_LEFT_OVER]
-    assert left == [("30万一",)]
-
-
 def test_the_three_numbers_said_are_kept_when_the_price_had_a_piece() -> None:
     passage = "2026年9月20号11点在Binance买了0.1个BTC，一个65000，一共6000 USDT，手续费5 USDT"
     cells = row(
@@ -164,6 +230,31 @@ def test_the_three_numbers_said_are_kept_when_the_price_had_a_piece() -> None:
         Decimal("65000"),
         Decimal("6000"),
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "passage"),
+    [
+        ("quantity", "买了30万一个BTC，价格70"),
+        ("price", "买了0.1个BTC，30万一个"),
+        ("total", "买了0.1个BTC，一共30万一个"),
+        ("fee", "买了0.1个BTC，价格70，手续费30万一个"),
+    ],
+)
+def test_a_cell_that_reads_two_ways_is_left_empty_and_its_number_named(
+    field: str, passage: str
+) -> None:
+    cells = {"quantity": "0.1个BTC", "price": "70", field: "30万一个"}
+    if field == "total":
+        del cells["price"]
+
+    result = extracted(passage, row(side="buy", coin="BTC", **cells), BUILT_IN_ASSETS)
+
+    assert getattr(result.drafts[0], field) is None
+    unsure = [issue.field for issue in result.issues if issue.kind is IssueKind.NUMBER_UNSURE]
+    assert unsure == [Field(field)]
+    left = [issue.numbers for issue in result.issues if issue.kind is IssueKind.NUMBERS_LEFT_OVER]
+    assert left == [("30万一",)]
 
 
 def test_a_quantity_cell_is_not_read_as_a_price() -> None:

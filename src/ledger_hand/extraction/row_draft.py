@@ -14,7 +14,10 @@ word; left unused, they are named in the reminder of the numbers no trade
 used. The fee is not among them: an unread fee stays empty and is named as
 empty, and "零手续费" copied into it is read as no fee when the trade is
 recorded, so naming its "零" would be a wrong reminder (decided by the
-session that hands out the work, 2026-11-28).
+session that hands out the work, 2026-11-28). One reason leaves any of the
+four cells, the fee too, with its numbers unused: a wording that reads two
+ways ("30万一个"), whose number the user is to say again (the same
+session, 2026-11-29).
 
 Each copied field goes through the same steps:
 
@@ -110,6 +113,17 @@ _MISSES = {
 _NUMBER_FIELDS = (Field.QUANTITY, Field.PRICE, Field.TOTAL, Field.FEE)
 # The number fields whose numbers count as used only when the field is read.
 _USED_WHEN_READ = (Field.QUANTITY, Field.PRICE, Field.TOTAL)
+
+
+def _uses_its_numbers(name: Field, value: Decimal | None, cell: AmountReading | None) -> bool:
+    """Whether the row uses the numbers of field ``name``'s phrase, read as ``value`` or not.
+
+    Example: the fee "零手续费", not read, uses "零"; the fee "30万一个",
+    which reads two ways, uses none, and "30万一" is named as left over.
+    """
+    if cell is not None and cell.two_ways:
+        return False
+    return value is not None or name not in _USED_WHEN_READ
 
 
 @dataclass(frozen=True)
@@ -211,7 +225,7 @@ def draft_from_row(row: ReplyRow, position: int, around: Surroundings) -> RowDra
     numbers = tuple(
         number
         for name, piece in pieces.items()
-        if name not in _USED_WHEN_READ or amounts[name] is not None
+        if _uses_its_numbers(name, amounts.get(name), cells.get(name))
         for number in _numbers_used(piece, held[name], around.passage)
     )
     price = None
