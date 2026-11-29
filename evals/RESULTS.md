@@ -11047,3 +11047,45 @@ The three tiers, practice halves (`spoken_run --extract first-3`):
 
 The printed output of every ruler was the same before and after, line for
 line, once the times in the file names are taken out.
+
+## 2026-11-29: more ways of saying no fee, `qwen2.5:7b`
+
+Measured before and after on Windows 11, `qwen2.5:7b` (fingerprint
+`845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`. Before is
+`d5077c9`; after is `fa712ae` (the known-gaps entry then not yet
+committed). Both work trees were clean but for the results files and that
+entry. Only the practice halves were run; no hidden half was run or read.
+
+The change: a fee said to be 0 with no unit ("手续费是零", "手续费0",
+"0 手续费", "fee is 0") is taken as "no fee", and "两笔都没有手续费",
+"每笔都没有手续费" fill in every trade when the count is how many trades
+were cut; words that correct ("手续费应该是没有", "fee should be none")
+no longer fill in 0 from a passage. Three practice sentences end with
+"手续费是零" (R100-13, R100-15, R100-29), but none of them reaches the fee
+either way: one is not sent (a money that cannot price it), two ask
+whether it was a buy or a sell first. So no result was expected to
+change.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261129T031140Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261129T033157Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261129T031201Z-stocks-assistant-5.jsonl` | `run-20261129T033217Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 wrong | `run-20261129T031224Z-edits-assistant-5.jsonl` | `run-20261129T033239Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261129T031233Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261129T033249Z-spoken-edits-practice-assistant-5.jsonl` |
+| `ask_run`, `spoken-asks-practice.json` | 3 of 6 | 3 of 6 | `run-20261129T031235Z-spoken-asks-practice-assistant-5.jsonl` | `run-20261129T033251Z-spoken-asks-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261129T031239Z-cash-assistant-5.jsonl` | `run-20261129T033256Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | the same | `spoken-20261129T031015Z-…-r100-practice-…` | `spoken-20261129T033040Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | the same | `spoken-20261129T031048Z-…-r80-practice-…` | `spoken-20261129T033111Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261129T031114Z-…-r70-practice-…` | `spoken-20261129T033135Z-…-r70-practice-…` |
+
+The printed output of every ruler was the same before and after, line for
+line, once the times in the file names are taken out, but for one line:
+`cash_run`'s P2, asked for the fee both times, wrote the question "What
+is the fee" before and "what was the fee" after. The model words that
+reply; `cash_run` run again on `d5077c9` wrote "What was the fee", a third
+wording, so this is the model's wobble, not the change.
