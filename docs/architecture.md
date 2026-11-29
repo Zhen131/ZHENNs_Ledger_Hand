@@ -633,9 +633,11 @@ How the rules are applied in practice:
   needs it.
 - **Type checking is strict where it matters most:** `core/` and `ports.py`.
   The rest is not type-checked.
-- **Everything in the repository is written in English:** documentation, code
-  comments, error messages and interface text. Inputs inside tests may be in
-  Chinese, because they are the data under test.
+- **Documentation, error messages and interface text are written in
+  English.** Comments in the source and in the tests are written in Chinese
+  with English terms; test files carry a Chinese header and a Chinese line
+  on each test. Inputs inside tests may be in Chinese, because they are the
+  data under test.
 - **All test data is invented.** No real trade and no real ledger export ever
   enters the repository.
 
