@@ -16,11 +16,13 @@ And ways to look at what the page shows: the settings page's table, a note
 Export, and every piece of text the page drew, to look for a key in.
 
 Controls are found by their keys only, never by their place on the page.
+Every control on the settings page takes effect as soon as it is moved, so
+``set_setting`` changes a setting and ``apply`` only hands the page back.
 
 Names defined here: ``PlugLikeModel``, ``Builds``, ``open_with``,
-``open_built``, ``to_settings``, ``to_record``, ``set_setting``, ``apply``,
-``reset``, ``settings_rows``, ``note``, ``warning``, ``every_text`` and
-``unescaped``.
+``open_built``, ``to_settings``, ``to_record``, ``control``, ``set_setting``,
+``apply``, ``reset``, ``settings_rows``, ``note``, ``warning``,
+``every_text`` and ``unescaped``.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from streamlit.testing.v1 import AppTest
 
@@ -37,10 +40,10 @@ from ledger_hand.core.assets import BUILT_IN_ASSETS
 from ledger_hand.flows.recording import tuning_from
 from ledger_hand.llm.ollama import parameters_from
 from ledger_hand.ports import JsonSchema, Message, ModelParameters, ModelReply, StoragePort
-from ledger_hand.settings import DataPlaces, ModelSettings, Variable
+from ledger_hand.settings import DataPlaces, ModelSettings, Plug, Thinking, Variable
 from ledger_hand.ui.export_panel import RESULT_KEY, WARNING_KEY
 from ledger_hand.ui.session import BUILDER_KEY, PARTS_KEY
-from ledger_hand.ui.settings_form import APPLY_KEY, RESET_KEY, input_key
+from ledger_hand.ui.settings_form import RESET_KEY, input_key
 from ledger_hand.ui.settings_page import TABLE_KEY
 from ledger_hand.wiring import Parts, assemble
 from tests.fakes.routed_model import RoutedModel
@@ -137,13 +140,42 @@ def to_record(page: AppTest) -> AppTest:
     return page.switch_page("record_page.py").run()
 
 
+# The kinds of control the settings page draws, as the test runner names them.
+_KINDS = ("segmented_control", "selectbox", "slider", "select_slider", "text_input")
+
+
+def control(page: AppTest, variable: Variable) -> Any:
+    """The control the settings page draws for ``variable``, of whatever kind it is."""
+    for kind in _KINDS:
+        try:
+            return getattr(page, kind)(key=input_key(variable))
+        except KeyError:
+            continue
+    raise KeyError(f"no control for {variable.value} on the page")
+
+
 def set_setting(page: AppTest, variable: Variable, text: str) -> AppTest:
-    """Type ``text`` into the input for ``variable`` on the settings page."""
-    return page.text_input(key=input_key(variable)).input(text).run()
+    """Set the control for ``variable`` to what ``text`` says; the change takes effect at once.
+
+    The service and thinking buttons take the choice named; a slider or a row of
+    steps takes the number; a list takes a name in it; the address box takes the text.
+    """
+    found = control(page, variable)
+    kind = type(found).__name__
+    if variable is Variable.PLUG:
+        return found.set_value(Plug(text)).run()
+    if variable is Variable.THINK:
+        return found.set_value(Thinking(text)).run()
+    if kind == "TextInput":
+        return found.input(text).run()
+    if kind in ("Slider", "SelectSlider"):
+        return found.set_value(type(found.value)(text)).run()
+    return found.set_value(text).run()
 
 
 def apply(page: AppTest) -> AppTest:
-    return page.button(key=APPLY_KEY).click().run()
+    """The page as it is: every change already took effect when it was made."""
+    return page
 
 
 def reset(page: AppTest) -> AppTest:

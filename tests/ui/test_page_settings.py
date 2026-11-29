@@ -1,12 +1,15 @@
 """Tests of the settings page: every setting with its value now, its default and why; changes.
 
 One row for each model setting, as the settings module holds it; the key
-shows only whether there is one, and appears nowhere on any page. A change
-applied on the page builds the parts again, so the next call to the model
-uses it, even half-way through a passage; a refused change names the
-setting and its rule and changes nothing; what the page does not change
-stays as the environment set it. Changes last for the browser tab only and
-are written nowhere. When a setting in the environment is refused, the page
+shows only whether there is one, and appears nowhere on any page. Every
+setting but the keys has a control with a plain name, showing the value in
+use. A control moved builds the parts again at once, so the next call to the
+model uses it, even half-way through a passage; a refused change names the
+setting and its rule, changes nothing and puts the control back; what the
+page does not change stays as the environment set it. Changes last for the
+browser tab only and are written nowhere. A value the environment set
+outside a control's usual range is shown as it is, and opening the page
+changes nothing. When a setting in the environment is refused, the page
 still opens and says so. Every value below is invented.
 """
 
@@ -19,9 +22,15 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from ledger_hand.ports import ModelError, ModelErrorKind
-from ledger_hand.settings import ABOUT, DEFAULT_QUESTION_TEMPERATURE, ModelSettings, Variable
+from ledger_hand.settings import (
+    ABOUT,
+    DEFAULT_QUESTION_TEMPERATURE,
+    ModelSettings,
+    Variable,
+)
 from ledger_hand.ui.session import PARTS_KEY
-from ledger_hand.ui.setting_text import shown
+from ledger_hand.ui.setting_text import LABELS, shown
+from ledger_hand.ui.settings_controls import clean
 from ledger_hand.ui.settings_form import CHANGEABLE, NOTE_KEY, input_key
 from ledger_hand.ui.settings_page import FOLDER_KEY
 from tests.fakes.routed_model import RoutedModel
@@ -30,6 +39,7 @@ from tests.ui.app_harness import INPUT_KEY, program_said, send
 from tests.ui.page_harness import (
     Builds,
     apply,
+    control,
     every_text,
     note,
     open_built,
@@ -98,14 +108,35 @@ def test_a_key_shows_only_as_set_and_is_nowhere_on_the_page(
     assert by_name[Variable.KEY.value]["Now"] == "set"
     assert by_name[Variable.KEY.value]["Default"] == "not set"
     assert KEY not in every_text(page)
-    assert sorted(t.key for t in page.text_input) == sorted(input_key(v) for v in CHANGEABLE)
+    assert sorted(control(page, v).key for v in CHANGEABLE) == sorted(
+        input_key(v) for v in CHANGEABLE
+    )
+    assert [box.key for box in page.text_input] == [input_key(Variable.URL)]
+    for variable in (Variable.KEY, Variable.DEEPSEEK_KEY):
+        with pytest.raises(KeyError):
+            control(page, variable)
 
 
-def test_each_setting_but_the_key_can_be_typed_from_its_value_now(bare_machine: Path) -> None:
+def test_each_setting_but_the_key_has_a_control_showing_its_value_now(bare_machine: Path) -> None:
     page = to_settings(open_built(Builds(RoutedModel())))
 
     for variable in CHANGEABLE:
-        assert page.text_input(key=input_key(variable)).value == shown(ModelSettings(), variable)
+        assert clean(control(page, variable).value) == shown(ModelSettings(), variable)
+
+
+def test_each_control_has_a_plain_name_and_the_variable_only_in_its_help(
+    bare_machine: Path,
+) -> None:
+    page = to_settings(open_built(Builds(RoutedModel())))
+
+    assert set(LABELS) == set(Variable)
+    for variable in CHANGEABLE:
+        found = control(page, variable)
+        if variable is not Variable.PLUG:
+            assert found.label == LABELS[variable]
+        assert variable.value not in found.label
+        assert f"`{variable.value}`" in found.help
+        assert "Default: " in found.help
 
 
 def test_the_page_says_the_changes_last_for_this_tab_and_shows_the_data_folder(
@@ -128,11 +159,8 @@ def test_a_new_temperature_is_the_one_the_next_call_uses(bare_machine: Path) -> 
     builds = Builds(RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS]))
     page = apply(set_setting(to_settings(open_built(builds)), Variable.TEMPERATURE, "0.3"))
 
-    assert settings_note(page) == (
-        "success",
-        "Applied: LEDGER_HAND_MODEL_TEMPERATURE is now 0.3. The next call to the model uses "
-        "them, in this browser tab only.",
-    )
+    assert settings_note(page) == ("success", "Applied: Temperature is now 0.3.")
+    assert control(page, Variable.TEMPERATURE).label == "Temperature :yellow-badge[Changed]"
     page = send(to_record(page), COMPLETE)
 
     assert not page.exception
@@ -165,36 +193,58 @@ def test_half_way_through_a_passage_the_next_question_uses_the_new_settings(
 
 
 @pytest.mark.parametrize(
-    ("variable", "text", "rule"),
+    ("text", "rule"),
     [
-        (Variable.TEMPERATURE, "-1", "'-1' is not a plain number"),
-        (Variable.TEMPERATURE, "abc", "'abc' is not a plain number"),
         (
-            Variable.URL,
             "http://someone:invented@127.0.0.1:11434",
             "an address may not hold a user name or password",
         ),
+        ("ftp://127.0.0.1:11434", "is not an address such as"),
+        ("http://127.0.0.1:11434?model=x", "an address may not have a query or a fragment"),
     ],
 )
 def test_a_refused_change_names_the_setting_and_its_rule_and_changes_nothing(
-    bare_machine: Path, variable: Variable, text: str, rule: str
+    bare_machine: Path, text: str, rule: str
 ) -> None:
     builds = Builds(RoutedModel())
     page = to_settings(open_built(builds))
 
-    page = apply(set_setting(page, variable, text))
+    page = set_setting(page, Variable.URL, text)
 
     assert not page.exception
     tone, words = settings_note(page)
     assert tone == "error"
-    assert words.startswith(f"Not applied: {variable.value}: ")
+    assert words.startswith("Not applied: Server address: ")
     assert rule in words
     assert words.endswith("The settings were not changed.")
     assert settings_now(page) == ModelSettings()
     assert len(builds.built) == 1
-    assert {r["Setting"]: r["Now"] for r in settings_rows(page)}[variable.value] == shown(
-        ModelSettings(), variable
+    assert {r["Setting"]: r["Now"] for r in settings_rows(page)}[Variable.URL.value] == shown(
+        ModelSettings(), Variable.URL
     )
+    assert control(page, Variable.URL).value == shown(ModelSettings(), Variable.URL)
+
+
+def test_the_controls_themselves_keep_numbers_in_range(bare_machine: Path) -> None:
+    page = to_settings(open_built(Builds(RoutedModel())))
+
+    temperature = control(page, Variable.TEMPERATURE)
+    top_p = control(page, Variable.TOP_P)
+    retries = control(page, Variable.RETRIES)
+
+    assert temperature.min == 0
+    assert top_p.min > 0 and top_p.max == 1
+    assert (retries.min, retries.max) == (0, 10)
+
+
+def test_a_slider_number_is_written_plainly(bare_machine: Path) -> None:
+    page = to_settings(open_built(Builds(RoutedModel())))
+
+    page = control(page, Variable.TEMPERATURE).set_value(0.1 + 0.2).run()
+
+    assert settings_now(page).temperature == 0.3
+    assert settings_note(page) == ("success", "Applied: Temperature is now 0.3.")
+    assert "0.30000000000000004" not in every_text(page)
 
 
 def test_changing_the_temperature_leaves_the_address_and_the_key_of_the_environment(
@@ -217,17 +267,17 @@ def test_changing_the_temperature_leaves_the_address_and_the_key_of_the_environm
     assert KEY not in every_text(page)
 
 
-def test_a_blank_value_takes_the_default(
+def test_a_blank_address_takes_the_default(
     bare_machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv(Variable.TEMPERATURE.value, "0.6")
+    monkeypatch.setenv(Variable.URL.value, ADDRESS)
     page = to_settings(open_built(Builds(RoutedModel())))
-    assert settings_now(page).temperature == 0.6
+    assert settings_now(page).base_url == ADDRESS
 
-    page = apply(set_setting(page, Variable.TEMPERATURE, ""))
+    page = set_setting(page, Variable.URL, "")
 
-    assert settings_now(page).temperature == 0.0
-    assert page.text_input(key=input_key(Variable.TEMPERATURE)).value == "0"
+    assert settings_now(page).base_url == "http://127.0.0.1:11434"
+    assert control(page, Variable.URL).value == "http://127.0.0.1:11434"
 
 
 def test_back_to_the_environment_and_the_defaults_drops_every_change(
@@ -245,16 +295,20 @@ def test_back_to_the_environment_and_the_defaults_drops_every_change(
     page = reset(page)
 
     assert (settings_now(page).base_url, settings_now(page).retries) == (ADDRESS, 2)
-    assert page.text_input(key=input_key(Variable.URL)).value == ADDRESS
+    assert control(page, Variable.URL).value == ADDRESS
+    assert control(page, Variable.RETRIES).value == 2
     tone, words = settings_note(page)
     assert tone == "success"
-    assert words.startswith("Back to the environment and the defaults: ")
+    assert words.startswith("Reset: Server address is now ")
 
 
-def test_applying_without_a_change_says_so(bare_machine: Path) -> None:
-    page = apply(to_settings(open_built(Builds(RoutedModel()))))
+def test_reset_without_a_change_says_so(bare_machine: Path) -> None:
+    page = reset(to_settings(open_built(Builds(RoutedModel()))))
 
-    assert settings_note(page) == ("info", "Nothing was changed: every value is as it was.")
+    assert settings_note(page) == (
+        "info",
+        "Nothing to reset: every setting is already as the program started.",
+    )
 
 
 # --- this tab only; nothing written ------------------------------------------------
@@ -298,6 +352,8 @@ def test_with_a_refused_setting_in_the_environment_the_settings_page_still_opens
     assert list(rows[0]) == ["Setting", "Default", "What it sets", "Why this default"]
     assert len(page.text_input) == 0
     assert len(page.button) == 0
+    assert len(page.slider) == len(page.selectbox) == len(page.select_slider) == 0
+    assert len(page.segmented_control) == 0
 
 
 # --- the key, through every page and every failure ----------------------------------
@@ -317,8 +373,8 @@ def test_the_key_appears_on_no_page_whatever_happens(
         seen.append(every_text(page))
     page = to_settings(page)
     seen.append(every_text(page))
-    # Typed into the address by mistake: the refusal does not repeat it; only the input,
-    # which shows what was typed, holds it, and it is left out of what is looked through.
+    # Typed into the address by mistake: the refusal does not repeat it, and the box goes
+    # back to the address in use; what was typed is left out of what is looked through.
     typed = f"http://x:{KEY}@127.0.0.1"
     page = apply(set_setting(page, Variable.URL, typed))
     assert KEY not in settings_note(page)[1]

@@ -19,12 +19,14 @@ from collections.abc import Callable, Mapping, Sequence
 
 import streamlit as st
 
-from ledger_hand.settings import ModelSettings, Plug, Variable
+from ledger_hand.settings import KEY_VARIABLES, ModelSettings, Plug, Variable
 from ledger_hand.ui import sayings, session
 from ledger_hand.ui.session import Note, Place, Tone
 from ledger_hand.ui.setting_text import shown
 from ledger_hand.wiring import AssemblyError
 
+# 页面上能改的设置：除两把密钥外的每一项，每项一个控件。
+CHANGEABLE = tuple(variable for variable in Variable if variable not in KEY_VARIABLES)
 RESET_KEY = "settings_reset"
 NOTE_KEY = "settings_note"
 SERVICE_KEY = "setting_plug"

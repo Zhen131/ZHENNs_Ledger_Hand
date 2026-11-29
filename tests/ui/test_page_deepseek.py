@@ -40,8 +40,8 @@ from ledger_hand.ports import (
 from ledger_hand.settings import DataPlaces, ModelSettings, Plug, Secret, Variable
 from ledger_hand.ui.cloud_notice import ASSISTANT_NOTICE_KEY, RECORD_NOTICE_KEY
 from ledger_hand.ui.session import PARTS_KEY
-from ledger_hand.ui.settings_form import NOTE_KEY
-from ledger_hand.ui.settings_page import PLUG_KEY
+from ledger_hand.ui.settings_form import input_key
+from ledger_hand.ui.settings_model_card import PLUG_KEY
 from ledger_hand.wiring import Parts, assemble
 from tests.fakes.routed_model import RoutedModel
 from tests.fakes.scripted_model import scripted_record
@@ -54,11 +54,11 @@ from tests.ui.page_harness import (
     Builds,
     apply,
     every_text,
-    note,
     open_built,
     set_setting,
     to_record,
     to_settings,
+    unescaped,
 )
 from tests.ui.screenshot_harness import PNG
 
@@ -302,8 +302,8 @@ def deepseek_key(bare_machine: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def plug_line(page: AppTest) -> str:
-    (line,) = page.container(key=PLUG_KEY).text
-    return str(line.value)
+    (line,) = page.container(key=PLUG_KEY).caption
+    return unescaped(str(line.value))
 
 
 def test_switching_to_deepseek_and_back_on_the_settings_page(deepseek_key: Path) -> None:
@@ -383,15 +383,14 @@ def test_another_address_stops_the_plug_but_the_settings_page_opens_and_says_why
     assert not page.exception
 
 
-def test_a_switch_to_another_address_on_the_page_is_refused(deepseek_key: Path) -> None:
+def test_with_deepseek_the_page_offers_no_address_to_change(deepseek_key: Path) -> None:
     page = to_settings(open_built(Builds(RoutedModel())))
     page = set_setting(page, Variable.PLUG, "deepseek")
-    page = apply(set_setting(page, Variable.URL, "https://api.example.com/v1"))
 
-    found = note(page, NOTE_KEY)
-    assert found is not None
-    assert found[1].startswith("Not applied: LEDGER_HAND_MODEL_URL: ")
-    assert page.session_state[PARTS_KEY].settings.plug is Plug.LOCAL
+    assert page.session_state[PARTS_KEY].settings.plug is Plug.DEEPSEEK
+    assert input_key(Variable.URL) not in [box.key for box in page.text_input]
+    assert page.session_state[PARTS_KEY].settings.base_url == "https://api.deepseek.com"
+    assert not page.exception
 
 
 @pytest.mark.parametrize("where", ["record", "assistant", "settings"])

@@ -19,14 +19,14 @@ from streamlit.testing.v1 import AppTest
 from ledger_hand.ports import ModelError, ModelErrorKind
 from ledger_hand.settings import ModelSettings, Plug, Secret, Variable
 from ledger_hand.ui.session import PARTS_KEY
-from ledger_hand.ui.settings_form import NOTE_KEY
-from ledger_hand.ui.settings_page import PLUG_KEY
+from ledger_hand.ui.setting_text import LABELS
+from ledger_hand.ui.settings_form import NOTE_KEY, draft_key
+from ledger_hand.ui.settings_model_card import PLUG_KEY
 from tests.fakes.memory_store import MemoryStore
 from tests.fakes.routed_model import RoutedModel
 from tests.ui.app_harness import program_said, send
 from tests.ui.page_harness import (
     Builds,
-    apply,
     every_text,
     note,
     open_built,
@@ -34,6 +34,7 @@ from tests.ui.page_harness import (
     set_setting,
     settings_rows,
     to_settings,
+    unescaped,
 )
 
 KEY = "sk-invented-page-cloud-0123456789"
@@ -52,8 +53,8 @@ def page_failing_with(error: ModelError, tmp_path: Path) -> AppTest:
 
 
 def plug_line(page: AppTest) -> str:
-    (line,) = page.container(key=PLUG_KEY).text
-    return str(line.value)
+    (line,) = page.container(key=PLUG_KEY).caption
+    return unescaped(str(line.value))
 
 
 # --- V-10: the sentences in the chat -------------------------------------------------
@@ -126,38 +127,29 @@ def test_the_settings_page_says_the_local_plug_and_no_key_by_default(bare_machin
 
 
 @pytest.mark.parametrize(
-    ("changes", "variable", "rule"),
+    ("address", "variable", "rule"),
     [
-        ({Variable.PLUG: "cloud"}, Variable.URL, "the cloud plug needs the address of the service"),
-        (
-            {Variable.PLUG: "cloud", Variable.URL: "http://192.0.2.7:8080/v1"},
-            Variable.URL,
-            "must start with https://",
-        ),
-        (
-            {Variable.PLUG: "cloud", Variable.URL: ADDRESS},
-            Variable.KEY,
-            "the cloud plug needs a key",
-        ),
+        (None, Variable.URL, "the cloud plug needs the address of the service"),
+        ("http://192.0.2.7:8080/v1", Variable.URL, "must start with https://"),
+        (ADDRESS, Variable.KEY, "the cloud plug needs a key"),
     ],
     ids=["the local address", "http off this machine", "no key"],
 )
 def test_switching_to_the_cloud_without_what_it_needs_is_refused_and_changes_nothing(
-    bare_machine: Path, changes: dict[Variable, str], variable: Variable, rule: str
+    bare_machine: Path, address: str | None, variable: Variable, rule: str
 ) -> None:
     builds = Builds(RoutedModel())
     page = to_settings(open_built(builds))
-    for changed, text in changes.items():
-        page = set_setting(page, changed, text)
-
-    page = apply(page)
+    page = set_setting(page, Variable.PLUG, "cloud")
+    if address is not None:
+        page = page.text_input(key=draft_key(Variable.URL)).input(address).run()
 
     assert not page.exception
     found = note(page, NOTE_KEY)
     assert found is not None
     tone, words = found
     assert tone == "error"
-    assert words.startswith(f"Not applied: {variable.value}: ")
+    assert words.startswith(f"Not applied: {LABELS[variable]}: ")
     assert rule in words
     assert words.endswith("The settings were not changed.")
     assert page.session_state[PARTS_KEY].settings == ModelSettings()
