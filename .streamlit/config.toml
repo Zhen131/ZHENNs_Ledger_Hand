@@ -17,3 +17,26 @@ headless = true
 # Show no developer options in the menu at the top right, among them the
 # Deploy button, which offers to publish the app on Streamlit's cloud.
 toolbarMode = "minimal"
+
+[theme]
+# 手的界面照账本软件的样子：米色底、近白的块、深棕字、橙色强调。
+# 颜色抄自账本 src/app/globals.css 开头的 --ledger-* 变量（2026-11-29）。
+# base 固定为 light，电脑切到深色模式时，手也保持米色。
+base = "light"
+# 页面底色，对应账本的 --ledger-canvas。
+backgroundColor = "#f7f3eb"
+# 输入框、侧栏这类块的底色，对应账本的 --ledger-shell（近白）。
+secondaryBackgroundColor = "#fffdf8"
+# 正文颜色，对应账本的 --ledger-ink。
+textColor = "#2d251d"
+# 主按钮和选中标记的颜色，对应账本的 --ledger-accent。
+primaryColor = "#df8f32"
+# 边框颜色，对应账本的 --ledger-border。
+borderColor = "#eadfcd"
+showWidgetBorder = true
+# 链接用深一档的橙色，对应账本的 --ledger-accent-strong。
+linkColor = "#b96516"
+# 圆角取账本里最常见的 rounded-lg（8px）。
+baseRadius = "0.5rem"
+# 字体只用电脑自带的，顺序同账本 body 的 font-family。
+font = "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif"
