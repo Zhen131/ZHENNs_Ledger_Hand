@@ -1,4 +1,7 @@
-"""The prompt that copies one piece out of an answer the rules could not read. Zero-shot.
+"""这个文件是追问之后「从回答里抄一小段」的提示词，版本名 answer-1。
+用的技巧是 zero-shot：只给指令，不带例子。产品现在用的就是这一版。
+
+The prompt that copies one piece out of an answer the rules could not read. Zero-shot.
 
 The technique is zero-shot: instructions only, not one example. The model is
 told what was asked (one field of a trade, or yes or no) and given the

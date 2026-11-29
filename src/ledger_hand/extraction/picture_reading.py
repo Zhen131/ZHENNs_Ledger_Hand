@@ -1,28 +1,14 @@
-"""Reading a screenshot: the text of the order on it, as the model reads it out.
+"""这个文件管一件事：让看图模型把截图上的订单念成文字（念截图）。
 
-``read_picture`` shows the model one picture, with a version of the reading
-prompt (``read-1``, in ``prompts.read``, unless another is handed in): its
-instructions as the system message, and one user message, the version's
-ask, with the picture on it. It hands back what was read (``PictureRead``):
-the text as the model wrote it, the record of the call and the version's
-name. Or it hands back why nothing was read (``PictureNotRead``): the model
-failed, and its ``ModelError`` is kept as it was raised; or the reply
-reached the longest reply and was cut off (``ReadingProblem.CUT_OFF``), and
-a reading cut short is never passed on as if it were whole. Either way the
-records of the calls made are kept, the one cut off among them.
+只问模型一次，不重问。念出来的文字原样交回，附上这次调用的记录和提示词版本名。
+没念出来也说清为什么：模型接口出错，错原样留着；或者回答撞到长度上限被截断。
+截断的念法不会当成完整的交出去。
 
-What was read is the model's reply, untrusted like any other, and nothing
-here can check it against the picture: there are no words of the person's
-own to compare it with. It is handed on as text, to be shown to the person
-and extracted as a typed passage is. One call is made; a reading is not
-asked for again.
-
-Nothing here reads the clock, and only the standard library, the core and
-the ports are imported: the plug that sends the picture is handed in, and
-the prompt's words reach it as messages.
-
-Names defined here: ``ReadingProblem``, ``PictureRead``, ``PictureNotRead``,
-``PictureReading`` and ``read_picture``.
+念出来的是模型的回答，和别的回答一样不可信。
+这里也没法拿它对照截图，因为没有用户自己写的字可比。
+所以它只当文字交给后面，给用户看，再像打出来的话一样抽取。
+这个文件不管抽取，也不读时钟，发图的插头由外面传进来。
+默认提示词是 prompts/read.py 里的 read-1。
 """
 
 from __future__ import annotations
@@ -44,14 +30,14 @@ from ledger_hand.ports import (
 
 
 class ReadingProblem(enum.Enum):
-    """Why a reply that came back is not a reading; the value says it in words."""
+    """这个类列出回来的回答为什么算不上一次念截图，值就是那句原因。"""
 
     CUT_OFF = "the reading reached the longest reply and was cut off"
 
 
 @dataclass(frozen=True)
 class PictureRead:
-    """What the model read on the picture, the record of each call, and the version used."""
+    """这个类是念成功的结果：模型从图上念出的文字、每次调用的记录、用的版本名。"""
 
     text: str
     calls: tuple[ReplyRecord, ...]
@@ -60,7 +46,7 @@ class PictureRead:
 
 @dataclass(frozen=True)
 class PictureNotRead:
-    """Why nothing was read: the model's error, or the problems of its reply; and the calls."""
+    """这个类是没念出来的结果：模型的错，或者回答的问题；还有调用记录和版本名。"""
 
     error: ModelError | None
     problems: tuple[ReadingProblem, ...]
@@ -74,7 +60,13 @@ PictureReading = PictureRead | PictureNotRead
 def read_picture(
     picture: Picture, model: ModelPort, *, version: PicturePromptVersion = READ_PROMPT
 ) -> PictureReading:
-    """Show ``model`` the picture and hand back the text it reads, or why there is none."""
+    """这个函数把截图给 model 看，交回它念出的文字；念不出来就交回原因。
+
+    系统消息放提示词版本的说明，用户消息放版本的请求，图跟在用户消息上。
+
+    什么时候出错：picture 不是 Picture、version 不是 PicturePromptVersion，
+    抛 TypeError。模型接口出错或回答被截断不抛错，返回 PictureNotRead。
+    """
     if not isinstance(picture, Picture):
         raise TypeError(f"a picture is a Picture, not {type(picture).__name__}")
     if not isinstance(version, PicturePromptVersion):

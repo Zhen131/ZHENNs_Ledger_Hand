@@ -1,4 +1,8 @@
-"""The second prompt version: the first prompt, two more rules and six examples in the owner's way.
+"""这个文件是抽取提示词的第二版。
+它是第一版的指令，加两条规矩，再加六个按产品负责人说话方式写的例子。
+用的技巧是 few-shot。
+
+The second prompt version: the first prompt, two more rules and six examples in the owner's way.
 
 It differs from ``first`` in two things at once, so a run of it cannot tell
 which of the two made a difference:

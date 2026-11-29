@@ -1,4 +1,7 @@
-"""The persona version: the first prompt with a role said before its instructions.
+"""这个文件是 persona 版提示词：在第一版指令前面先派给模型一个角色，一个细心的记账员。
+用的技巧是 persona，后面接第一版的指令和例子。这是实验用的版本，产品用第一版。
+
+The persona version: the first prompt with a role said before its instructions.
 
 It differs from ``first`` in one thing only: a short paragraph at the very
 start gives the model a role, a meticulous bookkeeper. The instructions

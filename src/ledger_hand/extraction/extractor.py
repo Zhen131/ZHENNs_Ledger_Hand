@@ -1,48 +1,17 @@
-"""Extraction: one passage in, drafts of trades and a list of issues out.
+"""这个文件管一件事：把一段话交给模型抽取，得到买卖草稿和问题清单。
 
-``extract`` takes the passage the user typed, a model port, the current
-moment, the time zone's name and the asset table, and gives back one of:
+分五步走。一，送出去之前先查这段话能不能送（passage_check）。
+二，问模型一次，带上它要填的表。三，按表读回答，形状不对才带着说明再问。
+四，每一行变成草稿（row_draft）：核对片段是原话的一部分，再变成值。
+五，原话里写了、却没有哪一行用上的数，合成一条问题，提醒可能漏了一笔买卖。
+每份草稿的原话都是整段话，一个字不改。
 
-- ``Extracted``: the drafts, one per trade the model found, and the issues
-  (see ``issues``). No trade at all is an ordinary result: no drafts.
-- ``PassageRefused``: the passage was not sent to the model, because it is
-  empty, longer than the ledger keeps as the original text (measured the
-  ledger's way), or holds a character that is not valid Unicode text.
-- ``ReplyUnreadable``: every reply the model gave missed the shape of the
-  table, after asking again as often as the caller allowed.
-- ``ModelFailed``: the model port raised one of its six kinds of error. The
-  error is handed back exactly as raised, and the model is not asked again:
-  the plug has already tried again where trying again can help.
+这个文件不管片段怎么变成值，那是 row_draft.py 的事。
+一条决定：模型接口出错就不再追问，因为插头在能重试的地方已经重试过了。
 
-It never raises for anything in the passage or in a reply. It raises only
-for a mistake of the calling code: a current moment without an offset, a
-name that is not a time zone, or a number of times to ask again out of range.
-
-The steps:
-
-1. The passage is checked before anything is sent.
-2. The model is asked once, with the table it has to fill (the prompt
-   version's table) and the caller's parameters (``None`` leaves the plug's
-   defaults, which the settings set to temperature 0 for exactly this).
-3. The reply is read against the table. Only when it misses the table's
-   shape is the model asked again, with a note saying what was wrong.
-4. Each row becomes a draft (``row_draft``): every phrase is checked to be
-   a piece of the passage, and turned into a value by the core's rules. A
-   row with every field empty is left out. A row the model gave twice is
-   kept twice, with an issue.
-5. Every number written in the passage that no row used is listed in one
-   issue: a trade may be missing (``numbers_left``). A row uses the numbers
-   of its phrases, but none of a quantity, price or total it could not read.
-
-Every draft's original text is the whole passage, unchanged.
-
-The check of the passage (step 1) is ``passage_check``'s, shared with the
-other steps that send a passage to a model.
-
-Names defined here: ``extract``, ``Extraction``, ``Extracted``,
-``PassageRefused``, ``ReplyUnreadable``, ``ModelFailed``,
-``DEFAULT_ASKS_AGAIN`` and ``MAX_ASKS_AGAIN``. ``PassageProblem`` comes from
-``passage_check`` and is named here as well.
+什么时候出错：当前时刻不带偏移、时区名不对、追问次数超范围，
+抛 ValueError 或 TypeError。这是调用的代码写错了。
+原话和回答里写什么都不会抛错。
 """
 
 from __future__ import annotations
@@ -64,21 +33,19 @@ from ledger_hand.extraction.reply_parser import ReplyProblem, ReplyRow, ReplyRow
 from ledger_hand.extraction.row_draft import RowDraft, Surroundings, draft_from_row
 from ledger_hand.ports import ModelError, ModelParameters, ModelPort, ReplyRecord
 
-# Asked again once after a reply that misses the table: a second chance for
-# a slip, without making a model that never fits cost many calls.
+# 回答不合表时默认再问 1 次，给模型一次改错的机会。
+# 这样一个总填不对的模型，也不会花很多次调用。（这是猜的，要核。）
 DEFAULT_ASKS_AGAIN = 1
-# The most a caller may ask for, so that the calls for one passage stay few.
+# 调用方最多能要求再问 5 次，这样一段话的调用次数总是少的。
 MAX_ASKS_AGAIN = 5
 
 
 @dataclass(frozen=True)
 class Extracted:
-    """The drafts the passage gave, the issues, and a record of each call to the model.
+    """这个类是抽取成功的结果：草稿、问题清单，和每次调用模型的记录。
 
-    ``moneys_said`` holds, for each draft in order, the words for money its
-    amounts were written with (``MoneysSaid``) or ``None``; it is empty
-    when no draft has any, which is every table not made from the
-    ledger's list.
+    moneys_said 按草稿的先后，放每份草稿的金额是用哪个钱的说法写的，没有就是 None。
+    所有草稿都没有时，它是空的。
     """
 
     drafts: tuple[TradeDraft, ...]
@@ -89,14 +56,14 @@ class Extracted:
 
 @dataclass(frozen=True)
 class PassageRefused:
-    """The passage was not sent to the model."""
+    """这个类表示这段话没有送给模型，problem 说明原因。"""
 
     problem: PassageProblem
 
 
 @dataclass(frozen=True)
 class ReplyUnreadable:
-    """Every reply missed the table's shape; one problem per reply, in order."""
+    """这个类表示每次回答都不合表的形状，每次回答记一个问题，按先后放。"""
 
     problems: tuple[ReplyProblem, ...]
     calls: tuple[ReplyRecord, ...]
@@ -104,7 +71,7 @@ class ReplyUnreadable:
 
 @dataclass(frozen=True)
 class ModelFailed:
-    """The model port raised; ``error`` is the error exactly as it was raised."""
+    """这个类表示模型的接口出了错，error 就是原样抛出来的那个错。"""
 
     error: ModelError
     calls: tuple[ReplyRecord, ...]
@@ -124,11 +91,14 @@ def extract(
     parameters: ModelParameters | None = None,
     asks_again: int = DEFAULT_ASKS_AGAIN,
 ) -> Extraction:
-    """The drafts in ``passage``, as the model copies them out and the program checks them.
+    """这个函数让模型从 passage 里抄出买卖，程序核对后变成草稿。
 
-    ``now`` is the current moment, with its offset; ``zone`` the name of the
-    time zone the trades are recorded in. ``asks_again`` is how many times the
-    model is asked again after a reply that misses the table.
+    now 是当前时刻，必须带偏移。zone 是记买卖用的时区名。
+    asks_again 是回答不合表时再问几次，默认 1 次，最多 5 次。
+    返回 Extracted、PassageRefused、ReplyUnreadable、ModelFailed 四种之一。
+    一笔买卖也没有是正常结果：Extracted 里没有草稿。
+
+    什么时候出错：参数不对时抛错，见 check_arguments。
     """
     check_arguments(passage, now, zone, asks_again)
     problem = passage_problem(passage)
@@ -156,7 +126,11 @@ def extract(
 
 
 def check_arguments(passage: object, now: object, zone: object, asks_again: object) -> None:
-    """Refuse a passage, a moment, a zone or a count of asks again that is not what it must be."""
+    """这个函数检查原话、当前时刻、时区名和追问次数的样子对不对。
+
+    原话不是字符串、追问次数不是整数，抛 TypeError。
+    当前时刻不带偏移、时区名不对、追问次数不在 0 到 5，抛 ValueError。
+    """
     if not isinstance(passage, str):
         raise TypeError(f"the passage is text, not {type(passage).__name__}")
     if not isinstance(now, datetime) or now.utcoffset() is None:

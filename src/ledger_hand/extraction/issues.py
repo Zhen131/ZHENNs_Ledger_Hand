@@ -1,17 +1,13 @@
-"""The list of issues that comes with the drafts: what was left empty, and what to look at.
+"""这个文件管一件事：随草稿一起交回的问题清单，每一条问题长什么样。
 
-Extraction never fills a field it is not sure of. Every field it leaves empty
-for a reason, every value it keeps with a caution, and every row it leaves
-out, is one ``Issue`` in the list that comes back with the drafts. So are
-the numbers of the passage that no trade used, since they may belong to a
-trade the model missed.
+抽取从不填自己没把握的格子。每个因故留空的格子、每个带提醒保留的值、
+每个被丢掉的行，都是清单里的一条 Issue。
+原话里没有哪笔买卖用上的数也算一条，因为它可能属于模型漏掉的那一笔。
 
-An issue says what kind it is, which draft and field it is about where it is
-about one, the phrase or unit it is about as written, and the core's own
-reason where the core gave one. What to ask the user, and how, is decided
-later; this module only states the shapes.
-
-Names defined here: ``Issue``, ``IssueKind`` and ``Cause``.
+一条问题说明几件事。它是哪一类，说的是哪份草稿的哪个格子。
+相关的片段或单位照原样写什么，core 有没有给具体原因。
+问用户什么、怎么问，是后面的事，这个文件只定形状。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -26,7 +22,7 @@ from ledger_hand.extraction.reply_table import Field
 
 
 class IssueKind(enum.Enum):
-    """What an issue is about; the value says it in words."""
+    """这个类列出问题的各种类别，值就是用话说出来的那句。"""
 
     NOT_IN_PASSAGE = "the model wrote a phrase that is not a piece of the passage; left empty"
     CUTS_A_NUMBER = "the model copied part of a longer number in the passage; left empty"
@@ -56,16 +52,13 @@ type Cause = Doubt | Caution | Refusal | TimeCaution
 
 @dataclass(frozen=True, kw_only=True)
 class Issue:
-    """One thing about the drafts to look at.
+    """这个类是关于草稿的一条要看的问题。
 
-    ``draft`` is the position of the draft it is about, counting from 0, or
-    ``None`` when it is about the passage or a row that was left out.
-    ``field`` is the field it is about, if one. ``phrase`` is what it is
-    about as written: the phrase the model wrote, or the unit that stood
-    with a number. ``cause`` is the core's reason. ``candidates`` are the two
-    moments a time may be. ``numbers`` are the numbers no trade used, as the
-    passage writes them. ``same_as`` is the position of the earlier draft a
-    repeated row repeats.
+    draft 是它说的那份草稿的位置，从 0 数起；说整段话或被丢掉的行就是 None。
+    field 是它说的格子，没有就空。phrase 是照原样写的相关文字，
+    要么是模型写的片段，要么是数后面带的单位。cause 是 core 给的原因。
+    candidates 是时间可能的两个时刻。numbers 是没有买卖用上的数，照原话写。
+    same_as 是重复的那一行所重复的前一份草稿的位置。
     """
 
     kind: IssueKind

@@ -1,4 +1,7 @@
-"""The examples the first version for Chinese adds: trades said the way the owner speaks.
+"""这个文件放中文版抽取提示词第一版加的三个例子，照产品负责人说话的方式写。
+它们是 few-shot 用的例子，话和买卖都是编的。
+
+The examples the first version for Chinese adds: trades said the way the owner speaks.
 
 Every passage and every trade here is invented, and the prices are made up.
 Each passage is written as the program hands it to the model, already

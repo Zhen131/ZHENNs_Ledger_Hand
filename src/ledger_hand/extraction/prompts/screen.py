@@ -1,4 +1,7 @@
-"""The prompt that judges a passage: which kinds of thing it reports. Zero-shot.
+"""这个文件是判断一段话说的是哪几类事的提示词，版本名 screen-1。
+用的技巧是 zero-shot：只给指令，不带例子。产品现在用的就是这一版。
+
+The prompt that judges a passage: which kinds of thing it reports. Zero-shot.
 
 The technique is zero-shot: the model gets instructions only, and not one
 example. It is told one fixed list of kinds (a filled spot trade; futures or

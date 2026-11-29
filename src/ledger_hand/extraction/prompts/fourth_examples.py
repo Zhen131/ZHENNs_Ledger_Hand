@@ -1,4 +1,7 @@
-"""The examples of the fourth prompt version: the first prompt's ten, then seven written anew.
+"""这个文件放第四版抽取提示词的例子：第一版的十个，再加七个新写的。
+它们是 few-shot 用的例子，新写的七个都是编的。
+
+The examples of the fourth prompt version: the first prompt's ten, then seven written anew.
 
 ``FOURTH_EXAMPLES`` is the first prompt's examples, the very same objects in
 the same order, followed by ``ADDED_EXAMPLES``. Every passage and every

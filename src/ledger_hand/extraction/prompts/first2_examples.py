@@ -1,4 +1,7 @@
-"""The examples the second version of the first prompt adds: shares bought or sold with dollars.
+"""这个文件放第二版抽取提示词多加的例子，都是用美元买卖股票。
+它们是 few-shot 用的例子，例子里的话和买卖都是编的。
+
+The examples the second version of the first prompt adds: shares bought or sold with dollars.
 
 Every passage and every trade here is invented, and the prices are made up.
 Between them they show: a share sold in Chinese with the price written as

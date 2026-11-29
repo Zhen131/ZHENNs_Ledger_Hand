@@ -1,4 +1,7 @@
-"""The prompt that reads a screenshot out as text. Zero-shot.
+"""这个文件是「把截图念成文字」的提示词，版本名 read-1。
+用的技巧是 zero-shot：只给指令，不带例子。产品现在用的就是这一版。
+
+The prompt that reads a screenshot out as text. Zero-shot.
 
 The technique is zero-shot: instructions only, not one example. The model is
 shown a screenshot of an exchange's order and writes out, as plain text,

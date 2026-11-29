@@ -1,4 +1,7 @@
-"""The second prompt that judges a passage: the first one's words, not limited to crypto.
+"""这个文件是判断提示词的第二版，不再只限于加密币，股票也算。
+用的技巧和第一版一样，是 zero-shot。只有助手用这一版，记录页仍用第一版。
+
+The second prompt that judges a passage: the first one's words, not limited to crypto.
 
 The first version (``screen``) tells the model the passage is about crypto
 trading and that a spot trade is a coin bought or sold. Measured on

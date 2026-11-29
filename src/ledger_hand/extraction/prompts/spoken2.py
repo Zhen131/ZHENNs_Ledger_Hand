@@ -1,4 +1,8 @@
-"""The second version for Chinese: ``first-3``'s words, rules for the owner's way, more examples.
+"""这个文件是中文版抽取提示词的第二版。
+它在第一版基础上收窄一条规矩，再多几条规矩和三个例子。
+用的技巧是 few-shot。
+
+The second version for Chinese: ``first-3``'s words, rules for the owner's way, more examples.
 
 Measured on the practice half of the exam said the owner's way, ``spoken-1``
 fixed what it was written for, but copied a time zone said at the end of

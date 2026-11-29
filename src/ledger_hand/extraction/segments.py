@@ -1,32 +1,15 @@
-"""The segments of a passage: the pieces the model copied for each trade, put back together.
+"""这个文件管一件事：把模型为每笔买卖抄的片段，拼回一段一段的原话。
 
-``segments_of`` takes the passage and, for each trade, the pieces the model
-copied for it (``split_table``), and gives back one segment per trade, or
-``PieceMissed``: the first piece that is not a piece of the passage, and
-why.
+segments_of 收原话，和每笔买卖抄的片段（split_table）。
+它交回每笔买卖一段，或者交回 PieceMissed：第一个不是原话一部分的片段，和原因。
+每笔买卖按这几步走。片段去掉两头的空白，全是空白的丢掉。
+其余的像抽取那样在原话里找（Passage.find）：整理方式相同，也不能切开一个数。
+找到的算原话自己的字；出现多次取第一处。
+片段按它们在原话里的先后排好。重叠、相连、或只隔着空白和标点的，并成一整段，中间的字也带上。
+各段写出来时用全角逗号接（SEPARATOR），这样读起来还是一段话。
 
-For each trade, in the order given:
-
-1. A piece is taken without its own whitespace at either end; a piece of
-   nothing but whitespace is left out.
-2. Every other piece is looked up in the passage the way extraction looks up
-   a phrase (``Passage.find``): with the same tidying, and only where it
-   does not cut a number of the passage in two. It stands for the passage's
-   own text there. Where it stands more than once, the first such place is
-   taken.
-3. The pieces are put in the order they stand in the passage. Pieces that
-   overlap, touch, or stand apart by nothing but whitespace and punctuation
-   become one run of the passage, what stands between them included.
-4. The runs are written out, each as the passage's own text, joined by a
-   full-width comma (``SEPARATOR``), so that a segment still reads as one
-   passage. (Joined by line breaks, the model took each line for a trade of
-   its own.)
-
-So a segment holds nothing but the passage's own characters, with a comma
-between two runs that stand apart in the passage; nothing is rewritten. A
-trade with no piece left gives no segment.
-
-Names defined here: ``segments_of``, ``PieceMissed`` and ``SEPARATOR``.
+一段里只有原话自己的字，不改写。一笔买卖一个片段也没有，就没有这一段。
+一条决定：以前用换行接，模型会把每一行当成一笔买卖。（出处原注释没写日期。）
 """
 
 from __future__ import annotations
@@ -37,22 +20,21 @@ from dataclasses import dataclass
 
 from ledger_hand.extraction.passage import Passage, PieceMiss
 
-# Between two runs of a segment that stand apart in the passage. A phrase
-# the model copies across it is not a piece of the passage, which the reading
-# of all the rows against the whole passage finds (``splitting``).
+# 一段里原话中隔得远的两小段之间用它接。
+# 模型跨过它抄的片段不是原话的一部分，splitting.py 拿所有行对照整段话时会发现。
 SEPARATOR = "\N{FULLWIDTH COMMA}"
 
 
 @dataclass(frozen=True)
 class PieceMissed:
-    """A piece, as the model wrote it, that is not a piece of the passage, and why."""
+    """这个类是模型写的、却不是原话一部分的片段，和原因。"""
 
     piece: str
     miss: PieceMiss
 
 
 def segments_of(passage: Passage, trades: Sequence[Sequence[str]]) -> tuple[str, ...] | PieceMissed:
-    """One segment per trade that has a piece, in the order given; or the first piece missed."""
+    """这个函数给每笔有片段的买卖拼出一段，按给的顺序；有片段对不上就交回第一个。"""
     segments: list[str] = []
     for pieces in trades:
         spans: list[tuple[int, int]] = []
@@ -69,10 +51,10 @@ def segments_of(passage: Passage, trades: Sequence[Sequence[str]]) -> tuple[str,
 
 
 def _written_out(text: str, spans: list[tuple[int, int]]) -> str:
-    """The runs of ``text`` that ``spans`` cover; one run where only spacing parts two spans."""
+    """这个函数写出 spans 盖住的 text 的各小段；两段只隔着空白时并成一段。"""
     runs: list[tuple[int, int]] = []
     for start, end in sorted(spans):
-        # A span that overlaps the run before it gives an empty gap here.
+        # 和前一小段重叠的片段，间隔是空的，也会并进去。
         if runs and _only_spacing(text[runs[-1][1] : start]):
             runs[-1] = (runs[-1][0], max(runs[-1][1], end))
         else:
@@ -81,5 +63,5 @@ def _written_out(text: str, spans: list[tuple[int, int]]) -> str:
 
 
 def _only_spacing(gap: str) -> bool:
-    """Whether ``gap`` holds nothing but whitespace and punctuation."""
+    """这个函数查 gap 里是不是只有空白和标点。"""
     return all(ch.isspace() or unicodedata.category(ch).startswith("P") for ch in gap)

@@ -1,28 +1,17 @@
-"""The small fixed word lists an answer is read against, and how an answer is tidied first.
+"""这个文件管一件事：读回答要对照的几张固定词表，和读之前怎么整理回答。
 
-An answer to a follow-up question is first read by rules. Where the answer
-is a word rather than a number, a time or a coin (buy or sell, yes or no,
-"no fee", skip this trade, drop the whole passage, which of several cells,
-and the commands once every trade is settled), it is looked up in one of
-the lists below, and only what a list holds is taken. Nothing is guessed
-from a word that is not listed; such an answer goes on to be copied from by
-the model, or is asked again.
+追问的回答先用规则读。回答是一个词，不是数、时间或币的时候，就到下面某张词表里查。
+表里有买或卖、是或否、没有手续费、跳过这笔、放弃整段话。
+还有好几个格子里哪一个，和每笔都定下来之后的命令。表里有的才算数。
+表里没有的词一概不猜，回答交给模型去抄，或者再问一遍。
 
-Before it is looked up, an answer is tidied: full-width and other
-compatibility forms become ordinary characters, letter case does not count,
-runs of whitespace count as one space, whitespace at either end is dropped,
-and so is one full stop or exclamation mark at the very end ("skip." is
-"skip"). Nothing else is changed.
+查之前先整理。全角和兼容写法变成普通字符，大小写不分。
+一串空白当一个空格，两头的空白去掉。
+末尾一个句号或叹号也去掉，"skip." 就是 "skip"。
+词表里的词都是整理好的样子。
 
-The lists hold their words already tidied.
-
-Names defined here: ``tidy``, ``SIDE_WORDS``, ``YES_WORDS``, ``NO_WORDS``,
-``FEE_NAMED_NONE``, ``LEADING_WORDS``, ``ALL_WORDS``, ``THESE_WORD``,
-``EACH_WORDS``, ``TRADES_WORD``, ``NONE_WORDS``,
-``NO_FEE_WORDS``, ``NOTHING_WORDS``, ``NOT_SAID_WORDS``, ``SKIP_WORDS``,
-``CANCEL_WORDS``, ``DONE_WORDS``, ``REMOVE_WORDS``, ``FIRST_WORDS``,
-``SECOND_WORDS``, ``CELL_WORDS``, ``STATING_WORDS``, ``CORRECTING_WORDS``
-and ``CONNECTING_WORDS``.
+这个文件不管词表怎么用，那是 answer_phrase.py 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -37,7 +26,10 @@ _ENDING_MARKS = ".。!！"
 
 
 def tidy(answer: str) -> str:
-    """``answer`` as the lists are looked up with."""
+    """这个函数把 answer 整理成查词表用的样子。
+
+    举例："  Skip!  " → 答 "skip"。全角的「ＢＵＹ」→ 答 "buy"。
+    """
     text = " ".join(unicodedata.normalize("NFKC", answer).casefold().split())
     if text and text[-1] in _ENDING_MARKS:
         text = text[:-1].rstrip()
@@ -54,41 +46,39 @@ YES_WORDS = frozenset(
 )
 NO_WORDS = frozenset({"no", "n", "nope", "wrong", "不", "不是", "不对", "错", "错了"})
 
-# Said of the fee by name: there was none. These mean "no fee" wherever they
-# are said, so they may be looked for in a passage too, not only in an answer.
-# "零手续费" and "0手续费" were added on 2026-11-28: the model copies them into
-# the fee's cell as they are, and they were read as no number.
+# 点名说手续费没有。这些词不管在哪说都是「没有手续费」，
+# 所以原话里也可以找它们，不只在回答里找。
+# 「零手续费」和「0手续费」是 2026-11-28 加的：
+# 模型会原样抄进手续费格，而它们以前读不出数。
 FEE_NAMED_NONE = frozenset({"no fee", "没有手续费", "无手续费", "免手续费", "零手续费", "0手续费"})
 
-# Words that may open a clause of a passage, joining it to the one before:
-# "然后没有手续费" is read as "没有手续费". At most one is taken off. "还有"
-# is not one: "还有没有手续费" asks. (Decided on 2026-11-28.)
+# 可以放在小句开头、接上前一句的词：「然后没有手续费」读成「没有手续费」。
+# 最多去掉一个。「还有」不算，因为「还有没有手续费」是在问。（2026-11-28 定。）
 LEADING_WORDS = ("然后", "而且", "并且", "另外", "最后", "and ", "then ")
 
-# Words for "every one of them", said before the fee named as none:
-# "都没有手续费" is said of every trade of the passage.
+# 表示「每一个都」的词，放在「没有手续费」前面。
+# 「都没有手续费」说的是这段话里的每一笔买卖。
 ALL_WORDS = ("全都", "全部", "都")
 
-# The words a count of trades is said with, before ALL_WORDS: "这两笔都没有
-# 手续费", "每笔都没有手续费", "每一笔都没有手续费". They count the trades of
-# the passage; they say nothing of what was done with them. (Added on
-# 2026-11-29.)
+# 数笔数用的词，放在 ALL_WORDS 前面。
+# 例如「这两笔都没有手续费」「每笔都没有手续费」「每一笔都没有手续费」。
+# 它们只数这段话里的买卖，不说这些买卖后来怎么处理。（2026-11-29 加。）
 THESE_WORD = "这"
 EACH_WORDS = ("每一", "每")
 TRADES_WORD = "笔"
 
-# A bare word for "none". It means "no fee" only as the answer to the
-# question about the fee; in a passage it may be about anything.
+# 单独一个「没有」。只有回答手续费的追问时它才是「没有手续费」，
+# 在原话里它可能说别的事。
 NONE_WORDS = frozenset({"no", "none", "zero", "free", "没有", "没", "无", "免费"})
 
-# Said for the fee when asked for it: there was none, so it is zero.
+# 被问到手续费时的回答：没有，所以手续费是 0。
 NO_FEE_WORDS = FEE_NAMED_NONE | NONE_WORDS
 
-# Said for the platform or the note: leave it out.
+# 被问到平台或备注时的回答：不填。
 NOTHING_WORDS = frozenset({"none", "nothing", "no", "leave it out", "没有", "无", "不填", "不要"})
 
-# Said of one of several cells: the passage did not give it. Found anywhere
-# in the answer, so that "the price was not said" and "价格原话没说" count.
+# 说好几个格子里某一个：原话没给。回答里哪里出现都算，
+# 所以 "the price was not said" 和「价格原话没说」都行。
 NOT_SAID_WORDS = (
     "not said",
     "wasn't said",
@@ -129,10 +119,10 @@ CANCEL_WORDS = frozenset(
     }
 )
 DONE_WORDS = frozenset({"done", "finish", "finished", "ok", "完成", "好了", "就这样"})
-# Followed by the trade's number: "remove 2", "去掉第 2 笔".
+# 后面跟这笔买卖的号：「remove 2」「去掉第 2 笔」。
 REMOVE_WORDS = ("remove", "drop", "delete", "去掉", "删掉", "删除", "拿掉")
 
-# Which of two moments the clocks showed the same time at.
+# 钟走过两遍的那个时间，选的是哪一个时刻。
 FIRST_WORDS = frozenset(
     {"1", "first", "the first", "earlier", "the earlier", "第一个", "第一", "前一个", "早的那个"}
 )
@@ -140,7 +130,7 @@ SECOND_WORDS = frozenset(
     {"2", "second", "the second", "later", "the later", "第二个", "第二", "后一个", "晚的那个"}
 )
 
-# The words that name a cell, when the answer has to say which cell is wrong.
+# 回答要说哪个格子有错时，点格子名字用的词。
 CELL_WORDS: Mapping[Cell, tuple[str, ...]] = {
     Cell.QUANTITY: ("quantity", "qty", "数量", "个数"),
     Cell.PRICE: ("unit price", "price", "价格", "单价", "价"),
@@ -148,14 +138,13 @@ CELL_WORDS: Mapping[Cell, tuple[str, ...]] = {
     Cell.FEE: ("fee", "手续费"),
 }
 
-# Words that state a cell's value: "price is 94900", "手续费：没有". A passage
-# is read with these alone: it says what was, it corrects nothing.
+# 说明一个格子的值的词：「price is 94900」「手续费：没有」。
+# 读原话只用这些词，因为原话说的是已发生的事，不改任何东西。
 STATING_WORDS = ("is", "was", "=", ":", "是", "为")
 
-# Words that correct a cell's value: "price should be 94900", "手续费改为无".
-# Only an answer to a follow-up question corrects a cell.
+# 改一个格子的值的词：「price should be 94900」「手续费改为无」。
+# 只有对追问的回答才会改格子。
 CORRECTING_WORDS = ("should be", "应该是", "应为", "改成", "改为")
 
-# Words that may stand between a cell's name and its value in an answer:
-# either kind.
+# 回答里格子名和值中间可以放的词：上面两种都行。
 CONNECTING_WORDS = CORRECTING_WORDS + STATING_WORDS

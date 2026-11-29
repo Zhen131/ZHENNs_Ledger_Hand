@@ -1,26 +1,14 @@
-"""What the model is asked when an answer cannot be read by the rules, and how its reply is read.
+"""这个文件管一件事：规则读不懂回答时，问模型什么，以及怎么读模型的回答。
 
-When the rules cannot read a whole answer, the model is asked to copy out of
-it the one piece that gives what was asked (``Wanted``). Its reply is a JSON
-object with one text, ``{"phrase": "..."}``; ``ANSWER_TABLE`` is that shape
-as a JSON schema, handed to the model with the call. ``read_copy_reply``
-gives back the phrase, or ``CopyReplyUnreadable`` with the part of the
-shape the reply missed. It never raises for anything the model wrote, and
-it mends nothing. Whether the phrase is a piece of the answer is not looked
-at here.
+规则读不懂整句回答时，让模型从里面抄出给答案的那一小段（Wanted）。
+模型回的是一个 JSON 对象，只有一个文字：{"phrase": "..."}。
+ANSWER_TABLE 是这个形状写成的 JSON schema，随每次调用发给模型。
+read_copy_reply 交回这个片段；形状不对就交回 CopyReplyUnreadable，说明差在哪。
+它不会替模型改错，也不会因为模型写了什么而抛错。
 
-The shape, and nothing else: a reply the model ended itself, of at most
-``MAX_COPY_REPLY_CHARACTERS`` characters; valid JSON with no key written
-twice and no ``NaN`` or ``Infinity``; an object whose ``phrase`` is valid
-text. Keys the shape does not have are ignored.
-
-``AnswerPromptVersion`` is what a version of the prompt for this holds: the
-instructions, the words that describe each thing that may be wanted, and the
-words for asking again after a reply that could not be read.
-
-Names defined here: ``Wanted``, ``AnswerPromptVersion``, ``ANSWER_TABLE``,
-``CopyProblem``, ``CopyReplyUnreadable``, ``read_copy_reply`` and
-``MAX_COPY_REPLY_CHARACTERS``.
+这个文件不管片段是不是回答的一部分，那是 answer_phrase.py 的事。
+形状只有三条：模型自己说完、字数不超上限、是合法 JSON 且 phrase 是合法文字。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -33,15 +21,14 @@ from ledger_hand.extraction.prompting import PROBLEM_MARK
 from ledger_hand.extraction.strict_json import RepeatedKeyError, is_text, strict_json
 from ledger_hand.ports import FinishReason, ModelReply
 
-# An answer is at most as long as a passage; a copy of a piece of it is
-# shorter still, and a reply far longer is not parsed at all.
+# 回答最长也就和一段话一样长，抄出的片段更短，所以字数超过 10 万的回答不读。
 MAX_COPY_REPLY_CHARACTERS = 100_000
 
 _PHRASE_KEY = "phrase"
 
 
 class Wanted(enum.Enum):
-    """What the model is asked to copy out of an answer."""
+    """这个类列出要模型从回答里抄的东西。"""
 
     SIDE = "side"
     COIN = "coin"
@@ -56,10 +43,10 @@ class Wanted(enum.Enum):
 
 @dataclass(frozen=True)
 class AnswerPromptVersion:
-    """One version of the prompt that copies a piece out of an answer.
+    """这个类是「从回答里抄一小段」的一版提示词。
 
-    ``fields`` describes each thing that may be wanted, in the words the
-    model is given. ``ask_again`` holds ``PROBLEM_MARK`` once.
+    fields 用发给模型的话，描述每一样可能要抄的东西。
+    ask_again 里 PROBLEM_MARK 要正好出现一次。
     """
 
     name: str
@@ -83,7 +70,7 @@ ANSWER_TABLE: Mapping[str, object] = {
 
 
 class CopyProblem(enum.Enum):
-    """Which part of the shape a reply missed."""
+    """这个类列出回答没合上形状的各种原因。"""
 
     CUT_OFF = "the model stopped at the length limit, so the reply is not whole"
     TOO_LONG = "the reply is longer than any copy of a piece of an answer"
@@ -94,13 +81,17 @@ class CopyProblem(enum.Enum):
 
 @dataclass(frozen=True)
 class CopyReplyUnreadable:
-    """A reply that does not have the shape."""
+    """这个类表示回答不合形状，problem 说明差在哪。"""
 
     problem: CopyProblem
 
 
 def read_copy_reply(reply: ModelReply) -> str | CopyReplyUnreadable:
-    """The phrase in ``reply`` as the model wrote it (may be empty), or why it is not one."""
+    """这个函数取出 reply 里模型写的片段，原样不改（可以是空的）；取不出就说明原因。
+
+    什么时候出错：不抛错。被截断、太长、不是 JSON、键写了两遍、
+    没有文字的 phrase，都返回 CopyReplyUnreadable。
+    """
     if reply.record.finish is FinishReason.LENGTH_LIMIT:
         return CopyReplyUnreadable(CopyProblem.CUT_OFF)
     if len(reply.text) > MAX_COPY_REPLY_CHARACTERS:

@@ -1,4 +1,8 @@
-"""The second version of the first prompt: its words, for shares as well as coins.
+"""这个文件是第一版抽取提示词的第二版，让它也能读股票的买卖。
+用的技巧仍是 few-shot，在第一版例子后面多加了三个股票例子。
+只有助手用这一版，记录页仍用第一版。
+
+The second version of the first prompt: its words, for shares as well as coins.
 
 The first version (``first``) tells the model the passage is about crypto
 spot trades, and every example is a coin. Measured on sentences about a

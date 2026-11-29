@@ -1,64 +1,17 @@
-"""Split first, then extract: a passage cut into one segment per trade, each extracted on its own.
+"""这个文件管一件事：先切分再抽取：把一段话按买卖切成几段，每段单独抽取。
 
-This is the other way to read a passage that reports several trades. The
-way the product uses is ``extract`` alone: the whole passage in one call,
-one list of rows back. ``split_then_extract`` takes what ``extract`` takes,
-and a version of the prompt that splits (``prompts/split.py``), and gives
-back a ``SplitExtraction``:
+这是读多笔买卖的另一条路。产品现在用的是只调 extract：整段话一次调用，回一张表。
+split_then_extract 收的东西和 extract 一样，再加切分用的提示词（prompts/split.py）。
+它交回 SplitExtraction：extraction 是抽取的结果（形状和 extract 一样，调用记录含切分那次）。
+route 是整段读还是分段读，以及为什么。trades_listed 是切分列了几笔，读不出或模型出错就是 None。
+segments 是切出的各段。steps 是每次调用是干什么的。draft_calls 是草稿所来自的那几次调用。
 
-- ``extraction``: what the passage gave, in the shapes ``extract`` gives
-  (``Extracted``, ``PassageRefused``, ``ReplyUnreadable``, ``ModelFailed``),
-  so that whatever reads the one reads the other. Its calls are every call
-  made for the passage, the split's included, in order;
-- ``route``: whether the passage went segment by segment or whole, and why
-  (``Route``);
-- ``trades_listed``: how many trades the split listed, or ``None`` when its
-  reply could not be read or the model failed on it;
-- ``segments``: the segments the split gave, when it listed two trades or
-  more and every piece was found; none otherwise;
-- ``steps``: for every call made, in order, what it was for (``CallStep``);
-- ``draft_calls``: the calls whose replies the drafts are made from, in
-  order.
+大意是：先切，切出不到两笔、切坏了，或切出的片段对不上，就整段话照 extract 抽一次。
+切出两段以上，每段各抽一次，再把所有段写的行拿回整段话上读一遍（用 _MergedTable 冒充模型）。
+这样草稿和问题就和整段抽取的一样。片段都对着整段话查，每份草稿的原话都是整段话。
+合起来的行装不进一次回答时，也回到整段读（Route.MERGED_TOO_LONG）。
 
-The way:
-
-1. The passage is checked as ``extract`` checks it; a passage it refuses is
-   not sent at all.
-2. The model is asked for the pieces of the passage each trade needs
-   (``split_table``). A reply that misses the table's shape is asked about
-   again, as often as extraction asks again.
-3. A split that lists fewer than two trades leaves nothing to cut: the
-   whole passage goes through ``extract`` once, exactly as without splitting
-   (``Route.WHOLE``). Otherwise the pieces become segments (``segments``):
-   only the passage's own text, one segment per trade; fewer than two
-   segments (a trade with no piece gives none) go the same way.
-4. A split that went wrong sends the whole passage the same way, and the
-   route says why: its reply could not be read, the model failed on it, or
-   a piece is not a piece of the passage (``Route.fell_back``).
-5. Two segments or more: each goes through ``extract`` on its own, with the
-   caller's extraction prompt, parameters and asking again. A segment whose
-   extraction fails (a reply that could not be read after asking again, or
-   a model failure) makes the passage fail the same way, and the segments
-   after it are not sent.
-6. The rows the model wrote for all the segments, in order, are read once
-   more against the whole passage by extraction's own program side:
-   ``extract`` is handed them as the reply of a stand-in model that answers
-   with that table and nothing else (``_MergedTable``). So the drafts and
-   the issues are exactly what extraction makes of those rows for the whole
-   passage: every phrase is checked against the whole passage (one that
-   runs across the comma between two runs of a segment is not a piece
-   of it, and is left empty with an issue that says so); every draft's
-   original text is the whole passage; the positions in the issues count
-   among all the drafts; the numbers no trade used are those of the whole
-   passage; and a row that two segments both gave is marked as given twice.
-   Should the rows of all the segments be more than one reply may hold, the
-   whole passage goes the one-list way after all (``Route.MERGED_TOO_LONG``).
-
-It never raises for anything in the passage or in a reply; it raises only
-for a mistake of the calling code, as ``extract`` does.
-
-Names defined here: ``split_then_extract``, ``SplitExtraction``, ``Route``,
-``Purpose`` and ``CallStep``.
+这个文件不重新实现抽取，只调 extract。原话和回答里写什么都不会抛错，参数不对才抛，和 extract 一样。
 """
 
 from __future__ import annotations
@@ -110,7 +63,7 @@ from ledger_hand.ports import (
 
 
 class Route(enum.Enum):
-    """How the passage was read; the value says it in words."""
+    """这个类列出这段话是怎么读的，值就是用话说出来的那句。"""
 
     SEGMENTS = "split into segments, each extracted on its own"
     WHOLE = "fewer than two trades or segments: the whole passage extracted once"
@@ -129,12 +82,12 @@ class Route(enum.Enum):
 
     @property
     def fell_back(self) -> bool:
-        """Whether the split went wrong, so that the whole passage was extracted instead."""
+        """这个属性说切分是不是出了岔子，所以改成整段话一起抽取。"""
         return self not in (Route.SEGMENTS, Route.WHOLE, Route.REFUSED)
 
 
 class Purpose(enum.Enum):
-    """What a call was made for."""
+    """这个类列出一次调用是干什么的。"""
 
     SPLIT = "split"
     EXTRACT = "extract"
@@ -142,10 +95,9 @@ class Purpose(enum.Enum):
 
 @dataclass(frozen=True)
 class CallStep:
-    """What one call was for: the split, or extraction of a segment or of the whole passage.
+    """这个类说明一次调用是干什么的：切分，或抽取某一段，或抽取整段话。
 
-    ``segment`` counts from 0; it is ``None`` for the split and for the
-    whole passage.
+    segment 从 0 数起；切分和整段话抽取时是 None。
     """
 
     purpose: Purpose
@@ -154,7 +106,7 @@ class CallStep:
 
 @dataclass(frozen=True)
 class SplitExtraction:
-    """What the passage gave, how it was read, and what each call was for."""
+    """这个类是切分再抽取的结果：抽取结果、读法、和每次调用是干什么的。"""
 
     extraction: Extraction
     route: Route
@@ -166,7 +118,7 @@ class SplitExtraction:
 
 @dataclass(frozen=True)
 class _Reading:
-    """What every extraction of one passage is handed."""
+    """这个类是一段话的每次抽取都要用的条件。"""
 
     model: ModelPort
     now: datetime
@@ -191,7 +143,7 @@ class _Reading:
 
 @dataclass
 class _Made:
-    """The calls made so far for one passage, what each was for, and the trades the split listed."""
+    """这个类记着一段话到现在为止的调用、每次是干什么的，和切分列的笔数。"""
 
     listed: int | None
     calls: list[ReplyRecord] = dataclasses.field(default_factory=list)
@@ -214,10 +166,12 @@ def split_then_extract(
     parameters: ModelParameters | None = None,
     asks_again: int = DEFAULT_ASKS_AGAIN,
 ) -> SplitExtraction:
-    """The drafts in ``passage``, read one segment per trade when the split gives several.
+    """这个函数从 passage 里抽出草稿，切分出好几笔时一笔一段地读。
 
-    The arguments are ``extract``'s, and ``split_prompt`` the version of the
-    prompt that splits; ``asks_again`` holds for the split as for extraction.
+    参数和 extract 的一样，另外 split_prompt 是切分用的那一版提示词。
+    asks_again 对切分和对抽取一样有效。
+
+    什么时候出错：参数不对时抛错，和 extract 一样。原话和回答里写什么都不会抛错。
     """
     check_arguments(passage, now, zone, asks_again)
     problem = passage_problem(passage)
@@ -248,7 +202,7 @@ _MISSED = {
 def _split(
     passage: str, reading: _Reading, prompt: SplitPromptVersion, made: _Made
 ) -> tuple[tuple[str, ...], ...] | Route:
-    """The pieces of each trade as the model copied them, or why the whole passage goes on."""
+    """这个函数取模型为每笔买卖抄的片段；取不到就说明为什么要整段话一起抽取。"""
     problems: list[SplitProblem] = []
     for _ in range(reading.asks_again + 1):
         last = problems[-1] if problems else None
@@ -284,7 +238,7 @@ def _messages(
 def _whole(
     passage: str, reading: _Reading, route: Route, segments: tuple[str, ...], made: _Made
 ) -> SplitExtraction:
-    """The whole passage extracted once, as without splitting, after the calls made so far."""
+    """这个函数把整段话抽取一次，和没切分时一样，调用记录接在已有的后面。"""
     result = reading.extract(passage)
     records = () if isinstance(result, PassageRefused) else result.calls
     made.add(records, CallStep(Purpose.EXTRACT, None))
@@ -296,7 +250,7 @@ def _whole(
 def _by_segments(
     passage: str, reading: _Reading, segments: tuple[str, ...], made: _Made
 ) -> SplitExtraction:
-    """Each segment extracted on its own; the rows of all of them read against the whole passage."""
+    """这个函数每段单独抽取，再把所有段的行拿回整段话上读一遍。"""
     rows: list[ReplyRow] = []
     drafts_from: list[int] = []
     for number, segment in enumerate(segments):
@@ -321,7 +275,7 @@ def _by_segments(
 
 
 def _rows_of(reply: ModelReply) -> tuple[ReplyRow, ...]:
-    """The rows of the reply extraction made its drafts from, which it read as the table."""
+    """这个函数取出抽取做草稿时用的那次回答里的各行，它读成了表。"""
     read = read_reply(reply)
     if not isinstance(read, ReplyRows):
         raise AssertionError("extraction gave drafts from a reply that is not the table")
@@ -329,14 +283,14 @@ def _rows_of(reply: ModelReply) -> tuple[ReplyRow, ...]:
 
 
 def _with_calls(result: Extraction, calls: Sequence[ReplyRecord]) -> Extraction:
-    """``result`` holding ``calls``, every call made for the passage, instead of its own."""
+    """这个函数把 result 里的调用记录换成这段话的全部调用，而不只是它自己的。"""
     if isinstance(result, PassageRefused):
         return result
     return dataclasses.replace(result, calls=tuple(calls))
 
 
 class _Keeping:
-    """A model port that passes every call on and keeps the replies."""
+    """这个类是一个模型接口，把每次调用原样转给里面那个，并留下回答。"""
 
     def __init__(self, inner: ModelPort) -> None:
         self._inner = inner
@@ -358,11 +312,10 @@ _SIDE_WORD: dict[Side | None, str] = {side: word for word, side in SIDE_WORDS.it
 
 
 class _MergedTable:
-    """A stand-in model that answers every call with one table: the rows of all the segments.
+    """这个类是一个冒充的模型，每次都回同一张表：所有段的行。
 
-    It is handed to ``extract`` only, so that extraction reads those rows
-    against the whole passage; it is never asked anything else, and its
-    record of the call is not kept.
+    它只交给 extract 用，让抽取把这些行拿回整段话上读。
+    它不会被问别的，那次调用的记录也不留。
     """
 
     def __init__(self, rows: Sequence[ReplyRow]) -> None:

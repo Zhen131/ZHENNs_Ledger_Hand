@@ -1,78 +1,14 @@
-"""Reading the user's answer to a follow-up question: the rules first, the model only to copy.
+"""这个文件管一件事：读用户对追问的回答，先用规则读，读不懂才让模型抄一小段。
 
-``read_answer`` takes the answer as typed, what was asked (a follow-up of
-``core.followup``), a model port and what the reading needs to know
-(``AnswerSetting``), and gives back an ``AnswerReading`` whose outcome is one
-of:
+read_answer 交回 AnswerReading，结果是五种之一。
+Filled 是给某个格子的值（None 表示清空）。Confirmed 是「这是不是币的符号」的是或否。
+TwoTimes 是说的时间当天钟走过两遍，要用户选。Commanded 是跳过这笔或放弃整段话。
+NotRead 是回答用不了，带着原因，同一个问题可以带上原因再问一遍。
 
-- ``Filled``: the value for a cell (``None`` to empty it), and the currency
-  word written with a price, total or fee;
-- ``Confirmed``: yes or no, to "is this word a coin's symbol";
-- ``TwoTimes``: the time said is one the clocks showed twice that day, so
-  the user is to choose;
-- ``Commanded``: skip this trade, or drop the whole passage;
-- ``NotRead``: why the answer could not be used, so the same question can be
-  asked again with the reason.
-
-The steps:
-
-1. An empty answer is not read at all, and no model is asked.
-2. The command words come first: skip this trade, or drop the whole passage
-   (``answer_words``).
-3. The whole answer is read by the rules: a number with ``read_amount``, a
-   time with ``read_time`` (the same current moment and zone as the
-   passage), a coin or a currency with the asset table, and buy or sell,
-   yes or no, "no fee", "the passage did not say it" and which of several
-   cells with the word lists. The currency a trade was priced in is read by
-   the rules alone; the model is never asked to copy it. With an asset table
-   that takes no unseen asset, a coin it does not know is not taken. A number, a time
-   or a coin the rules understand but cannot take (a number they are unsure
-   of, a time in the future) is not read further: the reason is handed back.
-4. Only when the rules cannot read the whole answer is the model asked to
-   copy, out of it, the one piece that gives what was asked
-   (``prompts/answer.py``). The piece must be a piece of the answer, found
-   the way a phrase is found in a passage (a number never cut in two), or
-   it is not used. The piece is then read by the same rules as a whole
-   answer. A reply that is not the shape is asked again as often as the
-   caller allows; a failure of the model port is handed back as a reason.
-
-A unit written with a number is the user's own writing and is used: on a
-price or a total it names the pricing currency, on the fee the fee's
-currency; on a quantity it must not name a currency other than the trade's
-coin. A unit that names more than one currency is not used. Besides the
-trade's coin and fee coin, the asset table's own unit words ("股") may
-stand after a number; they name no currency.
-
-For the question about which of several cells is wrong, the answer has to
-name exactly one of them with the words of ``answer_words``; the value after
-the name is read as a number, or "the passage did not say it" empties the
-cell. When the name is there and the value cannot be read, the model is
-asked to copy the value for that cell.
-
-``read_review_answer`` reads an answer once every trade is settled, by the
-rules alone: done, drop the whole passage, or remove the trade of a given
-number.
-
-``says_no_fee`` and ``fees_none_for`` read the user's own words for
-"no fee" in a passage, not in an answer: a clause of it (``last_clause``)
-or what the model copied into the fee's cell. They take only the fee named
-as none or as 0, whole, after one joining word ("然后没有手续费",
-"手续费：没有", "手续费是零"); ``fees_none_for`` also says how many trades
-the words count ("两笔都没有手续费"). An answer to the question about the
-fee goes on being read by the word list alone, as before.
-``said_right_after`` says whether the clause before that last one ends
-with one of a trade's own figures, first written there, so that "no fee"
-said of a transfer after the trade is not taken.
-
-Nothing here reads the clock or the machine's zone, and nothing is written
-anywhere.
-
-Names defined here: ``read_answer``, ``read_review_answer``, ``says_no_fee``,
-``fees_none_for``, ``AllTrades``, ``last_clause``, ``said_right_after``,
-``AnswerReading``, ``AnswerSetting``, ``Filled``, ``Confirmed``,
-``TwoTimes``, ``Commanded``, ``NotRead``, ``Outcome``, ``Command``,
-``Confirmation``, ``AnswerProblem``, ``Review``, ``RemoveTrade``,
-``CellValue`` and ``Asked``.
+顺序是：空回答不读，命令词先看，再整句用规则读。规则读不懂才让模型抄那一小段。
+抄出的片段必须是回答的一部分，再交给同一套规则读。
+这个文件不管整段话怎么抽取，那是 extractor.py 的事。它不读时钟，也不写任何东西。
+一条决定：买卖用哪种钱计价，只用规则读，从不让模型抄。
 """
 
 from __future__ import annotations
@@ -153,26 +89,26 @@ from ledger_hand.ports import (
 type CellValue = Side | str | Decimal | OccurredTime | None
 type Asked = AskCell | ConfirmCoin | AskWhichCell
 
-# The most trades a "remove N" may name; far more than one passage holds.
+# 「去掉第 N 笔」里的 N 最大 1000，比一段话装得下的笔数多得多。
 _MOST_TRADES = 1000
 
 
 class Command(enum.Enum):
-    """A command said in place of an answer."""
+    """这个类列出代替回答说的两种命令。"""
 
     SKIP = "leave this trade out"
     CANCEL = "drop the whole passage"
 
 
 class Confirmation(enum.Enum):
-    """Yes or no."""
+    """这个类是「是」或「否」。"""
 
     YES = "yes"
     NO = "no"
 
 
 class AnswerProblem(enum.Enum):
-    """Why an answer could not be used."""
+    """这个类列出回答用不了的各种原因。"""
 
     NO_ANSWER = "no answer was received"
     NOT_UNDERSTOOD = "the answer could not be read as what was asked"
@@ -190,7 +126,7 @@ class AnswerProblem(enum.Enum):
 
 @dataclass(frozen=True)
 class Filled:
-    """The value for ``cell``; ``None`` empties it. ``unit`` is a currency word said with it."""
+    """这个类是给 cell 的值，None 表示清空。unit 是和它一起说的货币词。"""
 
     cell: Cell
     value: CellValue
@@ -199,14 +135,14 @@ class Filled:
 
 @dataclass(frozen=True)
 class Confirmed:
-    """Yes or no."""
+    """这个类是对「这是不是币的符号」的回答：是或否。"""
 
     confirmation: Confirmation
 
 
 @dataclass(frozen=True)
 class TwoTimes:
-    """The time said is one the clocks showed twice that day: both moments, the earlier first."""
+    """这个类表示说的时间当天钟走过两遍，两个时刻都给，早的在前。"""
 
     earlier: OccurredTime
     later: OccurredTime
@@ -214,14 +150,14 @@ class TwoTimes:
 
 @dataclass(frozen=True)
 class Commanded:
-    """A command said in place of an answer."""
+    """这个类表示用户说了命令，没有回答。"""
 
     command: Command
 
 
 @dataclass(frozen=True)
 class NotRead:
-    """Why the answer could not be used; ``cause`` is the core's or the model port's reason."""
+    """这个类表示回答用不了。cause 是 core 或模型接口给的具体原因。"""
 
     problem: AnswerProblem
     cause: Doubt | Refusal | ModelErrorKind | CopyProblem | None = None
@@ -232,7 +168,7 @@ Outcome = Filled | Confirmed | TwoTimes | Commanded | NotRead
 
 @dataclass(frozen=True)
 class AnswerReading:
-    """The outcome, what the model copied (when it was asked), and a record of each call."""
+    """这个类是读回答的结果：结果本身、模型抄出的那段（问过才有），和每次调用的记录。"""
 
     outcome: Outcome
     copied: str | None
@@ -241,12 +177,11 @@ class AnswerReading:
 
 @dataclass(frozen=True)
 class AnswerSetting:
-    """What reading an answer needs to know.
+    """这个类是读回答时要知道的条件。
 
-    ``now`` and ``zone`` are those of the passage. ``assets`` is the asset
-    table. ``coin`` and ``fee_coin`` are the trade's coin and fee coin as the
-    draft holds them; a number may carry them as its unit. ``candidates`` are
-    two moments the user is to choose from, when the time is asked with them.
+    now 和 zone 是那段话的当前时刻和时区。assets 是资产表。
+    coin 和 fee_coin 是草稿里这笔买卖的币和手续费的币，数后面可以带它们当单位。
+    candidates 是问时间时给用户挑的两个时刻。
     """
 
     now: datetime
@@ -262,10 +197,9 @@ class AnswerSetting:
 
     @property
     def unit_words(self) -> tuple[str, ...]:
-        """The words a number may carry as its unit: the coin words, the table's own, money.
+        """这个属性列出数后面可以带的单位词：币的词、资产表自己的词、钱的词。
 
-        The words for money are those of a table made from the ledger's
-        list ("欧元", "bucks"); the built-in table has none.
+        钱的词只有按账本的清单建的表才有，比如「欧元」；内置的表没有。
         """
         return (*self.coin_words, *self.assets.extra_units, *self.assets.money_units)
 
@@ -276,11 +210,10 @@ type _Find = Callable[[Passage, str], Piece | PieceMiss]
 
 @dataclass(frozen=True)
 class _Reader:
-    """How one kind of answer is read.
+    """这个类说明一种回答怎么读。
 
-    ``wanted`` is what the model is asked to copy (``None``: the rules always
-    read it), ``read`` the rule, and ``find`` how a copied piece is found in
-    the answer.
+    wanted 是要模型抄的东西，None 表示只用规则读。read 是规则。
+    find 是怎么在回答里找模型抄出的片段。
     """
 
     wanted: Wanted | None
@@ -302,7 +235,16 @@ def read_answer(
     parameters: ModelParameters | None = None,
     asks_again: int = DEFAULT_ASKS_AGAIN,
 ) -> AnswerReading:
-    """What ``answer`` says about what was ``asked``, or why it cannot be used."""
+    """这个函数读 answer 对 asked 这个追问说了什么；读不了就说明原因。
+
+    顺序：空回答不读也不问模型；命令词（跳过、放弃）先看；再整句用规则读。
+    规则读数、时间、币和钱，也读买卖、是否、「没有手续费」和「原话没说」。
+    规则读不懂，才让模型抄出回答里给出答案的那一小段，再用同一套规则读它。
+    回答不合形状就再问，次数由 asks_again 定；模型接口出错，原因交回去。
+    规则认得、但不能收的东西（拿不准的数、将来的时间），直接交回原因，不再往下读。
+
+    什么时候出错：asks_again 不在 0 到上限之间，抛 ValueError。
+    """
     if not 0 <= asks_again <= MAX_ASKS_AGAIN:
         raise ValueError(f"asks_again must be from 0 to {MAX_ASKS_AGAIN}")
     tidied = tidy(answer)
@@ -332,7 +274,7 @@ def _command(tidied: str) -> Command | None:
     return None
 
 
-# --- one reader for each kind of question -----------------------------------
+# --- 每一种追问各有一个读法 -------------------------------------------------
 
 _AMOUNT_WANTED = {
     Cell.QUANTITY: Wanted.QUANTITY,
@@ -392,26 +334,25 @@ def _read_coin(text: str, cell: Cell, setting: AnswerSetting) -> Outcome | None:
         return Filled(cell, money.code)
     key = spoken_key(text)
     if money.reading in (MoneyReading.SEVERAL, MoneyReading.VAGUE):
-        # As the traded coin it is refused whichever money it is; as the
-        # fee's coin it has to be said again.
+        # 当作买卖的币时，不管是哪种钱都会被拒绝；当作手续费的币时，要用户再说一遍。
         if cell is Cell.COIN:
             return Filled(cell, key)
         return NotRead(AnswerProblem.MONEY_NAMES_SEVERAL)
     if not is_symbol(key):
         return None
     if setting.assets.unknown is UnknownAssets.REFUSE:
-        # Only the table's own assets are taken; the question stays.
+        # 只收资产表里有的资产，追问留着不撤。
         return NotRead(AnswerProblem.ASSET_NOT_IN_LEDGER)
     return Filled(cell, key)
 
 
 def _read_quote(text: str, setting: AnswerSetting) -> Outcome | None:
-    """The money a trade was priced in, by the asset table; a word for other money is kept.
+    """这个函数按资产表读一笔买卖是用哪种钱计价的。
 
-    Money the table does not price trades in, and money the ledger lacks
-    ("欧元" with no euro), go into the draft as said, so that the check of
-    the draft says the trade cannot be recorded. A vague word ("美金",
-    "刀") is not taken: the same question is asked again.
+    表里不用来计价的钱，都照用户说的写进草稿。
+    账本里没有的钱也一样，比如账本没有欧元时说「欧元」。
+    让检查草稿的那一步去说这笔记不了。
+    含糊的词（「美金」「刀」）不收，同一个问题再问一遍。
     """
     assets = setting.assets
     money = assets.money(text)
@@ -470,7 +411,7 @@ def _read_time(text: str, setting: AnswerSetting) -> Outcome | None:
     return NotRead(AnswerProblem.TIME_REFUSED, reading.reason)
 
 
-# --- which of several cells is wrong ----------------------------------------
+# --- 好几个格子里哪一个有错 -------------------------------------------------
 
 
 def _which_cell(answer: str, asked: AskWhichCell, setting: AnswerSetting) -> Outcome | _Reader:
@@ -486,10 +427,10 @@ def _which_cell(answer: str, asked: AskWhichCell, setting: AnswerSetting) -> Out
 
 
 def _named_cell(tidied: str, cells: tuple[Cell, ...]) -> tuple[Cell, str] | None:
-    """The one cell of ``cells`` the answer names, and what follows its name; else ``None``.
+    """这个函数找出回答点名的那一个格子，和名字后面跟的话；不是正好一个就返回 None。
 
-    The answer is read from the left, taking the longest name at each place,
-    so that "总价" counts as the total and not also as the price.
+    回答从左往右读，每处取最长的名字。
+    举例：「总价」算成交金额，不会同时算成成交价。
     """
     names = sorted(
         ((word, cell) for cell, words in CELL_WORDS.items() for word in words),
@@ -512,8 +453,8 @@ def _named_cell(tidied: str, cells: tuple[Cell, ...]) -> tuple[Cell, str] | None
 
 
 def _value_part(rest: str, joining: tuple[str, ...] = CONNECTING_WORDS) -> str:
-    """What follows a cell's name, without the word of ``joining`` that joins the two ("is",
-    "是"); every joining word unless told otherwise."""
+    """这个函数去掉格子名后面那个连接词（"is"、"是"），留下后面的值。
+    不指定 joining 时，所有连接词都去。"""
     text = rest.strip().lstrip(",:=").strip()
     for word in sorted(joining, key=len, reverse=True):
         if text.startswith(word):
@@ -521,34 +462,26 @@ def _value_part(rest: str, joining: tuple[str, ...] = CONNECTING_WORDS) -> str:
     return text
 
 
-# --- "no fee" said in a passage ---------------------------------------------
+# --- 原话里说的「没有手续费」 ---------------------------------------------
 
-# The marks that end a question. Where a passage's clauses end at all is
-# the rule of ``passage.ends_clause``.
+# 表示问句结束的符号。一句话在哪结束，由 passage.ends_clause 这条规矩定。
 _QUESTION_MARKS = frozenset("？?")
 
 
 def says_no_fee(text: str) -> bool:
-    """Whether ``text``, a clause of a passage or a model's copy of one, says there was no fee.
+    """这个函数查 text（原话里的一小句，或模型抄的那句）是不是在说没有手续费。
 
-    The whole clause has to say it, after one word that joins it to the
-    one before is taken off (``LEADING_WORDS``): the fee named as none
-    ("没有手续费", "no fee"); the fee's name first, then a word that states
-    its value (``STATING_WORDS``), then a word for none or a 0
-    ("手续费：没有", "手续费是零", "fee is 0"); or a 0 and then the fee's
-    name ("0 手续费"). A 0 is a number read as 0 with no unit: "手续费是0 USD"
-    is not, nor "手续费是零点五".
-    A bare "没有" is not enough: in a passage it may be about anything. A
-    question is not ("没有手续费？"), nor a clause that only holds the words
-    ("没有手续费发票", "不知道手续费是没有"), nor one that corrects
-    ("手续费应该是没有", "fee should be none").
+    整句都要说这件事，先去掉一个接上一句的词（LEADING_WORDS）。
+    算数的说法有三种。一是直接说「没有手续费」"no fee"。
+    二是「手续费」在前，接说明数值的词，再接「没有」或 0（「手续费是零」）。
+    三是 0 在前，手续费在后（「0 手续费」）。0 不能带单位，「手续费是0 USD」不算。
+    单独一个「没有」不算，问句不算，只是含着这几个字的句子（「没有手续费发票」）不算。
+    带纠正口气的也不算，比如「手续费应该是没有」"fee should be none"。
 
-    Why: "没有手续费" was asked for again, or sent empty, since the fee was
-    only read as 0 from an answer (the product owner's rule of 2026-11-28:
-    said no fee is a fee of 0, marked). "手续费是零" says the same and was
-    sent empty until 2026-11-29. A word that corrects is left to an
-    answer: a passage says what was, so "手续费应该是没有" there is a guess,
-    and a guess stays empty (2026-11-29).
+    为什么：以前「没有手续费」只有在回答里才读成 0，原话里的会被追问或留空。
+    2026-11-28 产品负责人定：说了没有手续费，就是手续费 0，并打标记。
+    「手续费是零」到 2026-11-29 才改成这样读。
+    纠正口气的留给回答：原话说的是已发生的事，「应该是没有」是猜的，猜的留空。
     """
     said = _without_leading(tidy(text))
     if said.endswith("?"):
@@ -565,31 +498,29 @@ def says_no_fee(text: str) -> bool:
 
 
 def _reads_as_zero(text: str) -> bool:
-    """Whether ``text`` reads as the number 0 with no unit: "零", "0", "0.0"; not "0 USD"."""
+    """这个函数查 text 是不是读成不带单位的数 0：「零」「0」「0.0」是，「0 USD」不是。"""
     reading = read_number(text)
     return isinstance(reading, Recognised) and reading.value == 0 and reading.unit is None
 
 
 class AllTrades(enum.Enum):
-    """Said of every trade of a passage, however many: "都没有手续费", "每笔都没有手续费"."""
+    """这个类表示一句话说的是这段话里每一笔买卖，不管有几笔，比如「都没有手续费」。"""
 
     EVERY = "every"
 
 
 def fees_none_for(text: str) -> int | AllTrades | None:
-    """How many trades ``text`` says had no fee: every one, a count, or ``None`` when it does not.
+    """这个函数查 text 说了几笔买卖没有手续费：每一笔、一个笔数，或者不是这个意思就返回 None。
 
-    The whole clause, a joining word taken off first, has to be a word for
-    "every one" (``ALL_WORDS``) with the fee named as none right after it,
-    and before it nothing ("都没有手续费": every trade), "每笔" or "每一笔"
-    (every trade), or a count of 2 or more and "笔", with or without "这"
-    before ("两笔都没有手续费": 2; "这三笔全都无手续费": 3). Anything else
-    before it is not: "前两笔都没有手续费", "一笔都没有手续费". Nor is a
-    question.
+    整句先去掉接上一句的词。里面要有「都」「全都」这类词（ALL_WORDS），
+    后面紧接着是「没有手续费」，前面只能是下面三种。
+    什么都没有（「都没有手续费」，每笔）。「每笔」或「每一笔」（每笔）。
+    2 以上的笔数加「笔」，前面可有可无「这」。
+    举例：「两笔都没有手续费」→ 答 2。「这三笔全都无手续费」→ 答 3。
+    别的都不算，比如「前两笔都没有手续费」「一笔都没有手续费」。问句也不算。
 
-    Why the count is given back: the passage may be cut into another number
-    of trades than the user counted, and then it is not known which trades
-    the words are of (2026-11-29).
+    为什么要交回笔数：原话切成的笔数，可能和用户数的不一样。
+    那样就不知道这句话说的是哪几笔了（2026-11-29）。
     """
     said = _without_leading(tidy(text))
     for word in ALL_WORDS:
@@ -600,7 +531,7 @@ def fees_none_for(text: str) -> int | AllTrades | None:
 
 
 def _trades_counted(words: str) -> int | AllTrades | None:
-    """The trades ``words``, said before "都", count: "" or "每笔" every one, "这两笔" 2."""
+    """这个函数把「都」前面的 words 数成笔数：空或「每笔」是每一笔，「这两笔」是 2。"""
     if not words:
         return AllTrades.EVERY
     counted = words.removeprefix(THESE_WORD)
@@ -614,7 +545,7 @@ def _trades_counted(words: str) -> int | AllTrades | None:
 
 
 def _whole_number(text: str) -> int | None:
-    """The whole number ``text`` reads as with no unit ("2", "两"); else ``None`` ("2.5")."""
+    """这个函数把 text 读成不带单位的整数（「2」「两」）；不是整数（「2.5」）就返回 None。"""
     reading = read_number(text)
     if not isinstance(reading, Recognised) or reading.unit is not None:
         return None
@@ -623,14 +554,13 @@ def _whole_number(text: str) -> int | None:
 
 
 def last_clause(passage: str) -> str | None:
-    """The last clause of ``passage`` that is not blank, as written; ``None`` for a question.
+    """这个函数取 passage 里最后一个不是空白的小句，照原文；是问句就返回 None。
 
-    Clauses are split at the commas, full stops, semicolons, exclamation
-    and question marks, either width, the enumeration comma and line
-    breaks, but never inside a number ("412.5", "2,650"). The clause comes
-    back with its spaces at either end taken off, any joining word kept.
-    Example: "…412.5美元一股，然后没有手续费。" gives "然后没有手续费";
-    "…，没有手续费？" gives ``None``.
+    小句按逗号、句号、分号、叹号、问号、顿号和换行切开，全角半角都算。
+    数字里面的点和逗号不切（"412.5"、"2,650"）。
+    交回的小句去掉两头的空格，连接词留着。
+    举例："…412.5美元一股，然后没有手续费。" → 答 "然后没有手续费"。
+    举例："…，没有手续费？" → 答 None。
     """
     clauses = _clauses(passage)
     if not clauses:
@@ -642,24 +572,20 @@ def last_clause(passage: str) -> str | None:
 
 
 def said_right_after(passage: str, figures: Iterable[Decimal], units: tuple[str, ...] = ()) -> bool:
-    """Whether the clause before the last one of ``passage`` ends with one of ``figures``.
+    """这个函数查最后一小句前面那一小句，是不是以 figures 里的某个数收尾。
 
-    The clause right before the last one that is not blank has to hold the
-    first place in the passage where one of the figures (a trade's
-    quantity, price or total, as the user gave them) is written, and from
-    there to the end of that clause has to read as that figure, by the same
-    reader a cell's number is read with, given ``units`` (the unit words
-    it is read with). So only the figure's own unit, money, asset or
-    counter may follow it, and then at most one "a piece"
-    (``numbers.is_per_one``: "一股", "一个", "each"). With no clause before the last, it does not.
-    Example: "…买了0.1个ETH，价格2600 USDT，没有手续费" with 0.1 and 2600:
-    yes, "2600 USDT" reads as 2600; "…价格2600 USDT转到冷钱包，没有手续费":
-    no, "2600 USDT转到冷钱包" is not read as a number.
+    前一小句要含有某个数在原话里第一次写的位置。
+    这个数是这笔买卖的数量、成交价或成交金额，照用户写的。
+    从那里到这一小句末尾，要能用读格子数字的同一套办法读成这个数，单位词用 units。
+    所以数后面只能跟它自己的单位、钱、资产或量词，再多一个「一股」「一个」"each"。
+    没有前一小句，就答否。
+    举例：「…买了0.1个ETH，价格2600 USDT，没有手续费」，数是 0.1 和 2600
+    → 答是，因为「2600 USDT」读成 2600。
+    举例：「…价格2600 USDT转到冷钱包，没有手续费」→ 答否，因为「2600 USDT转到冷钱包」读不成数。
 
-    Why: "没有手续费" said right after a transfer is about the transfer, not
-    the trade, with or without a comma between them (the reviews of
-    2026-11-28 found both filled in as 0); how the clause before ends tells
-    them apart, with no list of verbs and no list of words that may follow.
+    为什么：紧跟在转账后面说的「没有手续费」，说的是转账，不是这笔买卖。
+    中间有没有逗号都一样。2026-11-28 的复审发现两种写法都被填成了 0。
+    看前一句怎么收尾就能分开，不用列动词清单，也不用列后面能跟的词。
     """
     clauses = _clauses(passage)
     if len(clauses) < 2:
@@ -677,12 +603,11 @@ def said_right_after(passage: str, figures: Iterable[Decimal], units: tuple[str,
 
 
 def _ends_with(tail: str, figure: Decimal, units: tuple[str, ...]) -> bool:
-    """Whether ``tail``, from a figure to the end of its clause, reads as ``figure``, with at
-    most one "a piece" after it ("412.5美元一股", "412.5 USD each").
+    """这个函数查 tail（从一个数到它那一小句末尾）是不是读成 figure。
+    数后面最多多一个「一股」，比如「412.5美元一股」"412.5 USD each"。
 
-    The whole of it is read first; then each reading ``numbers.per_one_readings``
-    gives, the way a price cell's "a piece" is taken off, with ``units`` as
-    counters too.
+    先整段读；读不出再试 numbers.per_one_readings 给的各种读法，
+    和成交价格子去掉「一股」的办法一样，units 也当量词用。
     """
     reading = read_number(tail.rstrip(), extra_units=units)
     if isinstance(reading, Recognised) and reading.value == figure:
@@ -692,8 +617,7 @@ def _ends_with(tail: str, figure: Decimal, units: tuple[str, ...]) -> bool:
 
 
 def _clauses(passage: str) -> list[tuple[int, int, str]]:
-    """Each clause of ``passage`` that is not blank: where it begins and ends, and the mark
-    right after it ("" at the end)."""
+    """这个函数列出 passage 里每个不是空白的小句：起止位置，和紧跟着的符号（句末是空）。"""
     found: list[tuple[int, int, str]] = []
     begun = 0
     for place, character in enumerate(passage):
@@ -708,7 +632,7 @@ def _clauses(passage: str) -> list[tuple[int, int, str]]:
 
 
 def _first_written(passage: str) -> dict[Decimal, int]:
-    """Each number written in ``passage``, by its value, and where it is first written."""
+    """这个函数列出 passage 里写的每个数的值，和它第一次写在哪个位置。"""
     first: dict[Decimal, int] = {}
     for start, end in number_spans(passage):
         reading = read_number(passage[start:end])
@@ -718,12 +642,12 @@ def _first_written(passage: str) -> dict[Decimal, int]:
 
 
 def _without_leading(tidied: str) -> str:
-    """``tidied`` without one word that opens a clause ("然后", "and "), if it starts with one."""
+    """这个函数去掉 tidied 开头那个接上一句的词（"然后"、"and "），没有就原样返回。"""
     word = next((word for word in LEADING_WORDS if tidied.startswith(word)), None)
     return tidied if word is None else tidied[len(word) :].strip()
 
 
-# --- asking the model to copy the piece -------------------------------------
+# --- 让模型抄出那一小段 -----------------------------------------------------
 
 
 def _copied_by_model(
@@ -773,11 +697,11 @@ def _from_phrase(phrase: str, answer: str, reader: _Reader) -> Outcome:
     return by_rule if by_rule is not None else NotRead(AnswerProblem.NOT_UNDERSTOOD)
 
 
-# --- once every trade is settled --------------------------------------------
+# --- 每笔买卖都定下来之后 ---------------------------------------------------
 
 
 class Review(enum.Enum):
-    """What may be said once every trade is settled, besides removing one."""
+    """这个类列出每笔买卖都定下来之后，除了去掉一笔，还能说的两件事。"""
 
     DONE = "done: keep the records as they are"
     CANCEL = "drop the whole passage"
@@ -785,13 +709,17 @@ class Review(enum.Enum):
 
 @dataclass(frozen=True)
 class RemoveTrade:
-    """Remove the trade shown with ``number``, counting from 1; it counts as skipped."""
+    """这个类表示去掉标着 number 的那笔买卖，从 1 数起，算作跳过。"""
 
     number: int
 
 
 def read_review_answer(answer: str) -> Review | RemoveTrade | NotRead:
-    """What an answer says once every trade is settled, read by the rules alone."""
+    """这个函数读每笔买卖都定下来之后的回答，只用规则读，不问模型。
+
+    答案是三种之一：完成（Review.DONE）、放弃整段话（Review.CANCEL）、
+    去掉某一笔（RemoveTrade）。读不懂就交回 NotRead。
+    """
     tidied = tidy(answer)
     if not tidied:
         return NotRead(AnswerProblem.NO_ANSWER)
@@ -804,7 +732,7 @@ def read_review_answer(answer: str) -> Review | RemoveTrade | NotRead:
 
 
 def _removed(tidied: str) -> int | None:
-    """The trade's number in "remove 2" or "去掉第 2 笔", or ``None``."""
+    """这个函数取出 "remove 2" 或「去掉第 2 笔」里的笔号；不是这种说法就返回 None。"""
     word = next((word for word in REMOVE_WORDS if tidied.startswith(word)), None)
     if word is None:
         return None

@@ -1,35 +1,17 @@
-"""Which money a row means when it says a vague word for money ("美金", "刀", "$").
+"""这个文件管一件事：一行说了含糊的钱的词（「美金」「刀」「$」）时，它指哪种钱。
 
-A vague word may mean USDT or the US dollar, and the asset table never
-reads it as either by itself. This module settles, for one row of the
-model's table, what its pricing currency and its fee's currency cells
-hold when a vague word is among them, by the product owner's rule of
-2026-11-25:
-
-1. The row itself names a money outright. Only the units written with the
-   row's own price, total and fee count ("2400 USDT", "手续费1美元"); the
-   two currency cells do not, since the model may copy them from anywhere
-   in the passage, and neither does any other part of the passage. A fee
-   taken in a coin ("0.0002个ETH") names no money. When the row names
-   exactly one of USDT and the US dollar, every vague word of the row
-   means that one, with no reminder.
-2. The row names neither: the vague word stays in its cell, and the
-   recording flow guesses the money from the asset's last trade in the
-   ledger, or asks (``flows.last_money``).
-3. The row names both, or names another money beside the vague word: the
-   vague word stays in its cell and is marked ``MONEY_NOT_CLEAR``, so that
-   the user is asked which money and nothing is guessed. A money the
-   ledger lacks, or prices nothing in, named on the price or the total
-   goes into the cell instead, so that the trade is told it cannot be
-   recorded.
-
-Example: "花了30美金买ETH，成交均价2400 USDT" makes the price's unit USDT,
-so the pricing currency is USDT and the total of 30 is 30 USDT.
-
-Only a table made from the ledger's list has vague words, so with any
-other table ``says_vague_money`` is false and the row is read as before.
-
-Names defined here: ``says_vague_money`` and ``settle_moneys``.
+含糊的词可能指 USDT，也可能指美元，资产表自己从不替它选。
+规矩是 2026-11-25 产品负责人定的，它为一行定下计价货币和手续费货币两格里放什么。
+第一种：这一行自己点名了一种钱。只有它的成交价、成交金额、手续费后面写的单位算，
+比如「2400 USDT」「手续费1美元」。两个货币格不算，因为模型可能从原话任何地方抄。
+只点名了 USDT 和美元中的一个，行里每个含糊的词都指它，不提醒。
+第二种：一个都没点名，含糊的词留在格里，记账时按这个资产上一笔买卖猜，或者问。
+第三种：两个都点了，或还点了别的钱。含糊的词留着并标 MONEY_NOT_CLEAR，问用户。
+账本没有、或不用来计价的钱，写在成交价或成交金额上，就放进格里。
+这样这笔会被告知记不了。
+举例：「花了30美金买ETH，成交均价2400 USDT」
+→ 成交价单位是 USDT，计价货币就是 USDT，30 就是 30 USDT。
+只有按账本清单建的表才有含糊的词，别的表这里一律答否，这一行照原样读。
 """
 
 from __future__ import annotations
@@ -50,7 +32,7 @@ type Note = tuple[IssueKind, Field, str]
 
 @dataclass(frozen=True)
 class _Said:
-    """The currency words of one unit, sorted: vague ones, money named outright, coins."""
+    """这个类是一个单位里的货币词，分成三堆：含糊的、直接点名的钱、币。"""
 
     vague: tuple[CurrencyWord, ...]
     money: tuple[CurrencyWord, ...]
@@ -63,7 +45,7 @@ def says_vague_money(
     assets: AssetTable,
     allowed: tuple[str, ...],
 ) -> bool:
-    """Whether a vague word for money stands in the row's units or its two currency cells."""
+    """这个函数查这一行的单位，或者两个货币格里，有没有含糊的钱的词。"""
     if not assets.from_ledger:
         return False
     cells = (texts.get(Field.PRICE_CURRENCY), texts.get(Field.FEE_CURRENCY))
@@ -82,7 +64,7 @@ def settle_moneys(
     assets: AssetTable,
     allowed: tuple[str, ...],
 ) -> tuple[Note, ...]:
-    """Fill the row's two currency cells in ``texts`` by the rule above; the notes it raises."""
+    """这个函数按上面的规矩，填好 texts 里这一行的两个货币格，交回由此引出的提醒。"""
     said = {
         name: _sorted(unit, assets, allowed)
         for name, unit in units.items()
@@ -96,7 +78,7 @@ def settle_moneys(
 
 
 def _outright(said: Mapping[Field, _Said]) -> dict[str, CurrencyWord]:
-    """USDT or the US dollar, as the row's own price, total and fee name them outright."""
+    """这个函数找出这一行的成交价、成交金额、手续费直接点名的 USDT 或美元。"""
     found: dict[str, CurrencyWord] = {}
     for name in (*_PRICED, Field.FEE):
         for word in said[name].money if name in said else ():
@@ -144,11 +126,11 @@ def _settle_quote(
 def _named_only(
     named: list[CurrencyWord], texts: MutableMapping[Field, str], assets: AssetTable
 ) -> list[Note]:
-    """The price and total name currencies outright, and no vague word: as the row says.
+    """这个函数处理成交价和成交金额都点名了钱、又没有含糊词的情况：照这一行说的办。
 
-    One currency fills the cell. Two are both noted; one the ledger lacks
-    or prices nothing in goes into the cell, so the trade is told so, and
-    otherwise the cell is emptied, so that the user is asked.
+    只有一种钱，就填进格里。有两种就都记提醒。
+    其中有账本没有或不用来计价的钱，就放进格里，让这笔被告知记不了。
+    否则把格清空，让用户来回答。
     """
     first = named[0]
     if all(word.identity == first.identity for word in named):
@@ -216,6 +198,6 @@ def _is_vague(text: str, assets: AssetTable) -> bool:
 
 
 def _cannot_be_used(text: str, assets: AssetTable) -> bool:
-    """Whether ``text`` names a money the ledger lacks or prices no trade in."""
+    """这个函数查 text 说的钱，是不是账本没有，或者账本不用来给买卖计价。"""
     reading = assets.money(text).reading
     return reading is MoneyReading.CANNOT_PRICE or assets.missing_money(text) is not None

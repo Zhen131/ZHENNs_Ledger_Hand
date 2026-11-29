@@ -1,4 +1,8 @@
-"""The prompt that splits a passage: for each trade, the pieces of the passage it needs. Few-shot.
+"""这个文件是「先切分」用的提示词：为每笔买卖抄出它要用的原话片段。
+用的技巧是 few-shot：给指令，再带五个编出来的例子。
+只有先切分再抽取这条实验路用它，产品只调一次抽取。
+
+The prompt that splits a passage: for each trade, the pieces of the passage it needs. Few-shot.
 
 Used only when a passage is split before extraction (``splitting``), which
 the experiments compare with the one call the product makes. The model gets

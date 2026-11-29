@@ -1,4 +1,7 @@
-"""The third version for Chinese: the second one, with the opinion copied only when said so.
+"""这个文件是中文版抽取提示词的第三版：只有用户说了为什么买、怎么看时，才抄备注。
+用的技巧是 few-shot，比第二版多一个例子。
+
+The third version for Chinese: the second one, with the opinion copied only when said so.
 
 Measured, ``spoken-2`` sent no wrong figure without a mark on the practice
 half of the exam said the owner's way, and did not pass the final set for

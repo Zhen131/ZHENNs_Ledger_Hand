@@ -1,4 +1,7 @@
-"""The third prompt version: the first prompt with the two rules of ``second``, and no example more.
+"""这个文件是抽取提示词的第三版：第一版的指令，加第二版的两条规矩，不再多加例子。
+用的技巧是 few-shot，例子只有第一版的十个。
+
+The third prompt version: the first prompt with the two rules of ``second``, and no example more.
 
 It differs from ``first`` in one thing: the two rules of ``second`` come after
 the first prompt's instructions, which come before them unchanged: the

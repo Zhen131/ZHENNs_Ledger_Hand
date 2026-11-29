@@ -1,4 +1,8 @@
-"""The first version for Chinese: the third version's words, and the owner's way of speaking.
+"""这个文件是中文版抽取提示词的第一版。
+它是第三版的指令，加几条规矩，再加三个照产品负责人说话方式写的例子。
+用的技巧是 few-shot。
+
+The first version for Chinese: the third version's words, and the owner's way of speaking.
 
 The assistant reads words with a Chinese character in them with a version
 of its own (``extraction.prompt_language``); English keeps ``first-3``.

@@ -1,4 +1,7 @@
-"""The third version of the first prompt: the second one's words, the quantity copied whole.
+"""这个文件是第一版抽取提示词的第三版，数量要连数字后面的词一起抄。
+用的技巧仍是 few-shot。助手读不带汉字的话用的就是这一版，记录页仍用第一版。
+
+The third version of the first prompt: the second one's words, the quantity copied whole.
 
 Measured on the share set, the second version (``first2``) fixed the gaps
 it was written for, but the model then copied "2 shares" out of "2 MSFT

@@ -1,9 +1,11 @@
-"""Reading a model's reply as strict JSON, the same way for every table.
+"""这个文件管一件事：把模型的回答严格地当 JSON 读，每张表都用同一种读法。
 
-``strict_json`` parses text as JSON and refuses what Python's reader takes
-by default: one key written twice in an object (``RepeatedKeyError``, a
-``ValueError``) and NaN or Infinity (a ``ValueError``). ``is_text`` says
-whether a value is a string of valid Unicode, with no lone surrogate.
+Python 自带的读法会放过两样东西：同一个键在一个对象里写两遍，
+还有 NaN 和 Infinity。这里两样都不收，因为分不出模型到底想要哪个值。
+文件里还有一个小函数，查一个值是不是合法文字。
+
+这个文件不管 JSON 读出来之后长什么样，那是 reply_parser.py 等文件的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from collections.abc import Callable
 
 
 class RepeatedKeyError(ValueError):
-    """An object in the reply writes one key twice."""
+    """这个类表示回答里有一个对象把同一个键写了两遍。"""
 
 
 def strict_json(
@@ -22,7 +24,13 @@ def strict_json(
     parse_int: Callable[[str], object] | None = None,
     parse_float: Callable[[str], object] | None = None,
 ) -> object:
-    """``text`` parsed as JSON; ``parse_int`` and ``parse_float`` are handed on as given."""
+    """这个函数把 text 严格地当 JSON 读出来。
+
+    parse_int 和 parse_float 原样交给 json.loads，用来换掉数字的读法。
+
+    什么时候出错：键写了两遍抛 RepeatedKeyError；
+    出现 NaN 或 Infinity，或者不是 JSON，抛 ValueError。
+    """
     return json.loads(
         text,
         object_pairs_hook=_without_repeated_keys,
@@ -33,7 +41,7 @@ def strict_json(
 
 
 def is_text(value: object) -> bool:
-    """Whether ``value`` is a string that is valid Unicode, with no lone surrogate."""
+    """这个函数查 value 是不是合法文字：是字符串，而且没有落单的半个字符。"""
     if not isinstance(value, str):
         return False
     try:
@@ -51,5 +59,5 @@ def _without_repeated_keys(pairs: list[tuple[str, object]]) -> dict[str, object]
 
 
 def _refuse_constant(name: str) -> object:
-    # NaN and Infinity are not JSON, though Python's reader takes them by default.
+    # NaN 和 Infinity 不是 JSON，可是 Python 默认的读法会收下。
     raise ValueError(f"{name} is not JSON")

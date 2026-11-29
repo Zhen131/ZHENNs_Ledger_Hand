@@ -1,19 +1,13 @@
-"""Which version of the extraction prompt a passage is read with, by whether it holds Chinese.
+"""这个文件管一件事：按原话里有没有汉字，决定用哪一版抽取提示词。
 
-The assistant extracts a trade from what the user said with one of two
-versions. Words with a Chinese character in them, once tidied, go to the
-version handed in for Chinese: one whose examples are written the way the
-owner speaks. Words with none go to ``first-3``, the version measured on
-English, which is never changed for this.
+助手用两个版本抽取用户说的买卖。整理后带汉字的话，交给传进来的「中文版」，
+它的例子是照产品负责人说话的方式写的。不带汉字的话，用 first-3，
+那一版是按英文量过分的，不为这件事改。
 
-Why: on 2026-11-24 the product owner decided that where the two cannot
-both be served, the way he speaks comes first; sentences with Chinese get
-examples written his way, and English sentences keep the version they had.
-
-This is the only place that rule lives; the assistant and the measures
-that name a version for Chinese all ask it.
-
-Names defined here: ``ENGLISH_EXTRACT_PROMPT`` and ``extract_prompt_for``.
+这个文件不管提示词内容，那是 prompts 文件夹的事。这条规矩只放在这里，
+助手和给中文版起名的量分都问它。
+一条决定：2026-11-24 产品负责人定，两边没法都顾到时，他说话的方式排第一。
+带汉字的话用他的写法的例子，英文的话保持原来的版本。
 """
 
 from __future__ import annotations
@@ -22,14 +16,14 @@ from ledger_hand.core.chinese import holds_chinese
 from ledger_hand.extraction.prompting import PromptVersion
 from ledger_hand.extraction.prompts.first3 import FIRST_PROMPT_3
 
-# The version for words with no Chinese character in them.
+# 不带汉字的话用的版本。
 ENGLISH_EXTRACT_PROMPT = FIRST_PROMPT_3
 
 
 def extract_prompt_for(passage: str, chinese: PromptVersion) -> PromptVersion:
-    """The version ``passage`` is extracted with: ``chinese`` when it holds a Chinese character.
+    """这个函数选 passage 抽取用的版本：带汉字用 chinese，不带用 first-3。
 
-    ``passage`` is the words as the flow is handed them, already tidied.
-    Handed ``first-3`` for Chinese, every passage gets ``first-3``.
+    passage 是流程交来的话，已经整理过。
+    如果给 chinese 传的也是 first-3，那每段话都用 first-3。
     """
     return chinese if holds_chinese(passage) else ENGLISH_EXTRACT_PROMPT

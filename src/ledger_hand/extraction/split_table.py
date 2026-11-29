@@ -1,32 +1,15 @@
-"""The table the model fills when it splits a passage: the pieces each trade needs.
+"""这个文件管一件事：先切分一段话时模型要填的表，和怎么读它的回答。
 
-When a passage is split before extraction (``splitting``), the model is
-asked to copy out, for each trade the passage reports, the pieces of the
-passage that trade needs, a detail said once for several trades going into
-each of them. ``SPLIT_TABLE`` is that answer written as a JSON schema,
-handed to the model with the call so that the model server holds the reply
-to it. ``read_split_reply`` reads a reply against it and gives back the
-pieces of each trade, or ``SplitUnreadable`` with the part of the shape the
-reply missed. It never raises for anything the model wrote, and it mends
-nothing.
+切分是抽取之前的一步（splitting.py）。模型要为这段话说的每笔买卖，抄出那笔买卖要用的原话片段。
+一个细节只说了一次、却属于好几笔时，每一笔里都放一份。
+SPLIT_TABLE 是这个回答写成的 JSON schema，随调用发给模型。
+read_split_reply 按它读回答，交回每笔买卖的片段；形状不对就交回 SplitUnreadable，说明差在哪。
+它不会替模型改错，也不会因为模型写了什么而抛错。
 
-The shape, and nothing else, is: a reply the model ended itself, of at most
-``MAX_SPLIT_REPLY_CHARACTERS`` characters; valid JSON with no key written
-twice in one object and no ``NaN`` or ``Infinity``; an object with the key
-``trades`` holding a list of at most ``MAX_SPLIT_TRADES`` items; every item
-an object whose ``pieces`` is a list of at most ``MAX_PIECES`` items, each
-valid text. Keys the table does not have are ignored. Whether a piece is a
-piece of the passage is not looked at here.
-
-A version of the prompt for this (``SplitPromptVersion``) holds the
-instructions, the words for asking again and its examples; an example
-(``SplitExample``) is an invented passage and the pieces of each of its
-trades, and ``example_split_reply`` writes it as the model should.
-
-Names defined here: ``SPLIT_TABLE``, ``SplitProblem``, ``SplitUnreadable``,
-``read_split_reply``, ``SplitExample``, ``SplitPromptVersion``,
-``example_split_reply``, ``MAX_SPLIT_REPLY_CHARACTERS``,
-``MAX_SPLIT_TRADES`` and ``MAX_PIECES``.
+形状只有这些：模型自己说完，字数不超上限，是合法 JSON，没有键写了两遍或 NaN。
+是个有 trades 键的对象，里面是不超过上限条数的列表。
+每条是对象，pieces 是不超过上限的列表，每个都是合法文字。
+这个文件不管片段是不是原话的一部分。没有特别的决定。
 """
 
 from __future__ import annotations
@@ -40,10 +23,9 @@ from ledger_hand.extraction.prompting import PROBLEM_MARK
 from ledger_hand.extraction.strict_json import RepeatedKeyError, is_text, strict_json
 from ledger_hand.ports import FinishReason, ModelReply
 
-# Far longer than any honest split of one passage, which is at most 16,384
-# characters long and is copied out in pieces; more is not parsed at all.
+# 一段话最长 16384 字，切分的回答远不会这么长。超过 100 万字的回答不读。
 MAX_SPLIT_REPLY_CHARACTERS = 1_000_000
-# Far more trades than one passage reports, and far more pieces than a trade needs.
+# 买卖条数上限 100，片段个数上限 100，都比一段话和一笔买卖需要的多得多。
 MAX_SPLIT_TRADES = 100
 MAX_PIECES = 100
 
@@ -69,7 +51,7 @@ SPLIT_TABLE: Mapping[str, object] = {
 
 
 class SplitProblem(enum.Enum):
-    """Which part of the shape a reply missed."""
+    """这个类列出回答没合上切分表形状的各种原因。"""
 
     CUT_OFF = "the model stopped at the length limit, so the reply is not whole"
     TOO_LONG = "the reply is longer than any split of one passage"
@@ -85,7 +67,7 @@ class SplitProblem(enum.Enum):
 
 @dataclass(frozen=True)
 class SplitUnreadable:
-    """A reply that does not have the shape of the table."""
+    """这个类表示回答不合表的形状，problem 说明差在哪。"""
 
     problem: SplitProblem
 
@@ -97,7 +79,10 @@ class _NotTheTableError(Exception):
 
 
 def read_split_reply(reply: ModelReply) -> tuple[tuple[str, ...], ...] | SplitUnreadable:
-    """The pieces of each trade in ``reply``, as written, or why it is not the table."""
+    """这个函数照写的样子取出 reply 里每笔买卖的片段；不合表就说明原因。
+
+    什么时候出错：不抛错。被截断、太长、不是 JSON、形状不对，一律返回 SplitUnreadable。
+    """
     if reply.record.finish is FinishReason.LENGTH_LIMIT:
         return SplitUnreadable(SplitProblem.CUT_OFF)
     if len(reply.text) > MAX_SPLIT_REPLY_CHARACTERS:
@@ -138,7 +123,7 @@ def _pieces(item: object) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class SplitExample:
-    """An invented passage, and the pieces of each of its trades as the model should copy them."""
+    """这个类是一段编出来的话，和模型应该为它每笔买卖抄出的片段。"""
 
     passage: str
     trades: tuple[tuple[str, ...], ...]
@@ -146,10 +131,11 @@ class SplitExample:
 
 @dataclass(frozen=True)
 class SplitPromptVersion:
-    """One version of the prompt that splits a passage.
+    """这个类是切分一段话的一版提示词。
 
-    ``ask_again`` holds ``PROBLEM_MARK`` once, where the words for what was
-    wrong with the last reply go.
+    ask_again 里 PROBLEM_MARK 要正好出现一次，上次回答错在哪的话放在那里。
+
+    什么时候出错：PROBLEM_MARK 的次数不是一次，抛 ValueError。
     """
 
     name: str
@@ -163,6 +149,6 @@ class SplitPromptVersion:
 
 
 def example_split_reply(example: SplitExample) -> str:
-    """The table of ``example`` written as the model should write it."""
+    """这个函数把 example 的表写成模型应该写的样子（JSON 文字）。"""
     trades = [{_PIECES_KEY: list(pieces)} for pieces in example.trades]
     return json.dumps({_TRADES_KEY: trades}, ensure_ascii=False)

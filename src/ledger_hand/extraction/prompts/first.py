@@ -1,4 +1,7 @@
-"""The first prompt version: copy, never compute; one row per trade; empty when not said.
+"""这个文件是抽取买卖的第一版提示词，产品现在抽取用的就是这一版。
+用的技巧是 few-shot：给指令，再带一批例子（例子在 first_examples.py）。
+
+The first prompt version: copy, never compute; one row per trade; empty when not said.
 
 The points of this version:
 

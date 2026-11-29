@@ -1,24 +1,15 @@
-"""The list the model fills when it judges a passage: what kinds of thing it reports.
+"""这个文件管一件事：模型判断一段话时要填的清单，和怎么读它的回答。
 
-The model is given one fixed list of kinds (``Kind``) and answers with a flat
-list of reports, each one kind and a piece of the passage it copied as its
-evidence. ``SCREEN_TABLE`` is that answer written as a JSON schema, handed to
-the model with the call so that the model server holds the reply to it.
-``read_screen_reply`` reads a reply against it and gives back the reports, or
-``ScreenUnreadable`` with the part of the shape the reply missed. It never
-raises for anything the model wrote, and it mends nothing.
+模型拿到一张固定的类别表（Kind），回答一个平的报告列表。
+每条报告是一个类别，加它从原话抄来的一小段当证据。
+SCREEN_TABLE 是这个回答写成的 JSON schema，随调用发给模型。
+read_screen_reply 按它读回答，交回各条报告；形状不对就交回 ScreenReplyUnreadable，说明差在哪。
+它不会替模型改错，也不会因为模型写了什么而抛错。
 
-The shape, and nothing else, is: a reply the model ended itself, of at most
-``MAX_SCREEN_REPLY_CHARACTERS`` characters; valid JSON with no key written
-twice in one object and no ``NaN`` or ``Infinity``; an object with the key
-``reports`` holding a list of at most ``MAX_REPORTS`` items; every item an
-object whose ``kind`` is one of the kinds and whose ``evidence``, where it is
-there, is valid text. Keys the table does not have are ignored. Whether the
-evidence is a piece of the passage is not looked at here.
-
-Names defined here: ``Kind``, ``NOT_TO_RECORD``, ``ScreenReport``,
-``ScreenProblem``, ``ScreenReplyUnreadable``, ``read_screen_reply``,
-``SCREEN_TABLE``, ``MAX_SCREEN_REPLY_CHARACTERS`` and ``MAX_REPORTS``.
+形状只有这些：模型自己说完，字数不超上限，是合法 JSON，没有键写了两遍或 NaN。
+是个有 reports 键的对象，里面是不超过上限条数的列表。
+每条是对象，kind 是类别表里的一个，evidence 有的话是合法文字。
+这个文件不管证据是不是原话的一部分，那是 screening.py 的事。
 """
 
 from __future__ import annotations
@@ -30,10 +21,9 @@ from dataclasses import dataclass
 from ledger_hand.extraction.strict_json import RepeatedKeyError, is_text, strict_json
 from ledger_hand.ports import FinishReason, ModelReply
 
-# Far longer than any honest list of reports about one passage, which is at
-# most 16,384 characters long; more is not parsed at all.
+# 一段话最长 16384 字，关于它的报告列表远不会这么长。超过 10 万字的回答不读。
 MAX_SCREEN_REPLY_CHARACTERS = 100_000
-# Far more reports than one passage holds.
+# 报告条数上限 100 条，比一段话装得下的多得多。
 MAX_REPORTS = 100
 
 _REPORTS_KEY = "reports"
@@ -42,7 +32,7 @@ _EVIDENCE_KEY = "evidence"
 
 
 class Kind(enum.Enum):
-    """A kind of thing a passage may report; the value is the model's word for it."""
+    """这个类列出一段话可能报告的几类事，值是模型用的那个词。"""
 
     SPOT_TRADE = "spot_trade"
     FUTURES_OR_LEVERAGE = "futures_or_leverage"
@@ -51,7 +41,7 @@ class Kind(enum.Enum):
     PLAN = "plan"
 
 
-# The kinds the ledger does not record.
+# 账本不记的那几类。
 NOT_TO_RECORD: frozenset[Kind] = frozenset(Kind) - {Kind.SPOT_TRADE}
 
 SCREEN_TABLE: Mapping[str, object] = {
@@ -76,7 +66,7 @@ SCREEN_TABLE: Mapping[str, object] = {
 
 
 class ScreenProblem(enum.Enum):
-    """Which part of the shape a reply missed."""
+    """这个类列出回答没合上清单形状的各种原因。"""
 
     CUT_OFF = "the model stopped at the length limit, so the reply is not whole"
     TOO_LONG = "the reply is longer than any list of reports about one passage"
@@ -91,7 +81,7 @@ class ScreenProblem(enum.Enum):
 
 @dataclass(frozen=True)
 class ScreenReport:
-    """One report as the model wrote it: a kind, and its evidence as written (may be empty)."""
+    """这个类是模型写的一条报告：一个类别，和照原样写的证据（可以是空的）。"""
 
     kind: Kind
     evidence: str
@@ -99,7 +89,7 @@ class ScreenReport:
 
 @dataclass(frozen=True)
 class ScreenReplyUnreadable:
-    """A reply that does not have the shape of the list."""
+    """这个类表示回答不合清单的形状，problem 说明差在哪。"""
 
     problem: ScreenProblem
 
@@ -114,7 +104,10 @@ _KINDS = {kind.value: kind for kind in Kind}
 
 
 def read_screen_reply(reply: ModelReply) -> tuple[ScreenReport, ...] | ScreenReplyUnreadable:
-    """The reports in ``reply``, in the order written, or why it is not the list."""
+    """这个函数按写的先后取出 reply 里的报告；不合清单就说明原因。
+
+    什么时候出错：不抛错。被截断、太长、不是 JSON、形状不对，一律返回 ScreenReplyUnreadable。
+    """
     if reply.record.finish is FinishReason.LENGTH_LIMIT:
         return ScreenReplyUnreadable(ScreenProblem.CUT_OFF)
     if len(reply.text) > MAX_SCREEN_REPLY_CHARACTERS:

@@ -1,4 +1,8 @@
-"""The examples of the second prompt version: the first prompt's ten, then six in the owner's way.
+"""这个文件放第二版抽取提示词的例子。
+有第一版的十个，再加六个按产品负责人说话方式写的。
+它们是 few-shot 用的例子，新写的六个都是编的。
+
+The examples of the second prompt version: the first prompt's ten, then six in the owner's way.
 
 ``SECOND_EXAMPLES`` is the first prompt's examples, the very same objects in
 the same order, followed by ``OWNER_EXAMPLES``. Every passage and every

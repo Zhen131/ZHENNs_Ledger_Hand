@@ -1,4 +1,8 @@
-"""The price-and-total version: the first prompt with one more rule, on price and total.
+"""这个文件是「成交价和成交金额」版提示词：在第一版指令后面多加一条规矩。
+那条规矩说怎么分清一个的成交价和一笔买卖的成交金额，用的技巧仍是 few-shot。
+这是实验用的版本，产品用第一版。
+
+The price-and-total version: the first prompt with one more rule, on price and total.
 
 It differs from ``first`` in one thing only: a sixth rule after the
 instructions says how the price of one coin and the total of a trade are

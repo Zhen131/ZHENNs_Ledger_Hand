@@ -1,20 +1,13 @@
-"""The table the model fills: one row per trade, each cell a phrase copied from the passage.
+"""这个文件管一件事：模型要填的那张表，一笔买卖一行，每格是从原话抄的片段。
 
-The table is flat on purpose: a list of rows, and in each row one cell per
-field, every cell a piece of text. Small models lose their way in tables
-nested deeper than that, and plain field names help them more than clever
-ones.
+表故意做平：一个行的列表，每行每个字段一格，每格都是一段文字。
+小模型在套得更深的表里容易迷路，字段名朴素比聪明更帮得上它们。
+除了 side，每格是从原话抄的片段，原话没说就留空。
+side 是选的不是抄的，只能是 buy、sell 或空。
 
-Every cell but ``side`` holds a phrase copied from the passage, or is empty
-when the passage does not say it. ``side`` is chosen, not copied: it is
-``buy``, ``sell`` or empty.
-
-``REPLY_TABLE`` is the table written as a JSON schema, which is handed to the
-model with every call so that the model server holds the reply to it.
-``reply_parser`` reads a reply against the same fields.
-
-Names defined here: ``Field``, ``COPIED_FIELDS``, ``SIDE_WORDS``,
-``TRADES_KEY`` and ``REPLY_TABLE``.
+REPLY_TABLE 是这张表写成的 JSON schema，随每次调用发给模型，让模型服务器把回答限在里面。
+reply_parser.py 按同一批字段读回答。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -26,7 +19,7 @@ from ledger_hand.core.trade import Side
 
 
 class Field(enum.Enum):
-    """One cell of a row; the value is the field's name in the table."""
+    """这个类列出一行里的各个格子，值就是这个字段在表里的名字。"""
 
     SIDE = "side"
     COIN = "coin"
@@ -41,14 +34,13 @@ class Field(enum.Enum):
     OPINION = "opinion"
 
 
-# The fields whose cell is a phrase copied from the passage, in table order.
+# 格子里是从原话抄的片段的那些字段，按表里的顺序。
 COPIED_FIELDS: tuple[Field, ...] = tuple(field for field in Field if field is not Field.SIDE)
 
-# What the side cell may hold, and what each word means. The empty word means
-# the passage does not say.
+# side 格里能写什么，每个词是什么意思。空字符串表示原话没说。
 SIDE_WORDS: Mapping[str, Side | None] = {"buy": Side.BUY, "sell": Side.SELL, "": None}
 
-# The one key of the reply object; its value is the list of rows.
+# 回答对象里唯一的键，它的值是行的列表。
 TRADES_KEY = "trades"
 
 

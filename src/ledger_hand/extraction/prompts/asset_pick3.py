@@ -1,4 +1,7 @@
-"""The third prompt that picks an asset from the ledger's list: only the asset's own name.
+"""这个文件是「从账本清单里挑资产」的第三版提示词。
+用的技巧和前两版一样，是 few-shot，又多了一句规矩和一个例子。
+
+The third prompt that picks an asset from the ledger's list: only the asset's own name.
 
 Measured on the practice half of the names set, the second version
 (``asset_pick2``) still took a soft drink's name for a listed company. This

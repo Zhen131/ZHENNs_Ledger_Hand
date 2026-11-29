@@ -1,4 +1,7 @@
-"""The second prompt that picks an asset from the ledger's list: a product is not its maker.
+"""这个文件是「从账本清单里挑资产」的第二版提示词，名字是 asset-pick-2。
+用的技巧和第一版一样，是 few-shot，多了一句规矩和一个例子。
+
+The second prompt that picks an asset from the ledger's list: a product is not its maker.
 
 Measured on the practice half of the names set, the first version
 (``asset_pick``) took a soft drink's name for a listed company that makes

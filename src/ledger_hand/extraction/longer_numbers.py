@@ -1,57 +1,16 @@
-"""Whether a number copied out of the passage is part of a longer number of another value.
+"""这个文件管一件事：查从原话抄出来的一个数，是不是一个更长、值不同的数的一部分。
 
-The passage lookup keeps a phrase from cutting a run of number characters in
-two (``passage_numbers``). Some numbers are not one run: the number reader
-of the core also reads a number in parts with gaps between them ("9万 4900"
-is 94900, "1万 5000" is 15000, "100 万" is a million). Copied as "4900",
-"5000" or "100", such a phrase cuts no run, yet it is only part of the
-number the user wrote. Here the number reader itself is the judge, so that
-no rule has to guess which parts belong together.
+查找片段时，片段不能把连着的数字从中间切开（passage_numbers.py）。
+可是有的数不是连着的：core 读数的那段会读中间带空隙的数，
+「9万 4900」是 94900，「1万 5000」是 15000，「100 万」是一百万。
+抄成 "4900"、"5000" 或 "100" 并没有切开哪一串，却只是用户写的那个数的一部分。
+这里直接让读数的那段当裁判，不用另外猜哪几块属于一起。
 
-``LongerNumbers`` is built once for the tidied text of a passage.
-``reaches_further`` takes a stretch of it, from ``start`` to ``end``, and the
-unit words the caller allows (the same ones the later conversion is given),
-and says whether the stretch is part of a longer number of another value:
+LongerNumbers 对一段原话的整理后文本建一次。
+reaches_further 查其中一段是不是更长的、值不同的数的一部分。
 
-1. The stretch is read with ``read_number``. If it is not a number the
-   reader recognises, there is nothing to judge: the answer is no, and the
-   conversion afterwards says what is wrong with it.
-2. Otherwise the stretch is widened, to the left and to the right, over the
-   characters that can stand in a number (decimal digits, the Chinese digits
-   and places, 点, the point, the comma and gaps; on the right also ``k`` and
-   ``w``, which multiply a number written right before them). Every wider
-   stretch that begins and ends on such a character, not on a gap, is read
-   with ``read_number``. If one of them is a number the reader recognises
-   and its value is not the stretch's own value, the answer is yes.
-
-A wider stretch that only adds a unit, a counter or a gap reads as the same
-value ("3000" and "3000 个", "3000u") and does not count. Neither does one the
-reader does not recognise as a number at all ("3000 一个", "0.02 94900",
-which it reads as two numbers side by side, or "3 w", whose gap it does not
-read across). Units and words of other kinds are not widened over: they never
-change the value of the number before them.
-
-How far: at most ``WIDEST`` characters to each side, counted in the tidied
-text, where a run of gaps is one character. The number reader reads no
-number of more than 40 significant digits, so 40 characters of digits next
-to the phrase already reach beyond any number it reads; a number in words
-or in parts with gaps that is longer still shows a different value in a
-shorter stretch already, since a tail of it that begins with a digit reads
-as a number of its own ("2345万 6789" next to "6789").
-
-The tidied text is what is read. It reads as the passage's own text does:
-the number reader takes full-width forms as ordinary ones, and a run of gaps
-the way it takes one gap.
-
-Every reading is remembered, so the same stretch is never read twice. A
-passage gets at most ``MAX_READINGS`` readings in all; once they are used up,
-every further question is answered yes, the safe side, which leaves the field
-empty. A reading takes a few millionths of a second, so the whole allowance
-is well under a second. A passage of trades written in words uses a few
-dozen; only text made of nothing but numbers and gaps, copied from in
-hundreds of places, comes near it.
-
-Names defined here: ``LongerNumbers``, ``WIDEST`` and ``MAX_READINGS``.
+这个文件不判断数的值对不对，那是 core 的事。
+一条决定：读数的次数用完之后，每个问题都答「是」，宁可让这一格留空。
 """
 
 from __future__ import annotations
@@ -60,7 +19,7 @@ from ledger_hand.core.numbers import Reading, Recognised, read_number
 from ledger_hand.extraction.passage_numbers import NUMBER_CHARACTERS
 
 WIDEST = 40
-# Well under a second of reading in all; far more than any real passage needs.
+# 一段话最多读 10 万次，总共远不到一秒，比真实的话需要的多得多。
 MAX_READINGS = 100_000
 
 _GAP = " "
@@ -72,14 +31,26 @@ def _may_stand_in_a_number(character: str) -> bool:
 
 
 class LongerNumbers:
-    """The judge of one passage's tidied text, with what it has read so far."""
+    """这个类是一段话整理后文本的裁判，并记着到现在为止读过的结果。
+
+    每个读过的结果都记下来，同一段不会读两遍。
+    一段话最多读 MAX_READINGS 次，用完之后每个问题都答「是」，宁可留空。
+    """
 
     def __init__(self, tidy: str) -> None:
         self._tidy = tidy
         self._readings: dict[tuple[str, tuple[str, ...]], Reading] = {}
 
     def reaches_further(self, start: int, end: int, allowed: tuple[str, ...]) -> bool:
-        """Whether ``tidy[start:end]`` is part of a longer number of another value."""
+        """这个方法查 tidy[start:end] 是不是更长的、值不同的数的一部分。
+
+        先读这一段本身。读不出是数就不用判断，答否，后面的换算会说它哪里不对。
+        读得出，就向左向右加宽，加宽的字符只能是数字、中文数字和位、点、逗号和空隙。
+        右边还可以是紧跟在数后面的 k 和 w。每一个加宽后的段都读一遍。
+        只要有一个读得出，而且值和这一段本身的值不同，就答是。
+        只多了单位、量词或空隙、值不变的，不算：「3000」和「3000 个」。
+        加宽最多到每边 WIDEST（40）个字符，因为读数的那段最多读 40 位有效数字。
+        """
         own = self._read(start, end, allowed)
         if own is None:
             return True
@@ -97,7 +68,7 @@ class LongerNumbers:
         return False
 
     def _starts(self, start: int) -> list[int]:
-        """Where a wider stretch may begin: ``start``, then leftwards, nearest first."""
+        """这个方法列出加宽后的段可以从哪里开头：先是 start，再往左，近的在前。"""
         starts = [start]
         place = start
         while place > 0 and start - place < WIDEST:
@@ -111,7 +82,7 @@ class LongerNumbers:
         return starts
 
     def _ends(self, end: int) -> list[int]:
-        """Where a wider stretch may end: ``end``, then rightwards, nearest first."""
+        """这个方法列出加宽后的段可以在哪里结尾：先是 end，再往右，近的在前。"""
         ends = [end]
         place = end
         while place < len(self._tidy) and place - end < WIDEST:
@@ -125,7 +96,7 @@ class LongerNumbers:
         return ends
 
     def _read(self, start: int, end: int, allowed: tuple[str, ...]) -> Reading | None:
-        """The reading of a stretch; ``None`` once the readings are used up."""
+        """这个方法读一段并记下结果；读数的次数用完了就返回 None。"""
         key = (self._tidy[start:end], allowed)
         if key not in self._readings:
             if len(self._readings) >= MAX_READINGS:

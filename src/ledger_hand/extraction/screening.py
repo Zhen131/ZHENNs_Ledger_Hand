@@ -1,40 +1,15 @@
-"""Judging a passage before extraction: does it report a trade the ledger records?
+"""这个文件管一件事：抽取之前，先让模型判断这段话说的是哪几类事。
 
-``screen`` takes the passage the user typed and a model port, and gives back
-one of:
+模型只说这段话报告了哪几类事，程序再据此决定下一步（Decision）。
+账本不记的有四类：合约或杠杆、币换币、还没成交的挂单、计划。
+- 只报了账本不记的，没有已成交的现货买卖：STOP，不抽取。
+- 一类都没报：NO_TRADE，不抽取。
+- 报了已成交的现货买卖：EXTRACT，接着抽取，同时报的不记的类当作提醒带过去。
+模型写的证据不是原话的一部分时，证据丢掉，只留类别。
 
-- ``Screened``: what the model said the passage reports, and what the
-  program decided from it (``Decision``):
-
-  - ``STOP``: it reports only kinds the ledger does not record (futures or
-    leverage, one coin swapped for another, an order not filled yet, a plan)
-    and no filled spot trade. Nothing is extracted; each kind comes with the
-    reason it is not recorded (``REASONS``) and, where the model's evidence
-    is a piece of the passage, those words.
-  - ``NO_TRADE``: it reports none of the kinds. Nothing is extracted.
-  - ``EXTRACT``: it reports a filled spot trade. Extraction goes on; any kind
-    not recorded that it reports as well is handed on, to be shown as a
-    caution (``Screened.set_aside``).
-
-- ``PassageRefused``: the passage was not sent (``passage_check``).
-- ``ScreenUnreadable``: every reply missed the shape of the list, after
-  asking again as often as the caller allowed.
-- ``ScreenFailed``: the model port raised; the error is handed back exactly
-  as raised, and nothing is decided.
-
-It never raises for anything in the passage or in a reply; it raises only
-for a mistake of the calling code. The model decides what the passage
-reports; the program decides what follows from that, and never lets through
-a kind the model called one the ledger does not record. A piece of evidence
-the model wrote that is not a piece of the passage is dropped, and only the
-kind is kept.
-
-The prompt (``prompts/screen.py``) has no example at all (zero-shot). The
-parameters are the caller's, ``None`` leaving the plug's defaults, which
-the settings set to temperature 0.
-
-Names defined here: ``screen``, ``Screening``, ``Screened``, ``Report``,
-``Decision``, ``ScreenUnreadable``, ``ScreenFailed`` and ``REASONS``.
+这个文件不抽取买卖，那是 extractor.py 的事。
+一条决定：只要有一类被模型说成账本不记，程序就不会放它过去。
+提示词是 prompts/screen.py，不带例子（zero-shot）。
 """
 
 from __future__ import annotations
@@ -67,14 +42,14 @@ from ledger_hand.ports import (
 
 
 class Decision(enum.Enum):
-    """What follows from what the passage reports."""
+    """这个类列出程序根据这段话报告的事，决定的三种下一步。"""
 
     STOP = "only kinds the ledger does not record: nothing is extracted"
     NO_TRADE = "no trade of any kind: nothing is extracted"
     EXTRACT = "a filled spot trade: extraction goes on"
 
 
-# Why each kind is not recorded, in the words shown to the user.
+# 每一类账本不记的事，不记的原因，写成给用户看的话。
 REASONS: dict[Kind, str] = {
     Kind.FUTURES_OR_LEVERAGE: (
         "this looks like futures or leveraged trading; only spot buys and sells are recorded"
@@ -91,7 +66,7 @@ REASONS: dict[Kind, str] = {
 
 @dataclass(frozen=True)
 class Report:
-    """One kind the passage reports, and its evidence: the passage's own words, or ``None``."""
+    """这个类是这段话报告的一类事，和它的证据：原话里的那几个字，没有就是 None。"""
 
     kind: Kind
     evidence: str | None
@@ -99,7 +74,7 @@ class Report:
 
 @dataclass(frozen=True)
 class Screened:
-    """What the passage reports, each report once in the order given, and the decision."""
+    """这个类是判断的结果：这段话报告了什么（每条只留一次，按写的先后）和决定。"""
 
     decision: Decision
     reports: tuple[Report, ...]
@@ -107,13 +82,13 @@ class Screened:
 
     @property
     def set_aside(self) -> tuple[Report, ...]:
-        """The reports of kinds the ledger does not record."""
+        """这个方法挑出报告里账本不记的那几类。"""
         return tuple(report for report in self.reports if report.kind in NOT_TO_RECORD)
 
 
 @dataclass(frozen=True)
 class ScreenUnreadable:
-    """Every reply missed the shape of the list; one problem per reply, in order."""
+    """这个类表示每次回答都不合清单的形状，每次回答记一个问题，按先后放。"""
 
     problems: tuple[ScreenProblem, ...]
     calls: tuple[ReplyRecord, ...]
@@ -121,7 +96,7 @@ class ScreenUnreadable:
 
 @dataclass(frozen=True)
 class ScreenFailed:
-    """The model port raised; ``error`` is the error exactly as it was raised."""
+    """这个类表示模型的接口出了错，error 就是原样抛出来的那个错。"""
 
     error: ModelError
     calls: tuple[ReplyRecord, ...]
@@ -138,7 +113,16 @@ def screen(
     parameters: ModelParameters | None = None,
     asks_again: int = DEFAULT_ASKS_AGAIN,
 ) -> Screening:
-    """What ``passage`` reports, as the model judges it, and what follows from that."""
+    """这个函数让模型判断 passage 报告了哪几类事，再由程序定下一步。
+
+    返回四种结果之一。Screened 是判断出来了，PassageRefused 是话没送出去。
+    ScreenUnreadable 是回答都不合形状、追问用完了，ScreenFailed 是模型接口出错。
+    模型接口出错时不再追问，错原样交回，也不下任何决定。
+    parameters 为 None 就用插头的默认值，设置里把默认温度定为 0。
+
+    什么时候出错：原话不是字符串、asks_again 不是整数或超出 0 到上限，
+    这是调用的代码写错了，抛 TypeError 或 ValueError。回答里写什么都不会抛错。
+    """
     _check_arguments(passage, asks_again)
     problem = passage_problem(passage)
     if problem is not None:
@@ -191,7 +175,7 @@ def _screened(
 
 
 def _evidence(written: str, passage: Passage) -> str | None:
-    """The passage's own words for ``written``, or ``None`` when it is not a piece of it."""
+    """这个函数返回 written 在原话里对应的原文；不是原话的一部分就返回 None。"""
     found = passage.find(written)
     return found.text if isinstance(found, Piece) else None
 

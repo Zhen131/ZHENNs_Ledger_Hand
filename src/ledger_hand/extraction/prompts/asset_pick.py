@@ -1,4 +1,7 @@
-"""The first prompt that picks, from the ledger's list, the asset a name not found names.
+"""这个文件是「从账本清单里挑资产」的第一版提示词。
+用的技巧是 few-shot：给指令，再带几个例子，让模型从清单里选一个。
+
+The first prompt that picks, from the ledger's list, the asset a name not found names.
 
 The technique is a closed choice with a few examples: the model is handed
 only the words the user used for the asset (as extraction copied them,

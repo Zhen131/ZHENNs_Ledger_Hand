@@ -1,30 +1,16 @@
-"""Extraction: a passage of text becomes drafts of trades, and a list of issues.
+"""这个文件夹管一件事：把一段话变成买卖草稿，再列出哪里有问题。
 
-The language model does one thing only: it copies phrases out of the passage
-into a table, one row per trade. Everything else is done here, by the
-program: checking that every phrase it copied really is a piece of the
-passage, turning phrases into exact numbers and times with the core's rules,
-and building drafts. Nothing the model did not copy is ever filled in.
+模型只做一件事：把原话里的片段抄进一张表，一笔买卖一行。
+其余都由程序做：核对每个片段真是原话的一部分。
+再按 core 的规矩把片段变成准确的数和时间，拼成草稿。模型没抄的，程序一概不填。
 
-``extract`` (in ``extractor``) is the entry point. The parts: ``reply_table``
-is the table the model fills, ``reply_parser`` reads its reply,
-``passage`` finds a copied phrase in the passage, ``passage_numbers`` finds
-the numbers written in a text, ``unit_currency`` tells which currency a unit
-word names, ``row_draft`` turns one row into a draft, ``issues`` holds the
-kinds of issue, ``prompting`` builds the messages and ``prompts`` holds the
-prompt versions.
+入口是 extractor.py 里的 extract。reply_table 是模型要填的表，
+reply_parser 读模型的回答，passage 在原话里找片段，row_draft 把一行变成草稿。
+issues 列问题的种类，prompting 拼消息，prompts 放各版提示词。
+另外两步也这样问模型。screening 判断这段话说的是哪几类事，表在 screen_table。
+answer_phrase 读追问的回答，规则读不懂时才让模型抄一小段，表在 answer_table。
+passage_check 是送话之前的检查。picture_reading 让模型把截图念成文字。
 
-Two more steps ask the model about what the user typed, in the same way:
-``screening`` judges a passage before extraction (does it report a trade the
-ledger records?), with the list the model fills in ``screen_table``; and
-``answer_phrase`` reads an answer to a follow-up question, by the rules of
-the core and the word lists of ``answer_words``, asking the model only to
-copy one piece of it (``answer_table``). ``passage_check`` is the check
-every step makes before a passage is sent. ``picture_reading`` has the model
-read a screenshot out as text before it becomes a passage, with the prompt
-whose shape is in ``picture_prompt``.
-
-This package imports only ``core`` and the ports file. It reads no clock, no
-time zone of the machine and no environment variable: the current moment and
-the zone are handed in. The layering check enforces it.
+这个文件夹只引用 core 和接口文件，不读时钟、时区和环境变量。
+现在的时刻和时区都由外面传进来，分层检查会盯着这一条。
 """

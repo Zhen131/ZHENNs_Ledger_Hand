@@ -1,4 +1,7 @@
-"""The examples of the first prompt version: invented passages and the tables they should give.
+"""这个文件放第一版抽取提示词的全部例子，一共十个。
+它们是 few-shot 用的例子，例子里的话和买卖都是编的，没有抄自真实买卖。
+
+The examples of the first prompt version: invented passages and the tables they should give.
 
 Every passage and every trade here is invented. None is copied from a real
 trade, and the prices are made up for the examples.

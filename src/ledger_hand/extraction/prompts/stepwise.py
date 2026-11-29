@@ -1,4 +1,7 @@
-"""The step-by-step version: the first prompt, asking for a written analysis before the table.
+"""这个文件是 chain of thought 版提示词：要求模型先一步步写分析，再写表。
+用的技巧是 chain of thought，指令和例子用第一版的。这是实验用的版本，产品用第一版。
+
+The step-by-step version: the first prompt, asking for a written analysis before the table.
 
 It differs from ``first`` in one thing only: a paragraph after the
 instructions asks the model to think step by step first ("chain of

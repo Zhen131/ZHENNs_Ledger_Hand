@@ -1,13 +1,11 @@
-"""The check of a passage before it is sent to a model: empty, too long, or not valid text.
+"""这个文件管一件事：一段话送给模型之前，先查它能不能送。
 
-``passage_problem`` says why a passage must not be sent, or gives back
-``None`` when it may be. A passage is refused when it is empty or holds only
-whitespace, when it is longer than the ledger keeps as the original text of
-a trade (measured the ledger's way), and when it holds a character that is
-not valid Unicode text. Every step that sends the user's passage to a model
-asks this one function, so that the steps never disagree about it.
+不能送的有三种：空的、太长的、里面有不是合法文字的字符。
+太长的线是 16384 个字符，和账本存一笔买卖原话的上限一样，数法也和账本一样。
+每一步送话给模型之前都问这同一个函数，所以各步说法不会不一样。
 
-Names defined here: ``PassageProblem`` and ``passage_problem``.
+这个文件不管模型怎么读这段话，那是 extraction/screening.py 的事。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -18,7 +16,7 @@ from ledger_hand.core.ledger_limits import RAW_TEXT_MAX_LENGTH, text_length, tri
 
 
 class PassageProblem(enum.Enum):
-    """Why a passage was not sent to the model."""
+    """这个类列出一段话没送给模型的三种原因。"""
 
     EMPTY = "the passage is empty"
     TOO_LONG = "the passage is longer than the ledger keeps as the original text"
@@ -26,9 +24,15 @@ class PassageProblem(enum.Enum):
 
 
 def passage_problem(passage: str) -> PassageProblem | None:
-    """Why ``passage`` must not be sent to a model, or ``None`` when it may be."""
-    # Counted in characters first: a text with more characters than the limit
-    # has more UTF-16 units too, and is turned away without being measured.
+    """这个函数说一段话为什么不能送给模型；能送就返回 None。
+
+    举例：空字符串或只有空格 → 答 EMPTY。
+    举例：16385 个字符的一段话 → 答 TOO_LONG。
+
+    长度线是 16384 个字符，和账本存一笔买卖原话的上限相同。
+    空和太长以外，再查有没有不是合法文字的字符，有就答 NOT_VALID_TEXT。
+    """
+    # 先按字符数数：字符数超了上限，按账本的数法也一定超，不用再量。
     if len(passage) > RAW_TEXT_MAX_LENGTH or text_length(passage) > RAW_TEXT_MAX_LENGTH:
         return PassageProblem.TOO_LONG
     if not trim(passage).strip():

@@ -1,4 +1,7 @@
-"""The fourth prompt version: the first prompt, the two rules of ``second`` and seven new examples.
+"""这个文件是抽取提示词的第四版。
+它是第一版的指令，加第二版的两条规矩，再加七个新例子，用的技巧是 few-shot。
+
+The fourth prompt version: the first prompt, the two rules of ``second`` and seven new examples.
 
 It differs from ``first`` in two things at once, so a run of it cannot tell
 which of the two made a difference:

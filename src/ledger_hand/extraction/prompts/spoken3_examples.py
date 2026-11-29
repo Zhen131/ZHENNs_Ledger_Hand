@@ -1,4 +1,7 @@
-"""The examples the third version for Chinese adds: the second one's, and one more.
+"""这个文件放中文版抽取提示词第三版的例子：第二版的，再加一个。
+它们是 few-shot 用的例子，话和买卖都是编的。
+
+The examples the third version for Chinese adds: the second one's, and one more.
 
 Every passage and every trade here is invented, and the prices are made up.
 The passage is written as the program hands it to the model, already

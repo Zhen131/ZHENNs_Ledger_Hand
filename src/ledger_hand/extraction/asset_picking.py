@@ -1,48 +1,14 @@
-"""Picking, from the ledger's list, the asset a name the program does not know names.
+"""这个文件管一件事：资产表认不出一个名字时，让模型从账本的资产清单里挑一个。
 
-The asset table finds an asset only by a name it holds whole: its code, its
-name in the ledger, or a name the built-in coin table lends it. "微软的股票"
-is none of these for MSFT, so the trade would be asked about. When the
-assistant records with the ledger's own table, a name the table does not
-find is first handed to the model with the list (``pick_asset``), and the
-program checks what comes back.
+资产表只认完整的名字：代码、账本里的名字，或内置币表借给它的名字。
+「微软的股票」对 MSFT 来说三样都不是，所以这笔买卖会被追问。
+助手用账本自己的资产表记账时，表认不出的名字先连同清单交给模型（pick_asset）。
+模型挑的结果由程序再核对。
+清单只放能交易的资产的代码、名字和种类，不放钱，也不放原话的其余部分。
 
-When to ask (``should_pick``), all five at once:
-
-- the table is the ledger's own (``AssetTable.from_ledger``);
-- the asset's cell is not empty;
-- the table does not find it;
-- it is not money, and not a name the built-in coin table knows for a coin
-  the ledger lacks (``AssetTable.is_shielded``);
-- it cannot be written as a ledger code (``is_symbol``). A word that can
-  ("TSLA", "GOOGLE") is already told plainly that the ledger lacks it.
-
-What the model is handed: the cell as the draft holds it (``spoken_key``
-of what extraction copied) and the list of the assets the table may trade,
-code, name and kind; never money, never the rest of the passage. With more
-than ``MOST_LISTED`` of them it is not asked at all.
-
-What is taken (``AssetPick.picked``), all four at once:
-
-1. the code is one of the list's, after ``spoken_key``;
-2. the words the model picked out (``said``) are not empty and are a run of
-   the cell, after ``spoken_key``;
-3. what is left of the cell around ``said`` is made only of the words of
-   ``FILLER_WORDS`` ("的", "股票", "公司" ...), or nothing: "以太坊经典"
-   read as "以太坊" leaves "经典", which is more than a filler, so nothing
-   is taken;
-4. the reply has the agreed shape and was not cut off.
-
-Anything else, the model's failure among it, is a miss with its reason
-(``PickMiss``); the trade then goes on as if nothing had been asked.
-
-Why: the user names shares by their Chinese names; the model chooses from
-the ledger's list and the program checks the choice (decided on
-2026-11-25; the check of the words left over was added the same day).
-
-Names defined here: ``MOST_LISTED``, ``PICK_REPLY_TOKENS``,
-``FILLER_WORDS``, ``PICK_TABLE``, ``PickMiss``, ``AssetPick``,
-``picking_list``, ``should_pick``, ``only_filler`` and ``pick_asset``.
+这个文件不决定记不记这笔买卖，挑不中就当什么也没问过，买卖照常往下走。
+一条决定：用户用中文名叫股票，模型从清单里选，程序核对选择。
+2026-11-25 定；核对「剩下的字」那一条当天加上。
 """
 
 from __future__ import annotations
@@ -71,17 +37,17 @@ from ledger_hand.ports import (
     Role,
 )
 
-# Five hundred lines of about twelve tokens are some 6000 tokens, under half
-# of the 16384 the model reads by default, which leaves room for the prompt
-# and the reply. Set on 2026-11-25; not measured.
+# 清单最多 500 行，每行约 12 个 token，共约 6000 个。
+# 不到模型默认读入的 16384 个的一半，给提示词和回答留够地方。
+# 2026-11-25 定，没有量过。
 MOST_LISTED = 500
 
-# A reply is a code and a few words of the user's, some 20 to 40 tokens;
-# 100 leaves room for a long name and cuts a reply that runs on.
+# 一个回答是一个代码加用户的几个字，约 20 到 40 个 token。
+# 定成 100，够放长名字，又能截住写个没完的回答。
 PICK_REPLY_TOKENS = 100
 
-# The words that may stand beside an asset's name and still mean the asset,
-# in lookup form, each with why. Only add to this list, and sparingly.
+# 放在资产名旁边也还是指这个资产的词，写成查表用的样子，每个附上原因。
+# 这张表只许往里加，而且要少加。
 FILLER_WORDS: tuple[tuple[str, str], ...] = (
     ("的", "the joining word in 微软的股票"),
     ("股票", "微软股票, 苹果的股票: the company's shares"),
@@ -105,12 +71,12 @@ PICK_TABLE = {
     "required": [_SAID, _CODE],
     "additionalProperties": False,
 }
-# A reply far longer than any one choice is not parsed at all.
+# 回答比一次选择长得多时，根本不读。
 _MAX_REPLY_CHARACTERS = 2000
 
 
 class PickMiss(enum.Enum):
-    """Why nothing was taken from the list."""
+    """这个类列出清单里什么也没挑中的各种原因。"""
 
     NONE_ON_LIST = "the model said the list does not hold it"
     CODE_NOT_ON_LIST = "the model gave a code that is not an asset of the list"
@@ -123,12 +89,11 @@ class PickMiss(enum.Enum):
 
 @dataclass(frozen=True)
 class AssetPick:
-    """What came of picking an asset for ``word``, the cell as the draft holds it.
+    """这个类是为 word（草稿里的资产格）挑资产的结果。
 
-    ``code`` is the asset taken, and ``None`` when nothing was; then
-    ``miss`` says why. ``said`` and ``answered`` are what the model gave,
-    when its reply could be read. ``calls`` are the calls made; ``prompt``
-    names the version used.
+    code 是挑中的资产，没挑中就是 None，这时 miss 说明原因。
+    said 和 answered 是模型给的，回答读得出才有。
+    calls 是调用记录，prompt 是用的提示词版本名。
     """
 
     word: str
@@ -141,12 +106,12 @@ class AssetPick:
 
     @property
     def picked(self) -> bool:
-        """Whether an asset of the list was taken."""
+        """这个属性说清单里的资产有没有被挑中。"""
         return self.code is not None
 
 
 def picking_list(assets: AssetTable) -> tuple[ListedAsset, ...]:
-    """The assets the table may trade, in its order: code, name and kind ("other" if unknown)."""
+    """这个函数按表里的顺序，列出能交易的资产：代码、名字、种类（不知道就写 other）。"""
     return tuple(
         ListedAsset(coin.symbol, coin.name, assets.kind_of(coin.symbol) or "other")
         for coin in assets.coins.coins
@@ -154,7 +119,12 @@ def picking_list(assets: AssetTable) -> tuple[ListedAsset, ...]:
 
 
 def should_pick(word: str | None, assets: AssetTable) -> bool:
-    """Whether the asset cell ``word`` is handed to the model to pick from the list."""
+    """这个函数说资产格 word 要不要交给模型从清单里挑。
+
+    五个条件要同时成立。表是账本自己的表（AssetTable.from_ledger）。
+    资产格不空。表认不出它。它不是钱，也不是内置币表认得、账本里却没有的币名。
+    它写不成账本的代码（is_symbol）：能写成的（"TSLA"、"GOOGLE"）已经能直接告诉用户账本里没有。
+    """
     if not assets.from_ledger or word is None or not spoken_key(word):
         return False
     if assets.find(word) is not None:
@@ -165,9 +135,9 @@ def should_pick(word: str | None, assets: AssetTable) -> bool:
 
 
 def only_filler(rest: str) -> bool:
-    """Whether ``rest``, spaces aside, is made only of filler words; nothing at all counts.
+    """这个函数查 rest 去掉空格后，是不是只由「陪衬词」组成；什么都没有也算。
 
-    For example "的股票" and "公司" are; "经典", "ETF" and "和英特尔" are not.
+    举例：「的股票」「公司」是；「经典」"ETF"「和英特尔」不是。
     """
     text = "".join(spoken_key(rest).split())
     words = sorted({spoken_key(word) for word, _ in FILLER_WORDS}, key=len, reverse=True)
@@ -188,10 +158,13 @@ def pick_asset(
     prompt: AssetPickPrompt = ASSET_PICK_PROMPT,
     parameters: ModelParameters | None = None,
 ) -> AssetPick:
-    """The asset of ``assets`` the model picks for ``word``, as the program checks it.
+    """这个函数让模型为 word 从 assets 里挑一个资产，再由程序核对。
 
-    ``word`` is the asset cell as the draft holds it. The model is called
-    once, and never when the list is longer than ``MOST_LISTED``.
+    word 是草稿里的资产格。模型只问一次，清单超过 MOST_LISTED 行就不问。
+    挑中要四条同时成立：一，代码在清单里。二，模型挑出的那几个字不空，
+    而且是资产格里连着的一段。三，资产格里除了这段，剩下的只有陪衬词或什么都没有。
+    举例：「以太坊经典」被读成「以太坊」，剩「经典」，不是陪衬词，所以不挑。
+    四，回答形状对，没被截断。其余都算没挑中，带原因，不抛错。
     """
     key = spoken_key(word)
     listing = picking_list(assets)
@@ -236,7 +209,7 @@ def _messages(
 
 
 def _read(reply: ModelReply) -> tuple[str, str] | None:
-    """The words and the code in the reply, or ``None`` when it is not the agreed shape."""
+    """这个函数取出回答里的那几个字和代码；形状不对就返回 None。"""
     if reply.record.finish is FinishReason.LENGTH_LIMIT or len(reply.text) > _MAX_REPLY_CHARACTERS:
         return None
     try:
@@ -252,7 +225,7 @@ def _read(reply: ModelReply) -> tuple[str, str] | None:
 
 
 def _miss(word: str, said: str, answered: str, listing: tuple[ListedAsset, ...]) -> PickMiss | None:
-    """Why the reply is not taken, or ``None`` when every check holds."""
+    """这个函数说回答为什么不收；每条核对都过了就返回 None。"""
     code = spoken_key(answered)
     if not code:
         return PickMiss.NONE_ON_LIST
@@ -267,7 +240,7 @@ def _miss(word: str, said: str, answered: str, listing: tuple[ListedAsset, ...])
 
 
 def _leaves_only_filler(word: str, picked_out: str) -> bool:
-    """Whether, at some place ``picked_out`` stands in ``word``, all around it is filler."""
+    """这个函数查 picked_out 在 word 里出现的某个位置，两边剩下的是不是都是陪衬词。"""
     start = word.find(picked_out)
     while start != -1:
         if only_filler(word[:start] + word[start + len(picked_out) :]):
