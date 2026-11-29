@@ -27,7 +27,7 @@ from ledger_hand.flows.uploading import UploadNotRead
 from ledger_hand.ports import StorageError
 from ledger_hand.settings import ModelSettings, Variable
 from ledger_hand.ui import failure_words
-from ledger_hand.ui.setting_text import shown
+from ledger_hand.ui.setting_text import LABELS, SERVICE_NAMES, said
 from ledger_hand.wiring import AssemblyError
 
 _INDENT = "    "
@@ -203,27 +203,51 @@ def export_failed(error: StorageError) -> str:
 
 
 def settings_applied(changed: Sequence[Variable], now: ModelSettings) -> str:
-    """这个函数给出设置页应用改动后说的话：哪些值变了、变成什么。"""
+    """这个函数给出设置页一项改动生效后说的话：哪些值变了、变成什么，用人话的名字。
+
+    举例：temperature 改成 0.3 → 答 "Applied: Temperature is now 0.3."。
+    """
     if not changed:
         return "Nothing was changed: every value is as it was."
-    return (
-        f"Applied: {_values(changed, now)}. The next call to the model uses them, in this "
-        "browser tab only."
-    )
+    return f"Applied: {_values(changed, now)}."
 
 
 def settings_reset(changed: Sequence[Variable], now: ModelSettings) -> str:
-    """这个函数给出设置页回到环境变量和默认值之后说的话。"""
+    """这个函数给出设置页回到启动时的设置（环境变量和默认值）之后说的话。"""
     if not changed:
-        return "Nothing was changed: the settings already were the environment's and the defaults."
+        return "Nothing to reset: every setting is already as the program started."
+    return f"Reset: {_values(changed, now)}. These are the settings the program started with."
+
+
+def settings_refused(error: AssemblyError) -> str:
+    """这个函数给出设置页一项改动被拒时说的话：是哪一项、规矩是什么，用人话的名字。
+
+    举例：地址里带了用户名 → 答 "Not applied: Server address: an address may not ..."。
+    环境变量名换成人话的名字，只换开头那一个，规矩里提到的变量名照留。
+    """
+    words = failure_words.assembly_failed(error)
+    for variable, label in LABELS.items():
+        named = f"Not applied: {variable.value}: "
+        if words.startswith(named):
+            return f"Not applied: {label}: {words.removeprefix(named)}"
+    return words
+
+
+def deepseek_key_missing(in_use: ModelSettings) -> str:
+    """这个函数给出点了 DeepSeek、却没有它的密钥时页头说的话，和仍在用的那个服务。
+
+    举例：在用本机 → 答 "Not applied: DeepSeek needs its key, and none is set. Ollama on
+    this machine keeps answering."。
+    """
+    service = SERVICE_NAMES[in_use.plug]
     return (
-        f"Back to the environment and the defaults: {_values(changed, now)}. The next call "
-        "to the model uses them."
+        "Not applied: DeepSeek needs its key, and none is set. "
+        f"{service[:1].upper()}{service[1:]} keeps answering."
     )
 
 
 def _values(changed: Sequence[Variable], now: ModelSettings) -> str:
-    return "; ".join(f"{variable.value} is now {shown(now, variable)}" for variable in changed)
+    return "; ".join(f"{LABELS[variable]} is now {said(now, variable)}" for variable in changed)
 
 
 def save_hint(progress: Progress | None) -> str:

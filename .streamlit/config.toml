@@ -40,3 +40,12 @@ linkColor = "#b96516"
 baseRadius = "0.5rem"
 # 字体只用电脑自带的，顺序同账本 body 的 font-family。
 font = "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif"
+# 徽章和提示框的四种颜色，各有含义（2026-11-29 定，W28 50A 第二节的颜色表）。
+# 绿：在本机、就绪、开着，对应账本的 --ledger-success。
+greenColor = "#3f7454"
+# 红棕：要你处理，缺密钥、被拒，对应账本的 --ledger-danger。
+redColor = "#a54135"
+# 蓝：云端。账本没有蓝色，这一个是挑来和米色底相配的。
+blueColor = "#3b6a8c"
+# 琥珀：这一项改过，不是默认值，对应账本的 --ledger-warning。
+yellowColor = "#9a641e"

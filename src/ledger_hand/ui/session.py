@@ -6,7 +6,7 @@ Streamlit 每点一下、每发一条消息都从头跑页面，只有 ``st.sess
 - 零件（``wiring.Parts``）和建零件的办法：第一次要用才建，测试可以先放进自己的。
 - 设置页上改的值：每次应用都带着全部改动重建零件，成功了才一起存。只活到标签页关掉。
 - 正在记录的这段话（``Progress``）、聊天的每一行、Export 和设置页最后说的话（``Note``）。
-- 设置页输入框里的文字，和上传框的轮次：上传框每轮换一个键，就等于清空了它。
+- 设置页控件里的值，和上传框的轮次：上传框每轮换一个键，就等于清空了它。
 - 念好等着检查的截图，和旁边两个框的文字。框的文字单独存，因为不画框时 Streamlit 会忘掉它。
 截图这三样每个带截图的页面各存一份（``Spot``），一页念的截图另一页看不到。
 
@@ -194,9 +194,9 @@ def offer(key: str, text: str) -> None:
         st.session_state[key] = text
 
 
-def put(key: str, text: str) -> None:
-    """这个函数把 ``text`` 放进 ``key`` 下的输入框；只能在输入框重画之前用。"""
-    st.session_state[key] = text
+def put(key: str, value: object) -> None:
+    """这个函数把 ``value`` 放进 ``key`` 下的控件；只能在控件重画之前用。"""
+    st.session_state[key] = value
 
 
 def reading(spot: Spot = RECORD_SPOT) -> PictureRead | None:

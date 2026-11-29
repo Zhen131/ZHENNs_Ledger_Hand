@@ -1,18 +1,16 @@
-"""这个文件是设置页 Settings：每项模型设置的现值、默认值和为什么这样默认，以及改动。
+"""这个文件是设置页 Settings：从上到下六个区，主次分明，点一下就生效。
 
-表上面一行话，说现在哪个插头在跟模型说话、连到哪个地址、有没有密钥。
-表里每项模型设置一行（``Variable``）：现值、默认值、它管什么、为什么默认是这个。
-这些都照 ``settings.ABOUT`` 存的写。设置模块里加了新的一项，这里自动出现。
-temperature、最长回复这些模型参数都在这里看。
-表下面的表单能改除密钥外的设置（``settings_form``），只对这个浏览器标签页有效。
-重开页面或重启程序，就回到环境变量和默认值。数据文件夹只显示，不能改。
-再往下是助手页「按名字对上资产」的两个开关，和存人回答的文件（``NAMES_WORDS``）。
-最后是助手记录（``record_panel``）。
+1. 页头：标题、一行说明、「改动立刻生效，只管这个标签页」，右边「Reset」按钮。
+   每次操作后的那句话（成功、没变、被拒）也显示在这里。
+2. Model 主卡：谁在回答、换服务、和所选服务有关的设置（``settings_model_card``）。
+3. Screenshots 卡，4. Fine tuning 折叠区（``settings_tuning``）。
+5. 数据和记录，分三个页签：数据文件夹、资产名字的两个开关、助手记录（``record_panel``）。
+6. 「Every setting, its default and why」折叠区：每项设置一行，五栏，照 ``settings.ABOUT`` 写。
 
 零件建不起来时页面照样打开。
-它说为什么，只显示默认值和原因，不显示现值，也不给输入框。
+它说为什么，只显示默认值和原因，不显示现值，也不给任何控件。
 因为环境里被拒的设置要回环境里改。
-没有特别的决定。
+为什么这样分区：产品负责人要主次分明、方便操作（2026-11-29 定，W28 50A 第二节）。
 """
 
 from __future__ import annotations
@@ -28,14 +26,25 @@ from ledger_hand.settings import (
     ModelSettings,
     Variable,
 )
-from ledger_hand.ui import record_panel, sayings, session, settings_form
-from ledger_hand.ui.setting_text import plug_in_use, shown
+from ledger_hand.ui import (
+    notes,
+    record_panel,
+    sayings,
+    session,
+    settings_form,
+    settings_look,
+    settings_model_card,
+    settings_tuning,
+)
+from ledger_hand.ui.session import Place
+from ledger_hand.ui.setting_text import shown
 from ledger_hand.wiring import AssemblyError, Parts
 
-PLUG_KEY = "settings_plug"
+PAGE_KEY = "settings_page"
 TABLE_KEY = "settings_table"
 FOLDER_KEY = "settings_data_folder"
 NAMES_KEY = "settings_asset_names"
+DATA_KEY = "settings_data"
 # 这段话说两个名字对照开关管什么、关掉会怎样、以及那个文件。
 NAMES_WORDS = (
     'When a name of an asset the ledger\'s list does not know is said ("微软"), the '
@@ -51,9 +60,8 @@ NAMES_WORDS = (
 # 标题下的一行说明，说这一页干什么（2026-11-29，产品负责人要求每页都有）。
 PAGE_ABOUT = "Choose the model, set its options and see where your data is kept."
 SCOPE = (
-    "Changes made here last for this browser tab only. Opening the page again, or starting "
-    "the program again, goes back to the environment variables and the defaults. Nothing is "
-    "written to a file or to the environment."
+    "Changes take effect at once and last for this browser tab only. Nothing is written "
+    "to a file or to the environment."
 )
 _DEFAULTS = ModelSettings()
 
@@ -71,33 +79,77 @@ def rows(settings: ModelSettings | None) -> dict[str, list[str]]:
 
 def main() -> None:
     """这个函数画整个设置页。"""
-    st.header("Settings")
-    st.markdown(PAGE_ABOUT)
-    st.caption(SCOPE)
-    try:
-        parts = session.parts()
-    except AssemblyError as error:
-        st.error(sayings.assembly_failed(error))
-        st.caption("Until then nothing can be changed here. Every setting, its default and why:")
-        _table(None)
-        return
-    with st.container(key=PLUG_KEY):
-        st.text(plug_in_use(parts.settings))
-    _table(parts.settings)
-    settings_form.draw(parts.settings)
-    _data_folder(parts.places)
-    _names(parts)
-    record_panel.draw(parts.places)
+    with st.container(key=PAGE_KEY):
+        try:
+            parts = session.parts()
+        except AssemblyError as error:
+            _head(usable=False)
+            settings_look.draw()
+            st.error(sayings.assembly_failed(error))
+            st.caption(
+                "Until then nothing can be changed here. Every setting, its default and why:"
+            )
+            _table(None, expanded=True)
+            return
+        _head(usable=True)
+        settings_look.draw()
+        notes.draw(session.note(Place.SETTINGS), settings_form.NOTE_KEY)
+        settings_model_card.draw(parts.settings)
+        settings_tuning.screenshots(parts.settings)
+        settings_tuning.fine_tuning(parts.settings)
+        _data(parts)
+        _table(parts.settings, expanded=False)
 
 
-def _table(settings: ModelSettings | None) -> None:
-    with st.container(key=TABLE_KEY):
+def _head(*, usable: bool) -> None:
+    words, button = st.columns([5, 1], vertical_alignment="bottom")
+    with words:
+        st.header("Settings")
+        st.markdown(PAGE_ABOUT)
+        st.caption(f":material/bolt: {SCOPE}")
+    if usable:
+        with button:
+            st.button(
+                "Reset",
+                key=settings_form.RESET_KEY,
+                icon=":material/restart_alt:",
+                help="Undo every change made on this page: back to the environment "
+                "variables and the defaults the program started with.",
+                on_click=settings_form.reset,
+                width="stretch",
+            )
+
+
+def _data(parts: Parts) -> None:
+    with st.container(border=True, key=DATA_KEY):
+        st.subheader(":material/folder_open: Data and records")
+        folder, names, record = st.tabs(
+            [
+                ":material/folder: Data folder",
+                ":material/badge: Asset names",
+                ":material/history: Assistant record",
+            ]
+        )
+        with folder:
+            _data_folder(parts.places)
+        with names:
+            _names(parts)
+        with record:
+            record_panel.draw(parts.places)
+
+
+def _table(settings: ModelSettings | None, *, expanded: bool) -> None:
+    with (
+        st.expander(
+            "Every setting, its default and why", icon=":material/table_view:", expanded=expanded
+        ),
+        st.container(key=TABLE_KEY),
+    ):
         st.table(rows(settings), hide_index=True)
 
 
 def _data_folder(places: DataPlaces | None) -> None:
     with st.container(key=FOLDER_KEY):
-        st.subheader("Data folder")
         if places is None:
             st.text(
                 "None: these parts were handed in without a data folder, so nothing is exported."
@@ -114,7 +166,6 @@ def _data_folder(places: DataPlaces | None) -> None:
 
 def _names(parts: Parts) -> None:
     with st.container(key=NAMES_KEY):
-        st.subheader("Names of assets")
         place = parts.places.asset_names if parts.places is not None else "none (no data folder)"
         table = "on" if parts.name_table else "off"
         answers = "on" if parts.remember_names else "off"
