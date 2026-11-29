@@ -72,7 +72,7 @@ def rows(settings: ModelSettings | None) -> dict[str, list[str]]:
 def main() -> None:
     """这个函数画整个设置页。"""
     st.header("Settings")
-    st.caption(PAGE_ABOUT)
+    st.markdown(PAGE_ABOUT)
     st.caption(SCOPE)
     try:
         parts = session.parts()

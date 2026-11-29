@@ -38,7 +38,7 @@ PAGE_ABOUT = (
 
 def main() -> None:
     """这个函数画整个记账页。"""
-    st.caption(PAGE_ABOUT)
+    st.markdown(PAGE_ABOUT)
     try:
         parts = session.parts()
     except AssemblyError as error:

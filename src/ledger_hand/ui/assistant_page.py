@@ -82,7 +82,7 @@ def _draw_ledger_line(parts: Parts) -> None:
 
 def main() -> None:
     """这个函数画整个助手页。"""
-    st.caption(PAGE_ABOUT)
+    st.markdown(PAGE_ABOUT)
     try:
         kept = session.parts()
     except AssemblyError as error:
