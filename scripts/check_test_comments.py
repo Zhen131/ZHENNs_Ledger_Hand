@@ -39,15 +39,16 @@ TOOL_COMMAND = re.compile(
     r"|^#!|^#.*coding[:=]"
 )
 MAX_SENTENCE_HAN = 35
+MIN_ENGLISH_RUN = 3
 MAX_HEADER_LINES = 8
 MAX_TEST_DOC_LINES = 3
 SKIP_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 
 # 黑话对照表左栏。英文词按整词、不分大小写匹配；中文词直接找。
 JARGON = [
-    "派生", "重放", "回放", "装配", "组装", "委托", "代理", "hydration", "水合",
+    "派生", "重放", "回放", "replay", "装配", "组装", "委托", "代理", "hydration", "水合",
     "门禁", "gate", "quiesce", "停摆", "drain token", "fail-closed", "epoch",
-    "快照", "事实", "契约", "合同", "幂等", "不变量", "invariant", "持久化",
+    "快照", "事实", "fact", "契约", "合同", "幂等", "不变量", "invariant", "持久化",
     "序列化", "反序列化", "容差", "上下文", "context", "回调", "校验器",
     "validator", "投影", "projection",
 ]  # fmt: skip
@@ -115,11 +116,32 @@ def han_count(text: str) -> int:
     return len(HAN.findall(text))
 
 
+def english_run(text: str) -> int:
+    """数一行里最长的一串连续普通英文单词（纯字母、空格隔开）；反引号里的不算。"""
+    best = run = 0
+    for word in re.sub(r"`[^`]*`", " ", text).split():
+        if re.fullmatch(r"[A-Za-z]+[,;:.]?", word):
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    return best
+
+
 def check_text(report: Report, path: str, line: int, text: str, *, is_doc: bool) -> None:
     """对一块注释或说明文字查：英文、长句、黑话、猜。"""
     if not HAN.search(text) and LATIN_WORD.search(text):
         what = "English docstring" if is_doc else "English comment"
         report.add(path, line, "english", what)
+    if HAN.search(text):
+        for offset, text_line in enumerate(text.splitlines()):
+            if not HAN.search(text_line) and english_run(text_line) >= MIN_ENGLISH_RUN:
+                report.add(
+                    path,
+                    line + offset,
+                    "english",
+                    f"English line left over: {text_line.strip()[:30]}",
+                )
     for sentence in sentences(text):
         count = han_count(sentence)
         if count > MAX_SENTENCE_HAN:

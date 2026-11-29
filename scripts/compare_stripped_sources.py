@@ -112,7 +112,7 @@ def norm(text: str) -> str:
     return " ".join(text.split())
 
 
-def tool_commands(source: str, tree: ast.Module) -> Counter[tuple[str, str]]:
+def tool_commands(source: str, tree: ast.Module) -> Counter[tuple[str, str, str]]:
     """数出工具命令：每条记（命令文字，它所在那行去掉注释后的代码）。"""
     lines = source.splitlines()
     skip: set[int] = set()
@@ -127,14 +127,17 @@ def tool_commands(source: str, tree: ast.Module) -> Counter[tuple[str, str]]:
         comments.append((row, col, tok.string))
         if not lines[row - 1][:col].strip():
             comment_only.add(row)
-    result: Counter[tuple[str, str]] = Counter()
+    result: Counter[tuple[str, str, str]] = Counter()
     for row, col, text in comments:
         if not TOOL_COMMAND.search(text):
             continue
         target = lines[row - 1][:col]
+        # 行尾的命令管它左边那行代码，独占一行的管下面第一行；两种不能互换。
+        place = "inline"
         if not target.strip():
+            place = "own-line"
             target = next_code_line(lines, row, comment_only, skip)
-        result[(norm(text), norm(target))] += 1
+        result[(norm(text), place, norm(target))] += 1
     return result
 
 
@@ -148,7 +151,7 @@ def next_code_line(lines: list[str], row: int, comment_only: set[int], skip: set
     return ""
 
 
-def python_signature(data: bytes) -> tuple[str, Counter[tuple[str, str]]]:
+def python_signature(data: bytes) -> tuple[str, Counter[tuple[str, str, str]]]:
     """算出一个 .py 文件的（去说明文字后的语法树，工具命令计数）。"""
     source = data.decode("utf-8")
     tree = ast.parse(source)
