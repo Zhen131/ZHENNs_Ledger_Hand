@@ -24,12 +24,14 @@ SETS = sorted((REPO / "evals" / "sets" / "spoken").glob("spoken-r*.json"))
 # The two books' files: the invented book as it stood before the exam book
 # was added; the demo book as it stands since five market prices were added
 # to it (2026-11-25), its assets and trades as they were.
+# Both digests were taken again on 2026-11-29, when the comments of the two
+# files were rewritten in Chinese and nothing else in them changed.
 BOOK_FILES = {
     "src/ledger_hand/ledger/demo_book.py": (
-        "a2d528ace7a011e642c8b38922e53c81dd930c46dcbe2a4983963e005f85504b"
+        "8a974098b6e2a328eedc5dd0da08412073fc923af01972e666c2a281a93759e7"
     ),
     "src/ledger_hand/ledger/invented_book.py": (
-        "ee5c36c5876b22f35d282cdda21079bb2f12aedde9d125385d97cb5d06aa4b63"
+        "d98538a72d3abaa02707e49dd7d05f52b0af803c911d8c2df660512beb72d73e"
     ),
 }
 
