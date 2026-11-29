@@ -605,6 +605,35 @@ def test_no_fee_said_after_a_transfer_leaves_the_fee_of_the_trade_empty(words: s
     left_empty(card, marked)
 
 
+KO_70 = "2026年11月21号10点在IBKR买了2股KO，70一股"
+KO_70_ROW = row(
+    side="buy",
+    coin="KO",
+    quantity="2股",
+    price="70",
+    time="2026年11月21号10点",
+    platform="IBKR",
+)
+
+
+def test_no_fee_right_after_a_price_said_before_one_share_is_0() -> None:
+    said, _ = said_with(KO_70 + "，没有手续费", [KO_70_ROW])
+
+    ((card, marked),) = sent(said)
+    assert card.price == Decimal(70) and card.fee == Decimal(0)
+    assert fee_marks(marked.marks) == {
+        Field.FEE: (MarkKind.INFERRED, 'you said "没有手续费", so the fee is taken as 0')
+    }
+
+
+def test_no_fee_after_a_price_said_before_one_share_and_a_transfer_leaves_it_empty() -> None:
+    said, _ = said_with(KO_70 + "转到冷钱包，没有手续费", [KO_70_ROW])
+
+    ((card, marked),) = sent(said)
+    assert card.price == Decimal(70)
+    left_empty(card, marked)
+
+
 def test_no_fee_after_a_clause_with_none_of_the_trades_figures_leaves_it_empty() -> None:
     said, _ = said_with(MSFT + "在IBKR买的，没有手续费", [MSFT_ROW])
 

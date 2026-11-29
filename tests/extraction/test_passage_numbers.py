@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import pytest
 
-from ledger_hand.core.numbers import CHINESE_COUNTERS
 from ledger_hand.extraction.passage_numbers import number_runs, number_spans
 
 
@@ -117,7 +116,7 @@ def test_a_long_text_is_read_in_one_pass() -> None:
     assert numbers_in("9" * 100_000) == ["9" * 100_000]
 
 
-# --- "so much a piece": the one place a run is cut ------------------------------
+# --- a "一" that begins a word: the one place a run is cut ----------------------
 
 
 @pytest.mark.parametrize(
@@ -133,9 +132,13 @@ def test_a_long_text_is_read_in_one_pass() -> None:
         ("1千零5一个", ["1千零5", "一"]),
         ("3000一颗", ["3000", "一"]),
         ("3000一個", ["3000", "一"]),
+        ("65000一共", ["65000", "一"]),
+        ("65000一共6500", ["65000", "一", "6500"]),
+        ("70一股", ["70", "一"]),
+        ("1.5一股", ["1.5", "一"]),
     ],
 )
-def test_a_number_ending_in_a_digit_then_one_and_a_counter_is_cut_before_the_one(
+def test_a_number_ending_in_a_digit_then_one_and_a_word_it_begins_is_cut_before_the_one(
     text: str, expected: list[str]
 ) -> None:
     assert numbers_in(text) == expected
@@ -162,6 +165,16 @@ def test_a_number_ending_in_a_digit_then_one_and_a_counter_is_cut_before_the_one
         ("两3千", ["两3千"]),
         ("3000壹个", ["3000壹"]),
         ("2 USDT一笔", ["2", "一"]),
+        ("65000一直没动", ["65000一"]),
+        ("65000一下", ["65000一"]),
+        ("70一手", ["70一"]),
+        ("65000一 共", ["65000一"]),
+        ("六万五一共", ["六万五一"]),
+        ("十一个", ["十一"]),
+        ("70每股", ["70"]),
+        ("65000 一共", ["65000", "一"]),
+        ("一共6000", ["一", "6000"]),
+        ("再买一个 65000", ["一", "65000"]),
     ],
 )
 def test_every_other_mixture_of_the_two_writings_stays_one_run(
@@ -191,19 +204,17 @@ def test_the_two_writings_still_join_through_a_place_or_a_point(text: str) -> No
 
 
 @pytest.mark.parametrize(
-    "text", ["两三千", "一亿五千", "三四十", "九万四千九", "零点五", "二〇二六"]
+    "text", ["两三千", "一亿五千", "三四十", "九万四千九", "零点五", "二〇二六", "一万", "一万五"]
 )
 def test_a_run_of_chinese_number_characters_alone_stays_one_number(text: str) -> None:
     assert numbers_in(text) == [text]
 
 
-@pytest.mark.parametrize("text", ["94900", "94,900", "1.25", "1,234", "1,5", "94.900", "1.2k"])
+@pytest.mark.parametrize(
+    "text", ["94900", "94,900", "1.25", "1,234", "1,5", "94.900", "1.2k", "65001"]
+)
 def test_a_run_of_decimal_digits_alone_stays_one_number(text: str) -> None:
     assert numbers_in(text) == [text]
-
-
-def test_the_counters_are_the_number_readers_chinese_ones() -> None:
-    assert set(CHINESE_COUNTERS) == {"个", "個", "枚", "颗", "顆"}
 
 
 def test_the_runs_are_the_numbers_before_anything_is_cut_off() -> None:

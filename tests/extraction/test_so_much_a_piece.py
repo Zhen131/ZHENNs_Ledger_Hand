@@ -1,10 +1,11 @@
-"""The cut of "so much a piece", held against the number reader by trying every short text.
+"""The cut of a "一" that begins a word, held against the number reader by trying every short text.
 
 A run of digits and Chinese number characters is one number to the passage
 lookup, except in one way of writing: a run that ends in a decimal digit and
-then "一", with a counter right after ("3000一个"). There the number before
-"一" may be copied on its own. These tests build every short text out of a
-small set of characters and check two things:
+then "一", with a word that "一" begins right after ("3000一个", "70一股",
+"65000一共"). There the number before "一" may be copied on its own. These
+tests build every short text out of a small set of characters and check two
+things:
 
 - runs are cut exactly where that way of writing stands, and nowhere else;
 - wherever the cut lets a copied phrase through that the whole runs did not,
@@ -31,15 +32,17 @@ from ledger_hand.extraction.passage import Passage, Piece
 from ledger_hand.extraction.passage_numbers import number_runs, number_spans
 
 # Digits, Chinese digits with zero (in two forms), two and one, the places,
-# the point in both writings, the comma, and two counters.
+# the point in both writings, the comma, and the words a "一" begins: two
+# counters, the 股 of shares and the 共 of "一共". Written out here, not taken
+# from the program, so the program's list is checked, not copied.
 ARABIC = "150"
 CHINESE = "零〇两一五"
 PLACES = "十百千万亿"
 POINTS = "点.,"
-COUNTERS = "个枚"
-ALPHABET = ARABIC + CHINESE + PLACES + POINTS + COUNTERS
+WORDS_A_ONE_BEGINS = "个枚股共"
+ALPHABET = ARABIC + CHINESE + PLACES + POINTS + WORDS_A_ONE_BEGINS
 LONGEST = 5
-SO_MUCH_A_PIECE = re.compile(rf"\d一[{COUNTERS}]")
+A_ONE_THAT_BEGINS_A_WORD = re.compile(rf"\d一[{WORDS_A_ONE_BEGINS}]")
 
 
 @cache
@@ -53,14 +56,14 @@ def every_text(longest: int) -> Iterator[str]:
             yield "".join(characters)
 
 
-def texts_with_so_much_a_piece(longest: int) -> Iterator[str]:
-    """Every text of up to ``longest`` characters that holds a digit, 一 and a counter."""
+def texts_with_a_one_that_begins_a_word(longest: int) -> Iterator[str]:
+    """Every text of up to ``longest`` characters that holds a digit, 一 and a word it begins."""
     seen: set[str] = set()
     for length in range(3, longest + 1):
         for place in range(length - 2):
-            for digit, counter in itertools.product(ARABIC, COUNTERS):
+            for digit, word in itertools.product(ARABIC, WORDS_A_ONE_BEGINS):
                 for rest in itertools.product(ALPHABET, repeat=length - 3):
-                    text = "".join(rest[:place]) + digit + "一" + counter + "".join(rest[place:])
+                    text = "".join(rest[:place]) + digit + "一" + word + "".join(rest[place:])
                     if text not in seen:
                         seen.add(text)
                         yield text
@@ -74,11 +77,11 @@ def inside(spans: list[tuple[int, int]], length: int) -> list[bool]:
     return marks
 
 
-def test_runs_are_cut_exactly_where_a_digit_one_and_a_counter_stand() -> None:
+def test_runs_are_cut_exactly_where_a_digit_one_and_a_word_it_begins_stand() -> None:
     wrong = [
         text
         for text in every_text(LONGEST)
-        if (number_runs(text) != number_spans(text)) != bool(SO_MUCH_A_PIECE.search(text))
+        if (number_runs(text) != number_spans(text)) != bool(A_ONE_THAT_BEGINS_A_WORD.search(text))
     ]
 
     assert wrong == []
@@ -90,7 +93,7 @@ def test_what_the_cut_lets_through_is_never_part_of_a_longer_number(
     let_through = 0
     refused_now: list[tuple[str, str]] = []
     longer_numbers: list[tuple[str, str, str]] = []
-    for text in texts_with_so_much_a_piece(LONGEST):
+    for text in texts_with_a_one_that_begins_a_word(LONGEST):
         with monkeypatch.context() as patch:
             # The lookup as it was with whole runs only.
             patch.setattr(passage_module, "number_spans", number_runs)

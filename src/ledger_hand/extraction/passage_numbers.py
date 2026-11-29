@@ -22,17 +22,32 @@ mixtures as one number ("1千零5" is 1005, "9万4" is 94000), so none is cut
 apart on a guess.
 
 One way of writing is known to be two things, and only that one is cut: a
-run that ends in a decimal digit and then "一", where a Chinese counter of
-the number reader's own list (个, 枚, 颗 and their traditional forms) comes
-right after the "一". That is "so much a piece": "3000一个" is the number
-"3000" and then "一" of "一个", and so are "13.2一个", "150一枚", "3点5一个"
-and "94900一个BTC". A run that ends in a place before the "一" ("30万一个")
+run that ends in a decimal digit and then "一", where one of a closed list
+of words begun by that "一" comes right after it, with no space between
+(``_WORDS_A_ONE_BEGINS``). The list is the number reader's Chinese counters
+(个, 枚, 颗 and their traditional forms), the 股 of the shares
+(``ledger_table.SHARE_UNITS``) and the 共 of "一共" ("altogether").
+"3000一个" is the number "3000" and then the "一" of "一个", and so are
+"13.2一个", "150一枚", "3点5一个", "94900一个BTC", "70一股" and
+"65000一共6500". A run that ends in a place before the "一" ("30万一个")
 stays whole, because the number reader reads "30万一" as one number.
 
+Why (the product owner's rule of 2026-11-28: only where 一 can only begin
+the next word is it cut off): no one writes 651 as "65一", so a "一" right
+after a digit is never one more place of that number. The list holds only
+words that stand right after an amount in a trade; it does not grow with
+each new sentence, and it holds no verbs.
+
+The price of this rule: a "一" before any other word stays in the number.
+"65000一直没动" and "70一手" (a 手 of A shares is 100 shares) leave the
+price empty and the run "65000一" in the reminder, so the user says it
+again. And a sentence that makes no sense may be cut: "卖了65000一共的BTC"
+reads 65000 as the quantity with nothing in the reminder.
+
 A test builds every short text out of a small set of digits, Chinese number
-characters, places, points and counters, and checks that wherever this cut
-lets a copied phrase through, the number reader reads no longer stretch of
-the text around that phrase as one number.
+characters, places, points and words begun by "一", and checks that
+wherever this cut lets a copied phrase through, the number reader reads no
+longer stretch of the text around that phrase as one number.
 
 A comma written full width ("，") is where Chinese writing ends one clause
 and begins the next, and it is also used by some as a thousands separator.
@@ -68,7 +83,8 @@ from collections.abc import Collection
 
 # The counters are the number reader's own list, so the two always agree on
 # what a counter is.
-from ledger_hand.core.numbers import CHINESE_COUNTERS, Recognised, read_number
+from ledger_hand.core.ledger_table import SHARE_UNITS
+from ledger_hand.core.numbers import ALTOGETHER, CHINESE_COUNTERS, Recognised, read_number
 
 # Chinese digits, including the formal forms written on cheques and the
 # traditional and spoken forms of two and three, and the circle for zero.
@@ -88,10 +104,15 @@ _NUMBER = re.compile(
 NUMBER_CHARACTERS = _CHINESE_DIGITS + _CHINESE_PLACES + "点點.,"
 
 _ONE = "一"
+# The words a "一" begins when it stands right after a decimal digit: the
+# counters (一个), the shares (一股) and "altogether" (一共). The list sits
+# here, not in the number reader, so the reader never reads 股 as a counter.
+_CHINESE_SHARE_UNITS = tuple(word for word in SHARE_UNITS if not word.isascii())
+_WORDS_A_ONE_BEGINS = (*CHINESE_COUNTERS, *_CHINESE_SHARE_UNITS, ALTOGETHER)
 
 
 def number_runs(text: str, full_width_commas: Collection[int] = ()) -> list[tuple[int, int]]:
-    """Every run that could be a number, before "so much a piece" is cut off.
+    """Every run that could be a number, before a "一" that begins a word is cut off.
 
     ``full_width_commas`` are the places in ``text`` of the commas that were
     written full width before the text was tidied.
@@ -109,20 +130,23 @@ def number_spans(text: str, full_width_commas: Collection[int] = ()) -> list[tup
     """
     spans: list[tuple[int, int]] = []
     for start, end in number_runs(text, full_width_commas):
-        if _ends_so_much_a_piece(text, start, end):
+        if _ends_in_a_one_that_begins_a_word(text, start, end):
             spans.extend([(start, end - 1), (end - 1, end)])
         else:
             spans.append((start, end))
     return spans
 
 
-def _ends_so_much_a_piece(text: str, start: int, end: int) -> bool:
-    """Whether the run ends in a decimal digit, then "一", with a counter right after."""
+def _ends_in_a_one_that_begins_a_word(text: str, start: int, end: int) -> bool:
+    """Whether the run ends in a decimal digit, then "一", with a word it begins right after.
+
+    "65000一共6500" and "70一股" do; "65000一直" and "30万一个" do not.
+    """
     return (
         end - start >= 2
         and text[end - 1] == _ONE
         and text[end - 2].isdecimal()
-        and any(text.startswith(counter, end) for counter in CHINESE_COUNTERS)
+        and text.startswith(_WORDS_A_ONE_BEGINS, end)
     )
 
 

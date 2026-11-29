@@ -711,7 +711,7 @@ CASES = [
         "买了2股XYZ，70一股",
         [{"side": "buy", "coin": "XYZ", "quantity": "2股", "price": "70"}],
         BUILT,
-        ("2", "70一"),
+        ("2", "一"),
     ),
     (
         "c33",
@@ -952,3 +952,174 @@ def test_a_total_copied_with_altogether_and_not_read_keeps_its_one() -> None:
     cells = row(side="buy", coin="BTC", quantity="0.1个BTC", total="一共6000 USDT")
 
     assert left(passage, cells) == ("一", "6000")
+
+
+# --- a figure right before 一共 or 一股 -----------------------------------------------------------
+
+
+def read(
+    passage: str, cells: dict[str, str], assets: AssetTable = BUILT_IN_ASSETS
+) -> tuple[str | None, str | None, tuple[str, ...], set[str]]:
+    """The price and total read, the numbers left over and the other issues' kinds and fields."""
+    result, _ = run(passage, table(row(side="buy", **cells)), assets=assets)
+    assert isinstance(result, Extracted)
+    (draft,) = result.drafts
+    issues = {
+        f"{issue.kind.name}:{issue.field.value if issue.field else ''}"
+        for issue in result.issues
+        if issue.kind is not IssueKind.NUMBERS_LEFT_OVER
+    }
+    price = None if draft.price is None else str(draft.price)
+    total = None if draft.total is None else str(draft.total)
+    return price, total, left(passage, row(side="buy", **cells), assets=assets), issues
+
+
+BTC = {"coin": "BTC", "quantity": "0.1个BTC"}
+KO = {"coin": "KO", "quantity": "2股"}
+
+FIGURE_BEFORE_A_ONE = [
+    (
+        "1",
+        "买了0.1个BTC，65000一共6500",
+        {**BTC, "price": "65000", "total": "6500"},
+        BUILT,
+        ("65000", "6500", (), set()),
+    ),
+    (
+        "2",
+        "买了0.1个BTC，65000一共花了6500 USDT",
+        {**BTC, "price": "65000", "total": "6500 USDT"},
+        BUILT,
+        ("65000", "6500", (), set()),
+    ),
+    ("3", "买了2股KO，70一股", {**KO, "price": "70"}, EURO, ("70", None, (), set())),
+    (
+        "4",
+        "买了2股KO，70一股，一共140",
+        {**KO, "price": "70", "total": "140"},
+        EURO,
+        ("70", "140", (), set()),
+    ),
+    ("5", "买了2股KO，1.5一股", {**KO, "price": "1.5"}, EURO, ("1.5", None, (), set())),
+    (
+        "6",
+        "买了0.1个BTC，65000一共一个",
+        {**BTC, "price": "65000"},
+        BUILT,
+        ("65000", None, ("一",), set()),
+    ),
+    (
+        "7",
+        "买了2个KO，70一股",
+        {"coin": "KO", "quantity": "2个", "price": "70"},
+        BUILT,
+        ("70", None, ("一",), set()),
+    ),
+    (
+        "8 一直",
+        "买了0.1个BTC，价格65000一直没动",
+        {**BTC, "price": "65000"},
+        BUILT,
+        (None, None, ("65000一",), {"CUTS_A_NUMBER:price"}),
+    ),
+    (
+        "8 一下",
+        "买了0.1个BTC，价格65000一下就涨了",
+        {**BTC, "price": "65000"},
+        BUILT,
+        (None, None, ("65000一",), {"CUTS_A_NUMBER:price"}),
+    ),
+    (
+        "8 一手",
+        "买了2股KO，70一手",
+        {**KO, "price": "70"},
+        EURO,
+        (None, None, ("70一",), {"CUTS_A_NUMBER:price"}),
+    ),
+    (
+        "8 六万五",
+        "买了0.1个BTC，六万五一共六千五",
+        {**BTC, "price": "六万五", "total": "六千五"},
+        BUILT,
+        (None, "6500", ("六万五一",), {"CUTS_A_NUMBER:price"}),
+    ),
+    (
+        "9 nothing after",
+        "买了0.1个BTC，65000一，手续费1",
+        {**BTC, "price": "65000", "fee": "1"},
+        BUILT,
+        (None, None, ("65000一",), {"CUTS_A_NUMBER:price"}),
+    ),
+    (
+        "9 a space",
+        "买了0.1个BTC，65000一 共6500",
+        {**BTC, "price": "65000", "total": "6500"},
+        BUILT,
+        (None, "6500", ("65000一",), {"CUTS_A_NUMBER:price"}),
+    ),
+    (
+        "10 30万一个",
+        "买了0.1个BTC，30万一个",
+        {**BTC, "price": "30万一个"},
+        BUILT,
+        (None, None, ("30万一",), {"NUMBER_UNSURE:price"}),
+    ),
+    (
+        "10 六万五千",
+        "买了0.1个BTC，六万五千一共六千五",
+        {**BTC, "price": "六万五千", "total": "六千五"},
+        BUILT,
+        (None, "6500", ("六万五千一",), {"CUTS_A_NUMBER:price"}),
+    ),
+    (
+        "10 30万一共",
+        "买了1个BTC，30万一共30万",
+        {"coin": "BTC", "quantity": "1个BTC", "price": "30万一", "total": "30万"},
+        BUILT,
+        ("301000", "300000", (), set()),
+    ),
+    (
+        "11 一个65000",
+        "买了0.1个BTC，一个65000",
+        {**BTC, "price": "65000"},
+        BUILT,
+        ("65000", None, (), set()),
+    ),
+    ("11 一股70", "买了2股KO，一股70", {**KO, "price": "70"}, EURO, ("70", None, (), set())),
+    (
+        "11 一共花了",
+        "买了0.1个BTC，价格65000，一共花了6500",
+        {**BTC, "price": "65000", "total": "6500"},
+        BUILT,
+        ("65000", "6500", (), set()),
+    ),
+    (
+        "11 再买一个",
+        "买了0.1个BTC价格65000，再买一个 65000",
+        {**BTC, "price": "65000"},
+        BUILT,
+        ("65000", None, ("一", "65000"), set()),
+    ),
+    (
+        "11 十一个",
+        "买了十一个DOGE，价格0.1",
+        {"coin": "DOGE", "quantity": "十一个", "price": "0.1"},
+        BUILT,
+        ("0.1", None, (), set()),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "passage", "cells", "assets", "expected"),
+    FIGURE_BEFORE_A_ONE,
+    ids=[case[0] for case in FIGURE_BEFORE_A_ONE],
+)
+def test_a_figure_right_before_a_one_that_begins_a_word_is_read_and_no_other_one_is(
+    name: str,
+    passage: str,
+    cells: dict[str, str],
+    assets: AssetTable,
+    expected: tuple[str | None, str | None, tuple[str, ...], set[str]],
+) -> None:
+    assert read(passage, cells, assets) == expected
