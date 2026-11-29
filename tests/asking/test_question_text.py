@@ -1,8 +1,9 @@
-"""Tests of wording a follow-up question, with the scripted model as the bookkeeper.
+"""这个文件测追问的句子是怎么写出来的，这里用照剧本回答的假模型扮演记账员。
 
-What is asked, and the label that says so, are the program's; the model's
-sentence is used only when it is one plain question that brings in nothing
-beyond the facts. Every fact and reply below is invented.
+问什么、前面的标签，都由程序定。
+模型写的句子要同时满足两条才用。一是朴素的单个问句，二是没带进已知信息以外的东西。
+它存在是为了防模型乱问、多问，或编出用户没说过的数。
+这里的已知信息和模型回复都是编的。
 """
 
 from __future__ import annotations
@@ -59,10 +60,12 @@ PRICE_FACTS = QuestionFacts(
 
 
 def said(question: str) -> str:
+    """这个函数把一句追问包成模型回复的文字：一个只含 `question` 的 JSON。"""
     return json.dumps({"question": question}, ensure_ascii=False)
 
 
 def written(facts: QuestionFacts, *steps: str | ModelReply | ModelError) -> WrittenQuestion:
+    """这个函数让假模型按 `steps` 依次回答，写出追问，并确认剧本一步不剩。"""
     model = ScriptedModel(steps)
     result = write_question(facts, model, BUILT_IN_TABLE)
     assert model.steps_left == 0
@@ -70,6 +73,7 @@ def written(facts: QuestionFacts, *steps: str | ModelReply | ModelError) -> Writ
 
 
 def test_the_model_s_question_is_used_behind_the_program_s_label() -> None:
+    """模型写了一句合格的问句，就用它，前面配程序定的标签「[Trade 2 of 3: price]」。"""
     result = written(PRICE_FACTS, said("What was the price of one ETH, in USDT?"))
 
     assert result.writer is Writer.MODEL
@@ -80,6 +84,10 @@ def test_the_model_s_question_is_used_behind_the_program_s_label() -> None:
 
 
 def test_the_model_is_given_the_persona_and_only_the_facts() -> None:
+    """程序只给模型两条消息：记账员的角色设定，和已知信息。
+
+    回复格式和调用参数也原样传过去。
+    """
     parameters = ModelParameters(
         temperature=0.7, top_p=1.0, max_reply_tokens=64, context_tokens=2048, timeout_seconds=9.0
     )
@@ -98,6 +106,7 @@ def test_the_model_is_given_the_persona_and_only_the_facts() -> None:
 
 
 def test_the_facts_are_given_one_per_line() -> None:
+    """已知信息一项一行：第几笔、问什么、为什么问、已填的栏、原话、提醒。"""
     assert facts_text(PRICE_FACTS).splitlines() == [
         "Trade: 2 of 3",
         "Ask for: the price",
@@ -109,6 +118,7 @@ def test_the_facts_are_given_one_per_line() -> None:
 
 
 def _cut_off() -> ModelReply:
+    """这个函数造一条被长度上限截断的模型回复（回复本身是合格的 JSON）。"""
     record = ReplyRecord(
         model="scripted",
         elapsed_seconds=0.0,
@@ -141,6 +151,9 @@ def _cut_off() -> ModelReply:
 def test_the_program_s_sentence_stands_in_whenever_the_model_s_will_not_do(
     step: str | ModelReply | ModelError, fallback: Fallback
 ) -> None:
+    """模型的句子不能用时，换成程序自己的句子，标签不变，并记下原因。
+    14 种：连不上或超时 2；回复格式不对或被截断 3；不是单个问句 6；带进已知信息以外的东西 3。
+    """
     result = written(PRICE_FACTS, step)
 
     assert result.writer is Writer.PROGRAM
@@ -150,22 +163,25 @@ def test_the_program_s_sentence_stands_in_whenever_the_model_s_will_not_do(
 
 
 def test_quoting_the_passage_s_own_words_and_the_known_values_is_allowed() -> None:
+    """句子里原样引用用户那句话里的词，和已填的币，不算带进新东西，仍用模型的句子。"""
     sentence = "The passage says '0.0062 BTC 一个' for the ETH: what was its price in USDT?"
 
     assert written(PRICE_FACTS, said(sentence)).writer is Writer.MODEL
 
 
 def test_the_longest_sentence_allowed() -> None:
+    """句子恰好是长度上限时，用模型的；再多一个字，就换成程序的句子。"""
     sentence = "W" + "h" * (MAX_SENTENCE_LENGTH - 2) + "?"
 
     assert written(PRICE_FACTS, said(sentence)).writer is Writer.MODEL
     assert written(PRICE_FACTS, said("W" + sentence)).writer is Writer.PROGRAM
 
 
-# --- every question has the program's sentence and label --------------------
+# --- 每种追问都有程序自己的句子和标签 --------------------
 
 
 def every_follow_up() -> list[AskCell | ConfirmCoin | AskWhichCell]:
+    """这个函数把追问顺序表里的每一项问题各造一份，不能追问的（`CannotRecord`）不要。"""
     draft = TradeDraft(side=Side.BUY, quantity=Decimal("1"), price=Decimal("2"))
     asked: list[AskCell | ConfirmCoin | AskWhichCell] = []
     for problem, _ in FOLLOW_UP_ORDER:
@@ -183,6 +199,7 @@ def every_follow_up() -> list[AskCell | ConfirmCoin | AskWhichCell]:
 def test_every_question_has_one_plain_sentence_of_the_program_s_own(
     asked: AskCell | ConfirmCoin | AskWhichCell,
 ) -> None:
+    """程序对每种追问都有自己的句子：以问号结尾，只有一行、一个问号，不超过长度上限。"""
     sentence = template_sentence(asked, "PIKA")
 
     assert sentence.endswith("?")
@@ -210,4 +227,8 @@ def test_every_question_has_one_plain_sentence_of_the_program_s_own(
 def test_the_label_names_the_trade_and_what_is_asked(
     asked: AskCell | ConfirmCoin | AskWhichCell, word: str | None, label: str
 ) -> None:
+    """标签写明第几笔、问什么。
+
+    三种各举一例：问手续费；确认 PIKA 是不是币；数量、成交价、成交金额三选一。
+    """
     assert label_of(QuestionFacts(trade=1, trades=1, asked=asked, word=word)) == label
