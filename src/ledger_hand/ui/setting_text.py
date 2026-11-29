@@ -4,7 +4,7 @@
 这样页面上显示的能原样打回去，因为设置拒绝 ``1e-09`` 这种写法。
 浮点数里的整数，比如 ``120.0``，写成 ``120``。
 插头写它的名字：``local``、``cloud`` 或 ``deepseek``。
-密钥永远不写出来，只说有没有。
+密钥永远不写出来，只说有没有；在设置页上贴的那把说 ``typed on this page``。
 
 ``plug_in_use`` 用一行话说：哪个插头在跟模型说话、连到哪、有没有密钥。
 用本机插头时，这一行和从前一样。
@@ -25,6 +25,7 @@ from ledger_hand.settings import (
     Plug,
     Secret,
     Thinking,
+    TypedKey,
     Variable,
     key_in_use,
     key_variable,
@@ -56,9 +57,18 @@ def written(value: object) -> str:
     raise TypeError(f"not a setting this page writes: {type(value).__name__}")
 
 
+# 在设置页上贴的密钥，页面上这样说它的来路。
+TYPED_ON_PAGE = "typed on this page"
+
+
 def key_state(key: Secret | None) -> str:
-    """这个函数只说有没有密钥，永远不说密钥本身。"""
-    return "not set" if key is None else "set"
+    """这个函数只说有没有密钥、是不是在页面上贴的，永远不说密钥本身。
+
+    举例：没有 → 答 "not set"；环境里设的 → 答 "set"；页面上贴的 → 答 "typed on this page"。
+    """
+    if key is None:
+        return "not set"
+    return TYPED_ON_PAGE if isinstance(key, TypedKey) else "set"
 
 
 def shown(settings: ModelSettings, variable: Variable) -> str:
@@ -76,7 +86,10 @@ def plug_in_use(settings: ModelSettings) -> str:
     )
     if settings.plug is Plug.LOCAL:
         return f"Model plug now: {plug}. Key: {key_state(settings.api_key)}."
-    key = f"{key_variable(settings).value} {key_state(key_in_use(settings))}"
+    in_use = key_in_use(settings)
+    if isinstance(in_use, TypedKey):
+        return f"Model plug now: {plug}. Model: {settings.model}. Key: {TYPED_ON_PAGE}."
+    key = f"{key_variable(settings).value} {key_state(in_use)}"
     return f"Model plug now: {plug}. Model: {settings.model}. Key: {key}."
 
 

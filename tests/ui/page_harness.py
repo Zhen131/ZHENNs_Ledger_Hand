@@ -40,7 +40,7 @@ from ledger_hand.core.assets import BUILT_IN_ASSETS
 from ledger_hand.flows.recording import tuning_from
 from ledger_hand.llm.ollama import parameters_from
 from ledger_hand.ports import JsonSchema, Message, ModelParameters, ModelReply, StoragePort
-from ledger_hand.settings import DataPlaces, ModelSettings, Plug, Thinking, Variable
+from ledger_hand.settings import DataPlaces, ModelSettings, Plug, Secret, Thinking, Variable
 from ledger_hand.ui.export_panel import RESULT_KEY, WARNING_KEY
 from ledger_hand.ui.session import BUILDER_KEY, PARTS_KEY
 from ledger_hand.ui.settings_form import RESET_KEY, input_key
@@ -75,7 +75,8 @@ class Builds:
 
     Every set of parts built is kept (``built``), with its model; all of them
     play from the one script, ``routed``. ``book``, when given, replaces the
-    book the wiring module names.
+    book the wiring module names. ``deepseek_key`` is a key pasted on the
+    settings page, handed to the wiring module as the page hands it.
     """
 
     def __init__(self, routed: RoutedModel, *, book: StoragePort | None = None) -> None:
@@ -83,8 +84,10 @@ class Builds:
         self.book = book
         self.built: list[Parts] = []
 
-    def __call__(self, changes: Mapping[Variable, str]) -> Parts:
-        parts = assemble(changes)
+    def __call__(
+        self, changes: Mapping[Variable, str], *, deepseek_key: Secret | None = None
+    ) -> Parts:
+        parts = assemble(changes, deepseek_key=deepseek_key)
         model = PlugLikeModel(parts.settings, self.routed)
         built = dataclasses.replace(
             parts,

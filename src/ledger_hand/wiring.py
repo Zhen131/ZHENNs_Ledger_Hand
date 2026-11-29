@@ -12,6 +12,7 @@ ledger_link、link_ledger、link_keeper 管和真账本的助手连接。
 指名服务（比如 deepseek）的地址和模型，在这里填好一次。
 这样各处说到地址和模型，说的都是同一个。
 每次造都从环境重新开始。所以设置页把插头切回本机，就回到环境里的地址和模型。
+设置页上贴的 DeepSeek 密钥单独交进来（deepseek_key），不当作文字改动。
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from ledger_hand.settings import (
     LedgerLinkSettings,
     ModelSettings,
     Plug,
+    Secret,
     SettingsError,
     Switch,
     Variable,
@@ -131,12 +133,17 @@ class AssemblyError(Exception):
         super().__init__(f"{problem.value}: {detail}" if detail else problem.value)
 
 
-def assemble(changes: Mapping[Variable, str] | None = None) -> Parts:
+def assemble(
+    changes: Mapping[Variable, str] | None = None, *, deepseek_key: Secret | None = None
+) -> Parts:
     """这个函数按设置、changes 里的改动和机器的时区，造出全部零件。
 
     changes 是设置页交来的改动（变量到文字）。
     先从环境读模型设置，再用 apply_changes 把改动放进去，读法和检查和环境里的值完全一样。
     所以设置页没改的东西（比如密钥）仍然是环境里设的样子。
+    deepseek_key 是设置页上贴的 DeepSeek 密钥，有就顶替环境里那把，没有就用环境的。
+    它走单独的路，因为文字改动会被存着、会出现在提示句里，密钥不能走那条路。
+    先查环境本身，再放密钥：启动时插头设成 deepseek 却没有密钥，照旧拒绝。
     整套零件从结果重新造，改动就传到每个由设置来的零件。
     改动不会写回环境，也不写到别的地方。
 
@@ -151,6 +158,8 @@ def assemble(changes: Mapping[Variable, str] | None = None) -> Parts:
     except SettingsError as error:
         raise AssemblyError(AssemblyProblem.SETTING_REFUSED, str(error)) from error
     try:
+        if deepseek_key is not None:
+            read = replace(read, deepseek_key=deepseek_key)
         settings = effective_settings(apply_changes(read, changes or {}))
         model = connect_model(settings)
     except SettingsError as error:

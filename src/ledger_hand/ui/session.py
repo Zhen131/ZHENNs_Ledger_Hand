@@ -5,6 +5,7 @@ Streamlit 每点一下、每发一条消息都从头跑页面，只有 ``st.sess
 这里存的有：
 - 零件（``wiring.Parts``）和建零件的办法：第一次要用才建，测试可以先放进自己的。
 - 设置页上改的值：每次应用都带着全部改动重建零件，成功了才一起存。只活到标签页关掉。
+- 设置页上贴的 DeepSeek 密钥：装在 ``TypedKey`` 里，单独存一个键，每次重建都带上。
 - 正在记录的这段话（``Progress``）、聊天的每一行、Export 和设置页最后说的话（``Note``）。
 - 设置页控件里的值，和上传框的轮次：上传框每轮换一个键，就等于清空了它。
 - 念好等着检查的截图，和旁边两个框的文字。框的文字单独存，因为不画框时 Streamlit 会忘掉它。
@@ -25,21 +26,33 @@ from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 from ledger_hand.extraction.picture_reading import PictureRead
 from ledger_hand.flows.progress import Progress
-from ledger_hand.settings import Variable
+from ledger_hand.settings import Secret, Variable
 from ledger_hand.wiring import Parts, assemble
 
-type Builder = Callable[[Mapping[Variable, str]], Parts]
+type Builder = Callable[..., Parts]
 
 # 每样东西存在哪个键下；零件的键和建零件办法的键，也是测试放自己东西的地方。
 PARTS_KEY = "ledger_hand.parts"
 BUILDER_KEY = "ledger_hand.builder"
 _CHANGES_KEY = "ledger_hand.changes"
+# 设置页上贴的 DeepSeek 密钥存在这个键下；它只在这个标签页的内存里，从不写到别处。
+_TYPED_KEY_KEY = "ledger_hand.typed_deepseek_key"
 _PROGRESS_KEY = "ledger_hand.progress"
 _CHAT_KEY = "ledger_hand.chat"
 _NOTE_KEY = "ledger_hand.note.{place}"
 _READING_KEY = "ledger_hand.screenshot.reading"
 _BOX_KEY = "ledger_hand.screenshot.{box}"
 _ROUND_KEY = "ledger_hand.screenshot.round"
+
+
+class Kept(enum.Enum):
+    """这个枚举只有一个成员，意思是「沿用存着的那把密钥」，好和「不要密钥」分开。"""
+
+    KEY = "kept"
+
+
+# 「沿用存着的那把密钥」，是 rebuild 的 key 默认值。
+KEPT = Kept.KEY
 
 
 class Speaker(enum.Enum):
@@ -115,27 +128,49 @@ def parts() -> Parts:
     kept = st.session_state.get(PARTS_KEY)
     if isinstance(kept, Parts):
         return kept
-    built = _builder()(changes())
+    built = _build(changes(), typed_key())
     st.session_state[PARTS_KEY] = built
     return built
 
 
-def rebuild(wanted: Mapping[Variable, str]) -> Parts:
-    """这个函数用 ``wanted`` 当全部改动重建零件，成功了才把零件和改动一起存。
+def rebuild(wanted: Mapping[Variable, str], key: Secret | None | Kept = KEPT) -> Parts:
+    """这个函数用 ``wanted`` 当全部改动重建零件，成功了才把零件、改动和密钥一起存。
 
+    ``key`` 是设置页上贴的 DeepSeek 密钥：默认沿用存着的那把，
+    给一把新的就换上，给 ``None`` 就丢掉（Reset all、Forget this key 才这样）。
     新旧零件的账本是同一种时，旧账本带进新零件。
     演示账本的东西在内存里，所以改设置前发的、保存的提议，改后还在。
 
-    什么时候出错：建不起来时抛 ``AssemblyError``，存着的零件和改动都不变。
+    什么时候出错：建不起来时抛 ``AssemblyError``，存着的零件、改动和密钥都不变。
+    所以贴的密钥和重建要么都成，要么都不成。
     """
-    built = _builder()(MappingProxyType(dict(wanted)))
+    chosen = typed_key() if key is KEPT else key
+    built = _build(MappingProxyType(dict(wanted)), chosen)
     kept = st.session_state.get(PARTS_KEY)
     same_kind = isinstance(kept, Parts) and kept.ledger_kind is built.ledger_kind
     if same_kind and isinstance(kept, Parts) and kept.ledger is not None:
         built = replace(built, ledger=kept.ledger)
     st.session_state[PARTS_KEY] = built
     st.session_state[_CHANGES_KEY] = dict(wanted)
+    st.session_state[_TYPED_KEY_KEY] = chosen
     return built
+
+
+def typed_key() -> Secret | None:
+    """这个函数给出这个标签页里在设置页上贴过、正在用的 DeepSeek 密钥，没有就是 ``None``。"""
+    kept = st.session_state.get(_TYPED_KEY_KEY)
+    return kept if isinstance(kept, Secret) else None
+
+
+def _build(wanted: Mapping[Variable, str], key: Secret | None) -> Parts:
+    """这个函数交给建零件的办法去建；有贴的密钥才把它作为 ``deepseek_key`` 交进去。
+
+    没有密钥时照原来的样子只交改动，所以测试放进来的旧建法不用跟着改。
+    """
+    builder = _builder()
+    if key is None:
+        return builder(wanted)
+    return builder(wanted, deepseek_key=key)
 
 
 def changes() -> Mapping[Variable, str]:

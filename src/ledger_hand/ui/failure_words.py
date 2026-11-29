@@ -9,6 +9,7 @@
 模型的失败先按状态码找句子，再按插头找，最后按种类找。用云端插头时先查 ``CLOUD_FAILURES``。
 云端的句子说服务和网络，不说 Ollama。
 它写明密钥从哪个环境变量读，并说明没有改送本机模型。
+密钥是在设置页上贴的、又被拒（401、403），就叫人回设置页重贴，不叫人去改环境。
 这些句子从不引用服务器回答的原文，因为服务器可能把密钥换个写法写回来。
 模型失败之后不会换另一个模型再调，程序只说发生了什么，然后停下。
 传来的截图没念成，按原因说（``SCREENSHOT_FAILURES``），带文件大小、上限和念截图的模型名。
@@ -36,8 +37,10 @@ from ledger_hand.settings import (
     SERVICES,
     ModelSettings,
     Plug,
+    TypedKey,
     Variable,
     every_key,
+    key_in_use,
     key_variable,
 )
 from ledger_hand.ui.setting_text import written
@@ -123,6 +126,12 @@ _CLOUD_KEY_REFUSED = (
     "{service} at {address} did not take the key{status}. Check {key_variable} in the "
     "environment, where the key is set, and that it may use {model}; then start the program "
     f"again. {_NOT_LOCAL}"
+)
+# 密钥是在设置页上贴的、服务不认它时，换成这一句（2026-11-29 定，W28 52B 第八节）。
+PAGE_KEY_REFUSED = (
+    "{service} at {address} did not take the key{status}. That key was pasted on the "
+    "Settings page: paste the right one there, and check that it may use {model}. "
+    f"{_NOT_LOCAL}"
 )
 CLOUD_FAILURES: Mapping[tuple[ModelErrorKind, int | None], str] = MappingProxyType(
     {
@@ -384,9 +393,12 @@ def model_trouble(error: ModelError, settings: ModelSettings) -> str:
     """这个函数给出 ``error`` 对应的那句话。
 
     先按种类加状态码找；没有就按种类加设置选的插头找；再没有就只按种类。
+    密钥被拒、而那把是在设置页上贴的，换成 ``PAGE_KEY_REFUSED``，叫人回设置页重贴。
     限流且服务器说了要等多久，就把等的秒数说出来，取整数、向上取。
     """
     template = _template(error.kind, error.status, error.retry_after_seconds, settings.plug)
+    if template is _CLOUD_KEY_REFUSED and isinstance(key_in_use(settings), TypedKey):
+        template = PAGE_KEY_REFUSED
     return _filled(template, settings, error)
 
 

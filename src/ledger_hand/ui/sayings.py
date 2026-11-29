@@ -25,7 +25,7 @@ from ledger_hand.flows.progress import Progress, Stage, TradeStatus
 from ledger_hand.flows.reminder_words import reminder_text
 from ledger_hand.flows.uploading import UploadNotRead
 from ledger_hand.ports import StorageError
-from ledger_hand.settings import ModelSettings, Variable
+from ledger_hand.settings import ModelSettings, Plug, SettingsError, Variable
 from ledger_hand.ui import failure_words
 from ledger_hand.ui.setting_text import LABELS, SERVICE_NAMES, said
 from ledger_hand.wiring import AssemblyError
@@ -243,6 +243,57 @@ def deepseek_key_missing(in_use: ModelSettings) -> str:
     return (
         "Not applied: DeepSeek needs its key, and none is set. "
         f"{service[:1].upper()}{service[1:]} keeps answering."
+    )
+
+
+# 设置页上没贴任何字就点了 Use this key 时说的话。
+NO_KEY_TYPED = (
+    "No key typed: paste DeepSeek's key in the box, then press Use this key. Nothing was changed."
+)
+
+
+def key_taken(now: ModelSettings) -> str:
+    """这个函数给出设置页上贴的密钥用上之后说的话；绝不提密钥本身。
+
+    举例：→ 答 "Key taken: DeepSeek now answers with deepseek-v4-pro, using the key typed
+    on this page. It is kept for this browser tab only."。
+    """
+    return (
+        f"Key taken: DeepSeek now answers with {now.model}, using the key typed on this "
+        "page. It is kept for this browser tab only."
+    )
+
+
+def key_refused(error: SettingsError) -> str:
+    """这个函数给出贴的字不合密钥规矩时说的话：是哪条规矩，不重复贴进来的字。
+
+    举例：中间有空格 → 答 "Not taken: DeepSeek key: a key has no spaces inside; this one
+    has. Nothing was changed."。
+    """
+    rule = str(error).removeprefix(f"{Variable.DEEPSEEK_KEY.value}: ")
+    return f"Not taken: {LABELS[Variable.DEEPSEEK_KEY]}: {rule}. Nothing was changed."
+
+
+def key_not_used(error: AssemblyError) -> str:
+    """这个函数给出贴的密钥合规矩、但 DeepSeek 因为别的设置用不了时说的话。
+
+    这时密钥不留下，免得留着一把没在用的密钥（2026-11-29 定，W28 52B 第八节）。
+    举例：本机设了先想 → 答 "Not applied: Thinking first: ... The key was not kept; ..."。
+    """
+    return f"{settings_refused(error)} The key was not kept; paste it again once this is fixed."
+
+
+def key_forgotten(now: ModelSettings) -> str:
+    """这个函数给出点了 Forget this key 之后说的话：现在谁在回答、用哪把密钥。
+
+    举例：环境里也有一把 → 答 "Key forgotten: DeepSeek now uses the key set in
+    DEEPSEEK_API_KEY."。环境里没有 → 换回本机，说为什么。
+    """
+    if now.plug is Plug.DEEPSEEK:
+        return f"Key forgotten: DeepSeek now uses the key set in {Variable.DEEPSEEK_KEY.value}."
+    service = SERVICE_NAMES[now.plug]
+    return (
+        f"Key forgotten. DeepSeek has no other key, so {service} answers again, with {now.model}."
     )
 
 

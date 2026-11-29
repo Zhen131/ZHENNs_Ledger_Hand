@@ -1,4 +1,4 @@
-"""这个文件是设置页唯一的一小段样式表：卡片的底色、边框、阴影，和红棕色的提醒框。
+"""这个文件是设置页唯一的一小段样式表：卡片的底色、边框、阴影、密钥那一块，和红棕色的提醒框。
 
 颜色抄自账本 src/app/globals.css 开头的 --ledger-* 变量。
 橙是选中和主卡，绿是在本机，红棕是要你处理，琥珀是改过（徽章的颜色在 .streamlit/config.toml）。
@@ -32,6 +32,13 @@ STYLE = """
   border-radius: 0.5rem;
   padding: 0.75rem 1rem;
 }
+.st-key-settings_deepseek_key {
+  background: #fbf7ef;
+  border: 1px solid #eadfcd;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem 0.5rem;
+}
+.st-key-settings_deepseek_key [data-testid="stForm"] { padding: 0; }
 .st-key-settings_service_problem {
   background: rgba(165, 65, 53, 0.08);
   border-left: 4px solid #a54135;

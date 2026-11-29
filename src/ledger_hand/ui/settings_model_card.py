@@ -4,8 +4,9 @@
 状态写现在谁在回答、用哪个模型、打的字会不会离开这台机器，只写在用的那个。
 下面三个点选按钮：本机（Ollama）、DeepSeek、别的云服务。
 再下面只画和所选服务有关的东西：
-本机是模型、要不要先想、地址（收在小折叠里）；DeepSeek 是模型和一句「会送到 DeepSeek」；
-别的云服务是地址和模型。
+本机是模型、要不要先想、地址（收在小折叠里）；别的云服务是地址和模型。
+DeepSeek 是密钥那一块、模型和一句「会送到 DeepSeek」。
+密钥那一块有三种状态、一个密码框和 Use this key，页面上贴过还有 Forget this key。
 选了用不了的服务，卡片停在它上面，红棕色的框说缺什么，在用的那个照旧。
 
 这个文件只画，改动怎么生效交给 ``settings_form``。
@@ -21,6 +22,7 @@ from ledger_hand.settings import (
     DEFAULT_MODEL,
     ModelSettings,
     Plug,
+    TypedKey,
     Variable,
     key_in_use,
 )
@@ -28,11 +30,20 @@ from ledger_hand.ui import session, settings_form
 from ledger_hand.ui.notes import as_markdown
 from ledger_hand.ui.setting_text import SERVICE_NAMES, plug_in_use
 from ledger_hand.ui.settings_controls import address, choice, help_text, thinking
-from ledger_hand.ui.settings_form import SERVICE_KEY, draft_key
+from ledger_hand.ui.settings_form import (
+    FORGET_KEY_KEY,
+    KEY_BOX_KEY,
+    KEY_FORM_KEY,
+    SERVICE_KEY,
+    USE_KEY_KEY,
+    draft_key,
+)
 
 CARD_KEY = "settings_model_card"
 PLUG_KEY = "settings_plug"
 PROBLEM_KEY = "settings_service_problem"
+# DeepSeek 密钥那一块的 key，样式表靠它画底色和边框。
+KEY_BLOCK_KEY = "settings_deepseek_key"
 # DeepSeek 还用不了时，那个灰着的模型框的 key；和别的云服务的模型框分开。
 DEEPSEEK_DRAFT_KEY = "draft_deepseek_name"
 # 本机模型的选项：docs/choosing-a-model.md 在 2026-11-27 比较过的本机模型，默认的排第一。
@@ -98,8 +109,11 @@ def status(settings: ModelSettings) -> None:
 
 
 def _key_badge(settings: ModelSettings) -> None:
+    # DeepSeek 的徽章说密钥从哪来；别的云服务只有环境里那把，照旧说有没有。
     if key_in_use(settings) is None:
         st.badge("No key", icon=":material/key_off:", color="red")
+    elif settings.plug is Plug.DEEPSEEK:
+        st.badge(key_words(settings), icon=":material/key:", color="green")
     else:
         st.badge("Key set", icon=":material/key:", color="green")
 
@@ -119,6 +133,7 @@ def _local(settings: ModelSettings) -> None:
 
 
 def _deepseek(settings: ModelSettings) -> None:
+    _key_block(settings)
     choice(Variable.NAME, settings, DEEPSEEK_MODELS, marked=DEEPSEEK_MODEL)
     st.caption(
         ":material/info: What you type, and what the assistant looks up in your ledger, "
@@ -146,17 +161,80 @@ def _not_usable(settings: ModelSettings, wanted: Plug) -> None:
     if wanted is Plug.CLOUD:
         _cloud_draft()
     elif wanted is Plug.DEEPSEEK:
+        _key_block(settings)
         st.selectbox("Model", DEEPSEEK_MODELS, disabled=True, key=DEEPSEEK_DRAFT_KEY)
 
 
 def _why_not(settings: ModelSettings, wanted: Plug) -> str:
     if wanted is Plug.DEEPSEEK and settings.deepseek_key is None:
         return (
-            f"DeepSeek needs its key, and none is set. Set {Variable.DEEPSEEK_KEY.value} "
-            "before you start the program, then choose DeepSeek again."
+            "DeepSeek needs its key, and none is set. Paste it below, or set "
+            f"{Variable.DEEPSEEK_KEY.value} before you start the program."
         )
     refused = settings_form.refusal() or "This service cannot be used with these settings."
     return refused.removeprefix("Not applied: ").removesuffix(" The settings were not changed.")
+
+
+def key_words(settings: ModelSettings) -> str:
+    """这个函数用几个字说 DeepSeek 的密钥从哪来；绝不说密钥本身。
+
+    举例：页面上贴的 → 答 "Key: typed on this page"；都没有 → 答 "Key needed"。
+    两处都有时，用的是页面上贴的那把，所以说 typed on this page。
+    """
+    key = settings.deepseek_key
+    if key is None:
+        return "Key needed"
+    if isinstance(key, TypedKey):
+        return "Key: typed on this page"
+    return "Key: set in the environment"
+
+
+def _key_block(settings: ModelSettings) -> None:
+    """这个函数画 DeepSeek 密钥那一块：状态、密码框和 Use this key，贴过还有 Forget this key。
+
+    密码框放在表单里，点按钮之前浏览器什么都不发给程序。
+    autocomplete 写 off，请浏览器别自动填、别存；浏览器听不听，程序管不了。
+    """
+    typed = isinstance(settings.deepseek_key, TypedKey)
+    with st.container(key=KEY_BLOCK_KEY):
+        with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+            if settings.deepseek_key is None:
+                st.badge(key_words(settings), icon=":material/key_off:", color="red")
+            else:
+                st.badge(key_words(settings), icon=":material/key:", color="green")
+            if typed:
+                st.button(
+                    "Forget this key",
+                    key=FORGET_KEY_KEY,
+                    icon=":material/delete:",
+                    type="tertiary",
+                    help="Drop the key typed on this page. DeepSeek then uses the key set "
+                    f"in {Variable.DEEPSEEK_KEY.value}, or, with none, this machine answers.",
+                    on_click=settings_form.forget_typed_key,
+                )
+        with (
+            st.form(KEY_FORM_KEY, border=False, enter_to_submit=True),
+            st.container(horizontal=True, gap="small", vertical_alignment="bottom"),
+        ):
+            st.text_input(
+                "DeepSeek API key" if settings.deepseek_key is None else "Paste another key",
+                key=KEY_BOX_KEY,
+                type="password",
+                autocomplete="off",
+                placeholder="The key DeepSeek gave you",
+                help=help_text(Variable.DEEPSEEK_KEY),
+            )
+            st.form_submit_button(
+                "Use this key",
+                key=USE_KEY_KEY,
+                type="primary",
+                icon=":material/key:",
+                on_click=settings_form.use_typed_key,
+            )
+        st.caption(
+            ":material/lock: Kept in this browser tab's memory only: never shown, never "
+            "written to a file. Closing or refreshing the tab stops using it."
+        )
 
 
 def _cloud_draft() -> None:

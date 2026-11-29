@@ -5,6 +5,7 @@ load_model_settings 读 LEDGER_HAND_MODEL_ 开头的变量，返回 ModelSetting
 带这个前缀却不是已知名字的变量也拒绝，因为拼错的名字否则会被悄悄忽略。
 密钥放在 Secret 里，打印它只显示占位符，错误信息里也从不重复它。
 两把密钥分开放：通用的 LEDGER_HAND_MODEL_KEY，和 DeepSeek 自己的 DEEPSEEK_API_KEY。
+DeepSeek 的密钥也可以在设置页上贴进来，装在 TypedKey 里，查法和环境里的一样。
 所以给一个服务设的密钥，永远不会发给另一个服务。
 SERVICES 是地址、密钥、问法都固定的服务，目前只有 DeepSeek。
 每个默认值都是一个有名字的常量，测试对名字、不对数字。
@@ -155,6 +156,19 @@ class Secret:
 
     def __hash__(self) -> int:
         return hash((Secret, self._value))
+
+
+class TypedKey(Secret):
+    """这个类是在设置页上贴进来的密钥，和环境里读到的一样藏着，只是记得它从哪来。
+
+    页面靠它分出密钥的来路：被 DeepSeek 拒绝时，叫人回设置页重贴，而不是去改环境。
+    为什么能在页面上贴：产品负责人 2026-11-29 定（W28 50A 第三节）。
+    """
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "TypedKey('<hidden>')"
 
 
 class SettingsError(ValueError):
@@ -382,14 +396,17 @@ ABOUT: Mapping[Variable, About] = MappingProxyType(
         Variable.DEEPSEEK_KEY: About(
             "deepseek_key",
             f"The key for DeepSeek, sent as a bearer token when {Variable.PLUG.value} is "
-            "deepseek and to no other server. Never shown, and set in the environment only.",
+            "deepseek and to no other server. Never shown. Set in the environment, or pasted "
+            "on the Settings page for one browser tab: closing or refreshing the tab stops "
+            "using it, and it is gone when the program ends.",
             f"None: nothing is sent to DeepSeek unless {Variable.PLUG.value} is deepseek.",
         ),
     }
 )
 
 
-# 两把密钥：只在环境里设，从不在设置页改。
+# 两把密钥：都不能当作一项设置改。
+# DeepSeek 那把可以在设置页自己的密码框里贴（typed_deepseek_key），不走 apply_changes。
 KEY_VARIABLES = frozenset({Variable.KEY, Variable.DEEPSEEK_KEY})
 
 
@@ -500,8 +517,8 @@ def apply_changes(settings: ModelSettings, changes: Mapping[Variable, str]) -> M
             raise SettingsError(f"unknown setting {variable!r}; the known ones are {_known()}")
         if variable in KEY_VARIABLES:
             raise SettingsError(
-                f"{variable.value}: the key is set in the environment only; "
-                "it cannot be changed here"
+                f"{variable.value}: a key is not changed as a setting; it is set in the "
+                "environment, and DeepSeek's may be pasted in its own box on the Settings page"
             )
         if not isinstance(text, str):
             raise SettingsError(f"{variable.value}: a value is text, not {type(text).__name__}")
@@ -509,6 +526,34 @@ def apply_changes(settings: ModelSettings, changes: Mapping[Variable, str]) -> M
         given = text.strip()
         values[field] = getattr(_DEFAULTS, field) if not given else _read(variable, given)
     return replace(settings, **values)
+
+
+# 在页面上贴的密钥最长多少个字符：和 _VISIBLE_ASCII 的上限一样，环境里那把也这样查。
+TYPED_KEY_MAX_LENGTH = 2048
+
+
+def typed_deepseek_key(text: str) -> TypedKey | None:
+    """这个函数把设置页上贴的文字变成 DeepSeek 的密钥；什么都没贴就答 None。
+
+    先去掉前后的空格，和环境变量那条路一样；再按环境里那把的同一条规矩查。
+    举例："  sk-abc123  " → 答装着 "sk-abc123" 的 TypedKey；"   " → 答 None。
+    举例："sk-abc 123" → 被拒，说中间有空格。
+
+    什么时候出错：不合规矩抛 SettingsError，只说是哪条规矩，绝不重复贴进来的字。
+    """
+    given = text.strip()
+    if not given:
+        return None
+    name = Variable.DEEPSEEK_KEY.value
+    if len(given) > TYPED_KEY_MAX_LENGTH:
+        raise SettingsError(
+            f"{name}: a key is at most {TYPED_KEY_MAX_LENGTH} characters; this one is longer"
+        )
+    if any(character.isspace() for character in given):
+        raise SettingsError(f"{name}: a key has no spaces inside; this one has")
+    key = TypedKey(given)
+    _check_key(key, Variable.DEEPSEEK_KEY)
+    return key
 
 
 def _known() -> str:

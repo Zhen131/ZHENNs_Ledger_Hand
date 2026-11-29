@@ -8,8 +8,12 @@
 这时在用的服务不变，所以页面从不把没在用的服务说成在用。
 「Reset all」丢掉在这里做的所有改动，回到启动时读到的环境变量和默认值。
 
-密钥不能在这里改，页面只说有没有。
+密钥不能当作一项设置改，页面只说有没有。
+DeepSeek 的密钥另有一个密码框：贴进来点 Use this key，就换成 DeepSeek、用这把密钥。
+它装在 ``TypedKey`` 里，单独交给 ``session.rebuild``，不进文字改动，也从不显示出来。
+Forget this key 丢掉它；环境里也没有时换回本机，卡片停在 DeepSeek 上说缺密钥。
 这个文件不读环境变量，也不写任何东西；改动只活到浏览器标签页关掉（``session``）。
+为什么能在页面上贴密钥：产品负责人 2026-11-29 定（W28 50A 第三节）。
 为什么不再要 Apply：产品负责人要点一下就生效（2026-11-29 定，W28 50A 第二节）。
 """
 
@@ -19,17 +23,30 @@ from collections.abc import Callable, Mapping, Sequence
 
 import streamlit as st
 
-from ledger_hand.settings import KEY_VARIABLES, ModelSettings, Plug, Variable
+from ledger_hand.settings import (
+    KEY_VARIABLES,
+    ModelSettings,
+    Plug,
+    Secret,
+    SettingsError,
+    Variable,
+    typed_deepseek_key,
+)
 from ledger_hand.ui import sayings, session
 from ledger_hand.ui.session import Note, Place, Tone
 from ledger_hand.ui.setting_text import shown
-from ledger_hand.wiring import AssemblyError
+from ledger_hand.wiring import AssemblyError, Parts
 
 # 页面上能改的设置：除两把密钥外的每一项，每项一个控件。
 CHANGEABLE = tuple(variable for variable in Variable if variable not in KEY_VARIABLES)
 RESET_KEY = "settings_reset"
 NOTE_KEY = "settings_note"
 SERVICE_KEY = "setting_plug"
+# DeepSeek 密钥那个表单、密码框和两个按钮的 key；密码框故意不叫 setting_deepseek_key。
+KEY_FORM_KEY = "settings_deepseek_key_form"
+KEY_BOX_KEY = "settings_deepseek_key_box"
+USE_KEY_KEY = "settings_use_key"
+FORGET_KEY_KEY = "settings_forget_key"
 _WANTED_KEY = "ledger_hand.settings.wanted_service"
 _REFUSAL_KEY = "ledger_hand.settings.service_refusal"
 
@@ -104,9 +121,81 @@ def try_draft(plug: Plug, url: str, model: str) -> None:
 
 
 def reset() -> None:
-    """这个函数丢掉在页面上做的所有改动，回到环境变量和默认值。"""
+    """这个函数丢掉在页面上做的所有改动，回到环境变量和默认值；页面上贴的密钥也丢掉。"""
     _forget_wanted()
-    _rebuild({}, session.parts().settings, said=sayings.settings_reset)
+    _rebuild({}, session.parts().settings, said=sayings.settings_reset, key=None)
+
+
+def use_typed_key() -> None:
+    """这个函数是 Use this key 的 on_click：用密码框里贴的密钥换成 DeepSeek。
+
+    第一步就把框里的字取出来、把框清空，这样中途出了什么事，明文也不留在框里。
+    举例：贴 "sk-..." → 换成 DeepSeek，页头说 "Key taken: ..."，框是空的。
+    举例：什么都没贴 → 说 "No key typed"，什么都不变。
+
+    什么时候出错：不合规矩、或 DeepSeek 因为别的设置用不了，都不抛。
+    页头说为什么，零件、改动和原来的密钥都不变，贴的这把不留下。
+    """
+    box = st.session_state.get(KEY_BOX_KEY)
+    st.session_state[KEY_BOX_KEY] = ""
+    try:
+        key = typed_deepseek_key(box if isinstance(box, str) else "")
+    except SettingsError as error:
+        session.keep_note(Place.SETTINGS, Note(Tone.FAILED, sayings.key_refused(error)))
+        return
+    finally:
+        box = None
+    if key is None:
+        session.keep_note(Place.SETTINGS, Note(Tone.NOTHING, sayings.NO_KEY_TYPED))
+        return
+    _use(key)
+
+
+def _use(key: Secret) -> None:
+    wanted_now = dict(session.changes())
+    if session.parts().settings.plug is not Plug.DEEPSEEK:
+        wanted_now.update({Variable.PLUG: Plug.DEEPSEEK.value, Variable.URL: "", Variable.NAME: ""})
+    try:
+        built = session.rebuild(wanted_now, key)
+    except AssemblyError as error:
+        session.keep_note(Place.SETTINGS, Note(Tone.FAILED, sayings.key_not_used(error)))
+        if wanted() is Plug.DEEPSEEK:
+            st.session_state[_REFUSAL_KEY] = sayings.settings_refused(error)
+        return
+    _forget_wanted()
+    session.keep_note(Place.SETTINGS, Note(Tone.DONE, sayings.key_taken(built.settings)))
+
+
+def forget_typed_key() -> None:
+    """这个函数是 Forget this key 的 on_click：丢掉页面上贴的密钥，回到环境里那把。
+
+    环境里也没有、DeepSeek 又正在用：换回本机，卡片停在 DeepSeek 上说缺密钥。
+    为什么换回本机：不留一个一问就失败的状态（2026-11-29 定，W28 52B 第三节）。
+    """
+    if session.typed_key() is None:
+        return
+    wanted_now = dict(session.changes())
+    try:
+        built = session.rebuild(wanted_now, None)
+    except AssemblyError:
+        built = _back_to_local(wanted_now)
+        if built is None:
+            return
+        st.session_state[_WANTED_KEY] = Plug.DEEPSEEK
+        st.session_state[_REFUSAL_KEY] = None
+    else:
+        _forget_wanted()
+    session.keep_note(Place.SETTINGS, Note(Tone.DONE, sayings.key_forgotten(built.settings)))
+
+
+def _back_to_local(wanted_now: Mapping[Variable, str]) -> Parts | None:
+    """这个函数不带密钥换回本机，别的改动照留；本机也建不起来就说为什么，答 None。"""
+    local = {**wanted_now, Variable.PLUG: Plug.LOCAL.value, Variable.URL: "", Variable.NAME: ""}
+    try:
+        return session.rebuild(local, None)
+    except AssemblyError as error:
+        session.keep_note(Place.SETTINGS, Note(Tone.FAILED, sayings.settings_refused(error)))
+        return None
 
 
 def _switch(service: Mapping[Variable, str], plug: Plug) -> None:
@@ -128,10 +217,19 @@ def _forget_wanted() -> None:
     st.session_state[_REFUSAL_KEY] = None
 
 
-def _rebuild(wanted_now: Mapping[Variable, str], before: ModelSettings, *, said: _Saying) -> bool:
-    """这个函数重建零件并留下页头那句话；成功答 True，被拒答 False。"""
+def _rebuild(
+    wanted_now: Mapping[Variable, str],
+    before: ModelSettings,
+    *,
+    said: _Saying,
+    key: Secret | None | session.Kept = session.KEPT,
+) -> bool:
+    """这个函数重建零件并留下页头那句话；成功答 True，被拒答 False。
+
+    ``key`` 默认沿用页面上贴的密钥；只有 Reset all 给 ``None``，把它丢掉。
+    """
     try:
-        built = session.rebuild(wanted_now)
+        built = session.rebuild(wanted_now, key)
     except AssemblyError as error:
         session.keep_note(Place.SETTINGS, Note(Tone.FAILED, sayings.settings_refused(error)))
         return False
