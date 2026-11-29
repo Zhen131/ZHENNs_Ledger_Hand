@@ -56,7 +56,8 @@ os.kill(os.getpid(), signal.SIGKILL)
 """
 # 被这样杀死的子进程的退出状态。
 if sys.platform == "win32":
-    # Windows 没有 SIGKILL，所以改用 SIGTERM，子进程的退出状态取信号的编号。
+    # Windows 没有 SIGKILL，所以改用 SIGTERM。
+    # 在 Windows 上它让进程立刻结束、不做收尾，退出状态就是信号的编号。
     # macOS 和 Linux 仍然用 SIGKILL，退出状态是 -9。
     CUT_OFF_WRITE = CUT_OFF_WRITE.replace("signal.SIGKILL", "signal.SIGTERM")
     KILLED = signal.SIGTERM

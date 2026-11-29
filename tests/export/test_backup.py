@@ -172,7 +172,7 @@ def test_the_export_moment_is_written_in_utc_to_the_second() -> None:
 
 
 def test_every_coin_traded_and_every_fee_coin_but_usdt_gets_one_card_in_symbol_order() -> None:
-    """五笔买卖用到 BTC、ETH、SOL，手续费用到 BNB、USDT。
+    """五笔买卖用到 BTC、ETH、SOL，手续费有用 BNB、USDT 付的，也有用 SOL 本身付的。
     币卡只有 BNB、BTC、ETH、SOL 各一张，USDT 没有，按符号排序。
     """
     trades = [
