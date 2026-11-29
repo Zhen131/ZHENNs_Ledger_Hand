@@ -11013,3 +11013,37 @@ the fee question the model writes for P2 of `cash_run` ("What was" and
 "what was"); with the code of `5d4a767`, measured again in a work tree
 outside the repository and then removed, it read "What is", so the
 wording varies on its own.
+
+## 2026-11-29: a figure followed by 一共 or 一股 reads as the figure, `qwen2.5:7b`
+
+Measured before and after on Windows 11, `qwen2.5:7b` (fingerprint
+`845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`. Before is
+`27902cb`; after is `dc91d61`. Both work trees were clean but for the
+results files. Only the practice halves were run; no hidden half was run
+or read.
+
+The change: a "一" right after a decimal digit is cut off the number when
+个, 個, 枚, 颗, 顆, 股 or 共 follows it at once, so "65000一共6500" and
+"70一股" read the price 65000 and 70 instead of a number cut short and
+listed in the reminder. No sentence of these sets writes a figure right
+before 一共 or 一股, so no result was expected to change.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261129T015230Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261129T021518Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261129T015249Z-stocks-assistant-5.jsonl` | `run-20261129T021537Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 wrong | `run-20261129T015312Z-edits-assistant-5.jsonl` | `run-20261129T021600Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261129T015321Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261129T021609Z-spoken-edits-practice-assistant-5.jsonl` |
+| `ask_run`, `spoken-asks-practice.json` | 3 of 6 | 3 of 6 | `run-20261129T015323Z-spoken-asks-practice-assistant-5.jsonl` | `run-20261129T021610Z-spoken-asks-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261129T015327Z-cash-assistant-5.jsonl` | `run-20261129T021615Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | the same | `spoken-20261129T015113Z-…-r100-practice-…` | `spoken-20261129T021401Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | the same | `spoken-20261129T015144Z-…-r80-practice-…` | `spoken-20261129T021431Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261129T015208Z-…-r70-practice-…` | `spoken-20261129T021455Z-…-r70-practice-…` |
+
+The printed output of every ruler was the same before and after, line for
+line, once the times in the file names are taken out.
