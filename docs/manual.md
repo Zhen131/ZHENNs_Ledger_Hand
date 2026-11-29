@@ -405,11 +405,13 @@ and the defaults the program started with.
    that service's own defaults. Only what belongs to the chosen service is
    shown: for this machine, the model (from the list compared in
    `docs/choosing-a-model.md`, or any other name typed in the box), whether
-   it thinks first, and its address, folded away; for DeepSeek, its two
-   models; for another service, its address and model. A service that
-   cannot be used yet, such as DeepSeek with no key, stays chosen on the
-   card, which says in red-brown what is missing; the first line still names
-   the service in use, which keeps answering.
+   it thinks first, and its address, folded away; for DeepSeek, where its
+   key comes from, a box to paste a key in, and its two models (see
+   "DeepSeek" under "Switching to a cloud model"); for another service, its
+   address and model. A service that cannot be used yet, such as DeepSeek
+   with no key, stays chosen on the card, which says in red-brown what is
+   missing; the first line still names the service in use, which keeps
+   answering.
 2. **Screenshots**: which model reads a screenshot, and the largest one
    taken, in MB.
 3. **Fine tuning**, folded away: the temperatures and top-p, the longest
@@ -429,14 +431,15 @@ the environment outside a control's usual choices (a temperature of 2.5, a
 model not in the list) is shown as it is, and opening the page changes
 nothing. The values are read and checked exactly as the environment's are,
 and so is a switch to a cloud plug whose address or key do not fit it (see
-"Switching to a cloud model"); the keys themselves can only be set in the
-environment. Once a change takes effect, the next call to the model uses
+"Switching to a cloud model"); a key is never one of these changes. Only
+DeepSeek's key can be given on the page, in its own password box. Once a change takes effect, the next call to the model uses
 it, even in the middle of a passage.
 
 A change lasts for the browser tab only: opening the page again, or
 starting the program again, goes back to the environment variables and the
 defaults. Nothing is written to a file or to the environment, and what the
-page does not change, the key among it, stays as the environment set it.
+page does not change stays as the environment set it; so do the keys,
+except a DeepSeek key pasted on the page, which lasts for the tab as well.
 The data folder is changed only with `LEDGER_HAND_DATA_DIR` before the
 program starts. When a setting in the environment is refused, the Record
 page says why and shows nothing else, and the Settings page still opens,
@@ -2247,24 +2250,52 @@ nothing is sent.
 
 ### DeepSeek
 
-Set two variables before the program starts:
+There are two ways to give the program DeepSeek's key.
+
+**On the settings page**, for one browser tab. Start the program as usual,
+without `LEDGER_HAND_MODEL_PLUG` set to `deepseek` (with that set and no
+key, the program does not start at all, so the page cannot be reached).
+Open Settings, press DeepSeek in the Model card, paste the key in the
+password box and press "Use this key". DeepSeek answers at once; the card
+says "Key: typed on this page" in green, and the box is empty again. The
+key is checked by the same rule as the environment's: spaces around it are
+dropped, and a key with a space inside, longer than 2048 characters or not
+plain printable ASCII is turned down, naming the rule and never repeating
+what was pasted. It is kept only in the memory of this browser tab: never
+shown, never written to a file, the environment or the record. Closing or
+refreshing the tab stops using it, another tab does not have it, and it is
+gone when the program ends. "Forget this key" drops it: DeepSeek then uses
+the key in `DEEPSEEK_API_KEY`, or, with none, the model on this machine
+answers again and the card says "Key needed". "Reset all" drops it too.
+The password box asks the browser not to fill it in or save it; whether
+the browser still offers to save it is up to the browser.
+
+**In the environment**, before the program starts:
 
 ```sh
 export LEDGER_HAND_MODEL_PLUG=deepseek
-export DEEPSEEK_API_KEY=...            # the key DeepSeek gave you; set it here only
+export DEEPSEEK_API_KEY=...            # the key DeepSeek gave you
 ```
+
+With both, the key pasted on the page is the one used, until it is
+forgotten.
 
 The address is `https://api.deepseek.com` and the model `deepseek-v4-pro`,
 unless `LEDGER_HAND_MODEL_NAME` names another of DeepSeek's (such as
 `deepseek-flash`). The key is read from `DEEPSEEK_API_KEY` and from no other
-variable, and sent to DeepSeek only; `LEDGER_HAND_MODEL_KEY`, which may hold
-a key for another service, is never sent there. Neither key is shown
-anywhere, written to any file or changed on the settings page: the page says
-only whether each is set. With the key set before the program starts,
-DeepSeek can also be chosen on the settings page, for the browser tab only:
-press DeepSeek in the Model card. Without the key, the card says so and the
-model on this machine keeps answering. Pressing This machine (Ollama), or
-Reset all, goes back to the model on this machine.
+variable (or pasted on the settings page), and sent to DeepSeek only;
+`LEDGER_HAND_MODEL_KEY`, which may hold a key for another service, is never
+sent there. Neither key is shown anywhere or written to any file: the page
+says only where DeepSeek's comes from ("typed on this page", "set in the
+environment") or that one is needed. With the key set before the program
+starts, DeepSeek can also be chosen on the settings page, for the browser
+tab only: press DeepSeek in the Model card. Without any key, the card says
+so, offers the password box, and the model on this machine keeps
+answering. Pressing This machine (Ollama), or Reset all, goes back to the
+model on this machine. When DeepSeek refuses a key pasted on the page
+(status 401 or 403), the Record and Assistant pages say to paste the right
+one on the Settings page; for a key from the environment, they say to check
+`DEEPSEEK_API_KEY`, as before.
 
 What is sent with each call: the model's name, the messages, `temperature`,
 `top_p`, `max_tokens` (the longest reply) and `"thinking": {"type":

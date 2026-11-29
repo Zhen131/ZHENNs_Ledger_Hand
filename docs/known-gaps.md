@@ -174,9 +174,9 @@ the eight models measured on 2026-11-27 met the line of 80% then.
   Each passage and answer, everything said on the Assistant page, what the
   assistant looks up in the ledger to answer it (holdings, trades, cash
   balances) and the prompts are sent to the service; a line at the top of
-  both pages says so. The key is read from the environment only and never
-  shown. A failure is said in the program's own words, never the
-  service's ("A cloud service: what is not the same as on this machine").
+  both pages says so. The key is read from the environment, or DeepSeek's
+  pasted on the Settings page for one tab, and never shown. A failure is
+  said in the program's own words, never the service's ("A cloud service: what is not the same as on this machine").
 - **The real ledger has been walked, not measured.** On 2026-11-27 the
   Assistant page was walked against a running ledger page with an invented
   ledger, 21 sentences, from typing to Save, with no figure saved wrong and
@@ -570,6 +570,16 @@ cloud model" in the manual):
   `HTTP_PROXY` and the like, so a machine that reaches the internet only
   through a proxy cannot reach DeepSeek; the page says it could not be
   reached.
+- **A key pasted on the Settings page is in the tab's memory, not
+  locked away.** It is never shown or written anywhere, but while the
+  program runs it sits in that tab's memory as plain text, as any key
+  does once it is sent. Streamlit keeps a closed tab's memory about two
+  minutes (`server.disconnectedSessionTTL`, 120 seconds by default), and a
+  new tab or a refresh does not see it. The password box asks the browser
+  not to fill it in or save it (`autocomplete="off"`); a browser may still
+  offer to save it, which the program cannot stop. The key is not kept
+  for the next start: that would need the system's keychain or a file,
+  and was left out on 2026-11-29 (W28 52B, "What is not done").
 - **A failure says less.** What a service answered is never shown or kept
   with a failure, nor a failed connection's own words, because a service
   may write the key back in a form that cannot be hidden (DeepSeek writes

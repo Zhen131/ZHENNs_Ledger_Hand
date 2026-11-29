@@ -235,7 +235,7 @@ src/ledger_hand/
         paid_apart.py         a trade paid in another money than its asset's own: when, and how (exists)
         ledger_rates.py       the ledger's exchange rates, asked once for each pair of moneys (exists)
         said_price_asking.py  the price in the asset's own money asked and read by the program (exists)
-    settings.py           the only place that reads settings; why each default, as data (exists)
+    settings.py           the only place that reads settings; why each default, as data; a pasted key's rule (exists)
     wiring.py             builds the parts from the settings, page changes, the clock and the zone (exists)
     ui/                   the user interface; the only place that may use Streamlit   (exists)
         app.py                the entry Streamlit runs: the title, Record, Settings and Assistant (exists)
@@ -529,7 +529,15 @@ hands the changes, variable to text, to the wiring module, which reads the
 environment first and puts them in with `settings.apply_changes`, the
 same reading and checks the environment's values get, then builds every
 part again from the result. Nothing is written back to the environment or
-to a file, and the key cannot be changed there.
+to a file, and no key is a change of that kind. DeepSeek's key alone may be
+pasted in its own password box on the Model card: it is checked by the
+same rule as the environment's (`settings.typed_deepseek_key`), kept as a
+`settings.TypedKey` in the tab's own state (`ui/session.py`), and handed to
+the wiring module on its own, `assemble(changes, deepseek_key=...)`, on
+every build until "Forget this key" or "Reset all". The plug takes the
+key out of its `Secret` only to send it; a key pasted there that DeepSeek
+refuses is said with its own sentence, which sends the person back to the
+Settings page rather than to the environment.
 The Assistant page hands what the person types, a button's answer and a
 screenshot's text to `flows/conversation.py` (`say`, `say_from_reading`)
 and draws what comes back: the reply, who wrote it (`Said.words_by`), the

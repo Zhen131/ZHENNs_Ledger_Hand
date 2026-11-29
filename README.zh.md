@@ -89,8 +89,10 @@ python3.12 -m venv .venv
 
 ```sh
 export LEDGER_HAND_MODEL_PLUG=deepseek
-export DEEPSEEK_API_KEY=...        # 只在这里设；它不会被写进任何文件
+export DEEPSEEK_API_KEY=...        # 它不会被写进任何文件
 ```
+
+也可以只给一个浏览器标签页用：打开 Settings，点 DeepSeek，把密钥贴进密码框，点「Use this key」。密钥只放在这个标签页的内存里，不显示、不写进任何文件（`docs/manual.md`「DeepSeek」一节）。
 
 两边用的是同一套提示词、同一套检查。八个模型（六个本机的、两个 DeepSeek 的）在同一套考题上比过：[docs/choosing-a-model.md](docs/choosing-a-model.md)。
 

@@ -112,8 +112,12 @@ To use DeepSeek instead of the local model:
 
 ```sh
 export LEDGER_HAND_MODEL_PLUG=deepseek
-export DEEPSEEK_API_KEY=...        # set it here only; it is never written anywhere
+export DEEPSEEK_API_KEY=...        # it is never written anywhere
 ```
+
+Or, for one browser tab: open Settings, press DeepSeek, paste the key and
+press "Use this key". It is kept in that tab's memory only, never shown and
+never written anywhere (`docs/manual.md`, "DeepSeek").
 
 The same prompts and the same checks run on either. Eight models, six local
 and two of DeepSeek's, were compared on the same test sets:

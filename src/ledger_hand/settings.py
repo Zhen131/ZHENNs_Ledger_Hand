@@ -517,8 +517,8 @@ def apply_changes(settings: ModelSettings, changes: Mapping[Variable, str]) -> M
             raise SettingsError(f"unknown setting {variable!r}; the known ones are {_known()}")
         if variable in KEY_VARIABLES:
             raise SettingsError(
-                f"{variable.value}: a key is not changed as a setting; it is set in the "
-                "environment, and DeepSeek's may be pasted in its own box on the Settings page"
+                f"{variable.value}: the key is set in the environment only; "
+                "it cannot be changed here"
             )
         if not isinstance(text, str):
             raise SettingsError(f"{variable.value}: a value is text, not {type(text).__name__}")
