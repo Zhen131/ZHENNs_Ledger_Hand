@@ -54,12 +54,11 @@ import collections
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ledger_hand.core.numbers import Recognised, is_per_one, read_amount
+from ledger_hand.core.numbers import ALTOGETHER, Recognised, is_per_one, read_amount
 from ledger_hand.extraction.passage import NumberPlace, Passage, ends_clause
 from ledger_hand.extraction.row_draft import PricePlace, RowDraft
 
 _ONE = "一"
-_ALTOGETHER = "共"
 
 
 def numbers_left_over(passage: Passage, rows: Sequence[RowDraft]) -> tuple[str, ...]:
@@ -106,7 +105,7 @@ def _not_a_number_said(place: NumberPlace, around: _Around) -> bool:
         return False
     if any(start <= place.start < end for start, end in around.held):
         return False
-    if around.text[place.end : place.end + 1] == _ALTOGETHER:
+    if around.text[place.end : place.end + 1] == ALTOGETHER:
         return True
     return any(_beside(place.start, around, price) for price in around.prices)
 

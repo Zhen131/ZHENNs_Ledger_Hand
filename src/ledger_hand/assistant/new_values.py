@@ -74,7 +74,7 @@ from ledger_hand.core.ledger_limits import (
 )
 from ledger_hand.core.ledger_records import Asset, Pricing, TradeFacts
 from ledger_hand.core.ledger_table import VAGUE_MONEY_CODES, table_of
-from ledger_hand.core.numbers import NotANumber, Recognised, Unsure, read_amount
+from ledger_hand.core.numbers import CHINESE_COUNTERS, NotANumber, Recognised, Unsure, read_amount
 from ledger_hand.core.timeparse import TimeRecognised, TimeRefused, TwoCandidates, read_time
 from ledger_hand.core.trade import Amount, Side, TimePrecision
 from ledger_hand.core.validation import amounts_agree, third_amount
@@ -88,7 +88,6 @@ _NUMBER_FIELDS = {
 }
 _ASSET_FIELDS = frozenset({"asset", "quote_currency", "fee_currency"})
 _TEXT_FIELDS = {"platform": PLATFORM_MAX_LENGTH, "note": NOTE_MAX_LENGTH}
-_COUNTERS = ("个", "個", "枚", "颗", "顆")
 # Which of the other two amounts is offered first to follow a changed one.
 _FOLLOWERS = {
     Amount.QUANTITY: (Amount.TOTAL, Amount.PRICE),
@@ -340,7 +339,7 @@ def _unit_named(field: str, unit: str, assets: Sequence[Asset]) -> _Named | None
     """
     rest = unit.strip()
     if field == "quantity":
-        for counter in _COUNTERS:
+        for counter in CHINESE_COUNTERS:
             rest = rest.removeprefix(counter).strip()
     return _named(rest, assets, as_money=True) if rest else None
 

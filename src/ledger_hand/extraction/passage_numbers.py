@@ -57,8 +57,8 @@ same.
 The text is expected with full-width digits and letters already in their
 ordinary forms. Nothing here reads a number's value; that is the core's job.
 
-Names defined here: ``number_spans``, ``number_runs``, ``CHINESE_COUNTERS``
-and ``NUMBER_CHARACTERS``.
+Names defined here: ``number_spans``, ``number_runs`` and
+``NUMBER_CHARACTERS``.
 """
 
 from __future__ import annotations
@@ -66,10 +66,9 @@ from __future__ import annotations
 import re
 from collections.abc import Collection
 
-# The counter table is private to the number reader, and the reader is not
-# changed here; it is used as it is, so the two always agree on what a
-# counter is.
-from ledger_hand.core.numbers import _COUNTERS, Recognised, read_number
+# The counters are the number reader's own list, so the two always agree on
+# what a counter is.
+from ledger_hand.core.numbers import CHINESE_COUNTERS, Recognised, read_number
 
 # Chinese digits, including the formal forms written on cheques and the
 # traditional and spoken forms of two and three, and the circle for zero.
@@ -88,10 +87,6 @@ _NUMBER = re.compile(
 # the Chinese digits and places, 点 in both its forms, the point and the comma.
 NUMBER_CHARACTERS = _CHINESE_DIGITS + _CHINESE_PLACES + "点點.,"
 
-# The counters of the number reader that are written in Chinese characters.
-CHINESE_COUNTERS: tuple[str, ...] = tuple(
-    sorted(word for word in _COUNTERS if all("一" <= c <= "鿿" for c in word))
-)
 _ONE = "一"
 
 

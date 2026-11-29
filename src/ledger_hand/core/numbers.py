@@ -152,7 +152,8 @@ reads two ways is read neither way.
 Names defined here: ``read_number``, ``write_number``, ``is_per_one``,
 ``per_one_readings``, ``PerOneReading``, ``read_amount``,
 ``AmountReading``, ``Reading``, ``Recognised``, ``Unsure``,
-``NotANumber``, ``Doubt`` and ``Caution``.
+``NotANumber``, ``Doubt``, ``Caution``, ``CHINESE_COUNTERS`` and
+``ALTOGETHER``.
 """
 
 from __future__ import annotations
@@ -267,7 +268,11 @@ _COUNTERS: Mapping[str, str] = {
 }
 
 # The counters written in Chinese: after a "一", these say "a piece" ("一个").
-_CHINESE_COUNTERS = tuple(word for word in _COUNTERS if not word.isascii())
+# This is the one list of them; the passage lookup and a change's new value
+# use it too, so a counter added here is known everywhere at once.
+CHINESE_COUNTERS = tuple(word for word in _COUNTERS if not word.isascii())
+# The "共" of "一共" ("altogether"): the "一" before it is no number said.
+ALTOGETHER = "共"
 # A "一" or "1" right after one of these places, spaces allowed between, may
 # borrow the unit below it: ``read_number`` reads "30万一" as 301000. With a
 # counter right after it, the same "一" may instead say "a piece".
@@ -486,7 +491,7 @@ def _reads_two_ways(
     if values and whole.value not in values:
         return True
     said = text.translate(_FOLDED).casefold()
-    words = tuple(word.casefold() for word in (*_CHINESE_COUNTERS, *counters) if word)
+    words = tuple(word.casefold() for word in (*CHINESE_COUNTERS, *counters) if word)
     return any(said[one.end() :].startswith(words) for one in _BORROWED_ONE.finditer(said))
 
 

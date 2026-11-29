@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from ledger_hand.extraction.passage_numbers import CHINESE_COUNTERS, number_runs, number_spans
+from ledger_hand.core.numbers import CHINESE_COUNTERS
+from ledger_hand.extraction.passage_numbers import number_runs, number_spans
 
 
 def numbers_in(text: str) -> list[str]:
