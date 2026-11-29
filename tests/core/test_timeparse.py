@@ -249,10 +249,9 @@ WEEK_OF_DAYS = [
 @pytest.mark.parametrize("zone", [BUDAPEST, SHANGHAI])
 @pytest.mark.parametrize("row", WEEK_OF_DAYS, ids=lambda row: row[0].strftime("%a %d"))
 def test_weekdays_from_every_day_of_a_week(row: tuple[date | str, ...], zone: str) -> None:
-    """从星期一到下个星期一，每天读「周五」「上周五」「last Friday」等五种说法。
+    """从星期一到下个星期一，每天读「周五」「上周五」「last Monday」等 7 种说法。
     两个时区各测一遍，结果随今天是星期几变。
-    有的日子说不准（例如星期二说「last Monday」），返回「有歧义」。
-    """
+    有的日子说不准（例如星期二说「last Monday」），返回「有歧义」。"""
     today, friday, friday_of_last_week, last_friday, last_monday, previous_friday = row
     assert isinstance(today, date)
     now = local(zone, today.year, today.month, today.day, 12, 0)
@@ -1063,7 +1062,7 @@ def test_every_time_read_is_written_the_way_the_ledger_takes_it(
 ) -> None:
     """表里的说法读出的时间，写出来都是账本认的写法。
     天精度写成日期，其余写成带秒和偏移的时刻。
-        偏移必须是那一刻该时区的偏移。
+    偏移必须是那一刻该时区的偏移。
     """
     reading = read_time(text, now, zone)
     assert isinstance(reading, TimeRecognised)

@@ -186,7 +186,7 @@ def test_a_stretch_wholly_after_today_is_in_the_future(text: str) -> None:
 )
 def test_words_that_name_no_stretch_of_days_are_not_read(text: str) -> None:
     """不是一段日子的说法，返回「不认得」。
-    例如「3小时前」带钟点，「13月」没有这个月。
+    例如「3小时前」「昨天晚上9点」说到了小时，不是整天；「13月」没有这个月。
     「10月20号到10月1号」终点在起点之前。「blah」、空字符串和 200 个 `x` 也不读。
     """
     assert refused(text) is PeriodRefusal.UNKNOWN_WORDING
@@ -279,7 +279,8 @@ def test_a_moment_without_an_offset_is_the_callers_mistake() -> None:
     "text", ["2026", "1000", "2446", "may", "May", "march", "mar", "March to April"]
 )
 def test_four_digits_alone_and_may_or_march_alone_are_not_read(text: str) -> None:
-    """单独的四位数字（「2026」「1000」「2446」）、单独的 may 和 march 都不读，返回「不认得」。
+    """单独的四位数字（「2026」「1000」「2446」），单独的 may、May、march、mar，
+    都不读，返回「不认得」。
     「March to April」没有说明是月份，也不读。
     """
     assert refused(text) is PeriodRefusal.UNKNOWN_WORDING

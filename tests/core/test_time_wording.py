@@ -57,7 +57,7 @@ ONLY_A_HALF = (TimeCaution.ONLY_A_HALF_OF_DAY,)
 def test_what_the_words_say(text: str, phrase: Phrase) -> None:
     """每句话读出来的内容，和表里写的一样：现在、往前一段时间、哪一天、几点几分。
     例如「9点40」按 24 小时制读，带「没说上午下午」的提醒；「this afternoon」只说了半天，
-    只留下日子和提醒。
+    只留下日子、「不早于 12 点」和提醒。
     """
     assert read_phrase(text) == phrase
 
@@ -172,7 +172,7 @@ def test_a_half_of_the_day_puts_the_hour_inside_it_or_is_ambiguous(
 ) -> None:
     """每种一天里的说法（凌晨、上午、in the evening 等）各配 0 到 25 点。
     读成钟点的，必须落在这一段里，也不带提醒；落不进去的（例如「晚上12点」）返回「有歧义」。
-    大于 23 点的不读成钟点。
+    大于 23 点的只要求没读成钟点，返回哪种原因这条不管。
     """
     text = f"{word}{hour}点" if not word.isascii() else f"at {hour} {word}"
 
