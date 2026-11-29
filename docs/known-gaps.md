@@ -111,8 +111,9 @@ the eight models measured on 2026-11-27 met the line of 80% then.
   taken in two ways: when the model copies the words into that trade's
   fee, whatever was said before them (a "no fee" said of a transfer too);
   and, when the model leaves the fee empty, from the last clause alone,
-  and only in some ways of saying it: one trade, or "都没有手续费" for
-  several, after a clause that ends with a trade's own figure. Otherwise
+  and only in some ways of saying it: one trade ("没有手续费", "手续费是零"),
+  or "都没有手续费", "两笔都没有手续费" for several, after a clause that
+  ends with a trade's own figure. Otherwise
   the fee goes empty, named in the
   reply, to be filled in on the ledger's page. The Record page still asks
   for the fee ("\"No fee\" is still left empty in some ways of saying it",
@@ -1598,15 +1599,29 @@ price said in the asset's own money (`flows/paid_apart.py`,
   one "一股", "一个", "每股" or "each". So, when the model leaves the fee
   empty, these are sent with the fee empty, to be filled in on the
   ledger's page (invented): "……412.5美元一股，在IBKR买的，没有手续费" (a
-  clause between); "……412.5美元一股左右，没有手续费" (a word after the
+  clause between; on 2026-11-29 a rule that steps over a clause saying
+  again where and how it was bought was tried and dropped: with a
+  transfer said before it, "转账0.1个ETH，在OKX买的，没有手续费", it gave
+  the transfer's "no fee" to the trade, and which of the two the words are
+  of cannot be told without a list of verbs);
+  "……412.5美元一股左右，没有手续费" (a word after the
   figure); "……412.5美元一股 没有手续费" (a space, no comma); and, when the
   model copies the price in number words ("两千六百 USDT"), any sentence:
   the price is then left empty, so no figure of the trade ends the clause.
-  "手续费是零" and "好像没有手续费" are not read as "no fee" at all, copied
-  or not. With two trades or more in what was said, the program reads the
-  last clause only when it says "都没有手续费" or "全都没有手续费": then
-  every trade's empty fee is 0, unless one of the trades was said to have
-  a fee above 0, and then none is filled in. A lone "没有手续费" after two
+  A fee said to be 0 counts as "no fee" since 2026-11-29 ("手续费是零",
+  "手续费0", "0 手续费", "fee is 0"), but only a 0 with no unit:
+  "手续费是0 USD" is left empty. "好像没有手续费" and "手续费好像是零" are
+  not read as "no fee" at all, copied or not; nor are words that correct
+  ("手续费应该是没有", "手续费改为无", "fee should be none"), which filled in
+  0 before 2026-11-29: a passage says what was, so they are a guess, and
+  only an answer to the question about the fee corrects it. With two
+  trades or more in what was said, the program reads the last clause only
+  when it says "都没有手续费", "全都没有手续费", "每笔都没有手续费", or
+  counts the trades ("两笔都没有手续费"): then every trade's empty fee is
+  0, unless one of the trades was said to have a fee above 0, and then
+  none is filled in. A count that is not how many trades the program cut
+  the words into ("三笔都没有手续费" said of two) fills in none, and the
+  "两" of it is still listed as a number no trade used. A lone "没有手续费" after two
   trades fills in none: "……买了0.01个BTC，价格95000 USDT，又买了0.5个ETH，
   价格2650 USDT，没有手续费" (invented) is sent with both fees empty, though
   the clause before it ends with the second trade's price; said "都没有手续费",
@@ -1617,17 +1632,26 @@ price said in the asset's own money (`flows/paid_apart.py`,
   said after a transfer must not be given to the trade; why a lone one
   after two trades fills in none: it is not known which trade it is of
   (2026-11-28). This is the whole rule; other pages point here.
-- **A "no fee" said of a transfer can still make the trade's fee 0.** Two
-  ways. When the model copies "没有手续费" into the trade's fee, it is
-  taken whatever it was said of: "……价格2600 USDT，然后转到了冷钱包，没有手续费"
-  (invented) would get a fee of 0; with `qwen2.5:7b` on 2026-11-28 the fee
-  of this sentence stayed empty in three tries of three, the model not
-  copying the words there. When the model copies a transfer's figure as
-  the trade's ("……价格2600 USDT，转账金额260 USDT，没有手续费", 260 as the
+- **A "no fee" said of a transfer can still make the trade's fee 0.** Four
+  ways, each the model's doing; since 2026-11-29 the same holds for "手续费是零"
+  and for "两笔都没有手续费", which go the way "没有手续费" and
+  "都没有手续费" went before. When the model copies the words into the
+  trade's fee, they are taken whatever they were said of:
+  "……价格2600 USDT，然后转到了冷钱包，手续费是零" (invented) gets a fee of
+  0; with `qwen2.5:7b` on 2026-11-28 the fee of this sentence with
+  "没有手续费" stayed empty in three tries of three, the model not copying
+  the words there. When the model copies a transfer's figure as the
+  trade's ("……价格2600 USDT，转账金额260 USDT，手续费是零", 260 as the
   total), the clause before ends with the trade's figure, and the fee is
-  taken as 0 too; so it went with `qwen2.5:7b` in three tries of three on
-  2026-11-28. Either way the fee is marked assumed, with the words quoted,
-  and seen on the ledger's page before Save.
+  taken as 0 too; so it went with "没有手续费" and `qwen2.5:7b` in three
+  tries of three on 2026-11-28. When the model makes a trade of a
+  transfer alone ("转账0.1个ETH，手续费是零"), or cuts a transfer into a
+  second trade ("……买了0.01个BTC，价格95000 USDT，又从币安提了0.5个ETH，
+  两笔都没有手续费"), the clause before ends with that trade's own figure
+  and the fee is 0. Each way the fee is marked assumed, with the words
+  quoted, and seen on the ledger's page before Save. Telling these apart
+  would take the model reading a transfer as one, or a list of verbs;
+  neither is done (2026-11-29).
 - **The Record page still asks for the fee.** "没有手续费" is read this way
   only where the ledger takes cards with cells left empty (the Assistant
   page, with the demo ledger or the ledger page); the Record page asks for
