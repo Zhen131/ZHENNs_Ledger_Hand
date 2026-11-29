@@ -241,6 +241,31 @@ def test_line_12_with_ko_the_fee_s_money_guessed_alone_is_ko_s_own_currency() ->
     )
 
 
+def test_line_12_a_last_trade_in_another_money_than_the_one_answered_asks_the_fee_s() -> None:
+    # The last TUS trade used USDT; the money used is answered as USD, so "美金" for the fee is
+    # not taken as USDT: the fee's money is asked (21B, decision point 3).
+    book = FakeLedger(
+        assets=(*own.ASSETS, own._held("TUS", AssetKind.STOCK, None)),
+        trades=(*own.TRADES, ("t-tus", own._bought("TUS", "USDT", (2026, 11, 20, 9, 0)))),
+        prices={},
+        takes_unfinished=False,
+    )
+    _, second = talk(
+        "今天15:30买了1股TUS，一股70，手续费1美金",
+        "美元",
+        cells={"side": "buy", "coin": "TUS", "quantity": "1股", "time": "今天15:30"}
+        | {"price": "70", "fee": "1美金"},
+        ledger=book,
+        answers=[copied("美元")],
+        now=own.NOW,
+        zone=own.ZONE,
+    )
+
+    assert second.recorded is not None and second.recorded.ending is RecordEnding.ASKING
+    assert second.reply.startswith("[Trade 1 of 1: fee asset]"), second.reply
+    assert second.sent is None
+
+
 def test_line_13_the_record_page_asks_the_money_used_then_the_fee_s() -> None:
     words = f"{SAID}一股410，手续费1美金"
     model = RoutedModel(

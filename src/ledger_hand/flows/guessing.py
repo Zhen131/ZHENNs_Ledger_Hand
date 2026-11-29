@@ -102,7 +102,7 @@ def guessed(
         return draft, progress
     draft = dataclasses.replace(
         draft,
-        quote=money if Inferred.QUOTE in cells else draft.quote,
+        quote=quote,
         fee_coin=money if Inferred.FEE_COIN in cells else draft.fee_coin,
         inferred=draft.inferred | cells,
         inferred_from=found,

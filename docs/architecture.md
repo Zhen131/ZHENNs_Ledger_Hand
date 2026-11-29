@@ -927,7 +927,7 @@ Two plugs:
   as a child process and speaks JSON-RPC with it; the plug turns the
   port's shapes into the ledger's eight tools and its cash balances
   (`get_cash_balances`, read only when the link's list of tools has it;
-  a link that lists it not, and `UNKNOWN_TOOL` from a newer link beside
+  a link that does not list it, and `UNKNOWN_TOOL` from a newer link beside
   an older ledger page, are said as `NO_CASH_TOOL`) and back: assets by their
   internal identifier, days both ends counted, every page of trades read,
   a change sent whole with the time, platform, note and rate kept as last

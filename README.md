@@ -532,7 +532,8 @@ What you need:
   against `dev@050e7dd`, and against `dev@154e126` on 2026-11-28, see
   `docs/walkthrough-with-the-ledger-page.md`; its link's tools were
   checked against `dev@9d8c538` on 2026-11-29 (`scripts/check.sh ledger`,
-  its first step), and its rules for cards read there, not walked through;
+  its first step), and its rules for cards were read there, not walked
+  through;
   from `3f4223e` the ledger keeps a
   card whose three figures do not agree instead of turning it down, which
   this program now leans on; from `1b016ec` it lists the exchange rates it

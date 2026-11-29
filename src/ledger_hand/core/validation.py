@@ -515,7 +515,9 @@ def fee_money[Money: (str, str | None)](
 
     ``quote`` is the trade's money; ``said`` reads the money the user
     named for the fee, and is not called for a fee of 0, so nothing it
-    would note is noted. Example: a fee of 0 on a trade in USD is in USD,
+    would note is noted. The money's type follows ``quote``'s, so that a
+    trade's ``str`` stays ``str`` where the change of a trade is written
+    (``link_ledger._written``). Example: a fee of 0 on a trade in USD is in USD,
     whatever was said; a fee of 1 said in BNB is in BNB.
 
     Why: one place decides it for the check, the card and the change
