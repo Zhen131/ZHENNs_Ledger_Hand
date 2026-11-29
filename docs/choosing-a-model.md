@@ -7,7 +7,7 @@ same rulers, with the same prompts and settings, on 2026-11-27. The full
 figures, the rulers and how each was run are in `evals/RESULTS.md`,
 "2026-11-27: eight models on the same rulers". A model is switched with
 `LEDGER_HAND_MODEL_NAME`, and a cloud service with `LEDGER_HAND_MODEL_PLUG`
-(README, "Model settings" and "Switching to a cloud model").
+(`docs/manual.md`, "Model settings" and "Switching to a cloud model").
 
 ## The models
 

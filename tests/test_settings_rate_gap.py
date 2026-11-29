@@ -23,7 +23,7 @@ from ledger_hand.settings import (
     load_rate_gap_percent,
 )
 
-README = Path(__file__).resolve().parents[1] / "README.md"
+README = Path(__file__).resolve().parents[1] / "docs" / "manual.md"
 
 
 def test_not_set_or_blank_is_the_default_of_ten() -> None:

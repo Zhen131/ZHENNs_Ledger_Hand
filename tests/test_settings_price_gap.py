@@ -23,7 +23,7 @@ from ledger_hand.settings import (
     load_price_gap_times,
 )
 
-README = Path(__file__).resolve().parents[1] / "README.md"
+README = Path(__file__).resolve().parents[1] / "docs" / "manual.md"
 
 
 def test_not_set_or_blank_is_the_default_of_five() -> None:

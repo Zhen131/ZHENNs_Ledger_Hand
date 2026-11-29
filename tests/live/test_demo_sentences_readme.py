@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-README = REPO_ROOT / "README.md"
+README = REPO_ROOT / "docs" / "manual.md"
 SENTENCES_FILE = Path(__file__).with_name("demo_sentences.json")
 HEADING = "## Sentences for a demo"
 ITEM = re.compile(r"^(\d+)\. `(?P<said>[^`]+)`$")

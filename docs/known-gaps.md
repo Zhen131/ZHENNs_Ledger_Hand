@@ -189,7 +189,7 @@ the eight models measured on 2026-11-27 met the line of 80% then.
 - **On Windows, the checks run from Git Bash; a Mac has not run this
   round's changes.** Every change of 2026-11-27 and 2026-11-28 was made
   and checked on Windows 11; the seconds a sentence takes on a Mac are not measured
-  (README, "Setting up from scratch"; `docs/choosing-a-model.md`).
+  (`docs/manual.md`, "Setting up from scratch"; `docs/choosing-a-model.md`).
 
 ## Time zone database versions
 
@@ -538,7 +538,7 @@ comparing two runs made on different days.
 ## A cloud service: what is not the same as on this machine
 
 **What it is.** With the cloud or the deepseek plug (see "Switching to a
-cloud model" in the README):
+cloud model" in the manual):
 
 - **No table is held to the reply by DeepSeek.** DeepSeek takes no JSON
   schema, only "some JSON object" (`json_object`), so the reply is checked
@@ -1038,7 +1038,7 @@ Since 2026-11-26 a trade paid in one money for an asset the ledger prices
 in another ("今天15:30花了128欧元买了2股KO，一股69.5美元，换汇费0.19欧元") is
 sent paid in that money, with the rate between the two worked out from the
 price said in the asset's own money (`flows/paid_apart.py`,
-`core/cost_rate.py`; README, "The assistant page"). What it does not do:
+`core/cost_rate.py`; `docs/manual.md`, "The assistant page"). What it does not do:
 
 - **Only when the ledger names the asset's own money.** An asset whose
   `priceCurrencyCode` the ledger leaves empty (an older ledger, the fake
@@ -2076,7 +2076,7 @@ price said in the asset's own money (`flows/paid_apart.py`,
   words it was handed ("Copy the time from your question exactly as it is
   written there ..."). With no time from the model the lookup covers all
   time. Asked in English, a question with no time, or with the time in
-  Chinese, is the way to get a table; the demo sentences in the README
+  Chinese, is the way to get a table; the demo sentences in the manual
   are chosen so. Not mended: having the program find the time in the
   user's sentence itself was tried in this round and taken out again,
   because each check found words it took for a time that were none
@@ -2285,7 +2285,7 @@ What reaching the ledger page from the Assistant page does not do yet:
 - **The record is plain text.** `assistant-record.jsonl` in the data folder
   holds what was said to the assistant, word for word, with its numbers,
   and is not encrypted. It stays on this computer and out of Git; the
-  Settings page and the README say so. Whether it should be encrypted, or
+  Settings page and the manual say so. Whether it should be encrypted, or
   kept at all, is the owner's call.
 - **Two tabs writing at the same moment may lose one entry.** Adding an
   entry reads the whole file first, and when the most kept is reached, the

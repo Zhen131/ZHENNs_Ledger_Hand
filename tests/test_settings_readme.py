@@ -20,7 +20,7 @@ from ledger_hand.settings import (
     load_model_settings,
 )
 
-README = Path(__file__).resolve().parents[1] / "README.md"
+README = Path(__file__).resolve().parents[1] / "docs" / "manual.md"
 
 
 def row(variable: Variable) -> list[str]:

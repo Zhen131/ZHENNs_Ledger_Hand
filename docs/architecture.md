@@ -25,10 +25,11 @@ there are no empty folders or placeholder files.
 ```text
 pyproject.toml            dependencies and tool configuration, all in this one file   (exists)
 requirements.txt          the exact versions of every dependency, to rebuild the environment (exists)
-README.md                 what the program is, how to install, run and check it      (exists)
+README.md                 what the program is, in short; README.zh.md is its Chinese twin (exists)
 .streamlit/config.toml    Streamlit's settings: nothing sent, this machine only, headless, no developer menu (exists)
 docs/                     documentation                                               (exists)
     architecture.md       this file                                                   (exists)
+    manual.md             the full manual: every page, script, setting and check      (exists)
     known-gaps.md         known limits, each waiting for a decision                   (exists)
     project-report.md     the project described for a reader new to it                (exists)
     choosing-a-model.md   which model for which machine, from one comparison          (exists)

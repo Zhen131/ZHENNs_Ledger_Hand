@@ -28,7 +28,7 @@ from ledger_hand.settings import (
     load_remember_names,
 )
 
-README = Path(__file__).resolve().parents[1] / "README.md"
+README = Path(__file__).resolve().parents[1] / "docs" / "manual.md"
 SWITCHES = [(NAME_TABLE_VARIABLE, load_name_table), (REMEMBER_NAMES_VARIABLE, load_remember_names)]
 
 
