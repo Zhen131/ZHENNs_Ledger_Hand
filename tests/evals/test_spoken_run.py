@@ -741,7 +741,7 @@ def test_a_reply_that_came_back_empty_is_not_sent_with_why_not_unmeasured(tmp_pa
 
 
 def test_a_cell_said_but_sent_empty_on_a_card_is_marked_not_silent(tmp_path: Path) -> None:
-    text = f"{WHEN}买入0.5 SOL，成交价200 USDT，总额100 USDT，手续费是零"
+    text = f"{WHEN}买入0.5 SOL，成交价200 USDT，总额100 USDT，手续费好像是零"
     rows = [
         row(side="buy", coin="SOL", quantity="0.5 SOL", price="200 USDT", total="100 USDT",
             time=WHEN)

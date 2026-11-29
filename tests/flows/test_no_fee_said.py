@@ -22,10 +22,11 @@ import pytest
 from ledger_hand.core.marks import Field, MarkKind, TradeMarks
 from ledger_hand.core.trade_card import TradeCard
 from ledger_hand.extraction.answer_phrase import (
+    AllTrades,
+    fees_none_for,
     last_clause,
     said_right_after,
     says_no_fee,
-    says_none_for_all,
 )
 from ledger_hand.extraction.picture_reading import PictureRead
 from ledger_hand.extraction.prompts.read import READ_PROMPT
@@ -183,6 +184,7 @@ def left_empty(card: TradeCard, marked: MarkedTrade) -> None:
         "fee: none",
         "and no fee",
         "then no fee",
+        "手续费0",
     ],
 )
 def test_the_fee_named_as_none_whole_says_no_fee(words: str) -> None:
@@ -209,7 +211,6 @@ def test_the_fee_named_as_none_whole_says_no_fee(words: str) -> None:
         "还有没有手续费",
         "然后有没有手续费",
         "都没有手续费",
-        "手续费0",
         "",
     ],
 )
@@ -219,9 +220,9 @@ def test_anything_else_does_not_say_no_fee(words: str) -> None:
 
 def test_every_one_said_before_the_fee_named_as_none_says_none_for_all() -> None:
     for words in ("都没有手续费", "全都没有手续费", "全部无手续费", "然后都没有手续费"):
-        assert says_none_for_all(words), words
+        assert fees_none_for(words) is AllTrades.EVERY, words
     for words in ("没有手续费", "前两笔都没有手续费", "都没有", "都没有手续费？", "都有手续费"):
-        assert not says_none_for_all(words), words
+        assert fees_none_for(words) is None, words
 
 
 def test_the_last_clause_is_the_last_one_not_blank_and_none_for_a_question() -> None:
@@ -776,3 +777,248 @@ def test_a_piece_after_the_price_still_ends_with_the_figure() -> None:
     assert said_right_after("买了0.5个ETH，2650 USDT一个，都没有手续费", [Decimal(2650)], ("ETH",))
     assert not said_right_after(MSFT[:-1] + "左右，没有手续费", figures, units)
     assert not said_right_after("买了0.1个ETH，价格2600 USDT一个一个，没有手续费", [Decimal(2600)])
+
+
+# --- the fee said to be 0, and the trades counted before "都" (2026-11-29) ------------------------
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "手续费是零",
+        "手续费为零",
+        "手续费是0",
+        "手续费为0",
+        "手续费0",
+        "0 手续费",
+        "零 手续费",
+        "0.0手续费",
+        "手续费：0",
+        "手续费 是 零",
+        "然后手续费是零",
+    ],
+)
+def test_the_fee_said_to_be_0_and_left_empty_by_the_model_is_sent_as_0(tail: str) -> None:
+    said, _ = said_with(MSFT + tail, [MSFT_ROW])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, tail, "USD")
+    assert "with empty fields" not in said.reply
+
+
+@pytest.mark.parametrize("tail", ["fee is 0", "fee 0", "fee = 0", "fee was 0"])
+def test_the_fee_said_to_be_0_in_english_is_sent_as_0(tail: str) -> None:
+    said, _ = said_with(EN + tail, [EN_ROW])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, tail, "USD")
+
+
+def test_the_fee_said_to_be_0_and_copied_whole_by_the_model_is_sent_as_0() -> None:
+    said, _ = said_with(MSFT + "手续费是零", [MSFT_ROW | {"fee": "手续费是零"}])
+
+    ((card, marked),) = sent(said)
+    taken_as_none(card, marked, "手续费是零", "USD")
+
+
+@pytest.mark.parametrize("words", ["手续费是零", "没有手续费"])
+def test_copied_by_the_model_after_a_transfer_the_fee_said_none_is_0_as_it_was(
+    words: str,
+) -> None:
+    """Pins what is, not what is wanted: what the model copies is not checked against the
+    clause before, so a fee said after a transfer is taken. The root is in the model, which
+    copied the words; accepted on 2026-11-29, as "没有手续费" was taken so before."""
+    passage = MSFT + "然后转到了冷钱包，" + words
+    copied, _ = said_with(passage, [MSFT_ROW | {"fee": words}])
+    left, _ = said_with(passage, [MSFT_ROW])
+
+    ((card, marked),) = sent(copied)
+    taken_as_none(card, marked, words, "USD")
+    ((card, marked),) = sent(left)
+    left_empty(card, marked)
+
+
+@pytest.mark.parametrize(("tail", "copied"), [("手续费是零", "零"), ("手续费0", "0")])
+def test_the_fee_said_to_be_0_and_copied_as_a_number_is_0_with_no_new_mark(
+    tail: str, copied: str
+) -> None:
+    said, _ = said_with(MSFT + tail, [MSFT_ROW | {"fee": copied}])
+
+    ((card, marked),) = sent(said)
+    assert card.fee == Decimal(0) and card.fee_asset == "USD"
+    assert fee_marks(marked.marks) == {}
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "手续费是0.5",
+        "手续费是零点五",
+        "手续费不是零",
+        "手续费是零吗",
+        "手续费是零？",
+        "手续费好像是零",
+        "手续费几乎是零",
+        "手续费是0 USD",
+        "好像没有手续费",
+        "应该没手续费吧",
+        "手续费好像没有",
+    ],
+)
+def test_a_fee_not_plainly_said_to_be_0_is_left_empty(tail: str) -> None:
+    said, _ = said_with(MSFT + tail, [MSFT_ROW])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+@pytest.mark.parametrize(
+    ("words", "copied"),
+    [
+        (MSFT + "手续费应该是零", ""),
+        (MSFT + "手续费应该是没有", ""),
+        (MSFT + "手续费应为无", ""),
+        (MSFT + "手续费改成没有", ""),
+        (MSFT + "手续费改为无", ""),
+        (EN + "fee should be none", ""),
+        (EN + "fee should be zero", ""),
+        (MSFT + "手续费应该是没有", "手续费应该是没有"),
+        (MSFT + "手续费改为无", "手续费改为无"),
+        (EN + "fee should be none", "fee should be none"),
+    ],
+)
+def test_a_fee_said_as_a_correction_is_left_empty_copied_or_not(words: str, copied: str) -> None:
+    """A passage states; "should be" corrects, and is read only in an answer (2026-11-29)."""
+    cells = EN_ROW if words.startswith(EN) else MSFT_ROW
+    said, _ = said_with(words, [cells | {"fee": copied}])
+
+    ((card, marked),) = sent(said)
+    left_empty(card, marked)
+
+
+AT_TEN = "2026年11月24号10点"
+
+
+@pytest.mark.parametrize(
+    ("words", "cells"),
+    [
+        (AT_TEN + "转账0.1个ETH，在OKX买的，没有手续费", OKX_ROW | {"price": ""}),
+        (AT_TEN + "给朋友转了0.1个ETH，在OKX买的，没有手续费", OKX_ROW | {"price": ""}),
+        (AT_TEN + "从OKX提了0.1个ETH，OKX买的，没有手续费", OKX_ROW | {"price": ""}),
+        (
+            AT_TEN + "充了2600 USDT，在OKX买的，没有手续费",
+            OKX_ROW | {"quantity": "", "price": "", "total": "2600 USDT"},
+        ),
+    ],
+)
+def test_no_fee_after_where_it_was_bought_said_after_a_transfer_fills_in_nothing(
+    words: str, cells: dict[str, str]
+) -> None:
+    said, _ = said_with(words, [cells])
+
+    assert said.recorded is not None
+    progress = said.recorded.progress
+    assert progress.fees_said_none == ()
+    assert all(trade.draft.fee is None for trade in progress.trades)
+
+
+TWO_BOUGHT = TWO + "又买了0.5个ETH，2650 USDT一个，"
+THREE_BOUGHT = TWO_BOUGHT + "又买了1个SOL，200 USDT一个，"
+
+
+@pytest.mark.parametrize(
+    ("tail", "cells"),
+    [
+        ("两笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        ("2笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        ("这两笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        ("每笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        ("每一笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        ("两笔全都无手续费", [BTC_ROW, ETH_ROW]),
+        ("三笔都没有手续费", [BTC_ROW, ETH_ROW, SOL_ROW]),
+        ("每笔都没有手续费", [BTC_ROW, ETH_ROW, SOL_ROW]),
+    ],
+)
+def test_the_trades_counted_as_they_were_cut_all_with_no_fee_are_each_0(
+    tail: str, cells: list[dict[str, str]]
+) -> None:
+    passage = TWO_BOUGHT if len(cells) == 2 else THREE_BOUGHT
+    said, _ = said_with(passage + tail, cells)
+
+    trades = sent(said)
+    assert len(trades) == len(cells)
+    for card, marked in trades:
+        taken_as_none(card, marked, tail, "USDT")
+
+
+@pytest.mark.parametrize(
+    ("words", "cells"),
+    [
+        (TWO_BOUGHT + "三笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        (THREE_BOUGHT + "两笔都没有手续费", [BTC_ROW, ETH_ROW, SOL_ROW]),
+        (TWO_BOUGHT + "一笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        (TWO_BOUGHT + "前两笔都没有手续费", [BTC_ROW, ETH_ROW]),
+        (TWO_BOUGHT + "两笔都没有手续费？", [BTC_ROW, ETH_ROW]),
+        (
+            TWO + "手续费0.5 USDT，又买了0.5个ETH，2650 USDT一个，两笔都没有手续费",
+            [BTC_ROW | {"fee": "0.5 USDT"}, ETH_ROW],
+        ),
+        (TWO_BOUGHT + "然后都转到了冷钱包，两笔都没有手续费", [BTC_ROW, ETH_ROW]),
+    ],
+)
+def test_trades_counted_otherwise_or_with_a_fee_said_fill_in_nothing(
+    words: str, cells: list[dict[str, str]]
+) -> None:
+    said, _ = said_with(words, cells)
+
+    assert said.recorded is not None
+    progress = said.recorded.progress
+    assert progress.fees_said_none == ()
+
+
+def test_the_trades_counted_before_all_with_no_fee() -> None:
+    for words in ("两笔都没有手续费", "这2笔都没有手续费", "然后三笔全都无手续费"):
+        assert isinstance(fees_none_for(words), int), words
+    assert fees_none_for("两笔都没有手续费") == 2
+    for words in ("每笔都没有手续费", "这每一笔都没有手续费"):
+        assert fees_none_for(words) is AllTrades.EVERY, words
+    for words in ("一笔都没有手续费", "2.5笔都没有手续费", "这笔都没有手续费", "两都没有手续费"):
+        assert fees_none_for(words) is None, words
+
+
+# --- a fee said of a transfer the model took for the trade (accepted, 2026-11-29) ----------------
+
+ETH_NO_PRICE = OKX_ROW | {"price": ""}
+
+
+@pytest.mark.parametrize(
+    ("said", "said_before", "cells"),
+    [
+        (
+            OKX + "转账金额260 USDT，手续费是零",
+            OKX + "转账金额260 USDT，没有手续费",
+            [OKX_ROW | {"total": "260 USDT"}],
+        ),
+        (AT_TEN + "转账0.1个ETH，手续费是零", AT_TEN + "转账0.1个ETH，没有手续费", [ETH_NO_PRICE]),
+        (
+            TWO + "又从币安提了0.5个ETH，两笔都没有手续费",
+            TWO + "又从币安提了0.5个ETH，都没有手续费",
+            [BTC_ROW, ETH_ROW | {"price": ""}],
+        ),
+    ],
+)
+def test_a_fee_said_of_a_transfer_the_model_took_for_a_trade_is_0_as_said_the_old_way(
+    said: str, said_before: str, cells: list[dict[str, str]]
+) -> None:
+    """Pins what is, not what is wanted. The model took a transfer for the trade: it copied the
+    transfer's figure as the trade's (260), made a trade of a transfer, or cut a transfer into
+    a second trade. So the clause before ends with a trade's own figure, and the fee is 0,
+    marked assumed with the words quoted, as it was for "没有手续费" before 2026-11-29. The
+    root is in the model; the prompt is not changed this round (accepted, 2026-11-29)."""
+    for words in (said, said_before):
+        recorded = said_with(words, cells)[0].recorded
+        assert recorded is not None
+        for trade, marked in zip(recorded.progress.trades, recorded.marked, strict=True):
+            assert trade.draft.fee == Decimal(0), words
+            quoted = fee_marks(marked.marks)[Field.FEE]
+            assert quoted[0] is MarkKind.INFERRED and words.split("，")[-1] in str(quoted[1])

@@ -148,6 +148,7 @@ from ledger_hand.core.trade import (
 from ledger_hand.core.validation import DraftProblems, Missing, check_draft
 from ledger_hand.core.zones import is_zone_name
 from ledger_hand.extraction.answer_phrase import (
+    AllTrades,
     AnswerProblem,
     AnswerReading,
     AnswerSetting,
@@ -159,12 +160,12 @@ from ledger_hand.extraction.answer_phrase import (
     RemoveTrade,
     Review,
     TwoTimes,
+    fees_none_for,
     last_clause,
     read_answer,
     read_review_answer,
     said_right_after,
     says_no_fee,
-    says_none_for_all,
 )
 from ledger_hand.extraction.asset_picking import (
     PICK_REPLY_TOKENS,
@@ -433,12 +434,15 @@ def _fees_said_none(
     This function fills in 0 only where the fee is empty and the user's
     own words say "no fee" for that trade, in one of three ways:
 
-    - the model copied them into that trade's fee: "no fee", "零手续费";
+    - the model copied them into that trade's fee: "no fee", "零手续费",
+      "手续费是零";
     - the passage is one trade and its last clause says it: "…，没有手续费",
-      "…，然后没有手续费", "…，手续费：没有";
-    - the last clause says it of every trade, "都没有手续费": each empty
-      fee is 0, unless some trade has a fee above 0 or one the model wrote
-      that is not a number; then none is.
+      "…，然后没有手续费", "…，手续费：没有", "…，手续费是零";
+    - the last clause says it of every trade, "都没有手续费", "每笔都没有
+      手续费", or of as many trades as the passage holds, "两笔都没有
+      手续费" for two: each empty fee is 0, unless some trade has a fee
+      above 0 or one the model wrote that is not a number; then none is.
+      "三笔都没有手续费" said of two trades fills in none.
 
     The last two count only when the clause right before the last one ends
     with one of the trades' own figures, first written there
@@ -478,7 +482,7 @@ def _fees_said_none(
             empty.append(position)
         elif copied.kind in _FEE_NOT_READ and says_no_fee(copied.phrase or ""):
             said[position] = copied.phrase or ""
-        elif says_none_for_all(copied.phrase or ""):
+        elif fees_none_for(copied.phrase or "") is not None:
             empty.append(position)
         else:
             other = True
@@ -487,7 +491,9 @@ def _fees_said_none(
         clause = None
     if clause is not None and len(drafts) == 1 and empty and says_no_fee(clause):
         said[0] = clause
-    elif clause is not None and not other and says_none_for_all(clause):
+    elif (
+        clause is not None and not other and fees_none_for(clause) in (AllTrades.EVERY, len(drafts))
+    ):
         said.update(dict.fromkeys(empty, clause))
     filled = tuple(
         dataclasses.replace(draft, fee=Decimal(0)) if position in said else draft

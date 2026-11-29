@@ -17,7 +17,8 @@ and so is one full stop or exclamation mark at the very end ("skip." is
 The lists hold their words already tidied.
 
 Names defined here: ``tidy``, ``SIDE_WORDS``, ``YES_WORDS``, ``NO_WORDS``,
-``FEE_NAMED_NONE``, ``LEADING_WORDS``, ``ALL_WORDS``, ``NONE_WORDS``,
+``FEE_NAMED_NONE``, ``LEADING_WORDS``, ``ALL_WORDS``, ``THESE_WORD``,
+``EACH_WORDS``, ``TRADES_WORD``, ``NONE_WORDS``,
 ``NO_FEE_WORDS``, ``NOTHING_WORDS``, ``NOT_SAID_WORDS``, ``SKIP_WORDS``,
 ``CANCEL_WORDS``, ``DONE_WORDS``, ``REMOVE_WORDS``, ``FIRST_WORDS``,
 ``SECOND_WORDS``, ``CELL_WORDS``, ``STATING_WORDS``, ``CORRECTING_WORDS``
@@ -67,6 +68,14 @@ LEADING_WORDS = ("然后", "而且", "并且", "另外", "最后", "and ", "then
 # Words for "every one of them", said before the fee named as none:
 # "都没有手续费" is said of every trade of the passage.
 ALL_WORDS = ("全都", "全部", "都")
+
+# The words a count of trades is said with, before ALL_WORDS: "这两笔都没有
+# 手续费", "每笔都没有手续费", "每一笔都没有手续费". They count the trades of
+# the passage; they say nothing of what was done with them. (Added on
+# 2026-11-29.)
+THESE_WORD = "这"
+EACH_WORDS = ("每一", "每")
+TRADES_WORD = "笔"
 
 # A bare word for "none". It means "no fee" only as the answer to the
 # question about the fee; in a passage it may be about anything.

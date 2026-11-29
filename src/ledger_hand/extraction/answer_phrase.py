@@ -53,20 +53,22 @@ asked to copy the value for that cell.
 rules alone: done, drop the whole passage, or remove the trade of a given
 number.
 
-``says_no_fee`` and ``says_none_for_all`` read the user's own words for
+``says_no_fee`` and ``fees_none_for`` read the user's own words for
 "no fee" in a passage, not in an answer: a clause of it (``last_clause``)
 or what the model copied into the fee's cell. They take only the fee named
-as none, whole, after one joining word ("然后没有手续费", "手续费：没有");
-an answer to the question about the fee goes on being read by the word
-list alone, as before. ``said_right_after`` says whether the clause before
-that last one ends with one of a trade's own figures, first written there,
-so that "no fee" said of a transfer after the trade is not taken.
+as none or as 0, whole, after one joining word ("然后没有手续费",
+"手续费：没有", "手续费是零"); ``fees_none_for`` also says how many trades
+the words count ("两笔都没有手续费"). An answer to the question about the
+fee goes on being read by the word list alone, as before.
+``said_right_after`` says whether the clause before that last one ends
+with one of a trade's own figures, first written there, so that "no fee"
+said of a transfer after the trade is not taken.
 
 Nothing here reads the clock or the machine's zone, and nothing is written
 anywhere.
 
 Names defined here: ``read_answer``, ``read_review_answer``, ``says_no_fee``,
-``says_none_for_all``, ``last_clause``, ``said_right_after``,
+``fees_none_for``, ``AllTrades``, ``last_clause``, ``said_right_after``,
 ``AnswerReading``, ``AnswerSetting``, ``Filled``, ``Confirmed``,
 ``TwoTimes``, ``Commanded``, ``NotRead``, ``Outcome``, ``Command``,
 ``Confirmation``, ``AnswerProblem``, ``Review``, ``RemoveTrade``,
@@ -114,6 +116,7 @@ from ledger_hand.extraction.answer_words import (
     CELL_WORDS,
     CONNECTING_WORDS,
     DONE_WORDS,
+    EACH_WORDS,
     FEE_NAMED_NONE,
     FIRST_WORDS,
     LEADING_WORDS,
@@ -125,6 +128,9 @@ from ledger_hand.extraction.answer_words import (
     SECOND_WORDS,
     SIDE_WORDS,
     SKIP_WORDS,
+    STATING_WORDS,
+    THESE_WORD,
+    TRADES_WORD,
     YES_WORDS,
     tidy,
 )
@@ -527,35 +533,87 @@ def says_no_fee(text: str) -> bool:
 
     The whole clause has to say it, after one word that joins it to the
     one before is taken off (``LEADING_WORDS``): the fee named as none
-    ("没有手续费", "no fee"), or the fee's name first, then what joins a
-    name to its value, then a word for none ("手续费：没有", "fee: none").
+    ("没有手续费", "no fee"); the fee's name first, then a word that states
+    its value (``STATING_WORDS``), then a word for none or a 0
+    ("手续费：没有", "手续费是零", "fee is 0"); or a 0 and then the fee's
+    name ("0 手续费"). A 0 is a number read as 0 with no unit: "手续费是0 USD"
+    is not, nor "手续费是零点五".
     A bare "没有" is not enough: in a passage it may be about anything. A
     question is not ("没有手续费？"), nor a clause that only holds the words
-    ("没有手续费发票", "不知道手续费是没有").
+    ("没有手续费发票", "不知道手续费是没有"), nor one that corrects
+    ("手续费应该是没有", "fee should be none").
 
     Why: "没有手续费" was asked for again, or sent empty, since the fee was
     only read as 0 from an answer (the product owner's rule of 2026-11-28:
-    said no fee is a fee of 0, marked).
+    said no fee is a fee of 0, marked). "手续费是零" says the same and was
+    sent empty until 2026-11-29. A word that corrects is left to an
+    answer: a passage says what was, so "手续费应该是没有" there is a guess,
+    and a guess stays empty (2026-11-29).
     """
     said = _without_leading(tidy(text))
     if said.endswith("?"):
         return False
     if said in FEE_NAMED_NONE:
         return True
-    name = next((name for name in CELL_WORDS[Cell.FEE] if said.startswith(name)), None)
-    return name is not None and _value_part(said[len(name) :]) in NO_FEE_WORDS
+    for name in CELL_WORDS[Cell.FEE]:
+        if said.startswith(name):
+            value = _value_part(said[len(name) :], STATING_WORDS)
+            return value in NO_FEE_WORDS or _reads_as_zero(value)
+        if said.endswith(name):
+            return _reads_as_zero(said[: -len(name)])
+    return False
 
 
-def says_none_for_all(text: str) -> bool:
-    """Whether ``text`` says there was no fee on every trade: "都没有手续费", "全部无手续费".
+def _reads_as_zero(text: str) -> bool:
+    """Whether ``text`` reads as the number 0 with no unit: "零", "0", "0.0"; not "0 USD"."""
+    reading = read_number(text)
+    return isinstance(reading, Recognised) and reading.value == 0 and reading.unit is None
 
-    One word for "every one" (``ALL_WORDS``) and right after it the fee
-    named as none, the whole clause, a joining word taken off first. A
-    question is not.
+
+class AllTrades(enum.Enum):
+    """Said of every trade of a passage, however many: "都没有手续费", "每笔都没有手续费"."""
+
+    EVERY = "every"
+
+
+def fees_none_for(text: str) -> int | AllTrades | None:
+    """How many trades ``text`` says had no fee: every one, a count, or ``None`` when it does not.
+
+    The whole clause, a joining word taken off first, has to be a word for
+    "every one" (``ALL_WORDS``) with the fee named as none right after it,
+    and before it nothing ("都没有手续费": every trade), "每笔" or "每一笔"
+    (every trade), or a count of 2 or more and "笔", with or without "这"
+    before ("两笔都没有手续费": 2; "这三笔全都无手续费": 3). Anything else
+    before it is not: "前两笔都没有手续费", "一笔都没有手续费". Nor is a
+    question.
+
+    Why the count is given back: the passage may be cut into another number
+    of trades than the user counted, and then it is not known which trades
+    the words are of (2026-11-29).
     """
     said = _without_leading(tidy(text))
-    word = next((word for word in ALL_WORDS if said.startswith(word)), None)
-    return word is not None and said[len(word) :] in FEE_NAMED_NONE
+    for word in ALL_WORDS:
+        before, found, after = said.partition(word)
+        if found and after in FEE_NAMED_NONE:
+            return _trades_counted(before)
+    return None
+
+
+def _trades_counted(words: str) -> int | AllTrades | None:
+    """The trades ``words``, said before "都", count: "" or "每笔" every one, "这两笔" 2."""
+    if not words:
+        return AllTrades.EVERY
+    counted = words.removeprefix(THESE_WORD)
+    if not counted.endswith(TRADES_WORD):
+        return None
+    counted = counted.removesuffix(TRADES_WORD)
+    if counted in EACH_WORDS:
+        return AllTrades.EVERY
+    reading = read_number(counted)
+    if not isinstance(reading, Recognised) or reading.unit is not None:
+        return None
+    whole = reading.value == reading.value.to_integral_value()
+    return int(reading.value) if whole and reading.value >= 2 else None
 
 
 def last_clause(passage: str) -> str | None:
