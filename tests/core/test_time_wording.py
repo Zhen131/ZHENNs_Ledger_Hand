@@ -1,7 +1,8 @@
-"""Tests of reading the wording of a time phrase, before any calendar is looked at.
-
-How those parts become dates and moments is tested with ``timeparse``; here
-the point is which texts are read at all, and what their words say.
+"""这个文件测 `read_phrase`：一句时间的说法（「昨天晚上 9 点 40」「last Friday 3pm」）
+由哪些部分组成，每部分说什么。
+它只看字面，不看日历；说法怎么变成具体的日期和时刻，在 `timeparse` 的测试里测。
+它存在是为了防读错说法。
+不认得的话被硬读成一个时间，或者上午下午和钟点对不上，都算出错。
 """
 
 from __future__ import annotations
@@ -54,10 +55,14 @@ ONLY_A_HALF = (TimeCaution.ONLY_A_HALF_OF_DAY,)
     ],
 )
 def test_what_the_words_say(text: str, phrase: Phrase) -> None:
+    """每句话读出来的内容，和表里写的一样：现在、往前一段时间、哪一天、几点几分。
+    例如「9点40」按 24 小时制读，带「没说上午下午」的提醒；「this afternoon」只说了半天，
+    只留下日子和提醒。
+    """
     assert read_phrase(text) == phrase
 
 
-# --- the plain form ----------------------------------------------------------
+# --- 先整理成普通写法 ---------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -72,6 +77,9 @@ def test_what_the_words_say(text: str, phrase: Phrase) -> None:
     ],
 )
 def test_text_is_read_in_its_plain_form(text: str, plain: str) -> None:
+    """全角字母和数字、全角空格、不换行空格、弯撇号、多余的空白，都先整理成普通写法再读。
+    读出来的和直接写普通写法的一样，不是拒绝；汉字之间夹的空格也去掉。
+    """
     assert read_phrase(text) == read_phrase(plain)
     assert not isinstance(read_phrase(text), Refusal)
 
@@ -91,17 +99,21 @@ def test_text_is_read_in_its_plain_form(text: str, plain: str) -> None:
     ],
 )
 def test_a_character_outside_the_known_words_is_not_folded_into_one(text: str) -> None:
+    """长得像普通字母、数字或空格的别种字符，不当成普通写法，整句返回「不认得」。
+    例如花体的 y、零宽空格、软连字符、开尔文符号、别种文字的数字 9、em 空格、换行。
+    """
     assert read_phrase(text) is Refusal.UNKNOWN_WORDING
 
 
 def test_a_text_at_the_length_limit_is_read_and_one_longer_is_not() -> None:
+    """「昨天」后面补空格补满字数上限时能读；再多一个字符就不读，返回「不认得」。"""
     padded = "昨天".ljust(MAX_PHRASE_LENGTH)
 
     assert read_phrase(padded) == OnADay(DaysBack(1))
     assert read_phrase(padded + " ") is Refusal.UNKNOWN_WORDING
 
 
-# --- every part must be known ---------------------------------------------------
+# --- 每个部分都得是已知的 -----------------------------------------------------
 
 KNOWN_PHRASES = [
     "昨天晚上 9 点 40",
@@ -120,6 +132,9 @@ STRANGERS = ["的", "#", "\N{ZERO WIDTH SPACE}", "左右", "?"]
 @pytest.mark.parametrize("stranger", STRANGERS)
 @pytest.mark.parametrize("text", KNOWN_PHRASES)
 def test_an_unknown_piece_anywhere_makes_the_whole_text_unknown(text: str, stranger: str) -> None:
+    """8 句能读的话，在每一个位置各插进一个不认得的东西（「的」「#」零宽空格「左右」「?」）。
+    插进去以后，整句都返回「不认得」。
+    """
     assert not isinstance(read_phrase(text), Refusal)
     for place in range(len(text) + 1):
         changed = text[:place] + stranger + text[place:]
@@ -128,12 +143,13 @@ def test_an_unknown_piece_anywhere_makes_the_whole_text_unknown(text: str, stran
 
 @pytest.mark.parametrize("text", KNOWN_PHRASES)
 def test_a_known_phrase_said_twice_is_not_read(text: str) -> None:
+    """一句能读的话连着说两遍，中间一个空格，不读，返回「不认得」。"""
     assert read_phrase(f"{text} {text}") is Refusal.UNKNOWN_WORDING
 
 
-# --- halves of the day never move an hour into another part of the day ---------
+# --- 一天里的某一段，不会把钟点挪到另一段去 -----------------------------------
 
-# Where on a 24-hour clock each half of the day may land.
+# 一天里的每一段，在 24 小时制里能落在哪些钟点。
 HALF_WORDS = {
     "凌晨": range(7),
     "早上": range(1, 12),
@@ -154,6 +170,10 @@ HALF_WORDS = {
 def test_a_half_of_the_day_puts_the_hour_inside_it_or_is_ambiguous(
     word: str, span: range, hour: int
 ) -> None:
+    """每种一天里的说法（凌晨、上午、in the evening 等）各配 0 到 25 点。
+    读成钟点的，必须落在这一段里，也不带提醒；落不进去的（例如「晚上12点」）返回「有歧义」。
+    大于 23 点的不读成钟点。
+    """
     text = f"{word}{hour}点" if not word.isascii() else f"at {hour} {word}"
 
     phrase = read_phrase(text)
@@ -163,13 +183,16 @@ def test_a_half_of_the_day_puts_the_hour_inside_it_or_is_ambiguous(
         assert phrase.clock.hour in span
         assert phrase.cautions == ()
     else:
-        # Past 23 there is no such hour, or it is midnight again (24 点).
+        # 超过 23 点没有这个钟点，24 点又是第二天的 0 点。
         assert phrase is Refusal.AMBIGUOUS or hour > 23
 
 
 @pytest.mark.parametrize("hour", range(26))
 @pytest.mark.parametrize(("suffix", "span"), [("am", range(1, 12)), ("pm", range(12, 24))])
 def test_am_and_pm_put_the_hour_in_their_half(suffix: str, span: range, hour: int) -> None:
+    """钟点 0 到 25 各配 am 和 pm。读成钟点的，am 落在 1 到 11 点，pm 落在 12 到 23 点。
+    「12am」说不准，返回「有歧义」；0 点和 13 以上这类说不通的，返回「不认得」。
+    """
     phrase = read_phrase(f"{hour}{suffix}")
 
     if isinstance(phrase, OnADay):

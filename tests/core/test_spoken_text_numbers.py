@@ -1,12 +1,10 @@
-"""Generated numbers: tidying writes each in digits, and never changes what it is.
-
-Two thousand numbers are drawn with a fixed seed, so that every run draws
-the same ones and a failure can be run again: half whole numbers from 1 to
-999999999, half decimals with a whole part from 0 to 99999 and one to eight
-places. Each is written in number words the standard way (this file's own
-writer) and said in three sentences. A number left as it was must be left
-for one of two reasons, a point followed by exactly three digits or a last
-一; at least seven in ten sentences must be tidied.
+"""这个文件测 `tidy_spoken` 规整数量：汉字说的数改成阿拉伯数字，数值一点不变。
+它用固定种子随机抽 2000 个数：一半是 1 到 999999999 的整数，一半是整数部分 0 到 99999、
+小数 1 到 8 位的小数。
+每个数用本文件自己的写法说成汉字，放进句子里。
+它存在是为了防数值被规整改错，每次抽到的数相同，出错能重跑。
+没被改的数只许有两种原因：小数点后正好三位，或者汉字说法最后一个字是「一」。
+被改的句子至少要占七成。
 """
 
 from __future__ import annotations
@@ -28,7 +26,7 @@ SECTION_NAMES = ("", "万", "亿")
 
 
 def _section(value: int, *, first: bool) -> str:
-    """A section of up to four digits in words; a leading 一十 is said 十 at the very start."""
+    """这个函数把不超过四位的一段数说成汉字；整个数最开头的「一十」说成「十」。"""
     digits = f"{value:04d}"
     said = ""
     zero = False
@@ -46,7 +44,7 @@ def _section(value: int, *, first: bool) -> str:
 
 
 def whole_in_words(value: int) -> str:
-    """``value`` said the standard way: four-digit sections, 零 where places are skipped."""
+    """这个函数把整数 `value` 说成标准的汉字：四位一段，中间跳过的位置补「零」。"""
     if value == 0:
         return "零"
     sections = []
@@ -67,11 +65,12 @@ def whole_in_words(value: int) -> str:
 
 
 def _digits_in_words(digits: str) -> str:
+    """这个函数把一串阿拉伯数字，逐个换成汉字数字。"""
     return "".join(WORDS[int(digit)] for digit in digits)
 
 
 def _drawn() -> list[tuple[Decimal, str, str | None]]:
-    """The numbers: each value, its words, and for a decimal its digits after the point."""
+    """这个函数抽出 2000 个数，返回每个数的值、汉字说法，小数还带小数点后的那几位数字。"""
     draw = random.Random(SEED)
     numbers: list[tuple[Decimal, str, str | None]] = []
     for _ in range(COUNT // 2):
@@ -90,7 +89,9 @@ NUMBERS = _drawn()
 
 
 def _sentences() -> list[tuple[str, str, Decimal, str, str]]:
-    """(prefix, number as said, value, suffix, kind) for every sentence made."""
+    """这个函数把每个数放进句子里，返回句子前半、数的说法、值、句子后半和种类。
+    种类 `words` 是整个数都用汉字说；`mixed` 是整数部分用数字、小数部分用汉字。
+    """
     made = []
     for value, words, fraction in NUMBERS:
         made.append(("买了", words, value, "个BTC", "words"))
@@ -105,7 +106,7 @@ SENTENCES = _sentences()
 
 
 def _left_for_a_reason(said: str, value: Decimal, kind: str) -> bool:
-    """Whether a number left as it was is left for one of the two reasons allowed."""
+    """这个函数回答：一个没被改的数，是不是出于允许的两种原因之一。"""
     digits = format(value, "f")
     three_places = "." in digits and len(digits.split(".")[1]) == 3
     if three_places:
@@ -116,6 +117,7 @@ def _left_for_a_reason(said: str, value: Decimal, kind: str) -> bool:
 
 
 def _applied(tidied: Tidied) -> str:
+    """这个函数把每一处改动放回原话，拼出改完的话。"""
     text, position = "", 0
     for change in tidied.changes:
         assert change.start >= position
@@ -125,6 +127,7 @@ def _applied(tidied: Tidied) -> str:
 
 
 def test_the_writer_of_this_test_writes_every_number_so_it_reads_back() -> None:
+    """本文件自己写的汉字说法，读数程序都能读回原来的值，一个也不许读岔。"""
     unread = [
         words
         for value, words, _fraction in NUMBERS
@@ -134,11 +137,15 @@ def test_the_writer_of_this_test_writes_every_number_so_it_reads_back() -> None:
 
 
 def test_no_number_drawn_has_more_places_than_the_ledger_holds() -> None:
+    """抽出的数，小数位数都不超过账本能记的最多位数。"""
     assert all(-value.as_tuple().exponent <= MAX_DECIMAL_PLACES for value, _w, _f in NUMBERS)  # type: ignore[operator]
 
 
 @pytest.mark.parametrize("chunk", range(10))
 def test_tidying_never_changes_a_number(chunk: int) -> None:
+    """把句子分成 10 组，每组都测：规整后数值不变，规整两次结果相同。
+    没改的句子只许出于文件头说的两种原因；改了的只改数这一处，种类也对得上。
+    """
     for prefix, said, value, suffix, kind in SENTENCES[chunk::10]:
         sentence = f"{prefix}{said}{suffix}"
         tidied = tidy_spoken(sentence, ZONE)
@@ -167,6 +174,7 @@ def test_tidying_never_changes_a_number(chunk: int) -> None:
 
 
 def test_at_least_seven_in_ten_sentences_are_tidied() -> None:
+    """所有句子里，被规整改过的至少占七成。"""
     tidied = sum(
         tidy_spoken(f"{prefix}{said}{suffix}", ZONE).changed
         for prefix, said, _value, suffix, _kind in SENTENCES

@@ -1,7 +1,7 @@
-"""The table of examples for tidying the words said: each said, and as tidied.
-
-Rows may be added. No row is taken out, and what a row is tidied to is not
-changed: the table is the rule.
+"""这个文件放 `tidy_spoken` 的例子表：每行一句原话，和它规整后应该是什么样。
+它存在是为了防以后改规整程序时，把早已定好的说法悄悄改坏。
+表里的行只许增加，不许删；已有的行规整成什么，也不许改：这张表就是规矩。
+表里的话都是编的。
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ from ledger_hand.core.spoken_text import tidy_spoken
 BUDAPEST = "Europe/Budapest"
 SHANGHAI = "Asia/Shanghai"
 
-# (said, tidied, the zone trades are recorded in). A tidied of None is the said itself.
+# 每行三项：原话、规整后的话、账本记买卖用的时区。
+# 规整后的话写 None，表示规整后和原话一样，什么也不改。
 EXAMPLES: tuple[tuple[str, str | None, str], ...] = (
     ("我花了三十五 USDT买的", "我花了35 USDT买的", BUDAPEST),
     ("成交价是两千五百八十 USDT", "成交价是2580 USDT", BUDAPEST),
@@ -94,7 +95,7 @@ EXAMPLES: tuple[tuple[str, str | None, str], ...] = (
     ("买了1.二三四个ETH", None, BUDAPEST),
     ("这个月八号下午三点买的", "这个月8号下午3点买的", BUDAPEST),
     ("九九年十月三号上午十点买的", "2099年10月3号上午10点买的", BUDAPEST),
-    # Another zone said anywhere in the sentence: no time of it is tidied, numbers are.
+    # 句子里任何地方说了另一个时区：句子里的时间都不规整，数字照常规整。
     (
         "按北京时间算，二六年十一月二十号下午三点买了0.01个BTC，均价九万五千U，手续费0",
         "按北京时间算，二六年十一月二十号下午三点买了0.01个BTC，均价95000U，手续费0",
@@ -107,24 +108,24 @@ EXAMPLES: tuple[tuple[str, str | None, str], ...] = (
     ),
     ("二六年十一月二十号下午三点买的，这是UTC", None, BUDAPEST),
     ("二六年十一月二十号下午三点买的，用的是东京时间", None, BUDAPEST),
-    # The ledger's own zone said apart from the time: the time is tidied, the words stay.
+    # 账本自己的时区说在时间旁边：时间照常规整，时区那几个字留着。
     (
         "按匈牙利时间算，二六年十一月二十号下午三点买的",
         "按匈牙利时间算，2026年11月20号下午3点买的",
         BUDAPEST,
     ),
-    # Any other 时间, a zone or not, leaves every time of the sentence as said.
+    # 句子里有别的「时间」二字，不论是不是时区，句子里的时间都原样不动。
     ("成交时间是二六年十一月二十号下午三点", None, BUDAPEST),
     ("这段时间二六年十月买了三千U的币", "这段时间二六年十月买了3000U的币", BUDAPEST),
     ("下午时间三点十分买的", None, BUDAPEST),
-    # A minute after a filler, money in 分, a while: not sure, left as said.
+    # 多余的词后面的分钟、用「分」算的钱、一段时长：拿不准，原样不动。
     ("二六年十一月二十号的下午三点的五十分买的", None, BUDAPEST),
     ("手续费零点五分", None, BUDAPEST),
     ("花了二十点五分钟", None, BUDAPEST),
-    # More of the amount after a unit, with a gap or after letters.
+    # 数量的零头跟在单位后面（「二十块 五」「二十U五」）：拿不准，原样不动。
     ("手续费二十块 五", None, BUDAPEST),
     ("手续费二十U五", None, BUDAPEST),
-    # 时间 after anything not on the list of released words may be a zone: times left.
+    # 「时间」前面不是放行名单里的词，可能是时区名，句子里的时间原样不动。
     (
         "按北京的时间，二六年十一月二十号下午三点买了0.01个BTC，均价九万五千U",
         "按北京的时间，二六年十一月二十号下午三点买了0.01个BTC，均价95000U",
@@ -140,7 +141,8 @@ EXAMPLES: tuple[tuple[str, str | None, str], ...] = (
     ("公司那边的时间是二六年十一月二十号下午三点", None, BUDAPEST),
     ("按北京下午时间三点十分买的", None, BUDAPEST),
     ("二六年十一月二十号下午三点买的，JST", None, BUDAPEST),
-    # The ledger's own zone with 的 between: tidied.
+    # 账本自己的时区，地名和「时间」之间夹了「的」：时间照常规整。
+    # 它后面几行的「时间」不是时区的意思，句子里的时间原样不动。
     (
         "按匈牙利的时间，二六年十一月二十号下午三点买的",
         "按匈牙利的时间，2026年11月20号下午3点买的",
@@ -150,7 +152,7 @@ EXAMPLES: tuple[tuple[str, str | None, str], ...] = (
     ("下单时间：二六年十一月二十号下午三点", None, BUDAPEST),
     ("具体时间是二六年十一月二十号下午三点", None, BUDAPEST),
     ("时间是二六年十一月二十号下午三点", None, BUDAPEST),
-    # Missed at the third check: each 时间 here may be a zone, so the times stay.
+    # 第三次检查时漏掉的：这几句里的「时间」都可能是时区名，所以时间不动。
     (
         "时间是美东二六年十一月二十号下午三点，买了0.01个BTC，均价九万五千U，手续费0",
         "时间是美东二六年十一月二十号下午三点，买了0.01个BTC，均价95000U，手续费0",
@@ -174,8 +176,10 @@ EXAMPLES: tuple[tuple[str, str | None, str], ...] = (
 
 @pytest.mark.parametrize(("said", "tidied", "zone"), EXAMPLES)
 def test_each_example_is_tidied_as_the_table_says(said: str, tidied: str | None, zone: str) -> None:
+    """表里每一行的原话，规整后必须和表里写的一样；规整后写 `None` 的，规整后和原话相同。"""
     assert tidy_spoken(said, zone).text == (said if tidied is None else tidied)
 
 
 def test_the_table_keeps_its_seventy_five_rows() -> None:
+    """表里至少有 75 行，防止有人悄悄删行。"""
     assert len(EXAMPLES) >= 75

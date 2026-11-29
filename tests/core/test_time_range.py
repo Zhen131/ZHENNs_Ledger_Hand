@@ -1,4 +1,8 @@
-"""Tests of reading a stretch of time: every wording, every edge, each with its dates."""
+"""这个文件测 `read_period`：把「10月」「last week」「最近7天」这类说法，读成从哪天到哪天。
+每种说法、每个边界都测，读出的日期一天一天核对。
+它存在是为了防区间读错：多一天、少一天，或者把还没到的时间算进来。
+这些数据都是编的。
+"""
 
 from __future__ import annotations
 
@@ -16,24 +20,27 @@ from ledger_hand.core.time_range import (
 
 ZONE = "Europe/Budapest"
 BUDAPEST = ZoneInfo(ZONE)
-# Tuesday, 24 November 2026, 23:55: the invented book's "now".
+# 2026 年 11 月 24 日星期二 23:55，是编出来的账本里的「现在」。
 NOW = datetime(2026, 11, 24, 23, 55, tzinfo=BUDAPEST)
 
 
 def days(text: str, now: datetime = NOW, zone: str = ZONE) -> tuple[date, date]:
+    """这个函数读 `text`，要求读成一段时间，返回它的第一天和最后一天。"""
     reading = read_period(text, now, zone)
     assert isinstance(reading, Period), f"{text!r}: {reading}"
     return reading.first_day, reading.last_day
 
 
 def refused(text: str, now: datetime = NOW) -> PeriodRefusal:
+    """这个函数读 `text`，要求没读成，返回没读成的原因。"""
     reading = read_period(text, now, ZONE)
     assert isinstance(reading, PeriodRefused), f"{text!r}: {reading}"
     return reading.reason
 
 
 def elapsed(period: Period) -> timedelta:
-    """Real time from start to end; subtracting in one zone would count wall-clock time."""
+    """这个函数返回一段时间从头到尾真正过了多久。要换成 UTC 再减，在同一个时区里减，
+    算的是墙上钟点的差。"""
     return period.end.astimezone(UTC) - period.start.astimezone(UTC)
 
 
@@ -111,10 +118,16 @@ THIRTY_DAYS = (date(2026, 10, 26), date(2026, 11, 24))
     ],
 )
 def test_each_wording_names_its_days(text: str, expected: tuple[date, date]) -> None:
+    """今天是 2026-11-24。每种说法读出的第一天和最后一天，都和表里写的一样。
+    表里有一天、一个月、一年、一周、往回数几天、从一段到另一段，中英文都有，也有全角字母。
+    """
     assert days(text) == expected
 
 
 def test_last_month_runs_from_midnight_on_the_first_to_midnight_after_the_last_day() -> None:
+    """「上个月」是 10 月：从 10 月 1 日 0 点（+02:00）起，到 11 月 1 日 0 点（+01:00）止。
+    终点是月底后一天的 0 点，那一刻不含在内。
+    """
     reading = read_period("上个月", NOW, ZONE)
 
     assert isinstance(reading, Period)
@@ -125,6 +138,7 @@ def test_last_month_runs_from_midnight_on_the_first_to_midnight_after_the_last_d
 
 
 def test_one_day_runs_from_its_midnight_to_the_next() -> None:
+    """「10月6号」从 10 月 6 日 0 点起，到 10 月 7 日 0 点止。"""
     reading = read_period("10月6号", NOW, ZONE)
 
     assert isinstance(reading, Period)
@@ -134,10 +148,15 @@ def test_one_day_runs_from_its_midnight_to_the_next() -> None:
 
 @pytest.mark.parametrize("text", ["12月", "December", "12月份", "10/6", "6/10"])
 def test_a_month_or_date_this_year_has_not_reached_is_ambiguous(text: str) -> None:
+    """这五种说法都读不准，返回「有歧义」，原因不同。
+    「12月」「December」「12月份」是今年还没到的月份，说不准是哪一年。
+    「10/6」「6/10」是月和日谁在前说不准。
+    """
     assert refused(text) is PeriodRefusal.AMBIGUOUS
 
 
 def test_the_month_now_is_this_years_with_its_end_still_to_come() -> None:
+    """现在是 11 月 24 日时，「11月」读成今年整个 11 月，11 月 1 日到 30 日，月底没到也给整月。"""
     assert days("11月") == NOVEMBER
 
 
@@ -145,6 +164,7 @@ def test_the_month_now_is_this_years_with_its_end_still_to_come() -> None:
     "text", ["明天", "明年", "next year", "下个月", "next month", "下周", "next week", "2027年"]
 )
 def test_a_stretch_wholly_after_today_is_in_the_future(text: str) -> None:
+    """整段都在今天之后的说法，返回「在将来」，例如「明天」「下个月」「next week」「2027年」。"""
     assert refused(text) is PeriodRefusal.IN_THE_FUTURE
 
 
@@ -165,16 +185,26 @@ def test_a_stretch_wholly_after_today_is_in_the_future(text: str) -> None:
     ],
 )
 def test_words_that_name_no_stretch_of_days_are_not_read(text: str) -> None:
+    """不是一段日子的说法，返回「不认得」。
+    例如「3小时前」带钟点，「13月」没有这个月。
+    「10月20号到10月1号」终点在起点之前。「blah」、空字符串和 200 个 `x` 也不读。
+    """
     assert refused(text) is PeriodRefusal.UNKNOWN_WORDING
 
 
 def test_a_year_given_with_a_month_is_used_as_it_stands() -> None:
+    """说了年份的月份，就用说的那一年：「2025年12月」和「December 2025」
+    都读成 2025 年 12 月 1 日到 31 日。"""
     assert days("2025年12月") == (date(2025, 12, 1), date(2025, 12, 31))
     assert days("December 2025") == (date(2025, 12, 1), date(2025, 12, 31))
 
 
 def test_last_month_and_last_week_cross_into_the_year_before() -> None:
-    now = datetime(2027, 1, 3, 10, 0, tzinfo=BUDAPEST)  # a Sunday
+    """现在是 2027-01-03（星期日）时，往回数的说法要跨到去年。
+    「上个月」得 2026-12-01 到 31，「上周」得 12-21 到 12-27，「这周」得 12-28 到 2027-01-03。
+    「最近7天」得 12-28 到 2027-01-03，「去年」得 2026 全年。
+    """
+    now = datetime(2027, 1, 3, 10, 0, tzinfo=BUDAPEST)  # 这天是星期日
 
     assert days("上个月", now) == (date(2026, 12, 1), date(2026, 12, 31))
     assert days("上周", now) == (date(2026, 12, 21), date(2026, 12, 27))
@@ -184,12 +214,15 @@ def test_last_month_and_last_week_cross_into_the_year_before() -> None:
 
 
 def test_last_month_from_the_end_of_a_month_is_the_whole_month_before() -> None:
+    """3 月 31 日说「上个月」，得 2026 年 2 月 1 日到 28 日整个 2 月，
+    不会因为 2 月没有 31 号而出错。"""
     now = datetime(2026, 3, 31, 12, 0, tzinfo=BUDAPEST)
 
     assert days("上个月", now) == (date(2026, 2, 1), date(2026, 2, 28))
 
 
 def test_february_of_a_leap_year_ends_on_the_29th() -> None:
+    """闰年的 2 月到 29 日止：现在是 2028-03-10，「上个月」和「2月」都得 2028-02-01 到 02-29。"""
     now = datetime(2028, 3, 10, 12, 0, tzinfo=BUDAPEST)
 
     assert days("上个月", now) == (date(2028, 2, 1), date(2028, 2, 29))
@@ -197,6 +230,8 @@ def test_february_of_a_leap_year_ends_on_the_29th() -> None:
 
 
 def test_on_a_monday_this_week_starts_today() -> None:
+    """现在是星期一（2026-11-23 凌晨 0:30）时，「这周」从今天起到 11 月 29 日，「上周」
+    是 11 月 16 日到 22 日。"""
     now = datetime(2026, 11, 23, 0, 30, tzinfo=BUDAPEST)
 
     assert days("这周", now) == (date(2026, 11, 23), date(2026, 11, 29))
@@ -204,6 +239,8 @@ def test_on_a_monday_this_week_starts_today() -> None:
 
 
 def test_the_day_the_clocks_go_forward_is_23_hours_long() -> None:
+    """布达佩斯 2026-03-29 钟拨快一小时，这一天从 +01:00 的 0 点到 +02:00 的次日 0 点，
+    只有 23 小时。"""
     reading = read_period("2026年3月29日", NOW, ZONE)
 
     assert isinstance(reading, Period)
@@ -213,6 +250,8 @@ def test_the_day_the_clocks_go_forward_is_23_hours_long() -> None:
 
 
 def test_the_day_the_clocks_go_back_is_25_hours_long() -> None:
+    """布达佩斯 2026-10-25 钟拨慢一小时，这一天从 +02:00 的 0 点到 +01:00 的次日 0 点，
+    有 25 小时。"""
     reading = read_period("2026年10月25日", NOW, ZONE)
 
     assert isinstance(reading, Period)
@@ -222,13 +261,16 @@ def test_the_day_the_clocks_go_back_is_25_hours_long() -> None:
 
 
 def test_a_current_moment_in_another_zone_is_read_in_the_zone_handed_in() -> None:
-    # 23:30 in UTC on the 24th is already the 25th in Budapest.
+    """「现在」是 UTC 的 11 月 24 日 23:30 时，按传进去的布达佩斯时区看已经是 25 号，「今天」
+    读成 2026-11-25。"""
+    # 24 号 UTC 的 23:30，在布达佩斯已经是 25 号。
     now = datetime(2026, 11, 24, 23, 30, tzinfo=ZoneInfo("UTC"))
 
     assert days("今天", now) == (date(2026, 11, 25), date(2026, 11, 25))
 
 
 def test_a_moment_without_an_offset_is_the_callers_mistake() -> None:
+    """传进去的「现在」不带时区偏移，是调用方写错了，报 `ValueError`。"""
     with pytest.raises(ValueError, match="offset"):
         read_period("上个月", datetime(2026, 11, 24, 23, 55), ZONE)
 
@@ -237,9 +279,13 @@ def test_a_moment_without_an_offset_is_the_callers_mistake() -> None:
     "text", ["2026", "1000", "2446", "may", "May", "march", "mar", "March to April"]
 )
 def test_four_digits_alone_and_may_or_march_alone_are_not_read(text: str) -> None:
+    """单独的四位数字（「2026」「1000」「2446」）、单独的 may 和 march 都不读，返回「不认得」。
+    「March to April」没有说明是月份，也不读。
+    """
     assert refused(text) is PeriodRefusal.UNKNOWN_WORDING
 
 
 @pytest.mark.parametrize("text", ["1999年", "in 1999", "Oct 1999", "1999年10月6日", "Oct 6, 1999"])
 def test_a_year_before_2000_is_not_read_whoever_wrote_it(text: str) -> None:
+    """早于 2000 年的，不管怎么写，都当成数字读错了，返回「不认得」。"""
     assert refused(text) is PeriodRefusal.UNKNOWN_WORDING
