@@ -81,8 +81,8 @@ from __future__ import annotations
 import re
 from collections.abc import Collection
 
-# The counters are the number reader's own list, so the two always agree on
-# what a counter is.
+# The counters are the number reader's own list, and 股 is the shares' unit
+# word of the asset table, so each place agrees on what these words are.
 from ledger_hand.core.ledger_table import SHARE_UNITS
 from ledger_hand.core.numbers import ALTOGETHER, CHINESE_COUNTERS, Recognised, read_number
 

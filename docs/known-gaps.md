@@ -1374,9 +1374,10 @@ price said in the asset's own money (`flows/paid_apart.py`,
   asked again too. Why: the program does not pick one reading for the
   user (2026-11-28, all cells 2026-11-29).
 - **A number written right before "一" is cut only before a few words.**
-  Since 2026-11-29 a "一" right after a digit is cut off the number when
-  "个", "枚", "颗" (and their traditional forms), "股" or "共" follows it at
-  once: "65000一共6500 USDT" and "70一股" read the price 65000 and 70.
+  A "一" right after a digit has long been cut off the number when "个",
+  "枚" or "颗" (or their traditional forms) follows it at once ("3000一个");
+  since 2026-11-29 "股" and "共" do the same, so "65000一共6500 USDT" and
+  "70一股" read the price 65000 and 70.
   Before any other word ("65000一直没动", "70一手", "65000一下就涨了"),
   or with a space between ("65000一 共"), the number reader still takes
   "65000一" or "70一" as one number it cannot read: the price the model

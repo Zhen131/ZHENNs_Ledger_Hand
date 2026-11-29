@@ -54,6 +54,10 @@ def test_one_number_is_one_run(text: str, expected: list[str]) -> None:
         ("9 点 40", ["9", "40"]),
         ("10 月 2 号", ["10", "2"]),
         ("0.5 BTC 和 2 ETH", ["0.5", "2"]),
+        ("65000 一共", ["65000", "一"]),
+        ("一共6000", ["一", "6000"]),
+        ("再买一个 65000", ["一", "65000"]),
+        ("2 USDT一笔", ["2", "一"]),
     ],
 )
 def test_separate_numbers_are_separate_runs(text: str, expected: list[str]) -> None:
@@ -164,7 +168,6 @@ def test_a_number_ending_in_a_digit_then_one_and_a_word_it_begins_is_cut_before_
         ("3四十个", ["3四十"]),
         ("两3千", ["两3千"]),
         ("3000壹个", ["3000壹"]),
-        ("2 USDT一笔", ["2", "一"]),
         ("65000一直没动", ["65000一"]),
         ("65000一下", ["65000一"]),
         ("70一手", ["70一"]),
@@ -172,9 +175,6 @@ def test_a_number_ending_in_a_digit_then_one_and_a_word_it_begins_is_cut_before_
         ("六万五一共", ["六万五一"]),
         ("十一个", ["十一"]),
         ("70每股", ["70"]),
-        ("65000 一共", ["65000", "一"]),
-        ("一共6000", ["一", "6000"]),
-        ("再买一个 65000", ["一", "65000"]),
     ],
 )
 def test_every_other_mixture_of_the_two_writings_stays_one_run(
