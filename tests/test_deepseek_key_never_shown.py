@@ -16,6 +16,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -24,6 +25,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from evals import run as runner
+from ledger_hand import wiring
 from ledger_hand.core.assets import BUILT_IN_ASSETS
 from ledger_hand.flows.recording import tuning_from
 from ledger_hand.flows.standing import LedgerKind
@@ -31,16 +33,18 @@ from ledger_hand.ledger.fake_ledger import FakeLedger
 from ledger_hand.ledger.invented_book import INVENTED_NOW, INVENTED_ZONE
 from ledger_hand.llm.cloud import CloudModel, forget_dropped_formats
 from ledger_hand.llm.connect import connect_model
-from ledger_hand.ports import Message, ModelError, Role
+from ledger_hand.ports import Message, ModelError, ModelPort, Role
 from ledger_hand.settings import (
     ENV_PREFIX,
     DataPlaces,
     ModelSettings,
+    Plug,
     Variable,
     effective_settings,
     load_model_settings,
 )
 from ledger_hand.ui.session import PARTS_KEY
+from ledger_hand.ui.settings_form import KEY_BOX_KEY, SERVICE_KEY, USE_KEY_KEY
 from ledger_hand.wiring import Parts
 from scripts import try_assistant
 from tests.llm.fake_server import mock_transport
@@ -236,3 +240,93 @@ def test_an_experiments_results_file_does_not_hold_it(
     }
     for written in (path.read_text("utf-8"), out.getvalue()):
         assert_none_in(written)
+
+
+# --- the same key, pasted on the settings page instead of set in the environment ----------
+
+
+def no_key_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The environment with neither the key nor the plug, and no retries."""
+    monkeypatch.delenv(Variable.DEEPSEEK_KEY.value, raising=False)
+    monkeypatch.delenv(Variable.PLUG.value, raising=False)
+    monkeypatch.setenv(Variable.RETRIES.value, "0")
+
+
+def pasted_on_the_page(
+    failure: str, monkeypatch: pytest.MonkeyPatch, seen: list[str] | None = None
+) -> AppTest:
+    """The real pages, with the invented key pasted on the settings page, none in the environment.
+
+    The wiring module builds the plug for real, on the fake transport that fails as
+    ``failure`` says and writes the key back. Hands back the settings page after the key
+    was taken.
+    """
+    no_key_in_the_environment(monkeypatch)
+
+    def connect(chosen: ModelSettings) -> ModelPort:
+        return connect_model(chosen, transport=transport(failure, seen), sleep=lambda _: None)
+
+    monkeypatch.setattr(wiring, "connect_model", connect)
+    page = AppTest.from_file(str(APP_FILE), default_timeout=30).run()
+    page = page.switch_page("settings_page.py").run()
+    page = page.segmented_control(key=SERVICE_KEY).set_value(Plug.DEEPSEEK).run()
+    page.text_input(key=KEY_BOX_KEY).input(KEY)
+    return page.button(key=USE_KEY_KEY).click().run()
+
+
+def kept_in_the_tab(page: AppTest) -> str:
+    """The ``repr`` of every value the tab keeps between runs, widgets' values among them."""
+    return "\n".join(f"{name}={value!r}" for name, value in page.session_state.items())
+
+
+def test_the_pasted_key_is_really_sent(machine: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+    page = pasted_on_the_page("key 401", monkeypatch, seen)
+
+    send(page.switch_page("record_page.py").run(), "Bought 0.02 BTC at 94,900 yesterday")
+
+    assert seen == [f"Bearer {KEY}"]
+
+
+@pytest.mark.parametrize("failure", list(FAILURES))
+def test_no_page_no_record_and_nothing_kept_shows_a_pasted_key(
+    failure: str,
+    machine: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    streamlit_folder = Path(__file__).resolve().parents[1] / ".streamlit"
+    no_key_in_the_environment(monkeypatch)
+    environment = dict(os.environ)
+    page = pasted_on_the_page(failure, monkeypatch)
+    settings_page = every_text(page)
+    kept = [kept_in_the_tab(page)]
+    assert page.text_input(key=KEY_BOX_KEY).value == ""
+
+    page = send(page.switch_page("record_page.py").run(), "Bought 0.02 BTC at 94,900 yesterday")
+    record_page = every_text(page)
+    kept.append(kept_in_the_tab(page))
+    page = page.switch_page("assistant_page.py").run()
+    page = say_on_page(page, "我现在持有哪些币？")
+    assistant_page = every_text(page)
+    kept.append(kept_in_the_tab(page))
+    page = page.switch_page("settings_page.py").run()
+
+    assert "Nothing was sent to the local model instead." in record_page
+    assert "Nothing was sent to the local model instead." in assistant_page
+    for shown in (settings_page, record_page, assistant_page, every_text(page), *kept):
+        assert_none_in(shown)
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert_none_in(path.read_bytes().decode("utf-8", errors="replace"))
+    written = DataPlaces(machine).assistant_record.read_text(encoding="utf-8")
+    assert written
+    assert_none_in(caplog.text)
+    printed = capsys.readouterr()
+    assert_none_in(printed.out + printed.err)
+    assert dict(os.environ) == environment
+    assert sorted(p.name for p in streamlit_folder.iterdir()) == ["config.toml"]
+    assert not page.exception
