@@ -128,8 +128,9 @@ thousands of digits is weighed by its length, not added up.
 ledger accepts for a number, which is plain digits with no exponent, no sign
 and no needless zero in front. Zeros after the point are kept as they are.
 
-This module does not decide whether a number is a price, a quantity or a fee,
-and it does not look for numbers inside a sentence.
+This module does not decide whether a number is a price, a quantity or a fee
+(the caller of ``read_amount`` says so), and it does not look for numbers
+inside a sentence.
 
 ``is_per_one`` says whether a short text is one "a piece" said after a
 figure ("一股", "每个", "each", "per share"): "一" or "每" before one
@@ -142,9 +143,14 @@ with ``read_number``. It gives every reading found and says whether such
 an "a piece" was there at all; it does not read the whole text, and it does
 not choose a reading for the caller.
 
+``read_amount`` is how one amount copied by itself is read: the number
+cells of a row. A price is read with its "a piece" taken off; a wording that
+reads two ways is read neither way.
+
 Names defined here: ``read_number``, ``write_number``, ``is_per_one``,
-``per_one_readings``, ``PerOneReading``, ``Reading``, ``Recognised``,
-``Unsure``, ``NotANumber``, ``Doubt`` and ``Caution``.
+``per_one_readings``, ``PerOneReading``, ``read_amount``,
+``AmountReading``, ``Reading``, ``Recognised``, ``Unsure``,
+``NotANumber``, ``Doubt`` and ``Caution``.
 """
 
 from __future__ import annotations
@@ -367,6 +373,77 @@ def per_one_readings(
             ):
                 found.append(PerOneReading(reading, start, end))
     return tuple(found), said
+
+
+@dataclass(frozen=True)
+class AmountReading:
+    """How one amount was read: the reading, and where in the text the number read stands.
+
+    ``start`` and ``end`` cover the whole text, unless an "a piece" was
+    taken off a price to read it: then they cover the rest only. Example:
+    the price "一个65000" is 65000, read from 2 to 7.
+    """
+
+    reading: Reading
+    start: int
+    end: int
+
+
+def read_amount(
+    text: str,
+    extra_units: tuple[str, ...] = (),
+    counters: tuple[str, ...] = (),
+    *,
+    price: bool = False,
+) -> AmountReading:
+    """How ``text``, one amount typed or copied by itself, reads; ``price`` when it is a price.
+
+    The number cells of a row are read by this one function.
+    ``extra_units`` go to ``read_number``; ``counters`` are the
+    caller's own words for "a piece" ("股", "share"), as ``is_per_one``
+    takes them. An amount that is no price is read whole, as
+    ``read_number`` reads it. A price is the price of one, so with one
+    "a piece" at either end (``per_one_readings``):
+
+    - the rest read one way only, and the whole either not read or read as
+      the same value: that value ("一个65000" 65000, "412.5美元一股" 412.5
+      美元, "六万五一个" 65000);
+    - more than one value, or the whole read as another value: unsure, the
+      wording reads two ways ("30万一个": 300000 or 301000; "十一个": 10 or
+      11);
+    - nothing read, but an "a piece" there, or the whole one: what
+      ``read_number`` makes of the whole when that is not a number, and
+      not a number otherwise ("一个", "一个ETH", "一个65000左右").
+
+    With none, the whole is read ("30万一" 301000, "一" 1).
+
+    Why: the same words must read the same in every place a number is
+    typed, so the reading is written once (the product owner's rule of
+    2026-11-29); the price's "a piece" was settled on 2026-11-28.
+    """
+    whole = read_number(text, extra_units=extra_units)
+    cut, said = per_one_readings(text, extra_units, counters) if price else ((), False)
+    if _reads_two_ways(whole, cut):
+        return AmountReading(Unsure(Doubt.UNCLEAR_WORDING), 0, len(text))
+    if cut:
+        one = cut[0]
+        if isinstance(whole, Recognised):
+            return AmountReading(one.reading, 0, len(text))
+        return AmountReading(one.reading, one.start, one.end)
+    if said and isinstance(whole, Recognised):
+        return AmountReading(NotANumber(), 0, len(text))
+    return AmountReading(whole, 0, len(text))
+
+
+def _reads_two_ways(whole: Reading, cut: tuple[PerOneReading, ...]) -> bool:
+    """Whether the readings of a price with its "a piece" cut off and of the whole disagree.
+
+    Example: "30万一个" cut gives 300000 and whole gives 301000: two ways.
+    """
+    values = {one.reading.value for one in cut}
+    if len(values) > 1:
+        return True
+    return bool(values) and isinstance(whole, Recognised) and whole.value not in values
 
 
 # Every character that says a number in Chinese writing, listed once. The set

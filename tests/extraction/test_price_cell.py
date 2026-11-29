@@ -1,6 +1,6 @@
 """Tests of how a price cell is read: "a piece" before or after the price of one.
 
-``read_price_cell`` is tested straight, with the unit words and counters a
+``read_amount`` is tested straight, with the unit words and counters a
 row is read with, and then through ``extract`` with the scripted model.
 Every passage and reply is invented.
 """
@@ -13,11 +13,10 @@ import pytest
 
 from ledger_hand.core.assets import BUILT_IN_ASSETS, AssetTable
 from ledger_hand.core.ledger_table import table_of
-from ledger_hand.core.numbers import Doubt, NotANumber, Recognised, Unsure
+from ledger_hand.core.numbers import Doubt, NotANumber, Recognised, Unsure, read_amount
 from ledger_hand.extraction.extractor import Extracted
 from ledger_hand.extraction.issues import IssueKind
 from ledger_hand.extraction.reply_table import Field
-from ledger_hand.extraction.row_draft import read_price_cell
 from ledger_hand.ledger.demo_euro import DEMO_EURO_ASSETS
 from tests.extraction.scripted_runs import row, run, table
 
@@ -28,9 +27,9 @@ EURO: AssetTable = _EURO
 
 
 def read(text: str, assets: AssetTable = BUILT_IN_ASSETS) -> object:
-    """``read_price_cell`` with the unit words and counters of a row of ``assets``."""
+    """``read_amount`` of a price with the unit words and counters of a row of ``assets``."""
     units = (*assets.extra_units, *assets.money_units)
-    return read_price_cell(text, units, tuple(assets.extra_units)).reading
+    return read_amount(text, units, tuple(assets.extra_units), price=True).reading
 
 
 @pytest.mark.parametrize(
@@ -99,12 +98,14 @@ def test_a_price_without_a_piece_is_read_as_before(
 def test_a_coin_name_is_no_counter_for_a_price() -> None:
     units = ("BTC",)
 
-    assert read_price_cell("一BTC", units).reading == Recognised(Decimal("1"), "BTC")
+    assert read_amount("一BTC", units, price=True).reading == Recognised(Decimal("1"), "BTC")
 
 
 def test_where_the_price_was_read_from_leaves_the_a_piece_out() -> None:
-    assert (read_price_cell("一个65000").start, read_price_cell("一个65000").end) == (2, 7)
-    assert (read_price_cell("65000").start, read_price_cell("65000").end) == (0, 5)
+    one_piece = read_amount("一个65000", price=True)
+    whole = read_amount("65000", price=True)
+    assert (one_piece.start, one_piece.end) == (2, 7)
+    assert (whole.start, whole.end) == (0, 5)
 
 
 # --- through extract ------------------------------------------------------------

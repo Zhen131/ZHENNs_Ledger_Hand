@@ -15,7 +15,7 @@ is no number the user said (``_not_a_number_said``):
    trade of 0.1 BTC at 65000 and of 1.5 shares at 412.5 leave it out. The
    "a piece" (``numbers.is_per_one``, with the asset table's own unit words
    as counters) read together with the price must give that price, by
-   ``row_draft.read_price_cell``; and it must stand at the edge of a clause:
+   ``numbers.read_amount``; and it must stand at the edge of a clause:
    nothing but spaces between it and a clause mark or the passage's start
    (before the price) or end (after it).
 
@@ -54,9 +54,9 @@ import collections
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ledger_hand.core.numbers import Recognised, is_per_one
+from ledger_hand.core.numbers import Recognised, is_per_one, read_amount
 from ledger_hand.extraction.passage import NumberPlace, Passage, ends_clause
-from ledger_hand.extraction.row_draft import PricePlace, RowDraft, read_price_cell
+from ledger_hand.extraction.row_draft import PricePlace, RowDraft
 
 _ONE = "一"
 _ALTOGETHER = "共"
@@ -123,7 +123,7 @@ def _beside(start: int, around: _Around, price: PricePlace) -> bool:
         return False
     text = around.text
     stretch = text[min(start, price.start) : max(end, price.end)].strip()
-    reading = read_price_cell(stretch, price.units, price.counters).reading
+    reading = read_amount(stretch, price.units, price.counters, price=True).reading
     if not (isinstance(reading, Recognised) and reading.value == price.value):
         return False
     if start < price.start:

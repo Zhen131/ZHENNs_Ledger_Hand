@@ -29,10 +29,11 @@ Each copied field goes through the same steps:
    - the coin is looked up in the asset table; an asset the table knows goes
      in by its symbol, any other as its name in capitals, a candidate symbol
      that the check of a draft will ask the user to confirm or will refuse;
-   - quantity, price, total and fee are read by ``read_number``, which is
-     told that the trade's own coin and fee coin, as copied, may stand as a
-     unit, and so may the asset table's own unit words ("股"); nothing else
-     is allowed. The price alone is read by ``read_price_cell``, see below;
+   - quantity, price, total and fee are read by ``numbers.read_amount``,
+     which is told that the trade's own coin and fee coin, as copied, may
+     stand as a unit, and so may the asset table's own unit words ("股");
+     nothing else is allowed. The price is read as the price of one, see
+     below;
    - the time is read by ``read_time`` with the moment and zone handed in;
    - the pricing currency, the fee's currency, the platform and the opinion
      go in as written.
@@ -65,24 +66,22 @@ else of the draft or its issues changes for it.
 
 The price is the price of one, and is often said with "a piece" before or
 after it: "一个65000", "412.5美元一股", "2650 USDT一个", "412.5 USD each".
-``read_price_cell`` takes one "a piece" off either end
-(``numbers.per_one_readings``, the asset table's own unit words, "股" and
-"share", counting as counters, but no money and no asset's name) and reads
-the rest; with no "a piece" it reads the whole, as ``read_number`` does.
-When the cell can be read two ways that give different values, it is read
-neither way: "30万一个" may be 300000 a piece, or the 301000 ``read_number``
-makes of it, and "十一个" may be 10 a piece, or a quantity of 11 copied into
-the wrong cell; the price stays empty and its numbers are named as left
-over. A cell that is no more than "a piece", or "a piece" and something
-else ("一个", "一个ETH"), is not a price. The "一" of an "a piece" taken
-off is not used by the row, unless it is part of the number the price was
+``numbers.read_amount`` takes one "a piece" off either end, the asset
+table's own unit words, "股" and "share", counting as counters, but no
+money and no asset's name. When the cell can be read two ways that give
+different values, it is read neither way: "30万一个" may be 300000 a piece,
+or the 301000 ``read_number`` makes of it, and "十一个" may be 10 a piece,
+or a quantity of 11 copied into the wrong cell; the price stays empty and
+its numbers are named as left over. A cell that is no more than "a piece",
+or "a piece" and something else ("一个", "一个ETH"), is not a price. The
+"一" of an "a piece" taken off is not used by the row, unless it is part of the number the price was
 read from ("六万五一个"): see ``numbers_left``, which tells whether it is
 any number at all. (Decided by the session that hands out the work,
 2026-11-28: the program does not choose for the user between two readings,
 and would rather name a number than record one silently.)
 
-Names defined here: ``draft_from_row``, ``read_price_cell``, ``RowDraft``,
-``CellReading``, ``PricePlace`` and ``Surroundings``.
+Names defined here: ``draft_from_row``, ``RowDraft``, ``PricePlace`` and
+``Surroundings``.
 """
 
 from __future__ import annotations
@@ -94,15 +93,7 @@ from decimal import Decimal
 
 from ledger_hand.core.assets import AssetTable, MoneyReading
 from ledger_hand.core.coins import spoken_key
-from ledger_hand.core.numbers import (
-    Doubt,
-    NotANumber,
-    Reading,
-    Recognised,
-    Unsure,
-    per_one_readings,
-    read_number,
-)
+from ledger_hand.core.numbers import AmountReading, NotANumber, Recognised, Unsure, read_amount
 from ledger_hand.core.timeparse import TimeRecognised, TwoCandidates, read_time
 from ledger_hand.core.trade import MoneysSaid, OccurredTime, TradeDraft
 from ledger_hand.extraction.issues import Issue, IssueKind
@@ -129,20 +120,6 @@ class Surroundings:
     assets: AssetTable
     now: datetime
     zone: str
-
-
-@dataclass(frozen=True)
-class CellReading:
-    """How one number cell was read: the reading, and where in the cell the number read stands.
-
-    ``start`` and ``end`` cover the whole cell, unless an "a piece" was
-    taken off a price to read it: then they cover the rest only. Example:
-    the price "一个65000" is 65000, read from 2 to 7.
-    """
-
-    reading: Reading
-    start: int
-    end: int
 
 
 @dataclass(frozen=True)
@@ -245,63 +222,18 @@ def draft_from_row(row: ReplyRow, position: int, around: Surroundings) -> RowDra
     return RowDraft(draft, tuple(work.issues), numbers, moneys, price, tuple(held.values()))
 
 
-def read_price_cell(
-    text: str, extra_units: tuple[str, ...] = (), counters: tuple[str, ...] = ()
-) -> CellReading:
-    """How the price cell ``text`` reads, with ``extra_units`` and ``counters`` as for a row.
-
-    With one "a piece" at either end (``numbers.per_one_readings``):
-
-    - the rest read one way only, and the whole either not read or read as
-      the same value: that value ("一个65000" 65000, "412.5美元一股" 412.5
-      美元, "六万五一个" 65000);
-    - more than one value, or the whole read as another value: unsure, the
-      wording reads two ways ("30万一个": 300000 or 301000; "十一个": 10 or
-      11);
-    - nothing read, but an "a piece" there, or the whole one: what
-      ``read_number`` makes of the whole when that is not a number, and
-      not a number otherwise ("一个", "一个ETH", "一个65000左右").
-
-    With none, the whole is read by ``read_number`` ("30万一" 301000, "一" 1).
-    """
-    whole = read_number(text, extra_units=extra_units)
-    everywhere = CellReading(whole, 0, len(text))
-    readings, said = per_one_readings(text, extra_units, counters)
-    values = {one.reading.value for one in readings}
-    if len(values) == 1:
-        one = readings[0]
-        if not isinstance(whole, Recognised):
-            return CellReading(one.reading, one.start, one.end)
-        if whole.value == one.reading.value:
-            return CellReading(one.reading, 0, len(text))
-    if values:
-        return CellReading(Unsure(Doubt.UNCLEAR_WORDING), 0, len(text))
-    if said:
-        return (
-            everywhere
-            if not isinstance(whole, Recognised)
-            else CellReading(NotANumber(), 0, len(text))
-        )
-    return everywhere
-
-
 def _read_cells(
     texts: Mapping[Field, str], units: tuple[str, ...], counters: tuple[str, ...]
-) -> dict[Field, CellReading]:
-    """Each number cell's reading: the price by ``read_price_cell``, the rest by ``read_number``."""
-    cells: dict[Field, CellReading] = {}
-    for name in _NUMBER_FIELDS:
-        text = texts.get(name)
-        if text is None:
-            continue
-        if name is Field.PRICE:
-            cells[name] = read_price_cell(text, units, counters)
-        else:
-            cells[name] = CellReading(read_number(text, extra_units=units), 0, len(text))
-    return cells
+) -> dict[Field, AmountReading]:
+    """Each number cell's reading by ``numbers.read_amount``, the price as the price of one."""
+    return {
+        name: read_amount(texts[name], units, counters, price=name is Field.PRICE)
+        for name in _NUMBER_FIELDS
+        if name in texts
+    }
 
 
-def _held(piece: Piece, cell: CellReading | None) -> tuple[int, int]:
+def _held(piece: Piece, cell: AmountReading | None) -> tuple[int, int]:
     """Where in the passage a field's phrase stands: the whole piece, or, for a price
     read with an "a piece" taken off, the rest it was read from ("一个65000": "65000")."""
     if cell is None:
@@ -378,7 +310,7 @@ def _read_units(allowed: tuple[str, ...], assets: AssetTable) -> tuple[str, ...]
     return (*allowed, *assets.extra_units, *assets.money_units)
 
 
-def _units_said(cells: Mapping[Field, CellReading]) -> dict[Field, str]:
+def _units_said(cells: Mapping[Field, AmountReading]) -> dict[Field, str]:
     """The unit written with each number field, read without a note; the order of the fields."""
     said: dict[Field, str] = {}
     for name in _NUMBER_FIELDS:
@@ -428,7 +360,9 @@ def _coin(text: str | None, assets: AssetTable) -> str | None:
     return coin.symbol if coin is not None else spoken_key(text)
 
 
-def _number(name: Field, work: _Row, cell: CellReading | None) -> tuple[Decimal | None, str | None]:
+def _number(
+    name: Field, work: _Row, cell: AmountReading | None
+) -> tuple[Decimal | None, str | None]:
     """The value of a number field and the unit that stood with it, or nothing."""
     text = work.texts.get(name)
     if text is None or cell is None:
