@@ -51,7 +51,7 @@ def test_the_line_of_five_times_counts_exactly_five(price: str, verdict: PriceVe
 def test_times_apart_are_shown_whole_from_ten_and_to_one_place_below() -> None:
     """差 10 倍以上写成整数，不到 10 倍留一位小数。
     成交价 950 对市场价 64880，差 68 倍，成交价更低。
-    成交价 20000、差 3 倍算远时，倍数是 3.2。
+    成交价 20000、差 3 倍算远时，结果是远，倍数是 3.2。
     """
     lower = check_price(Decimal("950"), "USDT", [BTC], FIVE)
     near = check_price(Decimal("20000"), "USDT", [BTC], Decimal(3))
@@ -94,7 +94,7 @@ def test_a_market_price_in_another_money_is_never_compared() -> None:
 
 def test_of_two_market_prices_the_one_in_the_trades_money_is_compared() -> None:
     """有 USD 和 USDT 两条市场价时，只拿和成交价同一种钱（USDT）的那条比。
-    成交价 950 对 64880，算远，用的是 BTC 那一条。
+    成交价 950 对 64880，算远，用的是 USDT 那条 64880，不是 USD 那条 9999999。
     """
     both = [market("9999999", "USD"), BTC]
 
@@ -106,7 +106,7 @@ def test_of_two_market_prices_the_one_in_the_trades_money_is_compared() -> None:
 
 def test_with_the_money_not_known_nothing_stands_in_for_it() -> None:
     """不知道成交价用哪种钱时，即使账本有 USDT 和 USD 的市场价，也不拿来顶替。
-    结果是不知道用哪种钱，也没有市场价。
+    结果是不知道用哪种钱，结果里也不带任何一条市场价。
     """
     check = check_price(Decimal("950"), None, [BTC, market("64000", "USD")], FIVE)
 

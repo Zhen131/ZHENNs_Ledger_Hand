@@ -1077,7 +1077,7 @@ NEVER_RECOGNISED = [
     "5£",
     "5 ¥",
     "5¥",
-    # 一个认得的名字里，有一个字母换成了自成一体的别种写法。
+    # 下面几条：一个字母换成了长得像 a、o 的别种写法（ª、º），如 ADA 写成 ªDA。
     "5 \N{FEMININE ORDINAL INDICATOR}DA",
     "5 \N{FEMININE ORDINAL INDICATOR}",
     "5\N{FEMININE ORDINAL INDICATOR}",
@@ -1208,7 +1208,7 @@ def test_checked_text_that_does_not_is_not_recognised(text: str) -> None:
 
 @pytest.mark.parametrize("character", NUMBER_CHARACTERS_TRIED)
 def test_number_character_tried_as_a_unit_is_not_recognised_in_any_place(character: str) -> None:
-    """每个表示数的生僻字（如「兆」「壹」「兩」），放在数周围的十二个位置，都不读成读准的数。
+    """每个程序不读的、表示数的字（如「兆」「壹」「兩」），放在数周围十二个位置，都不读准。
     位置有「3兆」「三兆」「$3兆」「3万兆」「3 USDT兆」等。
     """
     recognised = [
@@ -1225,7 +1225,7 @@ def test_checked_text_with_words_from_the_caller_is_read_to_exactly_this(
     allowed: tuple[str, ...], text: str, reading: Reading
 ) -> None:
     """调用方允许了一些单位词时，每条文字读成表里写的结果。
-    结果有读准（带原样写的单位）、定不下（原因不同）、不是数三种。
+    结果有读准、定不下（原因各不相同）、不是数三种。
     例如允许「BONK」时，「5k BONK」是 5000 BONK，「500 BONKs」是单位不认得。
     """
     assert read_number(text, extra_units=allowed) == reading

@@ -357,8 +357,9 @@ def test_anything_beyond_one_number_and_one_unit_is_not_a_number(text: str) -> N
 
 @pytest.mark.parametrize("text", ["3个亿", "0.5个二饼", "3仟", "5块3", "2佰", "3萬", "5点", "2俩"])
 def test_word_holding_a_number_word_is_never_taken_for_a_unit(text: str) -> None:
-    """单位词里含表示数的字（如亿、二、仟、佰、萬、点、俩），或后面还跟着数（`5块3`），不当成单位。
-    这些文字都不读成读准的数，例如 `3个亿`、`3仟`、`5点`。"""
+    """数后面的词含表示数的字（亿、二、仟、佰、萬、俩），或后面跟着数（`5块3`），不当成单位，不是数。
+    `5点` 的「点」被当成数的一部分，凑不成数，定不下。
+    这一条只断言它们都不读准。"""
     # 要是把「个亿」当成单位，三亿就会被读成三。
     assert not isinstance(read_number(text), Recognised)
 
@@ -479,8 +480,8 @@ def test_name_of_several_words_is_handed_back_whole_and_as_written(
 def test_part_of_a_name_or_a_known_word_with_an_unknown_one_is_not_a_known_unit(
     text: str,
 ) -> None:
-    """币名只写了一部分，或名字后面多了东西，单位都不认得。
-    例如 `5 Cash`、`5 Bitcoin Cashs`、认得的词加不认得的词的 `5 Bitcoin Gold`。"""
+    """币名只写了一部分、前后多了东西，或认得的词加不认得的词，单位都不认得。
+    例如 `5 Cash`、`5 Bitcoin Cashs`、`0.5个Bitcoin Cash`、`5 Bitcoin Gold`。"""
     assert read_number(text) == Unsure(Doubt.UNKNOWN_UNIT)
 
 
@@ -794,7 +795,7 @@ def test_known_word_in_a_form_of_its_own_is_read_like_the_ordinary_word(
 def test_multiplier_letter_with_a_known_word_right_behind_it_in_another_form_is_a_doubt(
     text: str,
 ) -> None:
-    """`5k` 后面紧跟粗体、上标或全角的 u 这类认得的词，乘数不明确，定不下。
+    """`5k`、`5w` 后面紧跟写成粗体、上标或全角的认得的词（u、usdt、BTC），乘数不明确。
     换成普通字母的同一段话，也是乘数不明确。"""
     assert read_number(text) == Unsure(Doubt.UNCLEAR_MULTIPLIER)
     assert read_number(in_ordinary_characters(text)) == Unsure(Doubt.UNCLEAR_MULTIPLIER)
@@ -823,8 +824,8 @@ def test_multiplier_letter_with_a_known_word_right_behind_it_in_another_form_is_
     ],
 )
 def test_multiplier_letter_in_a_form_of_its_own_is_neither_applied_nor_a_unit(text: str) -> None:
-    """乘数字母写成粗体、上标、开尔文符号、西里尔字母等别的形式，既不当乘数，也不当单位。
-    结果是定不下。这条只断言定不下，不看是哪种原因。"""
+    """k、w 写成粗体、上标、开尔文符号，或换成像 k 的西里尔、希腊字母，不当乘数，也不当单位。
+    粗体的 m 也一样。结果是定不下。这条只断言定不下，不看是哪种原因。"""
     assert isinstance(read_number(text), Unsure)
 
 
@@ -881,7 +882,7 @@ def test_block_in_one_kind_of_letters_is_read_like_the_ordinary_word(text: str) 
 def test_only_chinese_characters_are_cut_into_known_words_not_other_writing_without_gaps() -> None:
     """只有汉字能在认得的词之间切开，片假名、韩文、西里尔字母连写时不切。
     许可片假名「ドル」后，`5個ドル` 读准，但连写两个（`ドルドル`）或接在 BTC 后不认得。
-    汉字的「邦克邦克」例外，能切开，读准。"""
+    许可汉字的「邦克」后，「邦克邦克」能切开，读准。"""
     doru = "\N{KATAKANA LETTER DO}\N{KATAKANA LETTER RU}"
     won = "\N{HANGUL SYLLABLE WEON}"
     ka = "\N{CYRILLIC SMALL LETTER KA}"
@@ -899,8 +900,8 @@ def test_only_chinese_characters_are_cut_into_known_words_not_other_writing_with
 
 
 def test_letters_in_another_alphabet_after_a_multiplier_letter_carry_on_the_word() -> None:
-    """`5köre` 里的 ö 是别的字母表的字母，它接着前面的 k 算成一个词。
-    只许可 `öre` 或两个都许可时，是五千个 öre 还是五个 köre 说不清，乘数不明确。
+    """`5köre` 里的 ö 不是普通英文字母，但它接着前面的 k 算进同一个词。
+    只许可 `öre`，或 `öre` 和 `köre` 都许可时，`5köre` 是乘数不明确。
     只许可 `köre` 读成 5 个 köre。`5k öre` 中间有空格，读成 5000 个 öre。"""
     ore = "\N{LATIN SMALL LETTER O WITH DIAERESIS}re"
 
@@ -913,15 +914,16 @@ def test_letters_in_another_alphabet_after_a_multiplier_letter_carry_on_the_word
 @pytest.mark.parametrize(
     "character",
     [
-        "\N{CJK COMPATIBILITY IDEOGRAPH-F978}",  # a copy of 兩
-        "\N{CJK COMPATIBILITY IDEOGRAPH-F9B2}",  # a copy of 零
-        "\N{CJK COMPATIBILITY IDEOGRAPH-F9D3}",  # a copy of 陸
-        "\N{CJK COMPATIBILITY IDEOGRAPH-F96B}",  # a copy of 參
+        # 下面四个依次是兩、零、陸、參的副本。
+        "\N{CJK COMPATIBILITY IDEOGRAPH-F978}",
+        "\N{CJK COMPATIBILITY IDEOGRAPH-F9B2}",
+        "\N{CJK COMPATIBILITY IDEOGRAPH-F9D3}",
+        "\N{CJK COMPATIBILITY IDEOGRAPH-F96B}",
     ],
 )
 def test_copy_of_a_number_character_is_a_number_character(character: str) -> None:
     """兼容区的汉字是兩、零、陸、參的副本，也算表示数的字。
-    放在 5 后面的各处（紧贴、隔开、接在「个」或 BTC 后面），整段都不是数。
+    放在数后面的各处（紧贴、隔开、接在「个」或 BTC 后面），整段都不是数。
     调用方许可它也不行。"""
     assert in_ordinary_characters(character) != character
     for text in (f"5 {character}", f"5{character}", f"3个{character}", f"5 BTC{character}"):
@@ -1065,7 +1067,8 @@ RARE_AND_COMPATIBILITY_IDEOGRAPHS = [
     "\N{CJK UNIFIED IDEOGRAPH-2B740}",
     "\N{CJK UNIFIED IDEOGRAPH-30000}",
     "\N{CJK UNIFIED IDEOGRAPH-323AF}",
-    "\N{CJK COMPATIBILITY IDEOGRAPH-F90A}",  # a copy of 金
+    # 下一个是「金」的副本。
+    "\N{CJK COMPATIBILITY IDEOGRAPH-F90A}",
     "\N{CJK COMPATIBILITY IDEOGRAPH-FA0E}",
     "\N{CJK COMPATIBILITY IDEOGRAPH-2F800}",
 ]
@@ -1073,8 +1076,8 @@ RARE_AND_COMPATIBILITY_IDEOGRAPHS = [
 
 @pytest.mark.parametrize("character", RARE_AND_COMPATIBILITY_IDEOGRAPHS)
 def test_rare_chinese_character_is_known_only_as_a_whole_unit(character: str) -> None:
-    """生僻汉字（扩展区的字和兼容区的副本）被调用方许可后。
-    只有整个单位就是它时才读准。和「个」、BTC 写在一起，或连写两遍，单位仍不认得。"""
+    """调用方许可了一个生僻汉字（扩展区的字或兼容区的副本）后，单位整个就是它才读准。
+    它和「个」、BTC 写在一起或连写两遍，仍不认得；把它加「个」整个许可，才读准。"""
     assert is_an_ideograph(character)
     assert not is_a_chinese_character(character)
 
@@ -1181,9 +1184,9 @@ def test_allowed_name_of_several_words_is_a_unit_as_a_whole() -> None:
     ],
 )
 def test_part_of_an_allowed_name_of_several_words_is_not_a_unit(text: str) -> None:
-    """许可了 `Baby Doge` 和 `Book of Meme` 后，只写名字的一部分，单位不认得。
+    """许可了 `Baby Doge` 和 `Book of Meme` 后，名字只写一部分或多了、少了字，单位不认得。
     例如 `500 Baby`、`500 Doge Baby`（词序反了）。
-    还有 `500 BabyDoge`（少一个空格）、`500 Baby Doges`。"""
+    还有 `500 BabyDoge`（少一个空格）、`500 Baby Doges`、`500 个Baby Doge`。"""
     extra_units = ["Baby Doge", "Book of Meme"]
 
     assert read_number(text, extra_units=extra_units) == Unsure(Doubt.UNKNOWN_UNIT)
@@ -1265,8 +1268,8 @@ MULTIPLIERS_OF_THIS_PROGRAM_AS_A_CALLER_MIGHT_PASS_THEM = [
 
 @pytest.mark.parametrize("word", MULTIPLIERS_OF_THIS_PROGRAM_AS_A_CALLER_MIGHT_PASS_THEM)
 def test_multiplier_of_this_program_is_not_taken_from_a_caller_as_a_unit(word: str) -> None:
-    """调用方把 k、w、万、千这类程序自己当乘数读的词许可进来，等于没传。
-    列出的每一段话，许可前后读出的结果都一样，包括另外许可 BONK 时。"""
+    """调用方许可的词是 k、w、万、千这类乘数，或含乘数、含「兩」时，等于没传。
+    列出的每一段话，许可前后读出的结果都一样，另外再许可 BONK 时也一样。"""
     plain = " ".join(in_ordinary_characters(word).split())
     texts = [
         f"5 {plain}",
@@ -1299,7 +1302,7 @@ def test_multiplier_of_this_program_is_not_taken_from_a_caller_as_a_unit(word: s
     ["万", "千", "个亿", "ku万", "u万", "兩", "\N{CJK COMPATIBILITY IDEOGRAPH-F978}", "Baby 兆"],
 )
 def test_word_holding_a_number_character_is_as_good_as_not_passed(word: str) -> None:
-    """含表示数的字的词（万、千、个亿、兩、`Baby 兆`），被调用方许可进来，等于没传。
+    """含表示数的字的词（如万、千、个亿、兩、`Baby 兆`），被调用方许可进来，等于没传。
     每一段话，许可前后读出的结果都一样。"""
     texts = [f"5 {word}", f"5{word}", f"5 个{word}", "5ku万", "5ku", "5 万", "5个万", "5 Baby 兆"]
 
@@ -1331,7 +1334,7 @@ def test_letter_that_comes_apart_into_gaps_and_marks_is_no_unit_even_when_allowe
 
 def test_letter_that_comes_apart_is_no_unit_though_its_mark_is_a_letter_the_caller_allows() -> None:
     """调用方许可了希腊小写字母 iota 后，`5 ι` 读准。
-    但写在字母下面的那个小 iota 拆开后虽然含有 iota，也不算它，单位不认得。"""
+    但希腊的下标 iota（ͺ）拆开后是空隙加一个小符号，不算 iota，各处都是单位不认得。"""
     # 这个字符拆出来的符号，是写在字母下面的小 iota。
     # 写成大写时，它就是字母 iota 本身。
     iota = "\N{GREEK SMALL LETTER IOTA}"
@@ -1388,7 +1391,8 @@ def test_name_that_is_not_made_of_words_of_letters_is_not_taken_from_a_caller(na
 
 def test_currency_sign_is_taken_from_a_caller() -> None:
     """货币符号可以由调用方许可。
-    不许可时 `¥700` 单位不认得；许可 `¥` 后读出 700，单位 `¥`。全角的 `￥700` 也读出 700。"""
+    不许可时 `¥700` 单位不认得；许可 `¥` 后读出 700，单位 `¥`。全角的 `￥700` 也读出 700。
+    许可时 `€` 两头带空格也行，`50 €` 的单位是 `€`。"""
     assert read_number("\N{YEN SIGN}700") == Unsure(Doubt.UNKNOWN_UNIT)
     assert recognised_with("\N{YEN SIGN}700", "\N{YEN SIGN}") == Recognised(
         Decimal("700"), "\N{YEN SIGN}"
@@ -1445,7 +1449,8 @@ def test_multiplier_letter_alone_is_applied_and_known_units_may_follow() -> None
 
 @pytest.mark.parametrize("text", ["5ku", "5wu", "5kusdt", "5wBTC", "5kU", "3w刀刀k"])
 def test_multiplier_letter_glued_to_a_known_word_is_not_applied(text: str) -> None:
-    """乘数字母 k 或 w 紧贴认得的词（`5ku`、`5wBTC`、`5kU`）时，不读成读准的数。"""
+    """乘数字母 k 或 w 紧贴认得的词（`5ku`、`5wBTC`、`5kU`）时，不读成读准的数。
+    `3w刀刀k` 末尾多了一个 k，也不读准。"""
     assert not isinstance(read_number(text), Recognised)
 
 
@@ -1898,11 +1903,11 @@ def test_caution_and_doubt_about_the_digits_survive_a_multiplier() -> None:
     ],
 )
 def test_letters_that_may_or_may_not_multiply_are_not_guessed(text: str, reason: Doubt) -> None:
-    """可能是乘数也可能是单位的字母，不替用户挑。
-    紧贴数字、可能是乘数的（`5kk`、`1ku`、`3wif`、`8万k`），原因是乘数不明确。
-    别的位置的（`5m`、`5 k`、`2 thousand`、`5 million`），只是单位不认得。"""
-    # 紧贴数字、可能是乘数的字母，原因就叫乘数不明确。
-    # 别的位置的，只是一个程序不认得的单位。
+    """可能是乘数也可能是单位的字母，不替用户挑，原因分两种。
+    k、w 紧贴数字或「万」又读不干净的（`5kk`、`1ku`、`3wif`、`8万k`），是乘数不明确。
+    别的字母或词，紧贴（`5m`、`2bn`、`5million`）或隔开（`5 k`）都只是单位不认得。"""
+    # 只有紧贴的 k、w 可能是乘数，原因叫乘数不明确。
+    # m、b、t、million 这些，和隔开的 k、w，只是程序不认得的单位。
     assert read_number(text) == Unsure(reason)
 
 
@@ -2236,6 +2241,7 @@ def test_mixed_number_may_carry_a_unit(text: str, value: str, unit: str) -> None
         "0点5",
         "1点2万",
         "9点40",
+        # 同一个位说了两次，或小数后面接「百」。
         "4万4万",
         "1.5百",
     ],
@@ -2421,8 +2427,8 @@ def test_half_share_or_multiple_is_not_a_plain_amount(text: str) -> None:
 
 
 def test_doubt_about_the_number_itself_is_reported_before_doubt_about_its_wording() -> None:
-    """数本身的疑问先报，说法的疑问后报。
-    `十点半` 报说法说不清，不报一半。`1,5左右` 报分隔符有歧义，不报大概。"""
+    """数本身有疑问时先报它，不报「半」「左右」这类词带来的疑问。
+    `十点半` 报说法说不清（「十点」凑不成数），不报一半。`1,5左右` 报分隔符有歧义，不报大概。"""
     assert read_number("十点半") == Unsure(Doubt.UNCLEAR_WORDING)
     assert read_number("1,5左右") == Unsure(Doubt.AMBIGUOUS_SEPARATOR)
 
@@ -2452,7 +2458,8 @@ def test_unit_that_only_resembles_a_vague_word_stays_a_unit(text: str, unit: str
 #
 # 这些话里，单位中带着乘数、更小的单位或占比。
 # 有的紧贴数字，有的隔开，有的在前，有的在后，写法各不相同。
-# 它们的单位都不在程序认得的单位表里，所以一条都不读。
+# 它们的单位都不是程序认得的单位，所以一条都不能读准。
+# 这一节只查不读准，不看是定不下还是不是数。
 
 ONCE_DOUBTED = [
     # 单位里写进了乘数字母：紧贴认得的词，或单独一个。
@@ -2871,8 +2878,8 @@ ONCE_DOUBTED = [
 
 @pytest.mark.parametrize("text", ONCE_DOUBTED)
 def test_text_once_doubted_for_its_unit_is_never_recognised(text: str) -> None:
-    """过去被怀疑过的那一大批话，单位里带着乘数、更小的单位或占比。
-    一条都不能读成读准的数。例如 `3个w`、`5 kkk`、`100聰`。"""
+    """上面那一大批话，单位里带着乘数、更小的单位、占比，或程序不读的表示数的字。
+    一条都不能读成读准的数。例如 `3个w`、`5毛`、`5 kkk`、`3兆`、`100聰`。"""
     assert not isinstance(read_number(text), Recognised)
 
 
@@ -3120,7 +3127,7 @@ def test_smaller_unit_anywhere_in_a_unit_never_yields_a_number(unit: str, place:
 def test_text_that_is_not_a_number_is_called_that(text: str) -> None:
     """这些写法不是数，结果是「不是数」。
     例如空的、`NaN`、`Infinity`、指数 `1e5`、下划线 `1_000`、正负号 `-5`。
-    还有前面带 0 的 `007`、`.5`、`5.`，和别种文字的数字。"""
+    还有前面多了 0 的 `007`，小数点在一头的 `.5`、`5.`，和别种文字的数字。"""
     assert read_number(text) == NotANumber()
 
 
@@ -3468,7 +3475,7 @@ def test_count_of_thousands_of_digits_is_a_doubt_and_not_an_error(
     place: str, reason: Doubt
 ) -> None:
     """几千位的数字串（比 Python 能转成整数的上限还长）放进各种位置，结果是定不下，不抛错。
-    「9万」「一万」后面接它是说法说不清，别的位置是位数太多。"""
+    接在「9万」「一万」后面，或夹在「1亿」和「万」中间，是说法说不清；别的位置是位数太多。"""
     text = place.format(MORE_DIGITS_THAN_PYTHON_TURNS_INTO_A_WHOLE_NUMBER)
 
     assert read_number(text) == Unsure(reason)
@@ -3571,7 +3578,7 @@ VERY_LONG_TEXTS: dict[str, tuple[str, type]] = {
 
 @pytest.mark.parametrize("name", VERY_LONG_TEXTS)
 def test_very_long_text_is_answered_at_once(name: str) -> None:
-    """每一种五万字符的超长话，两秒内读完，结果的种类和表里写的一样。
+    """每一种超长话（约五万到十五万个字符），两秒内读完，结果的种类和表里写的一样。
     例如连写的量词、一大串空格、几万位数字、重复的汉字数、一大堆逗号。"""
     text, kind = VERY_LONG_TEXTS[name]
     started = time.perf_counter()
@@ -3699,7 +3706,7 @@ def test_the_independent_way_of_saying_numbers_says_them_properly(number: int, w
 
 def test_every_properly_said_whole_number_is_read_back_as_itself() -> None:
     """每个整数按规范说法说出来，读回来正好是这个数。
-    范围是 0 到 12000，加上各种长度的几万个固定的数。"""
+    范围是 0 到 12000 的每一个，加上各种长度的一万五千个固定的大数。"""
     misread = [
         number
         for number in spread_of_whole_numbers()

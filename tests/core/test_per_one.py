@@ -58,9 +58,9 @@ def test_one_a_piece_word_after_a_figure_is_per_one(text: str) -> None:
     ],
 )
 def test_anything_else_is_not_per_one(text: str) -> None:
-    """别的话都不算「一个」，原因各不相同。
-    例如空字符串、只有量词的「股」、开头是「两」的「两股」。
-    还有后面多了字的「一股左右」「each one」，和只有开头没有量词的「一」「per」。
+    """别的话都不算「一个」，原因各不相同。例如空字符串、只有量词的「股」、开头是「两」的「两股」。
+    还有后面多了字的「一股左右」「each one」，只有开头没有量词的「一」「per」。
+    还有量词不认得的「per meter」。
     """
     assert not is_per_one(text, UNITS)
 
@@ -134,15 +134,17 @@ def test_a_text_without_an_a_piece_at_either_end_gives_nothing(text: str) -> Non
 
 
 def test_where_the_number_read_stands_leaves_the_a_piece_and_the_spaces_out() -> None:
-    """「一个 65000 」里读出的数，位置是第 3 到第 8 个字符，不含「一个」和两头的空格。"""
+    """「一个 65000 」里读出的数，位置从 3 到 8（从 0 数起，不含 8），正好是 65000。
+    「一个」和两头的空格都不算在里面。
+    """
     found, _ = per_one_readings("一个 65000 ", (), UNITS)
 
     assert [(one.start, one.end) for one in found] == [(3, 8)]
 
 
 def test_the_whole_text_is_never_read() -> None:
-    """整段「30万一个」交给 `read_number` 读出的值，和「30万」不同。
-    但去掉「一个」后读剩下的，只给出「30万」的 300000，不给整段的读法。
+    """整段「30万一个」交给 `read_number`，读出的结果和「30万」不同。
+    但去掉「一个」后读剩下的，只给出「30万」的 300000，不给整段读出的那个。
     """
     assert read_number("30万一个") != read_number("30万")
     assert readings_of("30万一个") == ([("300000", None)], True)
