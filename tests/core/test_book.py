@@ -40,8 +40,8 @@ def test_a_listed_trade_says_whether_it_was_exported() -> None:
 
 @pytest.mark.parametrize("moment", [NAIVE, EARLIEST_EAST, date(2026, 10, 8), "2026-10-08"])
 def test_every_moment_must_carry_an_offset_that_utc_can_hold(moment: object) -> None:
-    """时刻没带时区偏移、年份超出 UTC 能表示的范围、或不是时刻。
-    这三种情况下，五种存买卖的记录都建不出来，会报错。
+    """时刻没带时区偏移、换成 UTC 后早于公元 1 年，或只是日期、文字。
+    这几种情况下，小账记的五种东西都建不出来，会报错。
     """
     for build in (
         lambda: ListedTrade(trade=trade(), exported_at=moment),  # type: ignore[arg-type]
@@ -63,7 +63,7 @@ def test_a_listed_trade_holds_a_stored_trade() -> None:
 @pytest.mark.parametrize("symbol", ["pika", "", "PI KA", "USDT", "U", "USD", "A" * 33, 7])
 def test_a_confirmed_coin_is_a_ledger_symbol_and_never_usdt(symbol: object) -> None:
     """确认的币符号必须是账本符号。
-    小写 pika、空的、带空格、USDT 的说法、33 位长、不是文字，都会报错。
+    小写 pika、空的、带空格、USDT 和 U、USD 这些说法、33 位长、数字 7 都报错。
     """
     with pytest.raises(ValueError):
         ConfirmedCoin(symbol=symbol, confirmed_at=SAVED_AT)  # type: ignore[arg-type]
@@ -112,7 +112,7 @@ def test_a_save_holds_one_trade_or_more_each_once(
 @pytest.mark.parametrize("count", [0, -1, True, 1.0, "2"])
 def test_an_earlier_save_saved_at_least_one_trade(count: object) -> None:
     """以前存过的一次，笔数至少是 1。
-    0、负数、布尔值、小数、文字都会报错。
+    0、-1、True、写成小数的 1.0、文字「2」都会报错。
     """
     with pytest.raises(ValueError):
         EarlierSave(saved_at=SAVED_AT, trades=count)  # type: ignore[arg-type]

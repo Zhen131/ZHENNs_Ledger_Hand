@@ -93,8 +93,8 @@ def test_a_row_the_same_way_round_is_compared_as_it_is() -> None:
 
 
 def test_a_row_the_other_way_round_is_multiplied_and_said_as_its_inverse() -> None:
-    """账本这一行方向相反（1 USD = 0.925 EUR）时，取倒数 1.0810810811 再比。
-    1.08 和它差 0.001，也就是 0.1%。
+    """账本这一行方向相反（1 USD = 0.925 EUR）时，倒过来说成 1.0810810811。
+    比的时候用乘法：1.08×0.925 是 0.999，差 0.001，也就是 0.1%。
     """
     picked, _ = pick([row(USD, EUR, "0.925", "2026-11-19", "online", "frankfurter")], EUR, USD, DAY)
 
@@ -116,8 +116,8 @@ def test_a_far_rate_is_the_gap_over_the_ledgers_rate() -> None:
 
 
 def test_exactly_ten_in_a_hundred_both_ways_round_is_exactly_the_share() -> None:
-    """刚好差 10% 时，差距恰好等于 0.1。
-    账本这一行方向一致、相反都一样。
+    """刚好差 10% 时，差距恰好等于 0.1，方向一致、相反都一样。
+    例：1.08 对同方向的 1.2；1.25 对反方向的 0.88。
     """
     assert gap_of("1.08", row(EUR, USD, "1.2", "2026-11-20")) == Decimal("0.1")
     assert gap_of("1.25", row(USD, EUR, "0.88", "2026-11-20")) == Decimal("0.1")
@@ -160,7 +160,7 @@ def test_rows_of_other_moneys_are_never_picked_and_one_is_never_taken_instead() 
 
 @pytest.mark.parametrize("text", ["NaN", "Infinity", "0", "-1", "one point oh eight"])
 def test_a_row_whose_rate_does_not_read_is_passed_over_and_counted(text: str) -> None:
-    """汇率读不出的行被跳过并计数，再从别的行里挑。
+    """汇率读不出的行被跳过并计数，改挑 11 月 19 日的 1.07。
     只有这一行时挑不出，跳过数是 1。
     """
     rows = [row(EUR, USD, text, "2026-11-20"), row(EUR, USD, "1.07", "2026-11-19")]

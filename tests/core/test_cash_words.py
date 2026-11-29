@@ -76,8 +76,8 @@ def test_each_kind_of_question_about_cash_is_told(said: str, kind: CashAsk) -> N
     ],
 )
 def test_what_is_not_a_question_about_cash_is_not_caught(said: str) -> None:
-    """问买卖金额、问某个币的持仓、问花了多少钱买币等，都不是问现金。
-    例如「买入金额是多少」「我还有多少BTC」，认不出任何一种。
+    """下面这些话都不是问现金，四种问法一种也认不出。
+    例如「买入金额是多少」「rebalance my coins」「我还有多少BTC」。
     """
     assert cash_question(said, money_words((EURO, COIN))) is None
 
@@ -97,7 +97,7 @@ def test_a_cash_asset_of_the_ledger_is_a_word_for_a_money_and_a_coin_is_not() ->
 
 def test_the_shape_of_what_is_still_had_holds_whatever_is_named() -> None:
     """「我还有多少BTC」这种句式，不管点的是什么，都像在问还剩多少。
-    问花了多少的句子不像。
+    「上个月花了多少USDT」不像。
     """
     assert may_ask_what_is_left("我还有多少BTC")
     assert may_ask_what_is_left("How much ETH do I have left?")
@@ -136,8 +136,8 @@ def test_a_number_never_said_in_words_that_name_a_money_is_found(reply: str, fou
     ],
 )
 def test_a_number_the_user_said_is_let_through_whatever_its_writing(said: str, reply: str) -> None:
-    """模型话里的数是用户自己说过的，不管写成数字、中文还是英文，都放行。
-    例：用户说「花了 1000 USDT」，模型问「你是说一千 USDT 吗」。
+    """模型话里的数是用户自己说过的，就放行；数按值比，写法不同也算。
+    例如用户说「花了 1000 USDT」，模型问「你是说一千 USDT 吗」。
     """
     assert unsaid_cash_figure(reply, BASE_MONEY_WORDS, [said]) is None
 
@@ -146,8 +146,9 @@ def test_a_number_the_user_said_is_let_through_whatever_its_writing(said: str, r
     "reply", ["可以问我 10 月的交易", "我可以帮你记用 USDT 付的交易", "You hold 2 UNI"]
 )
 def test_words_with_no_money_or_no_number_unsaid_are_let_through(reply: str) -> None:
-    """话里没点钱、没有新的数，或点的是币不是钱时，都放行。
-    例：「You hold 2 UNI」里的 UNI 是币。
+    """话里没点钱，或点了钱却没有数，都放行。
+    例如「我可以帮你记用 USDT 付的交易」点了 USDT 但没有数。
+    「You hold 2 UNI」的 UNI 是币不是钱，也放行。
     """
     words = money_words((COIN,))
     assert unsaid_cash_figure(reply, words, ["10月"]) is None
@@ -186,8 +187,9 @@ HELD = held_names((EURO, NVIDIA, BITCOIN))
     ],
 )
 def test_a_balance_attached_to_an_asset_that_is_not_cash_is_a_holding(said: str) -> None:
-    """余额点到的是持仓的资产，问的是它的余额，不是现金。
-    这样的话不当成问现金。例如「What's my BTC balance?」。
+    """句子点了持仓里的资产，余额问的是它，不当成问现金，例如「What's my BTC balance?」。
+    带「股」「个」这类数资产的词也不算，例如「微软股票的余额还有多少」。
+    微软不在持仓里，不算现金是因为有「股」字。
     """
     assert cash_question(said, money_words((EURO, NVIDIA, BITCOIN)), HELD) is None
 

@@ -77,8 +77,9 @@ def test_every_missing_and_every_violation_has_exactly_one_place_in_the_order() 
 
 
 def test_the_order_and_its_destinations_are_as_written() -> None:
-    """追问顺序表的内容和写定的一模一样。
-    先是记不了的毛病，再依次问方向、币、数量、成交价、总数、手续费、时间、平台、备注。
+    """追问顺序表和写定的一模一样。先是九种记不了的毛病。
+    再问方向、币、确认币、计价的钱、数量、成交价、总数、空着的数、对不上的数。
+    最后问手续费、手续费的币、确认手续费的币、手续费和数量哪个错、时间、平台、备注。
     """
     assert [(problem.name, destination.name) for problem, destination in FOLLOW_UP_ORDER] == [
         ("RAW_TEXT_EMPTY", "CANNOT_RECORD"),
@@ -140,7 +141,7 @@ EXPECTED: dict[Missing | Violation, FollowUp] = {
     Violation.PRICE_TOO_MANY_DIGITS: AskCell(Cell.PRICE, Violation.PRICE_TOO_MANY_DIGITS),
     Violation.TOTAL_NOT_POSITIVE: AskCell(Cell.TOTAL, Violation.TOTAL_NOT_POSITIVE),
     Violation.TOTAL_TOO_MANY_DIGITS: AskCell(Cell.TOTAL, Violation.TOTAL_TOO_MANY_DIGITS),
-    # 完整的草稿没有空着的数量、成交价、总数；这两项在下面用空着的草稿测。
+    # 下面单测每种毛病时草稿只空着总数，所以这两项问总数；几格空着的另有测试。
     Missing.TWO_OF_QUANTITY_PRICE_TOTAL: AskCell(Cell.TOTAL, Missing.TWO_OF_QUANTITY_PRICE_TOTAL),
     Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL: AskCell(
         Cell.TOTAL, Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL
@@ -171,7 +172,7 @@ def test_the_expectations_below_cover_every_problem() -> None:
 @pytest.mark.parametrize("problem", EVERY_PROBLEM, ids=lambda problem: problem.name)
 def test_each_problem_alone_leads_where_the_order_says(problem: Missing | Violation) -> None:
     """草稿只有一种毛病时，追问就去顺序表写的那个地方。
-    例：手续费是负数，就问手续费这一格。
+    例如手续费是负数，就问手续费这一格。
     """
     draft = complete(total=None)
 
