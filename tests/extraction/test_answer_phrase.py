@@ -48,6 +48,7 @@ SETTING = AnswerSetting(now=NOW, zone=ZONE, assets=BUILT_IN_ASSETS, coin="BTC")
 PRICE = AskCell(Cell.PRICE, Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL)
 QUANTITY = AskCell(Cell.QUANTITY, Missing.TWO_OF_QUANTITY_PRICE_TOTAL)
 FEE = AskCell(Cell.FEE, Missing.FEE)
+TOTAL = AskCell(Cell.TOTAL, Missing.ONE_MORE_OF_QUANTITY_PRICE_TOTAL)
 TIME = AskCell(Cell.OCCURRED, Missing.OCCURRED)
 WHICH_AMOUNT = AskWhichCell(AMOUNT_CELLS, Violation.AMOUNTS_DISAGREE)
 
@@ -158,6 +159,26 @@ def test_a_number_said_alone_is_read_with_its_unit(answer: str, expected: Filled
 
 def test_a_number_the_reader_is_unsure_of_is_not_sent_to_the_model() -> None:
     assert outcome("1,5", PRICE) == NotRead(AnswerProblem.NUMBER_UNSURE, Doubt.AMBIGUOUS_SEPARATOR)
+
+
+@pytest.mark.parametrize("asked", [QUANTITY, PRICE, TOTAL, FEE])
+@pytest.mark.parametrize("answer", ["30万一个", "30万1个", "两万一个"])
+def test_a_number_that_reads_two_ways_is_asked_again_for_every_cell(
+    answer: str, asked: Asked
+) -> None:
+    unsure = NotRead(AnswerProblem.NUMBER_UNSURE, Doubt.UNCLEAR_WORDING)
+
+    assert outcome(answer, asked) == unsure
+
+
+@pytest.mark.parametrize("answer", ["一个65000", "一个 65000", "65000一个"])
+def test_a_price_answered_with_a_piece_is_read_as_a_price_in_a_row_is(answer: str) -> None:
+    assert outcome(answer, PRICE) == Filled(Cell.PRICE, Decimal("65000"))
+
+
+def test_eleven_is_a_quantity_of_eleven_but_reads_two_ways_as_a_price() -> None:
+    assert outcome("十一个", QUANTITY) == Filled(Cell.QUANTITY, Decimal("11"))
+    assert outcome("十一个", PRICE) == NotRead(AnswerProblem.NUMBER_UNSURE, Doubt.UNCLEAR_WORDING)
 
 
 def test_a_fee_names_its_coin_with_its_unit() -> None:

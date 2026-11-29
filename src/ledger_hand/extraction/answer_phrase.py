@@ -19,7 +19,7 @@ The steps:
 1. An empty answer is not read at all, and no model is asked.
 2. The command words come first: skip this trade, or drop the whole passage
    (``answer_words``).
-3. The whole answer is read by the rules: a number with ``read_number``, a
+3. The whole answer is read by the rules: a number with ``read_amount``, a
    time with ``read_time`` (the same current moment and zone as the
    passage), a coin or a currency with the asset table, and buy or sell,
    yes or no, "no fee", "the passage did not say it" and which of several
@@ -85,7 +85,14 @@ from ledger_hand.core.assets import AssetTable, MoneyReading, UnknownAssets
 from ledger_hand.core.coins import spoken_key
 from ledger_hand.core.followup import AskCell, AskWhichCell, Cell, ConfirmCoin
 from ledger_hand.core.ledger_limits import is_symbol
-from ledger_hand.core.numbers import Doubt, Recognised, Unsure, per_one_readings, read_number
+from ledger_hand.core.numbers import (
+    Doubt,
+    Recognised,
+    Unsure,
+    per_one_readings,
+    read_amount,
+    read_number,
+)
 from ledger_hand.core.timeparse import (
     Refusal,
     TimeRecognised,
@@ -420,7 +427,9 @@ def _read_text(text: str, cell: Cell) -> Outcome:
 def _read_amount(text: str, cell: Cell, setting: AnswerSetting) -> Outcome | None:
     if cell is Cell.FEE and tidy(text) in NO_FEE_WORDS:
         return Filled(Cell.FEE, Decimal(0))
-    reading = read_number(text, extra_units=setting.unit_words)
+    counters = tuple(setting.assets.extra_units)
+    price = cell is Cell.PRICE
+    reading = read_amount(text, setting.unit_words, counters, price=price).reading
     if isinstance(reading, Unsure):
         return NotRead(AnswerProblem.NUMBER_UNSURE, reading.reason)
     if not isinstance(reading, Recognised):

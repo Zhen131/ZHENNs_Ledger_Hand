@@ -24,6 +24,8 @@ from ledger_hand.assistant.new_values import (
 )
 from ledger_hand.core.ledger_limits import PLATFORM_MAX_LENGTH
 from ledger_hand.core.trade import Amount, Side
+from ledger_hand.ledger.demo_book import DEMO_TRADES
+from ledger_hand.ledger.demo_euro import DEMO_EURO_ASSETS
 from ledger_hand.ledger.invented_book import (
     INVENTED_ASSETS,
     INVENTED_NOW,
@@ -59,6 +61,35 @@ def read(field: str, words: str) -> object:
 )
 def test_values_read(field: str, words: str, value: object) -> None:
     assert read(field, words) == value
+
+
+@pytest.mark.parametrize("field", ["quantity", "price", "total", "fee"])
+def test_a_new_number_that_reads_two_ways_changes_nothing(field: str) -> None:
+    assert read(field, "30万一个") == NotTaken(
+        f"I could not take '30万一个' as the new {field}: the number words do not add up to "
+        "one reading. Nothing was changed; please say it another way."
+    )
+
+
+@pytest.mark.parametrize("words", ["一个65000", "65000一个"])
+def test_a_new_price_said_with_a_piece_is_the_price_of_one(words: str) -> None:
+    assert read("price", words) == NumberValue(D("65000"))
+
+
+@pytest.mark.parametrize("words", ["三千一股", "3千一share"])
+def test_a_new_share_price_that_reads_two_ways_changes_nothing(words: str) -> None:
+    value = read_new_value("price", words, DEMO_EURO_ASSETS, now=INVENTED_NOW, zone=INVENTED_ZONE)
+
+    assert isinstance(value, NotTaken)
+    assert "do not add up to one reading" in value.words
+
+
+@pytest.mark.parametrize("words", ["70股", "70 share", "1股"])
+def test_a_new_share_price_said_in_shares_changes_nothing(words: str) -> None:
+    ko_buy = next(trade for trade in dict(DEMO_TRADES).values() if trade.asset == "KO")
+    value = read_new_value("price", words, DEMO_EURO_ASSETS, now=INVENTED_NOW, zone=INVENTED_ZONE)
+
+    assert isinstance(changed_trade("price", value, ko_buy, DEMO_EURO_ASSETS), NotTaken)
 
 
 def test_a_time_with_the_clock_is_a_moment() -> None:

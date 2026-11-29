@@ -74,7 +74,7 @@ from ledger_hand.core.ledger_limits import (
 )
 from ledger_hand.core.ledger_records import Asset, Pricing, TradeFacts
 from ledger_hand.core.ledger_table import VAGUE_MONEY_CODES, table_of
-from ledger_hand.core.numbers import NotANumber, Recognised, Unsure, read_number
+from ledger_hand.core.numbers import NotANumber, Recognised, Unsure, read_amount
 from ledger_hand.core.timeparse import TimeRecognised, TimeRefused, TwoCandidates, read_time
 from ledger_hand.core.trade import Amount, Side, TimePrecision
 from ledger_hand.core.validation import amounts_agree, third_amount
@@ -209,8 +209,11 @@ def _number(field: str, words: str, assets: Sequence[Asset]) -> NumberValue | No
     table = table_of(assets)
     # The words for money recording reads go to the reader too ("2欧元", "2 bucks");
     # not the table's other unit words ("股"), which would change a quantity's reading.
+    # Those are the counters of a price's "a piece" instead ("70一股").
     money_units = table.money_units if table is not None else ()
-    reading = read_number(words, extra_units=(*names, *money_units))
+    counters = tuple(table.extra_units) if table is not None else ()
+    units = (*names, *money_units)
+    reading = read_amount(words, units, counters, price=field == "price").reading
     if isinstance(reading, NotANumber):
         return _not_read(words, field, "it is not a number")
     if isinstance(reading, Unsure):

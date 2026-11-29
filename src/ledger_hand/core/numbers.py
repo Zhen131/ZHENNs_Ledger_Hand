@@ -143,8 +143,10 @@ with ``read_number``. It gives every reading found and says whether such
 an "a piece" was there at all; it does not read the whole text, and it does
 not choose a reading for the caller.
 
-``read_amount`` is how one amount copied by itself is read: the number
-cells of a row. A price is read with its "a piece" taken off; a wording that
+``read_amount`` is how one amount typed or copied by itself is read, in
+every place that reads one: the number cells of a row, the answer to a
+question about one, the price of one share asked in its own money, and a
+new value said for a change. A price is read with its "a piece" taken off; a wording that
 reads two ways is read neither way.
 
 Names defined here: ``read_number``, ``write_number``, ``is_per_one``,
@@ -409,7 +411,8 @@ def read_amount(
 ) -> AmountReading:
     """How ``text``, one amount typed or copied by itself, reads; ``price`` when it is a price.
 
-    The number cells of a row are read by this one function.
+    Every place that reads a quantity, price, total or fee calls this one
+    function: a row's cells, an answer, a new value.
     ``extra_units`` go to ``read_number``; ``counters`` are the
     caller's own words for "a piece" ("股", "share"), as ``is_per_one``
     takes them.

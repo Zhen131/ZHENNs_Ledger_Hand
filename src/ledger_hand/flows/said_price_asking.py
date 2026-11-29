@@ -33,7 +33,7 @@ from decimal import Decimal
 from ledger_hand.asking.question_text import Writer
 from ledger_hand.core.assets import AssetTable, MoneyReading
 from ledger_hand.core.followup import AskSaidPrice
-from ledger_hand.core.numbers import Recognised, read_number
+from ledger_hand.core.numbers import Recognised, read_amount
 from ledger_hand.extraction.answer_phrase import Command
 from ledger_hand.extraction.answer_words import CANCEL_WORDS, SKIP_WORDS, tidy
 from ledger_hand.extraction.unit_currency import currencies_in_unit
@@ -99,7 +99,8 @@ def read_said_price(text: str, asked: AskSaidPrice, assets: AssetTable) -> SaidP
         return SaidPriceAnswer(command=Command.SKIP)
     if tidied in CANCEL_WORDS:
         return SaidPriceAnswer(command=Command.CANCEL)
-    reading = read_number(text.strip(), extra_units=(*assets.money_units, *assets.extra_units))
+    units = (*assets.money_units, *assets.extra_units)
+    reading = read_amount(text.strip(), units, tuple(assets.extra_units), price=True).reading
     if not isinstance(reading, Recognised) or reading.value <= 0:
         return SaidPriceAnswer(
             not_used=f"{text.strip()!r} could not be read as one price above 0 in {asked.money}"
