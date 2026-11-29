@@ -2323,11 +2323,15 @@ What reaching the ledger page from the Assistant page does not do yet:
     or more after converting (or a reversed rate below 1E-28) raises
     `decimal.InvalidOperation`, which nothing catches; to be fixed apart,
     with a test.
-  - Six small functions only wrap `format(value, "f")`, keeping the zeros:
+  - Six small functions write a number with `format(value, "f")`, keeping the zeros
+    (`link_ledger._figure` also hands an empty value back as `None`):
     `assistant/edit_words._n`, `assistant/lookups._n`, `assistant/results._number`,
     `flows/assistant_record._amount`, `core/card_record._plain` and
     `ledger/link_ledger._figure`. They are not `written` (which drops the
     zeros), and joining them would not make the code shorter.
+  - `evals/run._relative` is not the same as `evals/compare.relative`: it
+    cuts the path from the repository root, the other from the `evals`
+    folder on, so they were not joined.
   - The multiple of a price far from the market price is written in the
     reply with `format(…, "f")` (`flows/record_words.py`), and in the
     mark's reason with `core/marks._plain`.

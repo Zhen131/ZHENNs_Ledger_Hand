@@ -177,10 +177,7 @@ def money_not_clear(progress: Progress, position: int, field: Field) -> bool:
 def last_money_of(
     progress: Progress, code: str, lookup: LastMoneyLookup
 ) -> tuple[LastMoney, Progress]:
-    """What the ledger says of ``code``'s last trade: kept from before, or asked now and kept.
-
-    Used by ``paid_apart`` too.
-    """
+    """What the ledger says of ``code``'s last trade: kept from before, or asked now and kept."""
     for known, last in progress.last_moneys:
         if known == code:
             return last, progress
