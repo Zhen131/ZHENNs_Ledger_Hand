@@ -1,21 +1,16 @@
-"""Upgrade 1: an empty file becomes a book of version 1.
+"""这个文件是第 1 号升级：把空文件变成版本 1 的小账。
 
-Three tables:
+建三张表：
+- passages：存一段话的买卖时记一行，放这段话的指纹和存的时刻。
+- trades：每笔存下的买卖一行。放记录的每个字段、编号，
+  另放建立和最后修改的时刻、来自哪段话。导出的时刻没导出前是空的。
+- confirmed_coins：用户确认过的每个币的符号，和第一次存的时刻。
 
-- ``passages``: one row for each save of the trades of one passage: the
-  passage's fingerprint and the moment of saving.
-- ``trades``: one row for each saved trade: every field of the record, its
-  identifier, the moments it was created and last changed, the passage it
-  came from, and the moment it was exported, empty until it is.
-- ``confirmed_coins``: each coin symbol the user confirmed, with the moment it
-  was first saved.
+数字和时间都照账本的写法存成文字，绝不用浮点数。
+记账用的时刻一律存 UTC，精确到微秒。place 记行是按什么顺序存的。
+表是严格的（STRICT），类型不对的值会被拒。
 
-Numbers are kept as the ledger writes them and times as the ledger writes
-them, as text: never as floating-point numbers. Bookkeeping moments are kept
-in UTC, to the microsecond. ``place`` keeps the order rows were saved in.
-The tables are strict, so a value of the wrong type is refused.
-
-Never changed once committed.
+提交之后永不改。
 """
 
 NUMBER = 1

@@ -1,16 +1,11 @@
-"""The name of an export file.
+"""这个文件管导出 JSON 的文件名。
 
-The name says three things: which program wrote the file, that it holds only
-some trades (``incremental``) and not a whole ledger, and when it was
-exported, in UTC to the second. It follows the shape of the ledger's own
-backup names and carries the same backup format version, so the two sort
-side by side and are still told apart.
+名字说三件事：哪个程序写的，它只装一部分买卖（incremental），什么时候导出的。
+导出时刻用 UTC，精确到秒。
+形状学账本自己的备份文件名，备份格式版本号也一样。所以两种文件排在一起也分得出来。
 
-The word ``incremental`` matters: the ledger's present import replaces the
-whole ledger with what the file holds, and a file of a few new trades must
-never be mistaken for a full backup.
-
-Names defined here: ``backup_file_name``.
+incremental 这个词很要紧。账本现在的导入会用文件里的内容替换整本账。
+只含几笔新买卖的文件，绝不能被当成完整备份。
 """
 
 from __future__ import annotations
@@ -21,9 +16,11 @@ from ledger_hand.export.backup import BACKUP_FORMAT_VERSION
 
 
 def backup_file_name(exported_at: datetime) -> str:
-    """For example ``ledger-hand-incremental-backup-v3-20261004-080000Z.json``.
+    """这个函数返回导出时刻 exported_at 对应的文件名。
 
-    ``exported_at`` must carry an offset; ``ValueError`` otherwise.
+    举例：2026-10-04 10:00:00+02:00 → 答 ledger-hand-incremental-backup-v3-20261004-080000Z.json。
+
+    什么时候出错：exported_at 没有时区偏移，或换成 UTC 后超出年份范围，抛 ValueError。
     """
     if exported_at.utcoffset() is None:
         raise ValueError("the export moment needs a time zone offset")

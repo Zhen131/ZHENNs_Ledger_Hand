@@ -1,24 +1,15 @@
-"""A saved trade's entry in the file: the ledger's fields of one trade.
+"""这个文件造一笔存下的买卖在文件里的条目：账本里一笔买卖的各个字段。
 
-Only the fields listed here are written; the ledger refuses a field it does
-not know. Three it does know are never written: two sort keys and a fee rule,
-which belong to the ledger's own records.
+只写这里列出的字段，账本不认的字段它会拒。
+它认识却从不写的有三个：两个排序键和一条手续费规则，那是账本自己记录的东西。
 
-- Numbers are written by ``core.numbers.write_number``: exact, as text, never
-  with an exponent.
-- The time of the trade is written by ``core.timeparse.write_time``: a date,
-  or a moment with its seconds and offset, beside the name of its time zone
-  and its precision.
-- The creation and change moments are written in UTC, to the second.
-- The trade is always priced in USDT.
-- Platform and note are left out altogether when there is none, or when they
-  are empty: the ledger would refuse an empty platform, and an empty note says
-  nothing.
+- 数字用 core.numbers.write_number 写：精确、是文字、不带指数。
+- 买卖的时间用 core.timeparse.write_time 写：日期，或带秒和偏移的时刻，
+  再配上时区名和精度。
+- 建立和修改的时刻写成 UTC，精确到秒。买卖一律用 USDT 标价。
+- 平台和备注没有或为空时整个不写：账本会拒空的平台，空备注也说明不了什么。
 
-Whether the trade is a sound one was decided before it became a record.
-Nothing about it is checked again here.
-
-Names defined here: ``trade_entry``.
+买卖对不对，在它变成记录之前就定了，这里不再检查。
 """
 
 from __future__ import annotations
@@ -31,7 +22,7 @@ from ledger_hand.export.moments import write_moment
 
 
 def trade_entry(trade: StoredTrade) -> dict[str, object]:
-    """The ledger's fields for ``trade``, in the ledger's order."""
+    """这个函数返回 trade 的账本字段，字段和顺序都照账本的来。"""
     record = trade.record
     entry: dict[str, object] = {
         "id": trade.id,

@@ -1,68 +1,16 @@
-"""Saved trades as the text of a ledger backup file.
+"""这个文件把存下的买卖写成账本备份文件的文字，也就是导出 JSON。
 
-``export_backup`` takes the trades to export, the coin table, the moment of
-the export and the name and version of this program. It gives back the text
-of the file, or ``ExportRefused`` listing every reason it cannot be written.
-It writes no file; the text is the whole result.
+export_backup 收要导出的买卖、币表、导出的时刻，以及本程序的名字和版本。
+它返回文件的整段文字，或者列出所有写不成的原因的 ExportRefused。它不写文件。
 
-The file is a backup in the ledger's format that holds only these trades:
-
-- Five fields on the outside, in the ledger's order: the backup format
-  version, the program's name and version, the export moment, the ledger
-  schema version, and the ledger data.
-- The ledger data: the schema version again, then six lists. ``assets``
-  holds a card for every coin the trades use: the coin traded, and the coin
-  a fee was paid in unless that was USDT; each coin once, in the order of
-  their symbols. ``trades`` holds the trades in the order they happened: a
-  trade known to the minute or second at its instant, and a trade known only
-  to the day at the start of that day in its own time zone, which is where
-  the ledger puts it too; two at the same instant in the order of their
-  identifiers. The other four lists (cash events, transfers, price snapshots,
-  fee rules) are empty.
-
-It is refused, with nothing written, when:
-
-- there is no trade at all;
-- an identifier is empty, has whitespace at either end, or is longer than the
-  ledger allows;
-- an identifier is used twice. The ledger requires every identifier in a file
-  to be different, the coins' included, so a trade may not use a coin card's
-  identifier either. Identifiers are compared as the ledger compares them, by
-  their UTF-16 code units;
-- a trade names a coin the coin table does not hold, so that its card cannot
-  be written;
-- a trade is priced in a money other than USDT. The file writes every
-  trade, and every coin's market, in USDT, so such a trade is refused and
-  named rather than written as if it were priced in USDT. The check of a
-  draft with the built-in asset table never makes one; this is a guard;
-- a trade's time is a moment whose offset from UTC is not a whole number of
-  minutes, which some zones had before the 1970s. The ledger's way of writing
-  a time cannot hold such an offset. The check of a draft already refuses
-  one; this is a second guard, so that a record built some other way is
-  refused here instead of failing while it writes;
-- a trade's date, in its own time zone, is after the today handed in. The
-  ledger refuses a trade dated after its own today, and it compares the date
-  on the trade's own wall clock, not the instant.
-- there are more trades, or more coins, than one ledger file may hold, or the
-  text would be larger than one file may be (its UTF-8 bytes, counted the way
-  the ledger counts them). These limits are the ledger's; ``ExportLimits``
-  may lower them, never raise them. The size is known only once the text is
-  written, so it is looked at only when nothing else stands in the way.
-
-The same trades, in any order, with the same coin table, moment, name and
-version, always give the same text, byte for byte. It is laid out the way the
-ledger lays out its own backups: indented by two spaces, letters of every
-language as they are, and a line break at the end. A lone half of a surrogate
-pair, which cannot be written as UTF-8, is written as an escape instead, as
-the ledger does.
-
-The trades' own soundness was settled before they became records and is not
-checked again. Neither are holdings: this program does not know what the
-ledger already holds.
-
-Names defined here: ``export_backup``, ``ExportProblem``, ``ExportIssue``,
-``ExportRefused``, ``ExportLimits``, ``LEDGER_LIMITS``,
-``BACKUP_FORMAT_VERSION`` and ``LEDGER_SCHEMA_VERSION``.
+文件是账本自己的备份格式，只装传进来的这些买卖：
+- 外层五个字段，按账本的顺序：备份格式版本，程序名和版本。
+  然后是导出时刻，账本数据版本，账本数据。
+- 账本数据先重复一次版本号，再是六个列表。assets 给每个用到的币一张币卡。
+  trades 按发生的先后放买卖，其余四个列表是空的。
+同样的买卖不管什么顺序，只要别的都相同，文字就一字节不差。
+排版和账本自己的备份一样：缩进两个空格，各种文字原样写，末尾换行。
+这个文件不再检查买卖本身对不对，那在变成记录之前就查过了。
 """
 
 from __future__ import annotations
@@ -92,20 +40,25 @@ from ledger_hand.export.coin_card import coin_card, coin_card_id
 from ledger_hand.export.moments import write_moment
 from ledger_hand.export.trade_entry import trade_entry
 
-# The versions of the ledger's formats this program writes. A change to
-# either is a new format, and comes with a golden sample of its own.
+# 本程序写的账本格式版本。改任何一个就是新格式，要带一份新的黄金样例。
 BACKUP_FORMAT_VERSION = 3
 LEDGER_SCHEMA_VERSION = 5
 
 _ONE_MINUTE = timedelta(minutes=1)
 
-# Characters that are half of a surrogate pair. In a Python string they can
-# only stand alone, since a whole pair is held as one character.
+# 这是 UTF-16 里成对字符的半边。Python 字符串里一整对算一个字符，所以半边只会单独出现。
 _SURROGATE_HALF = re.compile("[\ud800-\udfff]")
 
 
 class ExportProblem(enum.Enum):
-    """Why a set of trades cannot be written as a file."""
+    """这个枚举列出一批买卖写不成文件的各种原因，拒绝时一次全说出来，什么也不写。
+
+    每个值就是对外说的那句话。限额（笔数、币数、字节数）是账本的，ExportLimits 只能调低。
+    用别的钱标价的买卖会被拒并点名，不会冒充 USDT 写进去。
+    草稿检查用内置资产表时造不出这种买卖，所以这是一道保险。
+    时间偏移不是整分钟（1970 年前有的时区这样）也是保险：草稿检查已经拒了一次。
+    买卖的日期（按它自己时区的日期）晚于传进来的今天，账本也会拒，所以这里先拒。
+    """
 
     NO_TRADES = "there is no trade to export"
     ID_EMPTY_OR_PADDED = "an identifier is empty or has whitespace at either end"
@@ -124,10 +77,9 @@ class ExportProblem(enum.Enum):
 
 @dataclass(frozen=True)
 class ExportIssue:
-    """One reason for a refusal.
+    """这个类是拒绝的一条原因。
 
-    ``subject`` is the identifier or coin symbol concerned; for a limit, the
-    number found (coins, trades or bytes); for no trades at all, empty.
+    subject 是相关的编号或币符号；碰到限额时是查到的数；一笔买卖都没有时为空。
     """
 
     problem: ExportProblem
@@ -136,20 +88,21 @@ class ExportIssue:
 
 @dataclass(frozen=True)
 class ExportRefused:
-    """Why nothing was exported: every issue found, in the order of ``ExportProblem``."""
+    """这个类说什么都没导出，列出查到的每条原因，按 ExportProblem 的顺序排。"""
 
     issues: tuple[ExportIssue, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
 class ExportLimits:
-    """How much one file may hold. Each may be lowered, never raised above the ledger's."""
+    """这个类是一个文件最多装多少：币数、笔数、字节数，每个只能调低，不能高过账本的。"""
 
     max_coins: int = MAX_COINS_PER_FILE
     max_trades: int = MAX_TRADES_PER_FILE
     max_bytes: int = MAX_FILE_BYTES
 
     def __post_init__(self) -> None:
+        """这个方法检查三个限额都是 1 到账本上限之间的整数，不是就抛 ValueError。"""
         for name, ceiling in (
             ("max_coins", MAX_COINS_PER_FILE),
             ("max_trades", MAX_TRADES_PER_FILE),
@@ -173,31 +126,25 @@ def export_backup(
     app_version: str,
     limits: ExportLimits = LEDGER_LIMITS,
 ) -> str | ExportRefused:
-    """The text of a backup file holding ``trades``, or why it cannot be written.
+    """这个函数返回装着 trades 的备份文件文字；写不成就返回原因。
 
-    ``coins`` must hold every coin the trades use, including the coins the
-    user confirmed. ``exported_at`` must carry an offset. The program's name
-    and version are written as one text, joined by a hyphen
-    (``ledger-hand-0.1.0``). A moment without an offset, or a name or version
-    the ledger would refuse, is a mistake of the calling code and raises
-    ``ValueError``.
+    举例：程序叫 ledger-hand、版本 0.1.0，文件里 appVersion 就写成 ledger-hand-0.1.0。
+    买卖先后：到分钟或秒的按那一刻排，只到日的按它自己时区那天的零点排。
+    同一刻的按编号排。
 
-    ``today`` is the date on this machine, handed in by the caller. A trade
-    whose date, in its own time zone, is after it is not exported: the ledger
-    compares exactly that date with its own today, and a file it would read as
-    holding a trade from the future is never written. A ``datetime``, or
-    anything else that is not a plain date, raises ``TypeError``.
+    coins 要含买卖用到的每个币，包括用户确认过的。trades 可以是生成器，只读一遍。
+    today 是调用方传来的本机日期，买卖的日期晚于它就不导出。
 
-    ``limits`` are the ledger's own unless lower ones are handed in.
-
-    ``trades`` may be any collection, or a generator: it is read once.
+    什么时候出错：exported_at 没有时区偏移，或名字、版本账本会拒，抛 ValueError。
+    today 不是纯日期（datetime 也不行），抛 TypeError。
+    ExportProblem 里列的原因，一次全查出来，返回 ExportRefused。
+    字节数要写完才知道，所以别的原因都没有时才查。
     """
     if isinstance(today, datetime) or not isinstance(today, date):
         raise TypeError(f"today must be a date, not {type(today).__name__}")
     app = _app_text(app_name, app_version)
     moment = write_moment(exported_at)
-    # Read once into a tuple: a generator would look non-empty when it is
-    # empty, and would be used up after the first of the passes below.
+    # 先读成元组：生成器空了也看着像非空，而且下面几遍检查第一遍就用光了。
     trades = tuple(trades)
     if not trades:
         return ExportRefused((ExportIssue(ExportProblem.NO_TRADES, ""),))
@@ -234,6 +181,10 @@ def export_backup(
 
 
 def _app_text(name: str, version: str) -> str:
+    """这个函数把程序名和版本用连字符拼成一段文字。
+
+    举例：名字 ledger-hand、版本 0.1.0 → 答 ledger-hand-0.1.0。
+    """
     for part in (name, version):
         if not part or trim(part) != part:
             raise ValueError(f"the program's name and version must be trimmed text, not {part!r}")
@@ -244,7 +195,7 @@ def _app_text(name: str, version: str) -> str:
 
 
 def _coins_used(trades: Sequence[StoredTrade]) -> list[str]:
-    """The symbols of the coins traded and of the fee coins other than USDT, in order."""
+    """这个函数返回交易的币和非 USDT 手续费币的符号，按符号排好。"""
     used = {trade.record.coin for trade in trades}
     used |= {trade.record.fee_coin for trade in trades if trade.record.fee_coin != QUOTE_CURRENCY}
     return sorted(used)
@@ -266,9 +217,9 @@ def _coin_cards(
 def _check_identifiers(
     trades: Sequence[StoredTrade], symbols: Sequence[str], issues: list[ExportIssue]
 ) -> None:
-    # Identifiers are compared as the ledger compares them, as UTF-16 code
-    # units: a face held as one character and the same face held as its two
-    # halves are different texts here and one identifier there.
+    # 编号按账本的方式比，也就是 UTF-16 码元。
+    # 一个字符的一张脸，和拆成两半的同一张脸，这里算两段文字。
+    # 账本里它们是同一个编号。
     counts = Counter(_as_the_ledger_sees_it(trade.id) for trade in trades)
     card_ids = {_as_the_ledger_sees_it(coin_card_id(symbol)) for symbol in symbols}
     for identifier in sorted({trade.id for trade in trades}):
@@ -282,7 +233,7 @@ def _check_identifiers(
 
 
 def _as_the_ledger_sees_it(text: str) -> bytes:
-    """``text`` as UTF-16 code units, which is how the ledger holds and compares text."""
+    """这个函数把 text 换成 UTF-16 码元，因为账本就是这样存和比较文字的。"""
     return text.encode("utf-16-le", "surrogatepass")
 
 
@@ -320,12 +271,11 @@ def _refusal(issues: list[ExportIssue]) -> ExportRefused:
 
 
 def _order(trade: StoredTrade) -> tuple[timedelta, str]:
-    """When ``trade`` happened, as a span since the first moment there is, then its identifier.
+    """这个函数给买卖排先后：先看发生的时刻，再看编号。
 
-    The span is worked out from the wall clock and the offset, never by
-    moving a time to UTC: the start of 1 January of the year 1 east of UTC,
-    or of 31 December 9999 west of it, lies outside the years a ``datetime``
-    can hold, and a span has room for both.
+    时刻算成「离最早时刻有多久」的一段时间，用墙上的钟和偏移算，不换成 UTC。
+    为什么：东边 0001 年 1 月 1 日开头、西边 9999 年 12 月 31 日末尾，
+    换成 UTC 会超出 datetime 的年份范围，一段时间放得下。
     """
     occurred = trade.record.occurred
     value = occurred.value

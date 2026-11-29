@@ -1,18 +1,11 @@
-"""How a failure of SQLite, or of the file system under it, becomes one of the port's kinds.
+"""这个文件管 SQLite 或它底下的文件系统失败时，怎样变成存储接口规定的那几种错。
 
-SQLite reports a failure with a result code; its lowest eight bits are the
-primary code, and the rest only refine it. Each primary code that means
-something to the person using the book is sorted into a kind here; any other
-becomes ``UNEXPECTED``, with SQLite's own words. An error of the file system
-met before SQLite is reached (making the book's folder, say) is
-``INACCESSIBLE``.
+SQLite 用结果码报失败，低 8 位是主码，其余只是细分。
+对用小账的人有意义的每个主码，在这里归到一种错；别的都归为 UNEXPECTED，并带上 SQLite 自己的话。
+还没碰到 SQLite 就出的文件系统错误（比如建小账的文件夹失败）归为 INACCESSIBLE。
 
-The kinds that say a file is newer, not a database or not this program's are
-decided where a book is opened, before SQLite is asked to read it as one; a
-file that SQLite cannot read as a database at all lands here as
-``NOT_A_DATABASE``.
-
-Names defined here: ``from_sqlite`` and ``from_os``.
+文件比本程序新、不是数据库、不是本程序的这三种，在打开小账时就判，不等 SQLite 去读。
+SQLite 根本读不成数据库的文件，归到 NOT_A_DATABASE。
 """
 
 from __future__ import annotations
@@ -22,7 +15,7 @@ from pathlib import Path
 
 from ledger_hand.ports import StorageError, StorageErrorKind
 
-# SQLite's primary result codes, from its documentation.
+# SQLite 的主结果码，取自它的文档。
 _PERM = 3
 _BUSY = 5
 _LOCKED = 6
@@ -49,7 +42,7 @@ _KIND_OF_CODE = {
     _AUTH: StorageErrorKind.INACCESSIBLE,
 }
 
-# A few words for each kind, said before SQLite's own.
+# 每种错先说的几个字，后面再接 SQLite 自己的话。
 _WHAT = {
     StorageErrorKind.LOCKED: "the book is in use elsewhere and stayed busy",
     StorageErrorKind.DAMAGED: "the book is damaged",
@@ -61,7 +54,11 @@ _WHAT = {
 
 
 def from_sqlite(error: sqlite3.Error, book: Path) -> StorageError:
-    """The port's error for ``error``, raised while working on the book at ``book``."""
+    """这个函数把 SQLite 的 error 换成存储接口的错，error 是处理 book 这本小账时出的。
+
+    举例：结果码 5（BUSY）→ 答 LOCKED；结果码 11 → 答 DAMAGED。
+    扩展码只看低 8 位，所以 261（5 加 256）也答 LOCKED。
+    """
     code = getattr(error, "sqlite_errorcode", None)
     kind = StorageErrorKind.UNEXPECTED
     if isinstance(code, int):
@@ -71,6 +68,6 @@ def from_sqlite(error: sqlite3.Error, book: Path) -> StorageError:
 
 
 def from_os(error: OSError, book: Path) -> StorageError:
-    """The port's error for a failure of the file system around the book at ``book``."""
+    """这个函数把小账 book 周围的文件系统错误换成存储接口的 INACCESSIBLE 错。"""
     what = _WHAT[StorageErrorKind.INACCESSIBLE]
     return StorageError(StorageErrorKind.INACCESSIBLE, f"{what} ({book}): {error}")

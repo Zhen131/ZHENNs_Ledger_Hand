@@ -1,21 +1,15 @@
-"""Link failures: how starting or talking to the ledger's assistant link can fail, and the token.
+"""这个文件说明启动或联系账本的助手连接可能怎么失败，并保管令牌。
 
-The assistant link is the small Node.js program in the ledger's own folder
-that passes tool calls to the ledger page (``link_client``). Every way of
-failing to start it or to hear from it is one ``LinkFailure``, whose value
-is the plain sentence said about it; ``LedgerLinkError`` carries one of
-them and, in ``detail``, what was seen (a version number, the link's own
-line of English). Neither ever holds the token.
+助手连接是账本文件夹里的一个 Node.js 小程序，把工具调用转给账本页面（link_client）。
+启动不了或联系不上，都算一个 LinkFailure，它的值就是对外说的那句话。
+LedgerLinkError 带着一个 LinkFailure，并在 detail 里放看到的东西。
+detail 可能是版本号，也可能是连接程序自己的一行英文。两者都不会含令牌。
 
-``LinkToken`` keeps the token the link and the ledger page share. Printing
-it, or anything holding it, shows a placeholder; ``reveal`` gives the value
-to the one place that hands it to the link, and to the interface that shows
-it to the person.
+LinkToken 保管连接和账本页面共用的令牌。
+打印它或任何装着它的东西，都只看到占位符。
+reveal 把真值只给两处：交给连接的那一处，和摆给用户看的界面。
 
-This module only names things. It starts nothing and reads nothing.
-
-Names defined here: ``LinkFailure``, ``LedgerLinkError``, ``LinkToken``,
-``TOKEN_MIN_LENGTH``.
+这个文件只起名字，不启动什么，也不读什么。
 """
 
 from __future__ import annotations
@@ -23,14 +17,14 @@ from __future__ import annotations
 import enum
 import re
 
-# The ledger's rule for a token it is handed (assistant-link/README.md in the
-# ledger, "The token"): at least 32 characters of A-Z, a-z, 0-9, "-", "_".
+# 账本对交给它的令牌的规矩（账本的 assistant-link/README.md「令牌」一节）：
+# 至少 32 个字符，只能是 A-Z、a-z、0-9、"-"、"_"。
 TOKEN_MIN_LENGTH = 32
 _TOKEN_CHARACTERS = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class LinkFailure(enum.Enum):
-    """Why the assistant link could not be started or answered nothing usable."""
+    """这个枚举列出助手连接启动不了、或回不出有用答复的各种原因。"""
 
     NODE_MISSING = "Node.js was not found, so the ledger's assistant link cannot start."
     NODE_TOO_OLD = "Node.js is older than the ledger needs, so its assistant link cannot start."
@@ -52,7 +46,7 @@ class LinkFailure(enum.Enum):
 
 
 class LedgerLinkError(Exception):
-    """The link failed as ``failure`` says; ``detail`` is what was seen, never the token."""
+    """这个异常表示连接按 failure 所说的失败；detail 是看到的东西，绝不含令牌。"""
 
     def __init__(self, failure: LinkFailure, detail: str = "") -> None:
         self.failure = failure
@@ -61,7 +55,7 @@ class LedgerLinkError(Exception):
 
 
 class LinkToken:
-    """The token the link and the ledger page share. Printing it shows a placeholder."""
+    """这个类保管连接和账本页面共用的令牌，打印它只看到占位符。"""
 
     __slots__ = ("_value",)
 
@@ -74,11 +68,11 @@ class LinkToken:
         self._value = value
 
     def reveal(self) -> str:
-        """The token itself, for the link's environment and for showing to the person."""
+        """这个方法返回令牌本身，只供连接的环境变量和摆给用户看。"""
         return self._value
 
     def hide_in(self, text: str) -> str:
-        """``text`` with every copy of the token replaced by a placeholder."""
+        """这个方法把 text 里每一处令牌换成占位符再返回。"""
         return text.replace(self._value, "<token>")
 
     def __repr__(self) -> str:

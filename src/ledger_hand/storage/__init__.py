@@ -1,13 +1,11 @@
-"""Storage: the plug for the storage port, a SQLite file with numbered upgrade scripts.
+"""这个文件是 storage 文件夹的说明：这里放存储接口的插头，一个 SQLite 文件加编了号的升级脚本。
 
-``sqlite_store.SqliteStore`` keeps saved trades in one SQLite file, the book,
-and does everything the storage port promises. Opening a book
-(``book_file``) reads its version before anything else, refuses a file that
-is newer, not a database or not this program's, without writing to it, and
-brings a new or older book up to the current version with the upgrade
-scripts in ``upgrades/``. How a trade becomes a row and back is in ``rows``;
-how a failure of SQLite becomes one of the port's kinds, in ``failures``.
+sqlite_store.SqliteStore 把存下的买卖放进一个 SQLite 文件，叫小账，存储接口承诺的事它都做。
+打开小账（book_file）时先读它的版本号，别的什么都不做。
+文件比本程序新、不是数据库、或不是本程序的小账，就拒绝，并且不往里写任何东西。
+新的或旧的小账，用 upgrades/ 里的升级脚本升到当前版本。
+rows 管一笔买卖怎么变成一行、一行怎么变回买卖。
+failures 管 SQLite 的失败怎么变成接口规定的那几种错。
 
-This is the only part of the program that may use ``sqlite3``. It reads no
-clock: every moment it keeps is handed in.
+程序里只有这个文件夹可以用 sqlite3。它不读时钟：每个要存的时刻都由外面传进来。
 """

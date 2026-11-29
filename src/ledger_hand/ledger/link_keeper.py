@@ -1,31 +1,18 @@
-"""Link keeper: the one assistant link of this program, started and stopped on request.
+"""这个文件管程序里唯一的一条助手连接：按要求启动、停止，并说它现在怎样。
 
-The assistant page lets the person reach their own ledger page through the
-ledger's assistant link (``link_client.LedgerLink``). Its port is fixed, so
-one program may run only one link: every browser tab of the page shares
-the one ``LinkKeeper`` the interface keeps for the whole process.
+助手页面通过账本的助手连接（link_client.LedgerLink）接上用户的账本页面。
+接口是固定的，所以只能开一条连接，所有浏览器标签页共用这一个 LinkKeeper。
 
-- ``start`` builds a fresh link (a new token each time) and starts it;
-  a link that cannot start is handed back as its ``LedgerLinkError``, and
-  nothing is left running. Starting while one runs does nothing.
-- ``stop`` closes it; every tab then sees ``LinkState.STOPPED``.
-- ``state`` says where it stands (``LinkState``): not started, stopped,
-  waiting for the ledger page, connected, the page disconnected, or the
-  link gone by itself. It is read from the link's own lines on its
-  standard error, which carry no ledger data.
-- ``plug`` gives the ledger port over the running link for one model's
-  name (the name the ledger writes into its change history), one plug for
-  each name until the next start, so a trade listed in one turn can be
-  changed in the next. Over a link that is not running, every call fails
-  as the ledger not being reached.
-- ``port`` and ``token_to_show`` give what the person enters on the
-  ledger page; the token nowhere else.
+- start 新建一条连接（每次换新令牌）并启动。启动不了就把 LedgerLinkError 还回去。
+  已经有一条在跑就什么都不做。
+- stop 关掉它，之后每个标签页都看到 LinkState.STOPPED。
+- state 说它现在怎样（LinkState）。状态读自连接写在标准错误里的行，里面不带账本数据。
+- plug 按模型的名字（账本把它写进修改历史）给出账本接口的插头。
+  同一个名字在下次启动前总是同一个插头，所以一轮里列出的买卖下一轮还能改。
+- port 和 token_to_show 给出要填在账本页面上的接口和令牌，令牌不在别处露面。
 
-Start and stop hold a lock, so two tabs pressing Start together start one
-link. This module reads no setting and no clock: the way a link and a plug
-are built is handed in.
-
-Names defined here: ``LinkState``, ``LinkKeeper``.
+start 和 stop 都加锁，两个标签页同时按「启动」只会启动一条连接。
+这个文件不读设置和时钟，连接和插头怎么造由外面传进来。
 """
 
 from __future__ import annotations
@@ -42,7 +29,7 @@ from ledger_hand.ports import LedgerPort
 
 
 class LinkState(enum.Enum):
-    """Where the one assistant link stands."""
+    """这个枚举说唯一的那条助手连接现在走到哪一步。"""
 
     NOT_STARTED = "not started"
     STOPPED = "stopped"
@@ -53,7 +40,7 @@ class LinkState(enum.Enum):
 
 
 class _Current:
-    """Whatever link runs now, for a plug that outlives one link: every call goes to it."""
+    """这个类给比一条连接活得更久的插头用：每次调用都交给当时在跑的那一条。"""
 
     def __init__(self, keeper: LinkKeeper) -> None:
         self._keeper = keeper
@@ -65,14 +52,14 @@ class _Current:
         return link.call(name, arguments)
 
     def call_within(self, name: str, arguments: Mapping[str, Any], seconds: float) -> ToolAnswer:
-        """``call``, waiting at most ``seconds`` for the answer (``LedgerLink.call_within``)."""
+        """这个方法同 call，但最多等 seconds 秒（LedgerLink.call_within）。"""
         link = self._keeper.running_link()
         if link is None:
             raise LedgerLinkError(LinkFailure.NOT_STARTED)
         return link.call_within(name, arguments, seconds)
 
     def tools(self) -> list[dict[str, Any]]:
-        """The tools the running link lists, so the plug can tell what the ledger takes."""
+        """这个方法返回在跑的连接列出的工具，插头靠它知道账本接受什么。"""
         link = self._keeper.running_link()
         if link is None:
             raise LedgerLinkError(LinkFailure.NOT_STARTED)
@@ -80,7 +67,7 @@ class _Current:
 
 
 class LinkKeeper:
-    """The program's one assistant link, and the plugs over it."""
+    """这个类保管程序唯一的那条助手连接，以及接在它上面的插头。"""
 
     def __init__(
         self,
@@ -98,7 +85,7 @@ class LinkKeeper:
         return f"LinkKeeper(state={self.state().name})"
 
     def start(self) -> LedgerLinkError | None:
-        """Start a fresh link, unless one runs; its failure when it cannot start."""
+        """这个方法启动一条新连接，已有一条在跑就不动；启动失败时返回失败原因。"""
         with self._lock:
             if self._link is not None and self._link.running():
                 return None
@@ -117,7 +104,7 @@ class LinkKeeper:
             return None
 
     def stop(self) -> None:
-        """Close the link, if one was started; safe to repeat."""
+        """这个方法关掉连接（如果启动过）；重复调用没有害处。"""
         with self._lock:
             link, self._link = self._link, None
             if link is not None:
@@ -126,7 +113,7 @@ class LinkKeeper:
             self._plugs = {}
 
     def state(self) -> LinkState:
-        """Where the link stands now."""
+        """这个方法返回连接现在的状态。"""
         link = self._link
         if link is None:
             return LinkState.STOPPED if self._stopped else LinkState.NOT_STARTED
@@ -140,12 +127,12 @@ class LinkKeeper:
         return LinkState.WAITING
 
     def running_link(self) -> LedgerLink | None:
-        """The link, while it runs."""
+        """这个方法返回正在跑的连接，没在跑就返回 None。"""
         link = self._link
         return link if link is not None and link.running() else None
 
     def plug(self, model_name: str) -> LedgerPort:
-        """The ledger port over whatever link runs, for ``model_name``; the same one each time."""
+        """这个方法按 model_name 返回接在当前连接上的账本接口，每次是同一个。"""
         with self._lock:
             kept = self._plugs.get(model_name)
             if kept is None:
@@ -155,17 +142,17 @@ class LinkKeeper:
 
     @property
     def port(self) -> int | None:
-        """The port the person enters on the ledger page, while a link runs."""
+        """用户要填在账本页面上的接口，连接在跑时才有。"""
         link = self.running_link()
         return link.port if link is not None else None
 
     @property
     def page_port(self) -> int | None:
-        """The port the ledger page must be opened on, while a link runs."""
+        """账本页面要在哪个接口上打开，连接在跑时才有。"""
         link = self.running_link()
         return link.page_port if link is not None else None
 
     def token_to_show(self) -> str | None:
-        """The token, for the interface to show the person beside the port; nowhere else."""
+        """这个方法返回令牌，只供界面摆在接口旁边给用户看，别处不用。"""
         link = self.running_link()
         return link.token_to_show() if link is not None else None

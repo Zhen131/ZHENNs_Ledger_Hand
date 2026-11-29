@@ -1,38 +1,18 @@
-"""The demo ledger with a euro: cash, a euro, and the money each of its own assets is priced in.
+"""这个文件造一本带欧元的演示账本：现金、欧元，以及每个资产自己用哪种钱标价。
 
-The assistant page and the try-out script start the fake ledger with this
-one (decided on 2026-11-26), so that "花了128欧元买了2股KO，一股69.5美元" can
-be shown as the ledger takes it: paid in euros for a share priced in US
-dollars, with the rate between the two. It is the demo ledger with cash
-(``demo_cash``), its trades and market prices as they are, and:
+助手页面和试跑脚本用它启动 fake ledger（2026-11-26 定）。
+这样「花了128欧元买了2股KO」可以按真账本的做法演示：用欧元付钱，买美元标价的股票。
 
-- a euro (``asset-eur``, EUR, "Euro"), a cash money trades may be paid in,
-  after every asset of the demo book, as a money the user added in the
-  ledger comes last;
-- the money each of the demo book's seven own assets is itself priced in,
-  as the real ledger names it: USDT for SOL and DOT, the US dollar for
-  INTC, KO, AAPL, NVDA and PEP. The four assets it takes from the invented
-  book (BTC, ETH, ADA, MSFT) say none, as there, so "花欧元买微软" is
-  asked about as before;
-- 5000 euros of opening cash, made up.
+它在 demo_cash 的演示账本上加三样，买卖和市场价不变：
+- 一种欧元（asset-eur、EUR），买卖可以用它付钱，排在所有资产之后。
+- 自有的七个资产各自用哪种钱标价：SOL、DOT 用 USDT，另五个股票用美元。
+  借自 invented_book 的四个（BTC、ETH、ADA、MSFT）不写，所以「花欧元买微软」仍会追问。
+- 编的 5000 欧元期初现金。
 
-The demo book's own file is left byte for byte as it is (a test of the
-exam pins it), and ``demo_ledger`` and ``demo_ledger_with_cash`` still make
-the ledgers every test written before uses. The demo book has no trade paid
-in euros, so a rate worked out on ``demo_ledger_with_euro`` alone is never
-compared with an earlier one: the reply says so.
-
-The assistant page and the try-out script also turn on the ledger's tool
-for exchange rates (``FakeLedger.listing_rates``, 2026-11-27), with two
-made-up rates between the euro and the US dollar, one each way round, as
-the real ledger may hold them (``DEMO_EURO_RATES``): then that rate is
-compared with the ledger's instead. ``demo_ledger_with_euro`` alone has no
-such tool, so every test written before keeps the ledger it was written
-against.
-
-Names defined here: ``EURO``, ``DEMO_PRICED_IN``, ``DEMO_EURO_ASSETS``,
-``DEMO_EURO_OPENING_CASH``, ``DEMO_EURO_RATES``, ``demo_ledger_with_euro``
-and ``demo_ledger_with_euro_rates``.
+demo_book.py 逐字节不动（有考试测试钉着）。
+演示账本里没有用欧元付的买卖，所以只用 demo_ledger_with_euro 时，汇率没有前例可比。
+demo_ledger_with_euro_rates 再加两条编的欧元和美元汇率（2026-11-27 定）。
+这时算出的汇率改成和账本里的比。
 """
 
 from __future__ import annotations
@@ -46,7 +26,7 @@ from ledger_hand.ledger.demo_book import DEMO_ASSETS, DEMO_MARKET_PRICES, DEMO_T
 from ledger_hand.ledger.demo_cash import DEMO_OPENING_CASH
 from ledger_hand.ledger.fake_ledger import FakeLedger
 
-# A money the user added in the ledger, as the ledger names one it adds (73C1).
+# 这种钱是用户在账本里自己加的，做法和账本加钱一样（73C1）。
 EURO = Asset(
     id="asset-eur",
     code="EUR",
@@ -55,7 +35,7 @@ EURO = Asset(
     pricing=Pricing.CAN_PRICE,
 )
 
-# The money each of the demo book's own seven assets is itself priced in.
+# 演示账本自有的七个资产，各自用哪种钱标价。
 DEMO_PRICED_IN = {
     "SOL": "USDT",
     "DOT": "USDT",
@@ -76,15 +56,15 @@ DEMO_EURO_ASSETS = (
     EURO,
 )
 
-# The demo ledger's opening cash, and 5000 euros, made up.
+# 演示账本的期初现金，再加编的 5000 欧元。
 DEMO_EURO_OPENING_CASH = {**DEMO_OPENING_CASH, "EUR": Decimal("5000")}
 
 
-# Two exchange rates between the euro and the US dollar, both made up, neither
-# after the demo book's "now" (24 November 2026): one typed in by hand, "1 EUR =
-# 1.08 USD", and one as the ledger fetches the euro's rate, the other way round,
-# "1 USD = 0.93 EUR" from frankfurter. "花了128欧元买了2股KO，一股69.5美元"
-# works out 1.0859375, about 1% from either, so it is not marked.
+# 两条编的欧元和美元汇率，都不晚于演示账本的「现在」（2026-11-24）。
+# 一条手填：1 EUR = 1.08 USD。
+# 一条是账本从 frankfurter 抓的反方向汇率：1 USD = 0.93 EUR。
+# 「花了128欧元买了2股KO，一股69.5美元」算出 1.0859375，
+# 和两条都差约 1%，所以不标记。
 DEMO_EURO_RATES = (
     RateRow(
         base_id="asset-usd",
@@ -110,13 +90,15 @@ DEMO_EURO_RATES = (
 
 
 def demo_ledger_with_euro_rates() -> FakeLedger:
-    """The demo ledger with a euro that takes cards and lists its made-up exchange rates,
-    for the assistant page and the try-out script."""
+    """这个函数造带欧元的演示账本，再加牌和编的汇率清单。
+
+    助手页面和试跑脚本用它。
+    """
     return demo_ledger_with_euro().taking_cards().listing_rates(DEMO_EURO_RATES)
 
 
 def demo_ledger_with_euro() -> FakeLedger:
-    """A new fake ledger holding the demo book, a euro and its assets' own moneys, with cash."""
+    """这个函数造一本新的演示账本，含演示数据、欧元和各资产自己的标价货币，并带现金。"""
     return FakeLedger(
         assets=DEMO_EURO_ASSETS,
         trades=DEMO_TRADES,

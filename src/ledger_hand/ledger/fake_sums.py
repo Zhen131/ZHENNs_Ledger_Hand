@@ -1,18 +1,15 @@
-"""The fake ledger's sums and holdings, worked out from a replay of its trades.
+"""这个文件管演示账本的汇总和持仓：按买卖从旧到新过一遍的结果来算。
 
-``period_summary`` sums the trades of a stretch of days (each on the day of
-its own offset, both ends counted): for each money they were priced in, how
-many buys and sells, what the buys spent, what the sells brought in, the
-profit or loss of the sells (``moving_average`` works each one out), all
-told and for each asset, and the fees, one sum for each asset they were
-taken in. Money of two kinds is never added together. Fees taken in the
-money are not added into what was spent or brought in: the fake ledger's
-sums are its own, not the real ledger's. ``positions`` gives each holding that is
-not empty, with its profit or loss on paper at the market price the book
-gives, or why it is not worked out (no market price, or a pool whose
-figures are broken).
+period_summary 汇总一段日子里的买卖（两头的日子都算）。
+对每一种标价用的钱，它给出买了几笔、卖了几笔、买花了多少、卖收进多少。
+卖出的盈亏由 moving_average 算好，既有总数，也有按资产分的。
+手续费按付手续费的资产各算一份。不同种的钱从不加在一起。
+用这种钱付的手续费，不并进买花的和卖收的。这是演示账本自己的算法，不是真账本的。
 
-Names defined here: ``period_summary`` and ``positions``.
+positions 给出每一个不为空的持仓，并按市场价算账面盈亏。
+没有市场价、或者这个池子的数字已经坏了，就写明为什么算不出来。
+
+这个文件不管盈亏怎么算，那是 moving_average.py 的事。
 """
 
 from __future__ import annotations
@@ -41,7 +38,11 @@ from ledger_hand.ledger.moving_average import PLACES, Pool, Replay
 def period_summary(
     trades: Sequence[tuple[str, TradeFacts]], replayed: Replay, request: PeriodRequest
 ) -> PeriodSummary:
-    """The sums of the trades ``request`` names; ``replayed`` holds each sell's profit or loss."""
+    """这个函数汇总 request 要的那段日子里的买卖，卖出的盈亏取自 replayed。
+
+    举例：同一种钱 USDT 下，买了 2 笔共花 240、卖了 1 笔收进 70 且成本 60，
+    答：买 2 笔、卖 1 笔、花 240、收 70、盈亏 10。
+    """
     context = working_context()
     days = TradeFilter(first_day=request.first_day, last_day=request.last_day, asset=request.asset)
     chosen = [(key, facts) for key, facts in trades if days.holds(facts)]
@@ -68,7 +69,7 @@ def period_summary(
 
 @dataclass
 class _Group:
-    """What one money's group gathers while the trades are gone through."""
+    """这个类攒着一种钱在逐笔过买卖时累计出的数。"""
 
     buys: int = 0
     sells: int = 0
@@ -97,14 +98,14 @@ def _totals(quote: str, group: _Group) -> CurrencyTotals:
         ),
         realized=realized,
         realized_from_sells=realized,
-        # The fake ledger moves nothing out, so no cost leaves with a transfer.
+        # 演示账本不转出任何东西，所以没有成本随转账离开。
         realized_from_transfers=MoneyAmount(currency=quote, amount=Decimal(0)),
         by_asset=tuple(rows),
     )
 
 
 def _added(quote: str, figures: list[Figure]) -> Figure:
-    """The figures added together, or the first reason one of them was not worked out."""
+    """这个函数把盈亏加起来；有一个算不出来，就返回第一个算不出来的原因。"""
     context = working_context()
     total = Decimal(0)
     for figure in figures:
@@ -115,7 +116,7 @@ def _added(quote: str, figures: list[Figure]) -> Figure:
 
 
 def positions(replayed: Replay, prices: Mapping[tuple[str, str], Decimal]) -> tuple[Position, ...]:
-    """Every holding that is not empty, in the order of asset and money."""
+    """这个函数返回每一个不为空的持仓，按资产和钱的顺序排。"""
     return tuple(
         _position(pool, prices.get((pool.asset, pool.quote)))
         for _, pool in sorted(replayed.pools.items())

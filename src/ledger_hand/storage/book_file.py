@@ -1,50 +1,17 @@
-"""Opening the book: which file it is, which version, and bringing it up to the current one.
+"""这个文件管打开小账：先认它是哪个文件、哪个版本，再升到当前版本。
 
-A book is a SQLite file. Two numbers in its header say what it is, and they
-are read before anything else, through a connection that cannot write: the
-application identifier, which marks the file as this program's book, and the
-version (SQLite's ``user_version``), which says which upgrade scripts made
-it. Then:
-
-- a file that is not there, or is empty (0 bytes: SQLite itself takes such a
-  file for an empty database, and nothing in it can be lost), becomes a new
-  book of the current version, and its folder is made when it is missing;
-- a file SQLite cannot read as a database at all is refused as
-  ``NOT_A_DATABASE``;
-- a database without this program's mark, or whose tables are not exactly
-  the ones its version has, is refused as ``NOT_THIS_PROGRAMS``;
-- a book of a newer version than this program knows is refused as
-  ``NEWER_VERSION``;
-- a book that SQLite finds damaged when it checks it is refused as
-  ``DAMAGED``.
-
-A refused file is never written to, not one byte, with the one exception
-below. A book of an older version is brought up to the current one by the
-upgrade scripts it has not had yet, one at a time, each in a transaction of
-its own, so that a step that fails leaves the book as it was before that step.
-
-The book is kept in SQLite's ordinary journal mode: nothing is left beside it
-between operations, unless a write is cut off part way (the process killed,
-the power lost). Then SQLite's journal stays beside the book, under the
-book's name with ``-journal`` added, holding what the book was before that
-write, and SQLite reads the book again only after rolling the write back from
-it, which a connection that cannot write cannot do. The exception: when the
-first look fails for that reason alone (SQLite's extended code
-``SQLITE_READONLY_ROLLBACK``), the first 100 bytes of the file are read
-straight from the disk, without SQLite. Only when they are SQLite's header,
-with this program's mark and a version from 1 to ``BOOK_VERSION``, is the
-file opened once by a connection that can write, which SQLite rolls the write
-back through and then removes the journal; the program itself never deletes,
-renames or changes the journal. Then the file is looked at again from the
-start, once: empty again (a new book cut off while it was being made), it
-becomes a new book; otherwise it is checked as above, and a journal SQLite
-still finds then is a failure, not rolled back again. A file refused on that
-second look has been written to already, by the rollback, and its refusal
-says so. A header that is not such a book is refused as such, and neither
-the file nor the journal is written to.
-
-Names defined here: ``BOOK_VERSION``, ``APPLICATION_ID``, ``open_book``,
-``expected_schema`` and ``roll_back``.
+小账是一个 SQLite 文件。文件头有两个数，先用一个不能写的连接读出来。
+一个是应用标识（application identifier），标明这是本程序的小账。
+一个是版本号（user_version），说明它由第几号升级脚本造成。然后按下面处理：
+- 文件不存在，或是空的（0 字节，里面没东西可丢），就造一本当前版本的新小账。
+- SQLite 根本读不成数据库的，拒绝，归 NOT_A_DATABASE。
+- 没有本程序的记号，或表和这个版本该有的不完全一样，拒绝，归 NOT_THIS_PROGRAMS。
+- 版本比本程序认识的新，拒绝，归 NEWER_VERSION。
+- SQLite 检查出小账坏了，拒绝，归 DAMAGED。
+被拒绝的文件一个字节也不写，只有一个例外（见 _check_file 的说明）。
+旧版本的小账，由还没跑过的升级脚本逐个升上来。每个脚本各占一次事务。
+所以哪一步失败，小账就停在那一步之前的样子。
+这个文件不管一笔买卖怎么变成一行，那是 rows.py 的事。
 """
 
 from __future__ import annotations
@@ -59,17 +26,15 @@ from ledger_hand.ports import StorageError, StorageErrorKind
 from ledger_hand.storage.failures import from_os, from_sqlite
 from ledger_hand.storage.upgrades import UPGRADES, Upgrade
 
-# The version of the book this program writes. Raising it comes with a new
-# upgrade script and a golden sample of the new version.
+# 本程序写的小账的版本号。要加它，就得带一个新升级脚本和新版本的黄金样例。
 BOOK_VERSION = 1
-# The mark in the file's header that says the file is this program's book:
-# the letters "LHND" read as one number.
+# 文件头里说「这是本程序的小账」的记号：字母 "LHND" 当成一个数。
 APPLICATION_ID = 0x4C48_4E44
 
 type Schema = tuple[tuple[object, ...], ...]
 
-# How every SQLite file begins, and where its header keeps the two numbers
-# (each 4 bytes, big-endian, signed) that are read when SQLite cannot be asked.
+# 每个 SQLite 文件的开头，以及文件头里那两个数的位置。
+# 它们各 4 字节、大端、有符号，SQLite 问不了的时候靠它们读。
 _SQLITE_HEADER = b"SQLite format 3\x00"
 _HEADER_SIZE = 100
 _USER_VERSION_AT = 60
@@ -77,7 +42,7 @@ _APPLICATION_ID_AT = 68
 
 
 class _Left(enum.Enum):
-    """What was done to a file before it was refused; said at the end of the refusal."""
+    """这个枚举记着拒绝一个文件前对它做过什么，拒绝信息的末尾会说出来。"""
 
     AS_IT_IS = "It was left as it is."
     ROLLED_BACK = (
@@ -87,18 +52,18 @@ class _Left(enum.Enum):
 
 
 class _FirstLook(enum.Enum):
-    """What the read-only first look at a file found, when it did not refuse it."""
+    """这个枚举记着只读的第一次查看文件，在没拒绝它时发现了什么。"""
 
     SOUND = enum.auto()
     CUT_OFF_WRITE = enum.auto()
 
 
 def open_book(path: Path, busy_timeout_seconds: float) -> sqlite3.Connection:
-    """A connection to the book at ``path``, checked and at the current version.
+    """这个函数打开 path 处的小账，返回检查过、已升到当前版本的连接。
 
-    Waits up to ``busy_timeout_seconds`` for a book someone else is using.
-    Raises ``StorageError`` when the book cannot be used; the caller closes
-    the connection.
+    别人正在用小账时，最多等 busy_timeout_seconds 秒。连接由调用方去关。
+
+    什么时候出错：小账用不了，抛 StorageError（类别见这个文件头的说明）。
     """
     try:
         left = _check_file(path, busy_timeout_seconds)
@@ -123,7 +88,7 @@ def open_book(path: Path, busy_timeout_seconds: float) -> sqlite3.Connection:
 
 @functools.cache
 def expected_schema(version: int) -> Schema:
-    """The tables and indexes a book of ``version`` has: the upgrade scripts run in memory."""
+    """这个函数返回某个 version 的小账该有的表和索引：把升级脚本在内存里跑一遍得到。"""
     connection = sqlite3.connect(":memory:", isolation_level=None)
     try:
         for upgrade in UPGRADES[:version]:
@@ -142,9 +107,17 @@ def _holds_something(path: Path) -> bool:
 
 
 def _check_file(path: Path, busy_timeout_seconds: float) -> _Left:
-    """Refuse the file at ``path`` unless it is a sound book, or make the folder for a new one.
+    """这个函数检查 path 处的文件，不是好的小账就拒绝；是新小账就先建它的文件夹。
 
-    Says whether SQLite rolled back a write cut off part way on the way.
+    返回的是一路上 SQLite 有没有回滚过被打断的写入。
+    为什么：写入做到一半被打断（进程被杀、断电）。这时
+    日志文件（小账名加 -journal）留在旁边，记着写之前小账的样子。
+    SQLite 要先回滚才能再读，不能写的连接做不到。
+    所以第一次查看只因此失败时，才直接读文件头的前 100 字节。
+    确认是本程序的小账，才让能写的连接打开它，由 SQLite 回滚并删掉日志。
+    本程序自己从不删、不改名、不动这个日志。
+    之后从头再看一次：又变空了就当新小账，否则照常检查。
+    这时 SQLite 还找到日志就算失败，不再回滚第二次。
     """
     if not _holds_something(path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -161,11 +134,10 @@ def _check_file(path: Path, busy_timeout_seconds: float) -> _Left:
 
 
 def _inspect(path: Path, busy_timeout_seconds: float, left: _Left) -> _FirstLook:
-    """Refuse the file at ``path`` unless it is a sound book this program can read.
+    """这个函数检查 path 处的文件，不是本程序读得了的好小账就拒绝。
 
-    On the first look (``left`` is ``AS_IT_IS``), a write cut off part way
-    that SQLite would have to roll back first is reported instead of refused;
-    on the look after the rollback it is refused like any other failure.
+    第一次查看时（left 是 AS_IT_IS），如果是 SQLite 要先回滚的被打断写入，就报告而不拒绝。
+    回滚之后的第二次查看，它和别的失败一样被拒绝。
     """
     uri = f"{path.absolute().as_uri()}?mode=ro"
     try:
@@ -192,10 +164,11 @@ def _inspect(path: Path, busy_timeout_seconds: float, left: _Left) -> _FirstLook
 
 
 def _judge_header(path: Path) -> None:
-    """Refuse, before anything is written, a file whose header is not a book this program reads.
+    """这个函数在写任何东西之前，拒绝文件头不是本程序读得了的小账的文件。
 
-    The header is read straight from the file: SQLite reads nothing before the
-    cut-off write is rolled back.
+    文件头直接从文件里读：在被打断的写入回滚之前，SQLite 什么也读不了。
+
+    什么时候出错：文件头不是 SQLite 的，抛 NOT_A_DATABASE，文件和日志都原样留着。
     """
     with path.open("rb") as file:
         header = file.read(_HEADER_SIZE)
@@ -214,10 +187,9 @@ def _header_number(header: bytes, at: int) -> int:
 
 
 def _roll_back_cut_off_write(path: Path, busy_timeout_seconds: float) -> None:
-    """Let SQLite roll back the write cut off part way, and remove its journal.
+    """这个函数让 SQLite 回滚被打断的写入，并删掉它的日志。
 
-    A connection that may write does both by itself the first time it reads
-    the file; it is asked for nothing else.
+    能写的连接第一次读文件时，自己就把这两件事都做了，不需要再问它别的。
     """
     uri = f"{path.absolute().as_uri()}?mode=rw"
     try:
@@ -248,7 +220,7 @@ def _not_this_programs(path: Path, why: str, left: _Left) -> StorageError:
 
 
 def _saying(error: StorageError, left: _Left) -> StorageError:
-    """``error``, saying at the end that SQLite rolled a write back first, when it did."""
+    """这个函数返回 error，如果 SQLite 先回滚过写入，就在末尾说一声。"""
     if left is _Left.AS_IT_IS:
         return error
     return StorageError(error.kind, f"{error.message} {left.value}")
@@ -264,7 +236,7 @@ def _bring_up_to_date(connection: sqlite3.Connection, path: Path, left: _Left) -
 
 
 def _run(connection: sqlite3.Connection, upgrade: Upgrade, path: Path, left: _Left) -> None:
-    """One upgrade script, in a transaction of its own; skipped when someone else just ran it."""
+    """这个函数在自己的一次事务里跑一个升级脚本；别人刚刚跑过它，就跳过。"""
     connection.execute("BEGIN IMMEDIATE")
     try:
         before = _version(connection)
@@ -284,9 +256,9 @@ def _run(connection: sqlite3.Connection, upgrade: Upgrade, path: Path, left: _Le
 
 
 def roll_back(connection: sqlite3.Connection) -> None:
-    """End the open transaction, if there is one, changing nothing."""
+    """这个函数结束当前打开的事务（如果有），什么也不改。"""
     if connection.in_transaction:
-        # When the rollback fails too, the transaction is gone with the failure that ended it.
+        # 回滚本身也失败时，事务已随那个失败结束了。
         with suppress(sqlite3.Error):
             connection.execute("ROLLBACK")
 

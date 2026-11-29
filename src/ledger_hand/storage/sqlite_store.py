@@ -1,21 +1,16 @@
-"""The SQLite plug for the storage port: saved trades kept in one file, the book.
+"""这个文件是存储接口的 SQLite 插头：把存下的买卖放进一个文件，也就是小账。
 
-``SqliteStore`` does everything ``ports.StoragePort`` promises. Each
-operation opens the book (``book_file.open_book``: checked, and brought up to
-the current version), does its work and closes it again, so no connection is
-ever shared between threads or kept between operations. A save, and a
-marking, run in one transaction each: all of it is kept, or none of it.
+SqliteStore 做 ports.StoragePort 承诺的每一件事。
+每个操作都先打开小账（book_file.open_book：检查过，也升到当前版本），
+做完事再关上。所以连接从不在线程之间共用，也不在操作之间留着。
+一次保存、一次标记导出，各在自己的一次事务里：要么全存上，要么一点都不存。
 
-Every failure is a ``StorageError`` with the port's kinds; no exception of
-``sqlite3`` leaves this module. A row that cannot be read back as what the
-book wrote makes the book ``DAMAGED``. A trade that cannot be written at all
-(a number or a time the ledger's way of writing cannot hold) is a mistake of
-the calling code, since the check of a draft never lets one through, and
-raises ``ValueError`` before the book is opened. A trade priced in another
-money than the one the book keeps is refused as a ``CONFLICT``, also before
-the book is opened, and nothing of the save is kept.
+出错都是带存储接口那几种类别的 StorageError，sqlite3 自己的异常不会漏出这个文件。
+读不回小账写的那种样子的行，小账算 DAMAGED。
 
-Names defined here: ``SqliteStore`` and ``DEFAULT_BUSY_TIMEOUT_SECONDS``.
+这个文件不管小账怎么升级、怎么认文件，那是 book_file.py 的事。
+一条不显然的决定：用别的钱标价的买卖，在打开小账之前就拒绝。这算 CONFLICT，
+这次保存一笔都不留。因为小账只存 USDT 标价的买卖。
 """
 
 from __future__ import annotations
@@ -48,7 +43,7 @@ from ledger_hand.storage.rows import (
     trade_values,
 )
 
-# How long an operation waits for a book that someone else is using.
+# 一个操作最多等多久，别人正在用小账时。
 DEFAULT_BUSY_TIMEOUT_SECONDS = 5.0
 
 _SELECT_TRADES = f"SELECT {', '.join(TRADE_COLUMNS)}, exported_at FROM trades"
@@ -61,15 +56,20 @@ FROM passages JOIN trades ON trades.passage = passages.place
 WHERE passages.fingerprint = ?
 GROUP BY passages.place
 ORDER BY passages.place"""
-# A coin already in the book keeps the moment it was first confirmed.
+# 小账里已有的币，保留它第一次确认的时刻。
 _KEEP_COIN = """INSERT INTO confirmed_coins (symbol, confirmed_at) VALUES (?, ?)
 ON CONFLICT (symbol) DO NOTHING"""
-# The errors a row that cannot be read back raises.
+# 读不回的行会抛的几种错。
 _UNREADABLE = (ValueError, TypeError, KeyError, InvalidOperation)
 
 
 class SqliteStore:
-    """Saved trades in the SQLite file at ``path``, made with its folder when it is missing."""
+    """这个类把存下的买卖放在 path 处的 SQLite 文件里。
+
+    小账文件所在的文件夹不存在就一起建。
+
+    什么时候出错：busy_timeout_seconds 不是数，抛 TypeError；是负数或无穷，抛 ValueError。
+    """
 
     def __init__(
         self, path: Path, *, busy_timeout_seconds: float = DEFAULT_BUSY_TIMEOUT_SECONDS
@@ -84,6 +84,11 @@ class SqliteStore:
         self.busy_timeout_seconds = float(busy_timeout_seconds)
 
     def save(self, passage: PassageSave) -> tuple[StoredTrade, ...]:
+        """这个方法把一段话的买卖和它确认过的币，在一次事务里存进小账，返回存下的买卖。
+
+        什么时候出错：有买卖不是用 USDT 标价的，抛 CONFLICT，什么都不存。
+        买卖里有账本写法装不下的数或时间，抛 ValueError（草稿检查本不该放它们过来）。
+        """
         refused = priced_otherwise(passage.trades)
         if refused:
             raise StorageError(
@@ -105,17 +110,23 @@ class SqliteStore:
         return saved
 
     def earlier_saves(self, fingerprint: str) -> tuple[EarlierSave, ...]:
+        """这个方法返回同一个指纹的这段话以前存过的几次，每次一个时刻和存了几笔。"""
         with self._book() as book:
             rows = book.execute(_EARLIER_SAVES, (fingerprint,)).fetchall()
         return tuple(self._read(_earlier_save, row) for row in rows)
 
     def trades(self, listing: Listing) -> tuple[ListedTrade, ...]:
+        """这个方法按 listing 列出小账里的买卖，按存的先后排；NOT_EXPORTED 只要还没导出的。"""
         where = " WHERE exported_at IS NULL" if listing is Listing.NOT_EXPORTED else ""
         with self._book() as book:
             rows = book.execute(f"{_SELECT_TRADES}{where} ORDER BY place").fetchall()
         return tuple(self._read(_listed, row) for row in rows)
 
     def mark_exported(self, mark: ExportMark) -> None:
+        """这个方法在一次事务里，把 mark 里每个编号的买卖标成在 mark.exported_at 导出。
+
+        什么时候出错：有编号不在小账里，或早就导出过，抛 CONFLICT，一笔都不标。
+        """
         at = moment_text(mark.exported_at)
         with self._book() as book, _transaction(book):
             for identifier in mark.identifiers:
@@ -131,6 +142,7 @@ class SqliteStore:
                     )
 
     def confirmed_coins(self) -> tuple[ConfirmedCoin, ...]:
+        """这个方法返回用户确认过的所有币，按符号排。"""
         with self._book() as book:
             rows = book.execute(
                 "SELECT symbol, confirmed_at FROM confirmed_coins ORDER BY symbol"
@@ -139,7 +151,7 @@ class SqliteStore:
 
     @contextmanager
     def _book(self) -> Iterator[sqlite3.Connection]:
-        """The book, open for one operation, closed afterwards; SQLite's failures as the port's."""
+        """这个方法给一次操作打开小账，用完关上；SQLite 的失败换成接口的错。"""
         connection = open_book(self.path, self.busy_timeout_seconds)
         try:
             yield connection
@@ -149,7 +161,7 @@ class SqliteStore:
             connection.close()
 
     def _read[T](self, read: Callable[[Mapping[str, object]], T], row: sqlite3.Row) -> T:
-        """What ``read`` makes of ``row``; a row it cannot read makes the book damaged."""
+        """这个方法用 read 读一行；读不了就说小账坏了。"""
         try:
             return read(row)
         except _UNREADABLE as error:
@@ -183,7 +195,7 @@ def _confirmed_coin(row: Mapping[str, object]) -> ConfirmedCoin:
 
 @contextmanager
 def _transaction(connection: sqlite3.Connection) -> Iterator[None]:
-    """All of the block is kept, or none of it; others wait while it runs."""
+    """这个函数让块里的事要么全留下，要么全不留；跑的时候别人要等。"""
     connection.execute("BEGIN IMMEDIATE")
     try:
         yield

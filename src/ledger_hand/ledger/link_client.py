@@ -1,42 +1,18 @@
-"""Link client: starts the ledger's assistant link and talks to it, nothing more.
+"""这个文件管启动账本的助手连接，并和它说话，别的都不做。
 
-The assistant link (``assistant-link/main.ts`` in the ledger's folder) is a
-small Node.js program. This program starts it as a child process and speaks
-JSON-RPC 2.0 with it, one JSON object per line, over the child's standard
-input and output (the Model Context Protocol's way, written by hand with the
-standard library: no package is added for it). The link passes every tool
-call to the ledger page the person connected, and passes the page's answer
-back.
+助手连接是账本文件夹里 assistant-link/main.ts 这个 Node.js 小程序。
+本程序把它当子进程启动，通过它的标准输入输出说 JSON-RPC 2.0，一行一个 JSON。
+这是 MCP 协议的做法，用标准库手写，没加新的包。
+连接把每个工具调用转给账本页面，再把页面的答复带回来。
 
-``LedgerLink`` does five things: ``start`` (check Node.js and the folder,
-start the link, wait for its one machine-readable line, shake hands with the
-name ``Ledger Hand`` and the version handed in), ``tools`` (the tool list as
-the link gives it), ``call`` (one tool, its arguments as a dictionary; the
-answer is the ledger's ``structuredContent`` as it came, a result or the
-ledger's ``{code, category, message, field?}`` error, marked by
-``AnswerKind``; ``call_within`` waits a shorter time of the caller's own),
-``page_state`` (whether a ledger page is connected, from
-the link's lines on its standard error, which carry no ledger data),
-``running`` (whether the link is still alive) and ``close``. It
-translates nothing into the ledger port's shapes; that is for the plug
-built on it.
-
-Every failure is a ``LedgerLinkError`` with a ``LinkFailure``; none hangs:
-each wait has a limit (``LinkSetup.start_seconds``, ``answer_seconds``),
-kept with the waiting tools of ``subprocess`` and ``queue``. Only one call
-is on its way at a time: a second caller, such as a second browser tab,
-waits until the first has its answer, since an answer whose number is not
-the caller's is passed over (68B3, part two, 7). The token lives
-only in memory: it goes to the link in its environment and to whoever asks
-``token_to_show``; it is in no error, no ``repr`` and no file.
-
-Everything it needs comes in through ``LinkSetup``: the folder, both ports,
-the version, the environment the link is started with. It reads no
-environment variable and no clock itself.
-
-Names defined here: ``LinkSetup``, ``LedgerLink``, ``ToolAnswer``,
-``AnswerKind``, ``PageState``, ``CLIENT_NAME``, ``PROTOCOL_VERSION``,
-``MINIMUM_NODE_MAJOR``, ``TOKEN_VARIABLE``.
+LedgerLink 的方法：start 启动并握手，tools 列工具，call 和 call_within 调工具。
+page_state 说页面连上没有，running 说连接活着没有，close 关掉它。
+它不把答复翻成账本接口的形状，那是建在它上面的插头的事。
+所有失败都是带 LinkFailure 的 LedgerLinkError，没有一个会卡住，每次等待都有时限。
+同一时间只有一个调用在路上，别的调用方要等它拿到答复。
+比如另一个浏览器标签页。这是因为编号对不上的答复会被跳过（68B 第二部分第 7 条）。
+令牌只放在内存里，不进任何错误、repr 和文件。
+需要的一切都从 LinkSetup 传进来，它不读环境变量和时钟。
 """
 
 from __future__ import annotations
@@ -55,30 +31,29 @@ from typing import IO, Any
 
 from ledger_hand.ledger.link_failures import LedgerLinkError, LinkFailure, LinkToken
 
-# The name the ledger shows and writes into its change history as
-# "Assistant, self-reported: ...".
+# 账本显示、并写进修改历史的名字，样子是「Assistant, self-reported: ……」。
 CLIENT_NAME = "Ledger Hand"
-# The protocol version the link was tried with on 2026-11-25 (68B, part two, 2).
+# 2026-11-25 试过的协议版本（68B 第二部分第 2 条）。
 PROTOCOL_VERSION = "2025-06-18"
-# The ledger's package.json asks for Node.js 24 or later ("engines").
+# 账本的 package.json 要求 Node.js 24 或更新（engines）。
 MINIMUM_NODE_MAJOR = 24
 TOKEN_VARIABLE = "LEDGER_LINK_TOKEN"
-# The link's exit status for bad options, a bad token or a port it cannot open.
+# 连接遇到坏选项、坏令牌、打不开接口时的退出码。
 _EXIT_CANNOT_START = 2
 _TOKEN_LINE = re.compile(r"ledger-link token=\S+ port=(\d+)")
 _NODE_VERSION = re.compile(r"v(\d+)\.\d+\.\d+")
 _LINE_PREFIX = "assistant-link: "
 _ERROR_PREFIX = _LINE_PREFIX + "ERROR: "
 _PORT_TAKEN = "already in use"
-# Node.js's own line when a package the link imports is not installed.
+# 连接引用的包没装时，Node.js 自己说的那一句。
 _NOT_INSTALLED = re.compile(r"Cannot find (?:module|package) '([^']+)'")
-# JSON-RPC's code for "invalid params"; the link answers it to a refused name.
+# JSON-RPC 里「参数无效」的码；名字被拒时连接答这个。
 _INVALID_PARAMS = -32602
 _END = object()
 
 
 class AnswerKind(enum.Enum):
-    """What a tool call came back as."""
+    """这个枚举说一次工具调用回来的是结果，还是账本的错。"""
 
     RESULT = "result"
     ERROR = "error"
@@ -86,14 +61,14 @@ class AnswerKind(enum.Enum):
 
 @dataclass(frozen=True)
 class ToolAnswer:
-    """One tool's answer: the ledger's ``structuredContent`` as it came, and which kind it is."""
+    """这个类是一个工具的答复：账本的 structuredContent 原样，加它是哪一种。"""
 
     kind: AnswerKind
     content: Mapping[str, Any]
 
 
 class PageState(enum.Enum):
-    """Whether a ledger page is connected to the link, as its lines on standard error say."""
+    """这个枚举说有没有账本页面连在连接上，依据是连接写在标准错误里的行。"""
 
     NOT_CONNECTED = "no ledger page has connected yet"
     CONNECTED = "a ledger page is connected"
@@ -102,7 +77,7 @@ class PageState(enum.Enum):
 
 @dataclass(frozen=True)
 class LinkSetup:
-    """What the link is started with. ``environment`` is copied for the link, token added."""
+    """这个类是启动连接用的全部条件；environment 会复制给连接用，再加上令牌。"""
 
     ledger_directory: Path
     token: LinkToken
@@ -112,15 +87,14 @@ class LinkSetup:
     environment: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     node: str = "node"
     start_seconds: float = 30.0
-    # Above the 45 seconds the link waits for the page, so the link's own
-    # LEDGER_PAGE_TIMEOUT comes back before this program gives up.
+    # 比连接等页面的 45 秒长，让连接自己的 LEDGER_PAGE_TIMEOUT 先回来。
     answer_seconds: float = 60.0
-    # How long a link that is leaving is waited for before it is stopped.
+    # 连接要离开时，最多等多久才强行停掉。
     close_seconds: float = 5.0
 
 
 class LedgerLink:
-    """The ledger's assistant link, run as a child process of this program."""
+    """这个类是账本的助手连接，作为本程序的子进程运行。"""
 
     def __init__(self, setup: LinkSetup) -> None:
         self._setup = setup
@@ -128,7 +102,7 @@ class LedgerLink:
         self._replies: queue.Queue[object] = queue.Queue()
         self._starting: queue.Queue[object] = queue.Queue()
         self._lock = threading.Lock()
-        # Held from writing a request until its answer is in: one call on its way at a time.
+        # 从写出请求一直占到拿到答复：同一时间只有一个调用在路上。
         self._talking = threading.Lock()
         self._page = PageState.NOT_CONNECTED
         self._last_error = ""
@@ -148,20 +122,26 @@ class LedgerLink:
 
     @property
     def port(self) -> int:
-        """The port of 127.0.0.1 the link listens on, for the person to enter on the page."""
+        """这个属性是连接在 127.0.0.1 上监听的接口，用户要把它填在账本页面上。"""
         return self._setup.port
 
     @property
     def page_port(self) -> int:
-        """The port the ledger page is opened on; the link takes pages from there only."""
+        """这个属性是账本页面打开的接口，连接只收从那里来的页面。"""
         return self._setup.page_port
 
     def token_to_show(self) -> str:
-        """The token, for the interface to show the person beside the port; nowhere else."""
+        """这个方法返回令牌，只供界面摆在接口旁边给用户看，别处不用。"""
         return self._setup.token.reveal()
 
     def start(self) -> None:
-        """Start the link and shake hands; a ``LedgerLinkError`` when that cannot be done."""
+        """这个方法启动连接并握手。
+
+        握手不成就先关掉连接再抛错，因为留着它会占住接口，下一次启动会发现接口被占。
+
+        什么时候出错：文件夹不对、Node.js 缺失或太旧、包没装、接口被占。
+        握手被拒、等不到连接那行话。这些都抛 LedgerLinkError，里面带 LinkFailure。
+        """
         self._check_folder()
         self._check_node()
         self._process = self._spawn()
@@ -169,8 +149,7 @@ class LedgerLink:
         try:
             reply = self._request("initialize", self._hello())
         except LedgerLinkError:
-            # A link left running would hold its port, and the next try would
-            # find it taken (68D, finding 1).
+            # 留着一条没握成手的连接会占住接口，下一次启动会发现接口被占（68D 发现 1）。
             self.close()
             raise
         if "error" in reply:
@@ -184,7 +163,7 @@ class LedgerLink:
         self._write({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def tools(self) -> list[dict[str, Any]]:
-        """The tools the link lists, each as it came (name, description, input schema)."""
+        """这个方法返回连接列出的工具，每个原样带名字、说明和输入 schema。"""
         result = self._result(self._request("tools/list", {}))
         listed = result.get("tools")
         if not isinstance(listed, list) or not all(isinstance(t, dict) for t in listed):
@@ -192,16 +171,17 @@ class LedgerLink:
         return listed
 
     def call(self, name: str, arguments: Mapping[str, Any]) -> ToolAnswer:
-        """Call the tool ``name`` with ``arguments``; the ledger's answer as it came."""
+        """这个方法用 arguments 调名为 name 的工具，返回账本的答复原样。"""
         return self.call_within(name, arguments, self._setup.answer_seconds)
 
     def call_within(self, name: str, arguments: Mapping[str, Any], seconds: float) -> ToolAnswer:
-        """``call``, waiting at most ``seconds`` for the answer instead of ``answer_seconds``.
+        """这个方法同 call，但最多等 seconds 秒，不用 answer_seconds。
 
-        For a caller with a time limit of its own (the exchange rates are
-        looked up in at most 30 seconds in all). An answer that comes after
-        the wait is passed over by the next call, as any answer whose number
-        is not its own.
+        给自带时限的调用方用：查汇率一共最多花 30 秒。
+        等过头才到的答复，会被下一次调用当成编号不对的答复跳过。
+
+        什么时候出错：seconds 不大于 0，抛 TIMED_OUT。
+        答复里没有 structuredContent，抛 REPLY_UNEXPECTED。
         """
         if seconds <= 0:
             raise self._error(LinkFailure.TIMED_OUT, "no time was left to wait for an answer")
@@ -214,17 +194,17 @@ class LedgerLink:
         return ToolAnswer(kind=kind, content=content)
 
     def page_state(self) -> PageState:
-        """Whether a ledger page is connected now."""
+        """这个方法说现在有没有账本页面连上。"""
         with self._lock:
             return self._page
 
     def running(self) -> bool:
-        """Whether the link was started and has not left or been closed."""
+        """这个方法说连接启动过、而且还没离开也没被关掉。"""
         process = self._process
         return process is not None and process.poll() is None
 
     def close(self) -> None:
-        """Close the link's input, so that it leaves; stop it when it does not. Safe to repeat."""
+        """这个方法关掉连接的输入让它自己退出，不退就强行停掉；重复调用没有害处。"""
         process = self._process
         if process is None:
             return
@@ -240,7 +220,7 @@ class LedgerLink:
             process.kill()
             process.wait()
 
-    # --- before starting ------------------------------------------------------
+    # --- 启动之前 ---
 
     def _check_folder(self) -> None:
         folder = self._setup.ledger_directory
@@ -321,7 +301,7 @@ class LedgerLink:
         try:
             status = process.wait(timeout=self._setup.close_seconds) if process else None
         except subprocess.TimeoutExpired:
-            # A link that said why it stops but does not leave is stopped (68D, finding 2).
+            # 连接说了为什么要停却不退，就强行停掉（68D 发现 2）。
             assert process is not None
             process.kill()
             process.wait()
@@ -336,7 +316,7 @@ class LedgerLink:
         return self._error(LinkFailure.CANNOT_START, f"exit status {status}. {said}".strip())
 
     def _heard(self, line: str) -> None:
-        """Take one line of the link's standard error; the token line is read, never kept."""
+        """这个方法处理连接写在标准错误里的一行；令牌那行只读不留。"""
         text = line.rstrip("\n")
         listening = _TOKEN_LINE.fullmatch(text)
         if listening is not None:
@@ -354,7 +334,7 @@ class LedgerLink:
                 if missing is not None and not self._not_installed:
                     self._not_installed = missing.group(1)
 
-    # --- talking ----------------------------------------------------------------
+    # --- 说话 ---
 
     def _hello(self) -> dict[str, Any]:
         return {
@@ -414,7 +394,7 @@ class LedgerLink:
 def _reader(
     stream: IO[str] | None, take: Callable[[str], object], ended: queue.Queue[object]
 ) -> None:
-    """Read ``stream`` line by line on a thread of its own; ``_END`` into ``ended`` at its end."""
+    """这个函数在单独的线程里一行一行读 stream，读完往 ended 里放 _END。"""
 
     def read() -> None:
         if stream is not None:
@@ -426,14 +406,12 @@ def _reader(
 
 
 def _missing_packages(folder: Path) -> list[str]:
-    """The packages the ledger's ``package.json`` depends on that its ``node_modules`` lacks.
+    """这个函数返回账本 package.json 要的、node_modules 里却没有的包。
 
-    A ledger whose packages were installed before a new one was added to it
-    has all but that one; the link then stops with "Cannot find module"
-    (68C4, 2026-11-25), which is read off its standard error too, since the
-    packages the link needs are among the development ones, which this
-    check does not ask for. A ``package.json`` that cannot be read names
-    none.
+    账本的包是在新加一个包之前装的，就缺那一个。
+    这时连接会停下，说一句 Cannot find module（68C4，2026-11-25）。
+    这句话也从标准错误里读。因为连接需要的包在开发依赖里，这个检查不查开发依赖。
+    package.json 读不了，就当一个也没缺。
     """
     try:
         listed = json.loads((folder / "package.json").read_text(encoding="utf-8"))

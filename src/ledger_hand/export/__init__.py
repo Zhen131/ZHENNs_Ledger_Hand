@@ -1,9 +1,7 @@
-"""Export: saved trades written as a file in the ledger's backup format.
+"""这个文件是 export 文件夹的说明：把存下的买卖写成账本备份格式的文件。
 
-The file is the one the Local-First Trading Ledger itself writes as a backup,
-holding only the trades handed in and the coins those trades use. Everything
-here is pure: it turns values into text and never writes a file, reads the
-clock or looks anything up outside the program.
+这个文件和账本自己写的备份是同一种，只装传进来的买卖，和这些买卖用到的币。
+这里全是纯函数：只把值变成文字，从不写文件，不读时钟，也不查程序以外的东西。
 
-This package imports only ``core``. The layering check enforces it.
+这个文件夹只引用 core，分层检查会管着这一条。
 """

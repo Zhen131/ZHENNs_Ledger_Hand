@@ -1,22 +1,16 @@
-"""Ledger: plugs for the ledger port, the one that reaches the person's own ledger.
+"""这个文件是 ledger 文件夹的说明：这里放账本接口的各种插头。
 
-The one plug so far is ``fake_ledger.FakeLedger``: an invented book
-(``invented_book``) kept in memory, with its own simple way of working out
-cost and profit (``moving_average``, ``fake_sums``). It is what the
-assistant is built and tested against, and what a demonstration uses when
-it must not depend on the real ledger. A plug that reaches the real ledger
-goes here beside it.
+目前有两种插头。一种是 fake_ledger.FakeLedger：内存里一本虚构的账（invented_book）。
+它自带一套简单的成本和盈亏算法（moving_average、fake_sums）。
+助手开发和测试都连它，演示时不想依赖真账本也用它。
 
-The real ledger is reached through its assistant link, a small Node.js
-program in the ledger's own folder. ``link_client.LedgerLink`` starts it as
-a child process and talks to it (``link_failures`` names how that fails and
-keeps the token); ``link_tools`` writes down the eight tools this program
-expects of it. ``link_ledger.LinkLedger`` is the real ledger's plug over
-them, and ``link_keeper.LinkKeeper`` the program's one link, started and
-stopped from the Assistant page, which every browser tab shares.
+另一种连真账本。账本自己的文件夹里有个 Node.js 小程序，叫助手连接程序。
+link_client.LedgerLink 把它当子进程启动，并和它说话。
+link_failures 记它怎么失败、怎么藏令牌。
+link_tools 写下本程序要它做的八个工具。
+link_ledger.LinkLedger 是真账本的插头。
+link_keeper.LinkKeeper 管全程序唯一的那条连接，在助手页面里启动和停止，各浏览器标签页共用。
 
-This part imports only the core and the ports file. It reads no clock, no
-settings and no file, and reaches no network: the link client is handed
-everything it needs, and only starts the link on this machine and talks to
-it over its standard input and output.
+这个文件夹只引用 core 和 ports 文件。不读时钟、设置和文件，也不上网。
+连接程序要的一切都由外面传进来。它只在本机启动连接程序，通过标准输入输出和它说话。
 """

@@ -1,130 +1,17 @@
-"""The fake ledger: a plug for the ledger port that keeps an invented book in memory.
+"""这个文件是演示账本：把一本虚构的账放在内存里的账本接口插头。
 
-``FakeLedger`` does all the ledger port promises, against the invented book
-of ``invented_book`` unless it is handed another. It reads and writes no
-file, reaches no network and never reads the clock. It is the stand-in the
-assistant is built against first, and it stays for the tests and for a
-demonstration that must not depend on the real ledger.
+FakeLedger 做账本接口承诺的所有事，用 invented_book 那本账，除非另外给一本。
+它不读写文件，不上网，不读时钟。助手最早就是对着它造的。
+测试和不想依赖真账本的演示也用它。
 
-It answers the way the real ledger's assistant link does (68B2, 2026-11-25):
+它照真账本的助手连接来答（68B2，2026-11-25）。
+记账时一笔一笔检查，通过的各自成一条提议；改和删各是一条提议。
+买卖按各自偏移的钟点算在哪一天，两头的日子都算，最多列最近的 most_listed 笔。
+另有两样接口没有的东西：save 和 reject，给测试、试跑脚本和助手页面的演示按钮用。
+页面只通过 flows/standing.py 碰它们，助手的模型拿不到。
 
-- A call to record checks its trades one by one, each against the book as
-  the trades before it that passed would leave it. Each trade that passes
-  waits as a proposal of its own, with an identifier of its own; one that
-  fails gets none, and the others still wait. A trade fails when an asset
-  it names (the asset, the money it is priced in, the fee's asset) is not
-  in the book, when that money cannot price a trade, or when, put in the
-  book, it would make some sell take out more than was held then.
-- A change or a deletion is one proposal; a trade not in the book fails
-  its check with ``TARGET_NOT_FOUND``, as the real ledger answers.
-- Trades are listed and summed by the day each falls on, on the clock of
-  its own offset, both ends of a stretch counted; at most ``most_listed``
-  of the latest are listed.
-
-Two things the port does not offer are here for tests, the try-out
-script and the assistant page's demo buttons: ``save`` a pending proposal
-(only then does the book change) and ``reject`` one. Saving writes the
-proposal's trade into the book as it stands then; every other pending
-proposal that would no longer pass, or that changes or deletes the same
-trade, becomes void, since it was checked against the book as it was; a
-card with an empty cell has no trade to check yet and stays waiting. The
-page reaches them only through ``flows/standing.py``, which does nothing
-with any other ledger; the assistant's model is never handed them.
-
-Cost and profit are worked out the fake ledger's own way
-(``moving_average``), which says nothing about the real ledger's way.
-
-Its market prices are the ones it is handed (``prices``, one amount for
-each asset and money), each for the day ``prices_on``: by default the day
-of the invented book's "now", 24 November 2026.
-
-Made to (``takes_unfinished=True``, or ``taking_cards()`` on one made
-already), it takes a trade with cells left empty, a card
-(``propose_cards``), as the real ledger does since 2026-11-25 (72B). By
-default it is a ledger from before, which takes none: every test and
-measure written before then keeps the ledger it was written against, and
-the demo ledger of the assistant page, the try-out script and the exam
-book are made to take cards. A card whose every
-cell is given is checked as a trade to record is, and turned down the
-same way, but for one thing: a card whose only fault is that its total
-is not quantity times price is kept, as the real ledger keeps it since
-its dev 3f4223e (2026-11-27, its ``assistant-link/README.md``,
-"Unfinished trades and field marks"). It cannot be saved, nothing is
-missing, and what it shows is ``TOTAL_VALUE_MISMATCH`` on the total.
-Saving it is refused and it stays pending, as the ledger's page keeps it
-until the figures are put right; saving another trade never voids it for
-its figures. With another fault as well (a sell of more than was held, a
-money or rate that does not fit), it is turned down whole, as
-``TOTAL_VALUE_MISMATCH`` with both reasons in one sentence, as the real
-ledger does (its ``assistantToolCall.mismatch.test.ts``, card yi). A
-trade sent whole (``propose_add``, ``propose_update``) whose total
-is not quantity times price is turned down as ``TOTAL_VALUE_MISMATCH``,
-as the real ledger turns it down without ``allowUnfinished``. A card kept
-whose total does not agree never changes the book the cards after it are
-checked against. A card with an empty cell is kept, cannot be saved, and says
-which cells are empty (in the ledger's order) and what the cells given
-show: a total that does not agree with quantity times price, or, when
-the day, quantity, price, total and money used are all there, a sell of
-more than was held (``INSUFFICIENT_HOLDINGS``); the holdings are not
-checked otherwise (72B's revision 2). Marks are kept as they came and can
-be read back (``marks_of``); they let nothing through and stop nothing.
-Its marks are checked by the ledger's own rules, split as the ledger
-splits them (72C1): an unknown cell or kind, or a reason longer than 256
-UTF-16 units, refuses the whole call (``INVALID_ARGUMENTS``); a
-suspicious mark with no reason, two marks on one cell, or a worked out or
-assumed mark on an empty cell turns that card down alone. Saving a card
-with an empty cell is refused, saying which cells, so no path writes an
-unfinished trade into the book.
-
-Its cash balances (``cash_balances``) are one of three kinds, chosen when
-it is made (decided on 2026-11-26). By default it has no tool to read them,
-as an older ledger has none: asked, it raises ``NO_CASH_TOOL`` and names no
-call, so that every test written before then keeps the calls it counts.
-Handed ``cash``, it hands back those balances as they are, as the real
-ledger hands its own: one row for each cash asset of its list, in that
-list's order, 0 for one not named; trades change nothing. Handed
-``opening_cash``, each balance is that opening amount moved by every trade
-in the book, the ledger's way (its ``tradeCashImpact.ts``): a buy takes
-its total and a fee paid in the same money out, a sell brings its total
-in less such a fee; a fee paid in any other asset moves no cash. For
-example, 250000 USDT, then a buy of 1 BTC for 58000 USDT with a fee of 58
-USDT: 191942 USDT. So a trade saved on the demo ledger shows in the
-balances next asked for. They are counted up to the later of its market
-prices' day and its latest trade's day.
-
-Its exchange rates (``exchange_rates``) are off by default, as an older
-ledger has no tool for them: asked, it raises ``NO_RATE_TOOL`` and names no
-call, so every test written before keeps the calls it counts. Made to
-(``listing_rates``, decided on 2026-11-27, like ``taking_cards``), it hands
-back the rows it was given between the two moneys asked for, as the real
-ledger lists them (its dev 1b016ec): in either direction, none dated after
-its market prices' day ("today") or the last day asked for, newest first,
-rows of one day in the order given; a money it does not have is
-``ASSET_NOT_FOUND``, one that is not cash ``ASSET_IS_NOT_CURRENCY``, each
-naming the field. ``rate_failure``, when given, is raised by that call alone.
-
-A trade paid in another money than the one its asset is priced in needs
-its rate (``cost_rate``), as the real ledger's check has it
-(``tradeValidatorConsistency.ts``, 2026-11-26): for an asset whose own
-money the book names (``Asset.price_currency``), a trade paid in another
-money with no rate, or in that very money with one, is turned down as
-``CURRENCY_MISMATCH``, and a rate of 0 or below as
-``VALUE_MUST_BE_POSITIVE``. A card with an empty cell is still taken, the
-mismatch said as what its cells show. An asset whose own money the book
-does not name is not checked: every book written before names none, so
-nothing it took before is turned down now. Its trades are listed with the
-rate they were sent with, so a rate can be compared with the last one.
-
-``failure``, when given, is raised by every call of the port, so that a test
-can see what becomes of a ledger that fails; ``market_failure`` is raised
-by the call for market prices alone. ``calls`` names every call of
-the port made, in order; ``said`` keeps the words each proposal came with.
-A proposal of cards is named ``propose_add`` there, as the ledger's one
-tool to record is (``propose_trade_add``), and one whose every card is
-whole is made through ``propose_add`` itself; asking whether the ledger
-takes cards asks nothing of the book and is not named.
-
-Names defined here: ``FakeLedger``.
+成本和盈亏按演示账本自己的办法算（moving_average），和真账本的算法无关。
+默认它是个不收牌的旧账本，所以以前写的测试照旧能跑（见 FakeLedger 的说明）。
 """
 
 from __future__ import annotations
@@ -180,7 +67,7 @@ from ledger_hand.ports import LedgerError, LedgerErrorKind
 
 type Book = tuple[tuple[str, TradeFacts], ...]
 
-# The day the invented book's market prices are for: that of its "now".
+# 虚构账本市场价是哪一天的：它「现在」那天。
 _INVENTED_DAY = INVENTED_NOW.date()
 
 _OVERSOLD_CODE = "sells_more_than_held"
@@ -189,7 +76,7 @@ _BAD_ARGUMENTS = "INVALID_ARGUMENTS"
 _HOLDINGS_CODE = "INSUFFICIENT_HOLDINGS"
 _MISMATCH_CODE = "TOTAL_VALUE_MISMATCH"
 _MISMATCH_WORDS = "The total is not quantity times price."
-# Why a card kept whose total does not agree cannot be saved yet.
+# 成交金额对不上的牌为什么还不能存。
 _NOT_SAVED_WORDS = (
     "This trade cannot be saved yet: the total is not quantity times price. Put the "
     "figures right on the ledger's page first."
@@ -197,9 +84,9 @@ _NOT_SAVED_WORDS = (
 _UNFINISHED_CODE = "PROPOSAL_UNFINISHED"
 _CURRENCY_MISMATCH = "CURRENCY_MISMATCH"
 _NOT_POSITIVE = "VALUE_MUST_BE_POSITIVE"
-# The faults the real ledger says in one sentence after a total that does not agree.
+# 真账本在成交金额对不上之后，用同一句话接着说的那几种毛病。
 _JOINED_WITH_MISMATCH = frozenset({_OVERSOLD_CODE, _CURRENCY_MISMATCH, _NOT_POSITIVE})
-# The ledger's FIELD_MARK_REASON_MAX_LENGTH, in UTF-16 units.
+# 账本的 FIELD_MARK_REASON_MAX_LENGTH，单位是 UTF-16。
 _REASON_MOST = 256
 _FIELDS = frozenset(field.value for field in Field)
 _KINDS = frozenset(kind.value for kind in MarkKind)
@@ -208,6 +95,8 @@ _VOID_WORDS = "The ledger changed after this was sent, so it can no longer be sa
 
 
 class _Kind(enum.Enum):
+    """这个枚举是提议的三种：增、改、删。"""
+
     ADD = "add"
     UPDATE = "update"
     DELETE = "delete"
@@ -215,6 +104,8 @@ class _Kind(enum.Enum):
 
 @dataclass
 class _Proposal:
+    """这个类是一条等着的提议：种类、改的是哪笔、新内容、状态，以及牌。"""
+
     kind: _Kind
     target: str | None
     facts: TradeFacts | None
@@ -223,7 +114,21 @@ class _Proposal:
 
 
 class FakeLedger:
-    """A ledger port that keeps an invented book in memory."""
+    """这个类是把虚构账本放在内存里的账本接口。
+
+    三样东西默认关着，要用就在造的时候打开，这样以前的测试和量分用的账本不变：
+    - 牌：takes_unfinished=True，或对造好的调 taking_cards()。见 propose_cards。
+    - 现金余额：给 cash 或 opening_cash。见 cash_balances。
+    - 汇率：listing_rates（2026-11-27 定）。见 exchange_rates。
+
+    failure 给了，就在接口每个调用上抛出，让测试看账本出错时会怎样。
+    market_failure 只在查市场价那一个调用上抛，rate_failure 只在查汇率那一个调用上抛。
+    calls 按顺序记着接口的每次调用，said 记着每条提议带的话。
+    市场价是传进来的 prices（每个资产和钱一个数），算作 prices_on 那天的，
+    默认是虚构账本的「现在」2026-11-24。
+
+    什么时候出错：cash 和 opening_cash 同时给，或里面有账本里没有的现金资产，抛 ValueError。
+    """
 
     def __init__(
         self,
@@ -263,13 +168,20 @@ class FakeLedger:
         self.calls: list[str] = []
         self.said: list[str] = []
 
-    # --- the port -------------------------------------------------------------
+    # --- 账本接口 ---
 
     def list_assets(self) -> tuple[Asset, ...]:
+        """这个方法返回账本里所有资产。"""
         self._called("list_assets")
         return self._assets
 
     def list_trades(self, trade_filter: TradeFilter) -> TradeList:
+        """这个方法返回符合 trade_filter 的买卖，按发生的先后排，每笔带它卖出的盈亏。
+
+        超过 most_listed 笔时，只给最近的那些，并标明被截掉了。
+
+        什么时候出错：要找的资产不在账本里，抛 UNKNOWN_ASSET。
+        """
         self._called("list_trades")
         if trade_filter.asset is not None:
             self._known_asset(trade_filter.asset)
@@ -289,16 +201,25 @@ class FakeLedger:
         return TradeList(trades=found[-self._most_listed :] if cut else found, cut=cut)
 
     def period_summary(self, request: PeriodRequest) -> PeriodSummary:
+        """这个方法返回 request 那段日子里买卖的汇总。
+
+        什么时候出错：request 里的资产不在账本里，抛 UNKNOWN_ASSET。
+        """
         self._called("period_summary")
         if request.asset is not None:
             self._known_asset(request.asset)
         return period_summary(self._trades, replay(self._trades), request)
 
     def positions(self) -> tuple[Position, ...]:
+        """这个方法返回每个不为空的持仓，用手里的市场价算账面盈亏。"""
         self._called("positions")
         return positions(replay(self._trades), self._prices)
 
     def market_prices(self) -> tuple[MarketPrice, ...]:
+        """这个方法返回手里所有的市场价，每个带它是哪一天的。
+
+        什么时候出错：造的时候给了 market_failure，抛它。
+        """
         self._called("market_prices")
         if self._market_failure is not None:
             raise self._market_failure
@@ -312,8 +233,23 @@ class FakeLedger:
         )
 
     def cash_balances(self) -> CashBalances:
+        """这个方法返回现金余额：账本里每个现金资产一行，按资产清单的顺序。
+
+        现金余额有三种，造的时候选（2026-11-26 定）：
+        - 默认没有这个工具，像旧账本一样。问它就抛 NO_CASH_TOOL，而且不记进 calls，
+          这样以前的测试数的调用不变。
+        - 给 cash：原样交回这些余额，没提到的资产是 0，买卖不改它们。
+        - 给 opening_cash：每个余额是期初金额，再被每笔买卖增减。
+          做法照账本的 tradeCashImpact.ts。
+          买入付出成交金额，和用同一种钱付的手续费；卖出收进成交金额，减去这样的手续费。
+          用别的资产付的手续费，不动现金。
+
+        举例：期初 250000 USDT，买 1 个 BTC 花 58000 USDT、手续费 58 USDT → 余额答 191942 USDT。
+        所以在演示账本里存一笔买卖，下次问余额就看得到。
+        算到哪天：取市场价那天和最新一笔买卖那天里较晚的。
+        """
         if self._cash is None and self._opening_cash is None:
-            # A ledger with no such tool: not a call it answered, so not named.
+            # 没有这个工具的账本：这不算它答过的调用，所以不记名。
             raise LedgerError(
                 LedgerErrorKind.OTHER, NO_CASH_TOOL, "This ledger has no tool for cash balances."
             )
@@ -336,8 +272,17 @@ class FakeLedger:
         return CashBalances(day=max(days, default=_INVENTED_DAY), balances=rows)
 
     def exchange_rates(self, request: RateRequest) -> RateList:
+        """这个方法返回 request 里两种钱之间的汇率行，照真账本列的办法（它的 dev 1b016ec）。
+
+        默认没有这个工具（旧账本就没有）：问它就抛 NO_RATE_TOOL，不记进 calls。
+        用 listing_rates 打开后，两个方向的行都算；日期晚于「今天」或晚于要的最后一天的不给。
+        「今天」是市场价那天。最新的排前面，同一天的按给的顺序。
+
+        什么时候出错：造的时候给了 rate_failure，抛它。
+        钱不在账本里，抛 ASSET_NOT_FOUND；不是现金，抛 ASSET_IS_NOT_CURRENCY，都点出是哪个字段。
+        """
         if self._rates is None:
-            # A ledger with no such tool: not a call it answered, so not named.
+            # 没有这个工具的账本：这不算它答过的调用，所以不记名。
             raise LedgerError(
                 LedgerErrorKind.OTHER, NO_RATE_TOOL, "This ledger has no tool for exchange rates."
             )
@@ -368,16 +313,27 @@ class FakeLedger:
             for row in self._rates
             if {row.base_id, row.quote_id} == set(wanted) and _not_after(row, last)
         ]
-        # Newest first; rows of one day in the order given; a day that does not read last.
+        # 最新的在前；同一天的按给的顺序；日期读不出来的排最后。
         ordered = sorted(between, key=_newest_first)
         return RateList(today=today, rows=tuple(ordered))
 
     def listing_rates(self, rows: Sequence[RateRow]) -> FakeLedger:
-        """This same ledger, from now on one with the tool for exchange rates, holding ``rows``."""
+        """这个方法让这本账从现在起有汇率工具，并装上 rows；返回它自己。"""
         self._rates = tuple(rows)
         return self
 
     def propose_add(self, trades: tuple[TradeFacts, ...], said: str) -> ProposalResult:
+        """这个方法检查 trades 里的买卖，通过的各成一条等着的提议，没通过的没有。
+
+        每笔按「前面通过的那些已经写进账本」的样子来检查，失败了其余的照样等着。
+        失败的原因有四种。
+        一，用到的资产（买卖的资产、标价的钱、手续费的资产）不在账本里。
+        二，那种钱不能给买卖标价。
+        三，放进账本后某次卖出会比当时手里有的多。
+        四，成交金额不等于数量乘成交价（TOTAL_VALUE_MISMATCH）。
+
+        什么时候出错：trades 是空的，抛 ValueError。账本整体出错时抛 failure。
+        """
         self._called("propose_add", said)
         if not trades:
             raise ValueError("a proposal to record holds at least one trade")
@@ -394,14 +350,27 @@ class FakeLedger:
         return ProposalResult(checks=tuple(checks))
 
     def takes_unfinished(self) -> bool:
+        """这个方法说这本账收不收有空格的牌。"""
         return self._takes_unfinished
 
     def taking_cards(self) -> FakeLedger:
-        """This same ledger, from now on one that takes cards, as the real ledger does now."""
+        """这个方法让这本账从现在起收牌，像真账本现在这样；返回它自己。"""
         self._takes_unfinished = True
         return self
 
     def propose_cards(self, cards: tuple[TradeCard, ...], said: str) -> ProposalResult:
+        """这个方法检查 cards 里的牌，没有空格的整张当买卖记，有空格的留着等补。
+
+        真账本从 2026-11-25 起收有空格的牌（72B）。每个空格都给了的牌，当买卖检查，同样拒绝。
+        只有一点不同：成交金额不等于数量乘成交价的牌留着，不能存，状态是 TOTAL_VALUE_MISMATCH。
+        （真账本从 dev 3f4223e，2026-11-27 起这样。）
+        还有别的毛病（卖得比手里多、钱或汇率对不上），就整张拒绝，两个原因写在同一句里。
+        有空格的牌留着，说哪几格是空的，和给出的几格显示什么。
+        牌上的标记（72C1）原样留着，可用 marks_of 读回，它们不放行也不拦住什么。
+        未知的格或种类，或理由超过 256 个 UTF-16 单位，整个调用被拒（INVALID_ARGUMENTS）。
+
+        什么时候出错：这本账不收牌，抛 INVALID_ARGUMENTS，cards 是空的抛 ValueError。
+        """
         if not cards:
             raise ValueError("a proposal to record holds at least one card")
         if not self._takes_unfinished:
@@ -430,6 +399,10 @@ class FakeLedger:
         return ProposalResult(checks=self._cards_checked(cards))
 
     def propose_update(self, trade_id: str, facts: TradeFacts, said: str) -> ProposalResult:
+        """这个方法检查把 trade_id 那笔换成 facts，通过就成一条等着的提议。
+
+        什么时候出错：账本里没有这笔，那一项检查失败，原因是 TARGET_NOT_FOUND。
+        """
         self._called("propose_update", said)
         if trade_id not in self._keys():
             return ProposalResult(checks=(_not_found(trade_id),))
@@ -439,6 +412,11 @@ class FakeLedger:
         return ProposalResult(checks=(check,))
 
     def propose_delete(self, trade_id: str, said: str) -> ProposalResult:
+        """这个方法检查删掉 trade_id 那笔，通过就成一条等着的提议。
+
+        什么时候出错：账本里没有这笔，检查失败，原因是 TARGET_NOT_FOUND。
+        删掉后某次卖出会比当时手里有的多，检查也失败。
+        """
         self._called("propose_delete", said)
         if trade_id not in self._keys():
             return ProposalResult(checks=(_not_found(trade_id),))
@@ -450,27 +428,30 @@ class FakeLedger:
         return ProposalResult(checks=(check,))
 
     def proposal_status(self, proposal_id: str) -> ProposalState:
+        """这个方法返回提议 proposal_id 现在的状态。"""
         self._called("proposal_status")
         return self._proposal(proposal_id).state
 
-    # --- outside the port: what the person does on the ledger's own page ------
+    # --- 接口之外：用户在账本自己的页面上做的事 ---
 
     def marks_of(self, proposal_id: str) -> tuple[SentMark, ...]:
-        """The marks a card waiting as ``proposal_id`` came with, as they came."""
+        """这个方法返回等着的牌 proposal_id 带来的标记，原样。"""
         card = self._proposal(proposal_id).card
         return card.marks if card is not None else ()
 
     def card_of(self, proposal_id: str) -> TradeCard | None:
-        """The card waiting as ``proposal_id``, as it came; ``None`` for a trade sent whole."""
+        """这个方法返回等着的牌 proposal_id，原样；整条买卖发来的就返回 None。"""
         return self._proposal(proposal_id).card
 
     def save(self, proposal_id: str) -> None:
-        """Save a pending proposal: the book changes; pending ones it spoils become void.
+        """这个方法存一条等着的提议：账本变了，被它弄坏的别的提议作废。
 
-        A card with an empty cell is never saved: it is refused, naming the
-        cells, as the ledger's page refuses it (72B, scene F). Nor is a card
-        whose total is not quantity times price: it is refused as
-        ``TOTAL_VALUE_MISMATCH`` and stays pending, to be put right.
+        有空格的牌绝不存，会拒绝并点出是哪几格（72B 场景 F）。
+        成交金额不等于数量乘成交价的牌也不存，以 TOTAL_VALUE_MISMATCH 拒绝，仍等着改对。
+        别的等着的提议，如果现在已经通不过检查，或改、删的是同一笔，就作废。
+        有空格的牌还没有买卖可放进账本，所以存别的提议不会让它作废。
+
+        什么时候出错：提议不存在或不是等着的，抛接口的错。有空格或金额对不上，抛 LedgerError。
         """
         proposal = self._pending(proposal_id)
         card = proposal.card
@@ -496,8 +477,8 @@ class FakeLedger:
         for key, other in self._proposals.items():
             if other.state.status is not ProposalStatus.PENDING:
                 continue
-            # A card with an empty cell has no trade to put in the book yet;
-            # like the real ledger, saving another proposal leaves it waiting.
+            # 有空格的牌还没有买卖可放进账本；
+            # 和真账本一样，存别的提议时它继续等着。
             if other.kind is _Kind.ADD and other.facts is None:
                 continue
             same_target = other.target is not None and other.target == proposal.target
@@ -505,13 +486,16 @@ class FakeLedger:
                 other.state = _void(key)
 
     def reject(self, proposal_id: str) -> None:
-        """Reject a pending proposal: the book stays as it is."""
+        """这个方法拒绝一条等着的提议，账本不变。
+
+        什么时候出错：提议不存在或不是等着的，抛接口的错。
+        """
         self._pending(proposal_id)
         self._proposals[proposal_id].state = ProposalState(
             proposal_id=proposal_id, status=ProposalStatus.REJECTED
         )
 
-    # --- inside ---------------------------------------------------------------
+    # --- 内部 ---
 
     def _called(self, name: str, said: str | None = None) -> None:
         self.calls.append(name)
@@ -550,7 +534,7 @@ class FakeLedger:
         return proposal
 
     def _failed(self, facts: TradeFacts, book: Book) -> TradeCheck | None:
-        """Why one trade fails, as it would stand in ``book``; ``None`` when it passes."""
+        """这个方法说一笔买卖放进 book 里会不会失败，会就给原因，通过就返回 None。"""
         codes = {asset.code: asset for asset in self._assets}
         for code in (facts.asset, facts.quote, facts.fee_asset):
             if code not in codes:
@@ -573,7 +557,7 @@ class FakeLedger:
         facts: TradeFacts | None,
         card: TradeCard | None = None,
     ) -> TradeCheck:
-        """Keep one passed change as a pending proposal of its own; its check."""
+        """这个方法把一条通过的改动留成一条等着的提议，返回它的检查结果。"""
         proposal_id = f"proposal-{len(self._proposals) + 1}"
         state = ProposalState(proposal_id=proposal_id, status=ProposalStatus.PENDING)
         self._proposals[proposal_id] = _Proposal(
@@ -582,7 +566,7 @@ class FakeLedger:
         return TradeCheck(outcome=CheckOutcome.PASSED, proposal_id=proposal_id)
 
     def _as_card(self, check: TradeCheck, card: TradeCard) -> TradeCheck:
-        """A whole card's check as one sent with cards allowed: ready, nothing missing."""
+        """这个方法把整张牌的检查结果，改成「当牌收的」：已备齐、没有缺格。"""
         if check.outcome is not CheckOutcome.PASSED or check.proposal_id is None:
             return check
         self._proposals[check.proposal_id].card = card
@@ -591,10 +575,9 @@ class FakeLedger:
         )
 
     def _cards_checked(self, cards: tuple[TradeCard, ...]) -> tuple[TradeCheck, ...]:
-        """Each card checked against the book as the whole cards before it that passed leave it.
+        """这个方法检查每张牌，用「前面通过的整张牌已写进账本」的样子。
 
-        A card with an empty cell never changes that book: the ones after
-        it may not lean on it (72B's revision 2).
+        有空格的牌从不改动这本账，后面的牌不能靠它。（72B 第二版）
         """
         checks: list[TradeCheck] = []
         book = self._trades
@@ -637,8 +620,10 @@ class FakeLedger:
         return tuple(checks)
 
     def _disagreeing(self, facts: TradeFacts, card: TradeCard, added: Book) -> TradeCheck:
-        """A whole card whose total does not agree: kept, not ready, when that is its only
-        fault; turned down otherwise. The book is not changed either way."""
+        """这个方法处理成交金额对不上的整张牌：只有这一个毛病就留着，不备齐。
+
+        有别的毛病就拒绝。两种情况账本都不变。
+        """
         failed = self._failed(facts, added)
         if failed is not None:
             refused = _with_mismatch(facts, failed)
@@ -655,8 +640,7 @@ class FakeLedger:
         )
 
     def _unknown_code(self, card: TradeCard) -> TradeCheck | None:
-        """Why a card with an empty cell is turned down: an asset the book lacks, or a money
-        that prices nothing; ``None`` when it is taken."""
+        """这个方法说有空格的牌为什么被拒：资产账本里没有，或那种钱不能标价；收下就返回 None。"""
         codes = {asset.code: asset for asset in self._assets}
         for code in (card.asset, card.quote, card.fee_asset):
             if code is not None and code not in codes:
@@ -668,10 +652,9 @@ class FakeLedger:
         return None
 
     def _problem(self, card: TradeCard, book: Book, number: int) -> LedgerProblem | None:
-        """What the cells given of a card with an empty cell show, or ``None``.
+        """这个方法返回有空格的牌里已给的几格显示出的毛病，没有就返回 None。
 
-        The total against quantity times price when all three are there;
-        the holdings only when the day, the amounts and the money are.
+        三个数都在时查成交金额对不对，日期、数量、成交价、成交金额和钱都在时才查持仓。
         """
         quantity, price, total = card.quantity, card.price, card.total
         three = quantity is not None and price is not None and total is not None
@@ -719,8 +702,10 @@ class FakeLedger:
         return None
 
     def _applied(self, proposal: _Proposal, book: Book) -> tuple[Book, str] | None:
-        """``book`` with the proposal's change in it, and the trade it writes; ``None`` when
-        the change no longer fits the book. A new trade's key is the next one free."""
+        """这个方法返回加上这条提议的改动之后的账，以及它写下的那笔买卖。
+
+        改动已经不适合这本账了，就返回 None。新买卖的编号用下一个空着的。
+        """
         if proposal.kind is _Kind.ADD:
             assert proposal.facts is not None
             key = f"t-{self._next_trade:02d}"
@@ -740,12 +725,11 @@ class FakeLedger:
 
 
 def _rate_refusal(asset: Asset, quote: str, rate: Decimal | None) -> tuple[str, str] | None:
-    """Why a trade of ``asset`` paid in ``quote`` with ``rate`` is turned down, or ``None``.
+    """这个函数说 asset 的买卖用 quote 付钱、带汇率 rate 时为什么被拒，没有就返回 None。
 
-    Only an asset whose own money is named is checked, as the ledger checks
-    it: paid in another money it needs a rate, paid in its own money it
-    takes none, and a rate is above 0. Example: KO, priced in USD, paid in
-    EUR with no rate: ``CURRENCY_MISMATCH``.
+    只检查标明了自己的钱的资产，照账本的做法。
+    用别的钱付要有汇率，用自己的钱付不要汇率，汇率要大于 0。
+    举例：KO 用美元标价，用 EUR 付又没有汇率 → 答 CURRENCY_MISMATCH。
     """
     own = asset.price_currency
     if own is None:
@@ -768,11 +752,11 @@ def _rate_refusal(asset: Asset, quote: str, rate: Decimal | None) -> tuple[str, 
 
 
 def _moved_by(opening: Mapping[str, Decimal], book: Book) -> dict[str, Decimal]:
-    """Each opening amount moved by every trade of ``book``, the ledger's way.
+    """这个函数把每个期初金额，按 book 里每笔买卖增减，照账本的办法。
 
-    A buy takes its total out of the money it used, and its fee when paid
-    in that same money; a sell brings its total in, less such a fee. A fee
-    paid in any other asset moves no cash.
+    买入付出成交金额，和用同一种钱付的手续费；卖出收进成交金额，减去这样的手续费。
+    用别的资产付的手续费不动现金。
+    举例：250000 USDT，买 1 个 BTC 花 58000、手续费 58 USDT → 答 191942 USDT。
     """
     moved = dict(opening)
     for _, facts in book:
@@ -783,8 +767,9 @@ def _moved_by(opening: Mapping[str, Decimal], book: Book) -> dict[str, Decimal]:
 
 
 def _whole_call_refusal(cards: tuple[TradeCard, ...]) -> str | None:
-    """Why the ledger refuses a whole call for its marks, or ``None``: an unknown cell or
-    kind, or a reason longer than the ledger takes (72C1)."""
+    """这个函数说账本为什么因标记整个拒绝调用，没有就返回 None。
+    原因是未知的格或种类，或理由太长（72C1）。
+    """
     for number, card in enumerate(cards, start=1):
         for place, mark in enumerate(card.marks, start=1):
             where = f"trades[{number}].fieldMarks[{place}]"
@@ -798,8 +783,9 @@ def _whole_call_refusal(cards: tuple[TradeCard, ...]) -> str | None:
 
 
 def _card_refusal(card: TradeCard) -> str | None:
-    """Why the ledger turns one card down for its marks, or ``None``: a suspicious mark with
-    no reason, two marks on one cell, or a worked out or assumed mark on an empty cell."""
+    """这个函数说账本为什么因标记拒绝一张牌，没有就返回 None。
+    原因是可疑标记没理由、一格两个标记、空格上有算的或推的标记。
+    """
     seen: set[str] = set()
     empty = set(card.missing)
     for place, mark in enumerate(card.marks, start=1):
@@ -820,9 +806,9 @@ _MISMATCH_PROBLEM = LedgerProblem(
 
 
 def _disagrees(trade: TradeCard | TradeFacts) -> bool:
-    """Whether ``trade`` gives quantity, price and total, and the total is not their product.
+    """这个函数说 trade 给了数量、成交价、成交金额，而成交金额不等于它们的乘积。
 
-    Example: 0.1 BTC at 65000 for 6000 in all disagrees; for 6500 it does not.
+    举例：0.1 个 BTC、成交价 65000、成交金额 6000 → 答是（对不上）；成交金额 6500 → 答否。
     """
     quantity, price, total = trade.quantity, trade.price, trade.total
     if quantity is None or price is None or total is None:
@@ -831,14 +817,14 @@ def _disagrees(trade: TradeCard | TradeFacts) -> bool:
 
 
 def _with_mismatch(facts: TradeFacts, failed: TradeCheck | None) -> TradeCheck | None:
-    """Why a trade fails, its total that does not agree said first; or ``None``.
+    """这个函数说一笔买卖为什么失败，成交金额对不上的先说；通过就返回 None。
 
-    A sell of more than was held, or a money or rate that does not fit, as
-    well is said after it in one sentence, under the total's code, as the
-    real ledger says it (its pendingList.ts, receiveAdd; tried on dev
-    3f4223e, 2026-11-27). An asset or money the book lacks is said as it
-    was found. Example: "The total is not quantity times price; With this,
-    a sell would take out more than was held at the time."
+    同时还有别的毛病（卖得比手里多、钱或汇率对不上），就接在后面。
+    写成一句，用成交金额的代码。
+    真账本也这样说（它的 pendingList.ts receiveAdd，2026-11-27 在 dev 3f4223e 上试过）。
+    资产或钱账本里没有的，照实说。
+    举例：账本的原话是 The total is not quantity times price; 后面接
+    With this, a sell would take out more than was held at the time.
     """
     if not _disagrees(facts):
         return failed
@@ -864,12 +850,12 @@ def _void(proposal_id: str) -> ProposalState:
 
 
 def _not_after(row: RateRow, last: date) -> bool:
-    """Whether ``row`` is not dated after ``last``; a day that does not read is kept."""
+    """这个函数说 row 的日期是不是不晚于 last；日期读不出来的算在内。"""
     day = row_day(row.rate_date)
     return day is None or day <= last
 
 
 def _newest_first(row: RateRow) -> int:
-    """The key that puts the latest day first and a day that does not read last."""
+    """这个函数返回排序用的键：最新的日子在前，读不出来的日子排最后。"""
     day = row_day(row.rate_date)
     return -day.toordinal() if day is not None else 1

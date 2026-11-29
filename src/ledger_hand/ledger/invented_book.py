@@ -1,26 +1,17 @@
-"""The invented book the fake ledger starts with: assets, trades and market prices.
+"""这个文件是演示账本开始时的那本虚构的账：资产、买卖和市场价。
 
-Every number here is made up for this book and copies no real trade and no
-test sentence. The trades fall between September and November 2026, and
-are written against one fixed moment, ``INVENTED_NOW`` (24 November 2026,
-23:55 in Budapest), which the try-out script and the tests use as "now".
+这里每个数字都是编的，不抄真实买卖，也不抄测试句子。
+买卖落在 2026 年 9 月到 11 月，都以一个固定的「现在」为准。
+这个「现在」是 INVENTED_NOW，布达佩斯时间 2026-11-24 23:55，试跑脚本和测试都拿它当「现在」。
 
-What the book is built to show:
-
-- two assets that can be the money a trade is priced in, USDT and USD, and
-  a stock bought with USD beside coins bought with USDT;
-- on 6 October 2026 exactly two trades, a BTC buy and an ETH buy, and on
-  25 September 2026 exactly one, an ADA buy: a question about "that trade
-  on 6 October" finds more than one;
-- two sells of coins and one of the stock, each with its profit or loss;
-- fees taken in the asset bought and fees taken in the money paid;
-- a market price for every asset held but ADA, whose profit or loss on
-  paper is therefore not worked out;
-- for each trade, the words it was recorded from, made up too, whose
-  figures agree with the trade.
-
-Names defined here: ``INVENTED_ZONE``, ``INVENTED_NOW``, ``INVENTED_ASSETS``,
-``INVENTED_TRADES`` and ``INVENTED_MARKET_PRICES``.
+这本账是照着要演示的几件事造的：
+- 两个能给买卖标价的钱，USDT 和美元，还有用美元买的股票和用 USDT 买的币。
+- 2026-10-06 正好两笔（一笔买 BTC、一笔买 ETH），2026-09-25 正好一笔（买 ADA）。
+  所以问「10 月 6 号那笔」会找到不止一笔。
+- 两笔币卖出和一笔股票卖出，各有盈亏。
+- 手续费有的用买到的资产付，有的用付出的钱付。
+- 除 ADA 外，每个持有的资产都有市场价，所以 ADA 的账面盈亏算不出来。
+- 每笔买卖都配了一句原话，也是编的，数字和这笔买卖一致。
 """
 
 from __future__ import annotations
@@ -85,7 +76,7 @@ def _trade(
     note: str,
     raw_text: str,
 ) -> TradeFacts:
-    """One invented trade: ``amounts`` are quantity, price, total; ``fee`` its amount, asset."""
+    """这个函数造一笔编造的买卖，amounts 依次是数量、成交价、成交金额，fee 是手续费的数量和资产。"""
     quantity, price, total = (Decimal(amount) for amount in amounts)
     return TradeFacts(
         occurred=datetime(*when, tzinfo=_BUDAPEST),
@@ -108,7 +99,7 @@ def _trade(
 
 _B, _S = Side.BUY, Side.SELL
 
-# Identifiers and trades, oldest first.
+# 各笔买卖的编号和内容，从旧到新。
 INVENTED_TRADES = (
     (
         "t-01",
@@ -266,8 +257,8 @@ INVENTED_TRADES = (
     ),
 )
 
-# The market price of one unit of an asset in a money, at ``INVENTED_NOW``.
-# ADA has none on purpose: its profit or loss on paper is not worked out.
+# 一个资产一个单位的市场价，用哪种钱标价，以 INVENTED_NOW 为准。
+# ADA 故意没有，所以它的账面盈亏算不出来。
 INVENTED_MARKET_PRICES = {
     ("BTC", "USDT"): Decimal("64880"),
     ("ETH", "USDT"): Decimal("2701"),

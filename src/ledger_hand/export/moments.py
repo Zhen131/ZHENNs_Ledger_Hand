@@ -1,15 +1,11 @@
-"""Bookkeeping moments written the way the ledger writes them.
+"""这个文件把记账用的时刻，写成账本写它们的样子。
 
-A file records three moments that are not the time of a trade: when an entry
-was created, when it was last changed, and when the file was exported. The
-ledger writes these in UTC, with a ``T`` between date and time, and ends them
-with ``Z``. This program writes them to the whole second, dropping any part
-of a second, so that one moment is always written the same way.
+文件里有三个时刻不是买卖发生的时间：条目建立时、最后修改时、文件导出时。
+账本把它们写成 UTC，日期和时间之间一个 T，末尾一个 Z。
+本程序只写到整秒，不足一秒的丢掉，这样同一个时刻每次写出来都一样。
 
-The time of a trade is written by ``core.timeparse.write_time`` instead: it
-keeps the trade's own offset, and may be a date alone.
-
-Names defined here: ``write_moment``.
+买卖发生的时间不在这里写，那是 core.timeparse.write_time 的事。
+它保留买卖自己的时区偏移，也可以只有日期。
 """
 
 from __future__ import annotations
@@ -18,12 +14,12 @@ from datetime import datetime, timezone
 
 
 def write_moment(moment: datetime) -> str:
-    """``moment`` in UTC, to the second, as in ``2026-10-04T07:41:00Z``.
+    """这个函数把 moment 写成 UTC 文字，精确到秒。
 
-    Raises ``ValueError`` for a moment without an offset, since which instant
-    it means would depend on the machine, and for a moment whose UTC time
-    falls outside the years 1 to 9999 (the first hour of the year 1 east of
-    UTC, say), which cannot be written.
+    举例：2026-10-04 09:41:00.789+02:00 → 答 2026-10-04T07:41:00Z。
+
+    什么时候出错：moment 没有时区偏移，抛 ValueError，因为它指哪一刻会随机器而变。
+    换成 UTC 后落在 1 到 9999 年以外，也抛 ValueError。
     """
     if moment.utcoffset() is None:
         raise ValueError("a moment needs a time zone offset")

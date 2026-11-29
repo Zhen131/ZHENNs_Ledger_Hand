@@ -1,34 +1,18 @@
-"""The demo book: the invented book, with seven more assets and nine buys in August 2026.
+"""这个文件造演示账本的数据：在虚构账本上再加七个资产和 2026 年 8 月的九笔买入。
 
-The assistant page and the try-out script start the fake ledger with this
-book; the tests and the measures written before it keep the invented book
-(``invented_book``), which stays as it is. This book takes the invented
-book's assets, trades and market prices as they are, and adds:
+助手页面和试跑脚本用它启动 fake ledger。以前的测试和量分仍用 invented_book，它不动。
+这里原样拿 invented_book 的资产、买卖和市场价，再加两样：
+- 七个资产：SOL、DOT（币），英特尔、可口可乐、苹果、英伟达、百事（股票）。
+  它们都不能给买卖标价。
+- 8 月 3 日到 24 日的九笔买入（t-12 到 t-20）。
+  数量大到秋天说的卖出不会因持仓不够被拒。
+  币用 USDT 标价，股票用美元。
 
-- seven assets: SOL and DOT (crypto), and Intel, Coca-Cola, Apple, NVIDIA
-  and PepsiCo (stocks), none of which can price a trade;
-- nine buys between 3 and 24 August 2026 (``t-12`` to ``t-20``), one each
-  of BTC, ETH, SOL, ADA, MSFT, INTC, KO, AAPL and NVDA, large enough that
-  a sale said later in the autumn is never turned down for want of a
-  holding: coins priced in USDT, shares in USD.
-
-PepsiCo and DOT have no trade at all, so that an asset the ledger lists
-but was never traded can be tried. The nine buys all fall before the
-invented book's first trade (12 September 2026), so every trade of the
-invented book keeps its place in time; only what is held, the costs and
-the profits of the later sells come out otherwise. SOL, Intel, Coca-Cola,
-Apple and NVIDIA have a market price near their August buy; ADA, PepsiCo
-and DOT have none, so ADA's profit on paper is not worked out.
-
-Every number here is made up, as in the invented book, and copies no real
-trade and no test sentence. Why it exists: the assistant is shown on
-stocks with Chinese names, and on sells said months later, which the
-invented book could not hold (decided on 2026-11-25).
-
-``demo_ledger`` gives a new fake ledger holding this book.
-
-Names defined here: ``DEMO_ASSETS``, ``DEMO_TRADES``,
-``DEMO_MARKET_PRICES`` and ``demo_ledger``.
+百事和 DOT 一笔买卖都没有，用来试「账本列了、却没交易过」的资产。
+九笔买入都早于虚构账本的第一笔买卖（2026-09-12），所以原有买卖的先后不变。
+SOL、英特尔、可口可乐、苹果、英伟达有靠近 8 月买入的市场价。
+ADA、百事、DOT 没有，所以 ADA 的账面盈亏算不出来。
+所有数字都是编的。做它是因为虚构账本装不下中文名股票和几个月后的卖出（2026-11-25 定）。
 """
 
 from __future__ import annotations
@@ -78,7 +62,7 @@ def _buy(
     platform: str,
     raw_text: str,
 ) -> TradeFacts:
-    """One invented buy in August 2026: ``amounts`` are quantity, price, total; fee in ``quote``."""
+    """这个函数造一笔 2026 年 8 月的编造买入，amounts 依次是数量、成交价、成交金额。"""
     quantity, price, total = (Decimal(amount) for amount in amounts)
     return TradeFacts(
         occurred=datetime(2026, 8, day, *clock, tzinfo=_BUDAPEST),
@@ -99,7 +83,7 @@ def _buy(
     )
 
 
-# The nine buys, oldest first, then the invented book's trades, oldest first.
+# 先放九笔买入，从旧到新；再放虚构账本的买卖，从旧到新。
 DEMO_TRADES = (
     (
         "t-12",
@@ -221,10 +205,11 @@ DEMO_TRADES = (
     *INVENTED_TRADES,
 )
 
-# The invented book's market prices, and five more near each asset's August
-# buy, so that a price said at about that level is never far from it. ADA,
-# PepsiCo and DOT have none on purpose: an asset held with no market price,
-# and two never traded (decided on 2026-11-25; every figure made up).
+# 虚构账本的市场价，再加五个靠近各资产 8 月买入价的。
+# 这样说出的成交价在那个水平上，就不会被当成离谱。
+# ADA、百事、DOT 故意没有。
+# 一个有持仓却没市场价的资产，加两个从没交易过的资产。
+# （2026-11-25 定，数字都是编的。）
 DEMO_MARKET_PRICES = {
     **INVENTED_MARKET_PRICES,
     ("SOL", "USDT"): Decimal("150"),
@@ -236,5 +221,5 @@ DEMO_MARKET_PRICES = {
 
 
 def demo_ledger() -> FakeLedger:
-    """A new fake ledger holding the demo book: its assets, its trades and its market prices."""
+    """这个函数造一本新的演示账本，装着这本书的资产、买卖和市场价。"""
     return FakeLedger(assets=DEMO_ASSETS, trades=DEMO_TRADES, prices=DEMO_MARKET_PRICES)
