@@ -1,18 +1,8 @@
-"""Tests of the golden book of version 1: the program still reads it, and its dump is what it holds.
-
-The golden book is a committed SQLite file made by this program's own store
-at version 1, and never changed afterwards (``golden_book`` says what it
-holds). Every test copies it into a temporary folder first and opens only
-the copy: opening a database can rewrite parts of its header, and nothing
-may change the committed file.
-
-- The current code reads the copy and gets exactly the trades, the export
-  moments, the earlier saves and the confirmed coin written out in
-  ``golden_book``; reading it changes not one byte.
-- The committed dump, run in memory, makes a database with the same tables
-  and the same rows as the file. The dump's text is not compared with a new
-  dump: how ``sqlite3`` writes one may change between Python versions.
-- Both files are still the bytes that were committed.
+"""这个文件测版本 1 的黄金小账：现在的程序还读得了它，它的文字版也和它一致。
+黄金小账是提交过的 SQLite 文件，提交后永不改动，`golden_book` 写明里面有什么。
+它存在是为了防程序升级后，读不懂以前存下的小账，或者读的过程里改了它。
+凡是要打开小账的测试，都先把它复制进临时文件夹。
+它们只打开复制品，已提交的文件一字节不动。
 """
 
 from __future__ import annotations
@@ -30,19 +20,21 @@ from tests.storage import golden_book as golden
 
 BOOK = golden.GOLDEN_DIR / "book-v1.sqlite3"
 DUMP = golden.GOLDEN_DIR / "book-v1.sql"
-# The digests of the two files as committed. A golden sample is never changed.
+# 这两个文件提交时的 SHA-256 哈希值。黄金样例永远不改。
 BOOK_SHA256 = "ceb255aceea48631e0a30f499c400281676029e102d7103427268ef92b6ad7b2"
 DUMP_SHA256 = "3eda7b20eebe87a9bb3ea2553023b5ec756f56e70934f627dfee94917d791507"
 TABLES = ("passages", "trades", "confirmed_coins")
 
 
 def copy_of(source: Path, folder: Path) -> Path:
+    """这个函数把 `source` 复制进 `folder`，返回复制品的路径。"""
     target = folder / source.name
     shutil.copyfile(source, target)
     return target
 
 
 def contents(connection: sqlite3.Connection) -> dict[str, object]:
+    """这个函数读出一个小账的表结构，和三张表里的全部行，用来比较两个小账。"""
     schema = connection.execute(
         "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name"
     ).fetchall()
@@ -54,11 +46,15 @@ def contents(connection: sqlite3.Connection) -> dict[str, object]:
 
 
 def test_both_files_are_still_the_bytes_that_were_committed() -> None:
+    """黄金小账和它的文字版，哈希值都和提交时记下的一致，没被改过。"""
     assert hashlib.sha256(BOOK.read_bytes()).hexdigest() == BOOK_SHA256
     assert hashlib.sha256(DUMP.read_bytes()).hexdigest() == DUMP_SHA256
 
 
 def test_the_current_code_reads_the_golden_book_as_it_was_written(tmp_path: Path) -> None:
+    """现在的程序读复制品，读出的买卖、导出时刻、以前的存、确认的币，都和手写的值一致。
+    读完以后复制品一字节没变，文件夹里也没多出别的文件。
+    """
     book = copy_of(BOOK, tmp_path)
     store = SqliteStore(book)
 
@@ -76,6 +72,7 @@ def test_the_current_code_reads_the_golden_book_as_it_was_written(tmp_path: Path
 
 
 def test_the_golden_book_is_version_1_with_the_mark(tmp_path: Path) -> None:
+    """黄金小账的版本号是 1，带着本程序的记号，没有空闲页。"""
     connection = sqlite3.connect(copy_of(BOOK, tmp_path))
     try:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
@@ -86,11 +83,15 @@ def test_the_golden_book_is_version_1_with_the_mark(tmp_path: Path) -> None:
 
 
 def test_the_fingerprints_in_the_golden_book_are_the_ones_the_program_works_out() -> None:
+    """那两段原话，程序现在算出的指纹，和黄金小账里记的一致。"""
     assert passage_fingerprint(golden.PASSAGE_A) == golden.FINGERPRINT_A
     assert passage_fingerprint(golden.PASSAGE_B) == golden.FINGERPRINT_B
 
 
 def test_the_dump_makes_the_same_tables_and_rows_as_the_book(tmp_path: Path) -> None:
+    """把文字版在内存里跑一遍，造出的表结构和三张表的行，都和黄金小账一致，买卖共 3 笔。
+    不拿文字版的文字去和新导出的文字比，只比造出来的表和行。
+    """
     from_dump = sqlite3.connect(":memory:")
     from_file = sqlite3.connect(copy_of(BOOK, tmp_path))
     try:
@@ -103,6 +104,10 @@ def test_the_dump_makes_the_same_tables_and_rows_as_the_book(tmp_path: Path) -> 
 
 
 def test_the_golden_book_covers_what_it_says_it_covers() -> None:
+    """黄金小账的三笔买卖，要把该覆盖的情形都包进去。
+    精度有天、分钟、秒，数量和成交金额各算出一次，手续费有 USDT、BNB、0，只有第一笔导出过。
+    平台、备注有写有没写，确认的币只有 PIKA，有一笔买卖用到它。
+    """
     records = [entry.trade.record for entry in golden.LISTED]
     precisions = {record.occurred.precision.value for record in records}
     derived = {None if record.derived is None else record.derived.value for record in records}

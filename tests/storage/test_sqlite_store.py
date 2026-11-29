@@ -1,12 +1,8 @@
-"""Tests of the SQLite book itself: its file, its version, and how it fails.
-
-What every plug does is tested in ``test_storage_port.py``. Here: a book
-keeps its trades between connections and between processes; a file that is
-newer, not a database or not this program's is refused without one byte of it
-changing; a missing, empty or folderless book is made new; and a book that is
-locked, cut short, damaged or in a folder that cannot be written fails with
-the port's error and the right kind, never with one of ``sqlite3``'s. Every
-book is made in a temporary folder.
+"""这个文件测 SQLite 小账本身：它的文件、版本，和各种失败的样子。
+各种实现共有的行为在 `test_storage_port.py` 测，这里只测小账独有的。
+买卖要在多次连接、多个进程之间留得住；读不了的文件要被拒绝，文件一字节不变。
+缺失、空的、文件夹不存在的小账会被新建。
+被锁、被截断、已损坏、文件夹写不进的小账，要报存储接口的错，不让 sqlite3 自己的异常漏出来。
 """
 
 from __future__ import annotations
@@ -33,11 +29,12 @@ QUICK = 0.05
 
 
 def book_at(path: Path) -> SqliteStore:
+    """这个函数在 `path` 处造一个小账程序，遇到别人正用小账时只等 0.05 秒。"""
     return SqliteStore(path, busy_timeout_seconds=QUICK)
 
 
 def saved_book(path: Path) -> SqliteStore:
-    """A book at ``path`` holding the four invented trades, one of them exported."""
+    """这个函数造一本在 `path` 的小账：存进四笔编的买卖和币 PIKA，第一笔标成已导出。"""
     store = book_at(path)
     trades = [stored(f"hand-{name}", record) for name, record in records().items()]
     store.save(passage("p1", *trades, coins=("PIKA",)))
@@ -46,6 +43,7 @@ def saved_book(path: Path) -> SqliteStore:
 
 
 def header(path: Path) -> tuple[int, int]:
+    """这个函数读出 `path` 处小账文件头的两个数：应用标识和版本号。"""
     connection = sqlite3.connect(path)
     try:
         identity = connection.execute("PRAGMA application_id").fetchone()[0]
@@ -56,6 +54,7 @@ def header(path: Path) -> tuple[int, int]:
 
 
 def schema(path: Path) -> tuple[tuple[object, ...], ...]:
+    """这个函数读出 `path` 处小账里全部的表和索引的定义。"""
     connection = sqlite3.connect(path)
     try:
         rows = connection.execute(
@@ -67,7 +66,9 @@ def schema(path: Path) -> tuple[tuple[object, ...], ...]:
 
 
 def every_operation(store: SqliteStore) -> Iterator[tuple[str, object]]:
-    """Each operation of the port, tried once; what it gave back, or the error it raised."""
+    """这个函数把接口的五个操作各试一次。
+    逐个给出操作名，和它的返回值或它抛的存储错。
+    """
     trade = stored("hand-new", records()["minute"])
     attempts = {
         "save": lambda: store.save(passage("p9", trade)),
@@ -85,10 +86,11 @@ def every_operation(store: SqliteStore) -> Iterator[tuple[str, object]]:
             yield name, error
 
 
-# --- a book keeps what it was given ------------------------------------------
+# --- 小账留得住存进去的东西 ---------------------------------------------------
 
 
 def test_a_new_book_carries_the_mark_and_the_current_version(tmp_path: Path) -> None:
+    """新建的小账带着本程序的记号和当前版本号，表结构和该版本应有的一致。"""
     book = tmp_path / "book.sqlite3"
     book_at(book).trades(Listing.ALL)
 
@@ -97,6 +99,9 @@ def test_a_new_book_carries_the_mark_and_the_current_version(tmp_path: Path) -> 
 
 
 def test_trades_outlive_the_connection_and_the_store_that_saved_them(tmp_path: Path) -> None:
+    """存下四笔买卖后，换一个新的小账程序来读。
+    读出的和原来一样，建立时刻和导出时刻也都在。
+    """
     book = tmp_path / "book.sqlite3"
     before = saved_book(book).trades(Listing.ALL)
 
@@ -108,6 +113,7 @@ def test_trades_outlive_the_connection_and_the_store_that_saved_them(tmp_path: P
 
 
 def test_another_process_reads_the_same_trades(tmp_path: Path) -> None:
+    """另起一个 Python 进程读这本小账，打印出的编号、建立时刻、导出时刻和本进程读到的一致。"""
     book = tmp_path / "book.sqlite3"
     before = saved_book(book).trades(Listing.ALL)
     program = (
@@ -134,15 +140,17 @@ def test_another_process_reads_the_same_trades(tmp_path: Path) -> None:
 
 
 def test_nothing_is_left_beside_the_book_between_operations(tmp_path: Path) -> None:
+    """存完买卖、标完导出后，文件夹里只有小账这一个文件，没有留下别的临时文件。"""
     saved_book(tmp_path / "book.sqlite3")
 
     assert sorted(path.name for path in tmp_path.iterdir()) == ["book.sqlite3"]
 
 
-# --- opening: refused files are left as they are ------------------------------
+# --- 打开：被拒的文件原样不动 -------------------------------------------------
 
 
 def newer_book(path: Path) -> None:
+    """这个函数造一本版本号比本程序认识的大 1 的小账。"""
     saved_book(path)
     connection = sqlite3.connect(path)
     connection.execute(f"PRAGMA user_version = {BOOK_VERSION + 1}")
@@ -150,10 +158,12 @@ def newer_book(path: Path) -> None:
 
 
 def not_a_database(path: Path) -> None:
+    """这个函数造一个根本不是数据库的文件，里面是重复的普通文字。"""
     path.write_bytes(b"these are not the bytes of a database\n" * 200)
 
 
 def another_programs_database(path: Path) -> None:
+    """这个函数造一个别的程序的 SQLite 数据库，只有一张 notes 表，没有本程序的记号。"""
     connection = sqlite3.connect(path)
     connection.execute("CREATE TABLE notes (text TEXT)")
     connection.execute("INSERT INTO notes VALUES ('invented')")
@@ -162,6 +172,7 @@ def another_programs_database(path: Path) -> None:
 
 
 def marked_but_tables_changed(path: Path) -> None:
+    """这个函数造一本带本程序记号的小账，但 trades 表被多加了一列，表和该版本的对不上。"""
     saved_book(path)
     connection = sqlite3.connect(path)
     connection.execute("ALTER TABLE trades ADD COLUMN extra TEXT")
@@ -169,6 +180,7 @@ def marked_but_tables_changed(path: Path) -> None:
 
 
 def marked_without_a_version(path: Path) -> None:
+    """这个函数造一个带本程序记号、却没有版本号的数据库。"""
     connection = sqlite3.connect(path)
     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
     connection.execute("CREATE TABLE notes (text TEXT)")
@@ -188,6 +200,10 @@ def marked_without_a_version(path: Path) -> None:
 def test_a_file_that_is_not_a_book_this_program_reads_is_refused_and_left_byte_for_byte(
     tmp_path: Path, make: object, kind: StorageErrorKind
 ) -> None:
+    """五种读不了的文件：版本比本程序新的、不是数据库的、别的程序的。
+    还有表被改过的、有记号没版本的。
+    接口的五个操作都被拒，报对应的错，文件的字节、修改时间和文件夹都没变。
+    """
     book = tmp_path / "book.sqlite3"
     make(book)  # type: ignore[operator]
     before = book.read_bytes()
@@ -203,6 +219,7 @@ def test_a_file_that_is_not_a_book_this_program_reads_is_refused_and_left_byte_f
 
 
 def test_a_refusal_names_the_versions(tmp_path: Path) -> None:
+    """版本比本程序新的小账被拒时，说明里写出它的版本 2，也写出本程序最高读到版本 1。"""
     book = tmp_path / "book.sqlite3"
     newer_book(book)
 
@@ -222,6 +239,9 @@ def test_a_refusal_names_the_versions(tmp_path: Path) -> None:
     ],
 )
 def test_a_missing_book_is_made_new_with_its_folders(tmp_path: Path, where: str) -> None:
+    """小账文件不存在时，连同缺的文件夹一起新建。
+    三种位置分别是不缺文件夹、缺 1 层、缺 3 层。新建的小账是空的，带记号和版本。
+    """
     book = tmp_path / where
 
     assert book_at(book).trades(Listing.ALL) == ()
@@ -229,6 +249,7 @@ def test_a_missing_book_is_made_new_with_its_folders(tmp_path: Path, where: str)
 
 
 def test_an_empty_file_is_made_a_new_book(tmp_path: Path) -> None:
+    """0 字节的文件当作新小账，建成带记号、当前版本、表结构正确的小账。"""
     book = tmp_path / "book.sqlite3"
     book.write_bytes(b"")
 
@@ -237,10 +258,11 @@ def test_an_empty_file_is_made_a_new_book(tmp_path: Path) -> None:
     assert schema(book) == expected_schema(BOOK_VERSION)
 
 
-# --- failing ------------------------------------------------------------------
+# --- 失败 --------------------------------------------------------------------
 
 
 def test_a_locked_book_fails_as_locked_for_every_operation(tmp_path: Path) -> None:
+    """别的连接独占着小账时，五个操作都报 LOCKED；放开后四笔买卖还在。"""
     book = tmp_path / "book.sqlite3"
     saved_book(book)
     holder = sqlite3.connect(book, isolation_level=None)
@@ -258,6 +280,7 @@ def test_a_locked_book_fails_as_locked_for_every_operation(tmp_path: Path) -> No
 
 
 def test_a_book_being_written_elsewhere_can_be_read_but_not_written(tmp_path: Path) -> None:
+    """别的连接正在写小账时，保存和标记导出报 LOCKED，列买卖还读得到四笔。"""
     book = tmp_path / "book.sqlite3"
     saved_book(book)
     holder = sqlite3.connect(book, isolation_level=None)
@@ -276,6 +299,7 @@ def test_a_book_being_written_elsewhere_can_be_read_but_not_written(tmp_path: Pa
 
 @pytest.mark.parametrize("keep", [0.75, 0.5, 0.1])
 def test_a_book_cut_short_is_damaged_for_every_operation(tmp_path: Path, keep: float) -> None:
+    """小账文件只留下 75%、50%、10% 的字节，五个操作都报 DAMAGED，文件不再被改动。"""
     book = tmp_path / "book.sqlite3"
     saved_book(book)
     size = book.stat().st_size
@@ -290,6 +314,7 @@ def test_a_book_cut_short_is_damaged_for_every_operation(tmp_path: Path, keep: f
 
 
 def test_a_row_that_cannot_be_read_back_makes_the_book_damaged(tmp_path: Path) -> None:
+    """一笔买卖的数量被改成文字 two，读不回来，报 DAMAGED，说明里说读不回。"""
     book = tmp_path / "book.sqlite3"
     saved_book(book)
     connection = sqlite3.connect(book)
@@ -306,6 +331,7 @@ def test_a_row_that_cannot_be_read_back_makes_the_book_damaged(tmp_path: Path) -
 
 @pytest.fixture
 def read_only_folder(tmp_path: Path) -> Iterator[Path]:
+    """这个夹具造一个空文件夹，测完把它的写权限还回去，临时文件夹才删得掉。"""
     folder = tmp_path / "read-only"
     folder.mkdir()
     yield folder
@@ -316,8 +342,10 @@ def read_only_folder(tmp_path: Path) -> Iterator[Path]:
 def test_a_new_book_in_a_folder_that_cannot_be_written_is_inaccessible(
     read_only_folder: Path,
 ) -> None:
+    """文件夹写不进去，又要新建小账，五个操作都报 INACCESSIBLE，文件夹里什么也没留下。"""
     read_only_folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    refuse_writing_on_windows(read_only_folder)  # Windows ignores the write bit on a folder
+    # Windows 上文件夹的写权限位不管用，所以另外加一条拒绝写入的规则。
+    refuse_writing_on_windows(read_only_folder)
 
     for name, outcome in every_operation(book_at(read_only_folder / "book.sqlite3")):
         assert isinstance(outcome, StorageError), name
@@ -328,11 +356,15 @@ def test_a_new_book_in_a_folder_that_cannot_be_written_is_inaccessible(
 def test_a_book_in_a_folder_that_cannot_be_written_is_read_but_never_written(
     read_only_folder: Path,
 ) -> None:
+    """小账已在，文件夹却写不进去：保存和标记导出报 INACCESSIBLE，列买卖读得到四笔。
+    小账文件的字节没变，文件夹里也没多出别的文件。
+    """
     book = read_only_folder / "book.sqlite3"
     saved_book(book)
     before = book.read_bytes()
     read_only_folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    refuse_writing_on_windows(read_only_folder)  # Windows ignores the write bit on a folder
+    # Windows 上文件夹的写权限位不管用，所以另外加一条拒绝写入的规则。
+    refuse_writing_on_windows(read_only_folder)
 
     outcomes = dict(every_operation(book_at(book)))
 
@@ -345,6 +377,7 @@ def test_a_book_in_a_folder_that_cannot_be_written_is_read_but_never_written(
 
 
 def test_a_book_whose_folder_is_a_file_is_inaccessible(tmp_path: Path) -> None:
+    """小账该在的文件夹位置上是一个普通文件，五个操作都报 INACCESSIBLE。"""
     (tmp_path / "data").write_text("a file where the folder should be", encoding="utf-8")
 
     for name, outcome in every_operation(book_at(tmp_path / "data" / "book.sqlite3")):
@@ -353,6 +386,7 @@ def test_a_book_whose_folder_is_a_file_is_inaccessible(tmp_path: Path) -> None:
 
 
 def test_a_read_only_book_is_read_but_never_written(tmp_path: Path) -> None:
+    """小账文件本身是只读的：保存报 INACCESSIBLE，列买卖还读得到四笔。"""
     book = tmp_path / "book.sqlite3"
     saved_book(book)
     book.chmod(stat.S_IRUSR)
@@ -366,6 +400,7 @@ def test_a_read_only_book_is_read_but_never_written(tmp_path: Path) -> None:
 
 
 def test_the_wait_for_a_busy_book_is_a_number_of_seconds(tmp_path: Path) -> None:
+    """等小账的秒数传 -1 或 nan 报 ValueError，传 True 报 TypeError，也没建出小账文件。"""
     for wait, error in ((-1, ValueError), (float("nan"), ValueError), (True, TypeError)):
         with pytest.raises(error):
             SqliteStore(tmp_path / "book.sqlite3", busy_timeout_seconds=wait)
@@ -373,6 +408,7 @@ def test_the_wait_for_a_busy_book_is_a_number_of_seconds(tmp_path: Path) -> None
 
 
 def test_no_exception_of_sqlite3_leaves_the_plug(tmp_path: Path) -> None:
+    """小账的路径上其实是个文件夹，五个操作都报存储接口的错，错的成因里没有 sqlite3 的异常。"""
     folder = tmp_path / "folder.sqlite3"
     folder.mkdir()
 

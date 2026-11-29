@@ -1,24 +1,9 @@
-"""What the golden book of version 1 holds, written out by hand.
-
-The golden book is a committed SQLite file made by this program's own store
-at version 1 (``tests/storage/golden/book-v1.sqlite3``), with a text dump of
-it beside it (``book-v1.sql``) so that the hygiene scan, which only reads
-text, can see what is inside. Both are never changed once committed: a new
-version of the book gets a golden sample of its own.
-
-Everything in it is invented. Between them, its three trades have: times
-known to the day, the minute and the second; an amount worked out by the
-program (the quantity once, the total once) and none worked out; a fee in
-USDT, a fee of zero and a fee in a third coin; a coin the user confirmed;
-one trade exported and two not; a platform and a note, each given and not
-given; and passages in Chinese, one of them with two trades.
-
-The values below are written out in full, not built by the check of a draft,
-so that what the file is expected to hold never moves with the program.
-
-Names defined here: ``PASSAGE_A``, ``PASSAGE_B``, ``FINGERPRINT_A``,
-``FINGERPRINT_B``, ``SAVED_A``, ``SAVED_B``, ``EXPORTED_A``, ``TRADE_A1``,
-``TRADE_B1``, ``TRADE_B2``, ``LISTED``, ``COINS`` and ``GOLDEN_DIR``.
+"""这个文件写出版本 1 的黄金小账里应该有什么，每个值都手写全。
+黄金小账是本程序自己的小账程序在版本 1 存出的 SQLite 文件，旁边有一份文字版 `book-v1.sql`。
+两份文件提交后永不改动，新版本的小账另做自己的黄金样例。
+里面的数据全是编的：三笔买卖，到天、到分钟、到秒各一笔，手续费有 USDT、0、第三种币。
+还有一个用户确认的币，一笔导出过、两笔没有。
+原话是两段中文，其中一段有两笔买卖。
 """
 
 from __future__ import annotations
@@ -38,7 +23,7 @@ PASSAGE_B = (
     "昨天晚上 9 点 40 在币安买了 0.02 BTC，94900，手续费 2 USDT；"
     "21:41:30 又卖了 1000 个 PIKA，0.05 一个，共 50，手续费 0，我觉得要涨"
 )
-# The fingerprints of the two passages, as the program works them out.
+# 这两段话的指纹，按程序现在的算法算出来。
 FINGERPRINT_A = "sha256:04df1d42cc9f233567f7922e180f7baaa2e1a4e9590b2bde80f0c7fd6764fe5e"
 FINGERPRINT_B = "sha256:5bba1dd4d626bd94f9328afa7a66cc140f394c4f6f8c0e4c80bc480846a36da9"
 
