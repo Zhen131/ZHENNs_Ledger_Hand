@@ -10971,3 +10971,45 @@ after, the model not calling the tool. Measured again with the code of
 ended as after: R100-13 asked, N2 answered in words. No sentence of these
 sets says a vague word for the fee's money beside a price with no money,
 or beside a trade paid in euros.
+
+## 2026-11-29: a number that reads two ways is left unpicked in every cell, `qwen2.5:7b`
+
+Measured before and after on Windows 11, Ollama 0.40.16, `qwen2.5:7b`
+(fingerprint `845dbda0ea48…`), temperature 0, `first-3` and `assistant-5`.
+Before is `5d4a767`; after is `31caca5`. Both work trees were clean but
+for the results files. Only the practice halves were run; no hidden half
+was run or read.
+
+The change: a "一" or "1" right after 万, 千, 百 or 亿 with a counter right
+after it ("30万一个", "30万1个", "三千一股") reads two ways, 301000 or
+300000 a piece, and is taken in no cell: quantity, price, total and fee
+alike, its number named in the reminder. The Record page's answers, the
+price of one share asked in its own money and a change's new number are
+read the same way as a row's cells; a price answered "一个65000" is 65000
+there too.
+
+| Ruler | Before | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| Final set (`judged_run --screen screen-2 --extract first-3 --hold-other-unit --tidy --final-exam`) | 22 of 22 whole, 0 wrong with nothing said | 22 of 22, 0 | `judged-20261129T004325Z-final-screen-2-first-3-hold-tidy.jsonl` | `judged-20261129T010651Z-final-screen-2-first-3-hold-tidy.jsonl` |
+| `stock_run` | 16 of 18, 0 silently wrong | 16 of 18, 0 | `run-20261129T004345Z-stocks-assistant-5.jsonl` | `run-20261129T010711Z-stocks-assistant-5.jsonl` |
+| `edit_run`, `edits.json` | 14 of 17, 0 wrong | 14 of 17, 0 wrong | `run-20261129T004408Z-edits-assistant-5.jsonl` | `run-20261129T010733Z-edits-assistant-5.jsonl` |
+| `edit_run`, `spoken-edits-practice.json` | 4 of 4 | 4 of 4 | `run-20261129T004416Z-spoken-edits-practice-assistant-5.jsonl` | `run-20261129T010742Z-spoken-edits-practice-assistant-5.jsonl` |
+| `ask_run`, `spoken-asks-practice.json` | 3 of 6, none narrower or off | 3 of 6, none narrower or off | `run-20261129T004418Z-spoken-asks-practice-assistant-5.jsonl` | `run-20261129T010744Z-spoken-asks-practice-assistant-5.jsonl` |
+| `cash_run` | every sentence its way | `--compare`: every `must_pass` sentence went the same way | `run-20261129T004423Z-cash-assistant-5.jsonl` | `run-20261129T010748Z-cash-assistant-5.jsonl` |
+
+The three tiers, practice halves (`spoken_run --extract first-3`):
+
+| Tier | Before: ① / ①a / ② (code) / ③ (code) / ④ rightly asked / ⑤ (code); saved with no cell changed | After | Results before | Results after |
+| --- | --- | --- | --- | --- |
+| r100 | 6 / 0 / 1 (0) / 1 (1) / 5 / 1 (0); 46.2% (13) | the same | `spoken-20261129T004208Z-…-r100-practice-…` | `spoken-20261129T010533Z-…-r100-practice-…` |
+| r80 | 4 / 1 / 5 (4) / 1 (0) / 1 / 2 (0); 38.5% (13) | the same | `spoken-20261129T004239Z-…-r80-practice-…` | `spoken-20261129T010604Z-…-r80-practice-…` |
+| r70 | 9 / 3 / 0 (0) / 1 (0) / 0 / 0 (0); 92.3% (13) | the same | `spoken-20261129T004303Z-…-r70-practice-…` | `spoken-20261129T010628Z-…-r70-practice-…` |
+
+Every sentence ended the same way before and after. R100-13
+("零点零一五二六三九一个BTC") was refused both times
+("quote_cannot_price", ⑤); its "九一个" is no place word and a "一", so
+it does not read two ways. The one line that differs is the wording of
+the fee question the model writes for P2 of `cash_run` ("What was" and
+"what was"); with the code of `5d4a767`, measured again in a work tree
+outside the repository and then removed, it read "What is", so the
+wording varies on its own.
