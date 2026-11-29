@@ -50,8 +50,8 @@ a trade priced in USDT, marked as a guess from that trade.
 Each asset is looked up at most once in a passage: what the ledger said
 is kept in ``Progress.last_moneys``.
 
-Names defined here: ``guessed``, ``own_money_to_guess``, ``fee_money_to_follow`` and
-``money_not_clear``.
+Names defined here: ``guessed``, ``own_money_to_guess``, ``fee_money_to_follow``,
+``money_not_clear`` and ``last_money_of``.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ def guessed(
     coin = assets.find(draft.coin) if draft.coin is not None else None
     if not cells or coin is None:
         return draft, progress
-    last, progress = _last_money(progress, coin.symbol, lookup)
+    last, progress = last_money_of(progress, coin.symbol, lookup)
     found = last.found
     if found is None:
         return draft, progress
@@ -174,10 +174,13 @@ def money_not_clear(progress: Progress, position: int, field: Field) -> bool:
     )
 
 
-def _last_money(
+def last_money_of(
     progress: Progress, code: str, lookup: LastMoneyLookup
 ) -> tuple[LastMoney, Progress]:
-    """What the ledger says of ``code``'s last trade: kept from before, or asked now and kept."""
+    """What the ledger says of ``code``'s last trade: kept from before, or asked now and kept.
+
+    Used by ``paid_apart`` too.
+    """
     for known, last in progress.last_moneys:
         if known == code:
             return last, progress

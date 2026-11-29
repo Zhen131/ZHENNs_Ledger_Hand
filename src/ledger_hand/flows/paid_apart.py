@@ -61,8 +61,8 @@ from ledger_hand.core.ledger_table import VAGUE_MONEY_CODES
 from ledger_hand.core.trade import InferredFrom, MoneysSaid, SaidPrice, TradeDraft
 from ledger_hand.extraction.issues import IssueKind
 from ledger_hand.extraction.reply_table import Field as ReplyField
-from ledger_hand.flows.guessing import own_money_to_guess
-from ledger_hand.flows.last_money import LastMoney, LastMoneyLookup
+from ledger_hand.flows.guessing import last_money_of, own_money_to_guess
+from ledger_hand.flows.last_money import LastMoneyLookup
 from ledger_hand.flows.progress import Progress
 
 
@@ -136,7 +136,7 @@ def _looked_up(progress: Progress, code: str, lookup: LastMoneyLookup | None) ->
     """
     if lookup is None:
         return progress
-    return _last_money(progress, code, lookup)[1]
+    return last_money_of(progress, code, lookup)[1]
 
 
 def _moneys(progress: Progress, position: int) -> MoneysSaid | None:
@@ -207,7 +207,7 @@ def _vague_meant(
         return named, None, progress
     if lookup is None:
         return None, None, progress
-    last, progress = _last_money(progress, code, lookup)
+    last, progress = last_money_of(progress, code, lookup)
     found = last.found
     if found is None:
         return None, None, progress
@@ -218,18 +218,6 @@ def _vague_meant(
     if found.guessed not in assets.pricing_codes:
         return None, None, progress
     return found.guessed, found, progress
-
-
-def _last_money(
-    progress: Progress, code: str, lookup: LastMoneyLookup
-) -> tuple[LastMoney, Progress]:
-    """What the ledger says of ``code``'s last trade: kept from before, or asked now and kept."""
-    for known, last in progress.last_moneys:
-        if known == code:
-            return last, progress
-    last = lookup(code)
-    kept = (*progress.last_moneys, (code, last))
-    return last, dataclasses.replace(progress, last_moneys=kept)
 
 
 # The reminders about the price's money that a trade taken this way no longer needs.
