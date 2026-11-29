@@ -1,43 +1,15 @@
-"""Putting a follow-up question together: the facts, the notes beside it, and its wording.
+"""这个文件管一件事：把一道追问拼起来，包括已知的事实、旁边的提示和问法。
 
-``make_question`` takes the follow-up the core chose for one trade, the
-trade's draft, the issues extraction raised and the shared setting, and
-gives back the ``Question`` to show and the calls made to word it.
+make_question 拿到核心选好的追问、这笔买卖的草稿、抽取提出的问题和共用设置。
+它返回要显示的 Question，以及为写问法而做的几次调用。
+程序自己定下所有事实：第几笔（从 1 数起、共几笔）、已经知道的格。
+抽取因读不出数字或时间而留空时，原话怎么说也算。还有问题旁边的提示（细节在 _notes）。
+然后由模型像记账员一样写问法（asking 包），放在程序自己的标签后面。
+模型写的句子不能用时，换成程序自己的那一句。
 
-The program settles every fact: which trade (counting from 1, of how many),
-the cells already known, the passage's own words for the field when
-extraction left it empty for a reason (a number or a time it could not
-read), and the notes shown beside the question:
-
-- the passage's own words for the field, when there are some;
-- when a price or a total is asked and the passage's words for it name
-  something the asset table does not price trades in, that only trades
-  priced in such money are recorded, and that the trade can be skipped;
-  with the built-in table the note names USDT, as it always has;
-- when the currency the trade was priced in is asked, the codes it may be
-  answered with;
-- with a table made from the ledger's list, when the asset is asked, that
-  it is answered with its code as the ledger lists it, and that an asset
-  the ledger lacks is added there first (``ADD_IN_LEDGER_FIRST``); the
-  cells and the reasons are named as the ledger's table names them, and
-  the asset by what it is (``core.asset_words``): a share, a coin, or an
-  asset while it is not recognised;
-- with a table made from the ledger's list, a price or a total is asked
-  in the money the trade is priced in, named in the facts and in the
-  program's sentence; it is always settled before (the currency is asked
-  first), and a sentence of the model's that names other money is not used;
-- for the cells one problem lies between, their values now, and how to say
-  which one is wrong;
-- for a coin to confirm, that the answer is yes or no; for the fee, that
-  "none" means there was none;
-- for a time the clocks showed twice, the two moments to choose from;
-- and always, how to skip the trade or drop the whole passage.
-
-Then the model words the question as a bookkeeper (``asking``), behind the
-program's label; the program's own sentence stands in when the model's will
-not do.
-
-Names defined here: ``make_question``.
+这个文件不管选问哪一格，那是核心 followup 的事。
+一个决定：用账本列表做的表问价或成交金额时，用哪种钱先定好（先问计价货币）。
+模型的句子点了别的钱就不用。
 """
 
 from __future__ import annotations
@@ -55,7 +27,7 @@ from ledger_hand.extraction.unit_currency import currencies_in_unit
 from ledger_hand.flows.progress import Asked, Call, Question, Setting, Step
 from ledger_hand.ports import ModelPort
 
-# The field of the model's table behind each cell, to find extraction's issues about it.
+# 每一格对应模型表里的哪个字段，用来找抽取对它提的问题。
 _FIELD_OF = {
     Cell.COIN: Field.COIN,
     Cell.QUANTITY: Field.QUANTITY,
@@ -68,12 +40,11 @@ _FIELD_OF = {
     Cell.NOTE: Field.OPINION,
     Cell.QUOTE: Field.PRICE_CURRENCY,
 }
-# The issues whose phrase is the passage's own words for a field left empty.
+# 这几种问题带的词，就是原话里对一个留空字段怎么说。
 _QUOTED_KINDS = frozenset(
     {IssueKind.NUMBER_UNSURE, IssueKind.NOT_A_NUMBER, IssueKind.TIME_REFUSED, IssueKind.TWO_TIMES}
 )
-# The cells shown as already known, in this order. The note is left out: it
-# is the person's own view, and may be long.
+# 作为已知显示的格，按这个顺序。备注不放进来，因为它是人自己的看法，可能很长。
 _KNOWN = (
     Cell.SIDE,
     Cell.COIN,
@@ -109,7 +80,10 @@ def make_question(
     model: ModelPort,
     candidates: tuple[OccurredTime, ...] = (),
 ) -> tuple[Question, tuple[Call, ...]]:
-    """The question about trade ``position`` of ``trades``, and the calls made to word it."""
+    """这个函数给第 position 笔买卖（共 trades 笔）拼出追问，并返回为写问法而做的调用。
+
+    candidates 是一个时间出现两次时的两个候选时刻，没传就从抽取的问题里找。
+    """
     quoted = _quoted(asked, draft, issues, position)
     if not candidates and isinstance(asked, AskCell) and asked.cell is Cell.OCCURRED:
         candidates = _two_times(draft, issues, position)
@@ -151,7 +125,7 @@ def make_question(
 
 
 def shown_value(value: Side | str | object) -> str:
-    """A cell's value in words, the way the ledger would write it."""
+    """这个函数把一格的值写成字，写法和账本一致。"""
     if isinstance(value, Side):
         return value.value
     if isinstance(value, OccurredTime):
@@ -183,7 +157,7 @@ def _word(asked: Asked, draft: TradeDraft) -> str | None:
 def _quoted(
     asked: Asked, draft: TradeDraft, issues: tuple[Issue, ...], position: int
 ) -> str | None:
-    """The passage's own words for the field asked, when extraction left it empty for a reason."""
+    """这个函数返回所问字段在原话里的说法，抽取因某个原因把它留空时才有。"""
     if not isinstance(asked, AskCell) or asked.cell not in _FIELD_OF:
         return None
     if value_of(draft, asked.cell) is not None:
@@ -213,6 +187,13 @@ def _notes(
     setting: Setting,
     candidates: tuple[OccurredTime, ...],
 ) -> tuple[str, ...]:
+    """这个函数列出问题旁边的提示，最后一条永远是怎么跳过或取消。
+
+    有原话就先摆原话。问价或成交金额，而原话点的钱账本不计价，就说只记能计价的买卖。
+    问计价货币，列出能答的代码。用账本列表做的表问资产，说明答账本里的代码。
+    账本里没有这个资产，要先去账本加。问哪一格有毛病，摆出各格现值和回答的写法。
+    确认币答是或否。手续费答 none 表示没有。时间出现两次，给出两个时刻让人选。
+    """
     notes: list[str] = []
     if quoted is not None:
         notes.append(f"The passage says: {quoted!r}.")
@@ -244,7 +225,7 @@ def _notes(
 
 
 def _money(asked: Asked, draft: TradeDraft, assets: AssetTable) -> str | None:
-    """The code of the money a price or a total is asked in; empty when not settled yet."""
+    """这个函数返回问价或成交金额时用的钱的代码，还没定下来就返回空字符串。"""
     if not isinstance(asked, AskCell) or asked.cell not in (Cell.PRICE, Cell.TOTAL):
         return None
     said = assets.money(draft.quote) if draft.quote is not None else None
@@ -256,7 +237,7 @@ def _money(asked: Asked, draft: TradeDraft, assets: AssetTable) -> str | None:
 
 
 def _money_words(assets: AssetTable) -> frozenset[str]:
-    """Every word for money of the table, in lookup form."""
+    """这个函数返回表里所有钱的说法，写成查找用的样子。"""
     return frozenset(key for money in assets.moneys for key in money.spoken_keys())
 
 
@@ -266,11 +247,10 @@ def _value_or_blank(draft: TradeDraft, cell: Cell) -> str:
 
 
 def _prices_in_a_coin(asked: Asked, quoted: str, draft: TradeDraft, setting: Setting) -> bool:
-    """Whether a price or total is asked and the passage's words for it name no pricing money.
+    """这个函数判断是不是在问价或成交金额，而原话对它点的钱不是账本计价的钱。
 
-    A word naming one money the table prices in, or several such, or a
-    vague word for money ("刀"), does not count; anything else named (a
-    coin, other money) does.
+    点明账本计价的一种钱、好几种钱，或含糊的钱词（刀），都不算。
+    点了别的东西（一个币、别的钱）才算。
     """
     if not isinstance(asked, AskCell) or asked.cell not in (Cell.PRICE, Cell.TOTAL):
         return False

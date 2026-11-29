@@ -1,36 +1,16 @@
-"""Asking the ledger through the four read tools, narrowed only as far as the user asked.
+"""这个文件管一件事：助手用四个只读工具问账本，只按人说的范围缩小。
 
-The assistant's model picks a read tool and copies the user's words for it;
-this module turns that into a lookup the ledger can answer, and asks it:
+助手的模型选一个只读工具，照抄人的原话。这个文件把它变成账本答得了的查询。
+list_assets 和 get_positions 不带条件，原样去问。
+list_trades 和 get_period_summary 可以按时段、资产、买卖方向缩小。
+时段由程序读成天数（core.time_range）。读不懂、指好几段时间、全在将来的话，
+不去猜，也不问账本。这时由程序告诉人是哪几个字、为什么（ProgramWords）。
+没说时段就是全部时间。资产和方向要和人的原话对一遍（assistant.narrowing）。
+人没要的就不用，并在表头说明。人说的资产账本里没有，也由程序说。
+两个资产共用一个代号（一个币一只股票），就把两个都点名，不替人选。
 
-- ``list_assets`` and ``get_positions`` take nothing and are asked as they
-  are.
-- ``list_trades`` and ``get_period_summary`` may be narrowed by a period,
-  an asset and (for trades) a side. The period the model copied is turned
-  into days by the program (``core.time_range``); words it cannot read,
-  that mean more than one stretch of time, or that lie wholly in the
-  future are not guessed at: the ledger is not asked, and the program
-  tells the user which words, and why (``ProgramWords``). No period means
-  all time. The asset and the side are checked against what the user said
-  (``assistant.narrowing``): one the user did not ask for is not used, and
-  the header says so; an asset the user named that the ledger does not
-  have ends in the program's words as well, and so does a code two assets
-  of the ledger share (a coin and a stock): both are named, none is
-  picked. The ledger is asked by days, both ends counted (a period's
-  first and last day), the way it counts them.
-
-``judge_read`` judges a call to the two narrowed tools: the asset is taken
-out first and checked apart, and the rest is judged as any call is
-(``assistant.judging``), so the period must still be the user's own words.
-
-Every figure in a ``Lookup`` is the ledger's own. This module reads no
-clock, no zone of the machine and no settings: all are handed in.
-
-``find_conditions`` is the same turning of a period, an asset and a side
-into conditions, for the tools that change or delete one trade.
-
-Names defined here: ``READ_TOOLS``, ``NARROWED_TOOLS``, ``ProgramWords``,
-``judge_read``, ``look_up`` and ``find_conditions``.
+这个文件不管模型怎么选工具，那是 assistant 的事。
+账本给的每个数字都原样保留。时钟、时区和设置都从外面传进来。
 """
 
 from __future__ import annotations
@@ -84,16 +64,15 @@ _NO_SUCH_ASSET = "The ledger has no asset called {word!r}, so I looked nothing u
 
 @dataclass(frozen=True)
 class ProgramWords:
-    """The program answers the user itself, and the ledger is not asked."""
+    """程序自己回答人，不去问账本。"""
 
     words: str
 
 
 def judge_read(call: ToolCall, user_said: Sequence[str]) -> tuple[Accepted | Misstep, str | None]:
-    """Judge a call to a narrowed tool with its asset taken out; the asset comes back apart.
+    """这个函数先把资产从工具调用里拿出来单独返回，再按普通调用去判断。
 
-    An asset that is not text is left in, so that the judging still calls
-    it a wrong step; a blank one counts as not given.
+    资产不是文字就留在里面，判断时仍算错一步。空白的资产算没给。
     """
     arguments = dict(call.arguments)
     asset = arguments.get("asset")
@@ -106,7 +85,7 @@ def judge_read(call: ToolCall, user_said: Sequence[str]) -> tuple[Accepted | Mis
 
 @dataclass(frozen=True)
 class _Said:
-    """What the user said just now, what they said the time before, and when and where."""
+    """人刚说的话、上一次说的话，加上当前时刻和时区。"""
 
     now_words: str
     before: str | None
@@ -123,7 +102,10 @@ def look_up(
     now: datetime,
     zone: str,
 ) -> Lookup | ProgramWords:
-    """Ask the ledger what the read tool of ``accepted`` asks; ``asset`` as the model gave it."""
+    """这个函数按 accepted 里的只读工具去问账本，asset 是模型给的原样。
+
+    什么时候出错：时段读不懂、资产不存在等情况，不问账本，返回 ProgramWords。
+    """
     if accepted.tool is ToolName.GET_POSITIONS:
         return Lookup(tool=accepted.tool, positions=ledger.positions())
     if accepted.tool is ToolName.LIST_ASSETS:
@@ -159,7 +141,7 @@ def look_up(
 def _conditions(
     accepted: Accepted, asset: str | None, ledger: LedgerPort, said: _Said
 ) -> Conditions | ProgramWords:
-    """The period, asset and side to look up with, or the program's words instead."""
+    """这个函数返回查询用的时段、资产、方向，或者程序要说的话。"""
     side = accepted.arguments.get("side") if accepted.tool is ToolName.LIST_TRADES else None
     return _found_conditions(accepted.arguments.get("period"), asset, side, ledger, said)
 
@@ -174,14 +156,10 @@ def find_conditions(
     now: datetime,
     zone: str,
 ) -> Conditions | ProgramWords:
-    """The conditions to find trades by, from a period, an asset and a side the model gave.
+    """这个函数把模型给的时段、资产、方向变成找买卖的条件，给改动或删除买卖的工具用。
 
-    This is the read tools' own way, for a tool that changes or deletes a
-    trade: the period, already judged to be the user's words, is turned
-    into days, or the program says which words it cannot read; the asset
-    and the side are checked against what the user said, and dropped, with
-    a sentence why, when the user did not ask for them. ``None`` is a part
-    not given.
+    做法和只读工具一样：时段已判断过是人的原话，读成天数，读不懂就由程序说明。
+    资产和方向要和人的原话对一遍，人没要的就丢掉并说一句为什么。None 表示没给。
     """
     said = _Said(user_said[-1], user_said[-2] if len(user_said) > 1 else None, now, zone)
     return _found_conditions(period, asset, side, ledger, said)

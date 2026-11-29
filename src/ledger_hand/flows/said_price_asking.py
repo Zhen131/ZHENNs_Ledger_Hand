@@ -1,28 +1,18 @@
-"""Asking the price of one unit in the asset's own money, for a trade paid in another money.
+"""这个文件管一件事：买卖用另一种钱付时，追问「一个单位用资产自己的钱值多少」。
 
-"花了128欧元买了2股KO，换汇费0.19欧元", with KO priced in US dollars: the
-ledger needs the rate between the two moneys, which is worked out from the
-price of one share in US dollars, and that was not said. The program asks
-for it in a fixed sentence of its own (the model words no part of it):
+例子：「花了128欧元买了2股KO，换汇费0.19欧元」，KO 用美元标价。
+账本要两种钱之间的汇率，汇率要靠一股的美元价算，而这句话没说。
+所以程序用自己的一句固定的话追问，模型不写其中任何一个字。
 
-    [Trade 1 of 1: price in USD] Trade 1 was paid in EUR, but KO is
-    priced in USD. How much was one share in USD?
+人的回答由程序读，不由模型读（read_said_price）：
+- 「skip」或「cancel」和它们的别的说法，和每道追问一样。
+- 一个大于 0 的数，旁边没写钱（69.5）：追问里已写明是哪种钱，就当是这个价。
+- 一个数加资产自己的钱（69.5美元、69.5 USD）：同上。
+- 数加含糊的词（69.5美金）、付款用的钱、别的钱（69.5 USDT）：重新追问并说清答了什么。
+  因为 USDT 和美元从不互相代替。
+- 别的回答：重新追问，说读不出来。
 
-The answer is read by the program, never by the model
-(``read_said_price``):
-
-- "skip" or "cancel" (and their other words) as for every question;
-- one number above 0 with no money beside it ("69.5"): the question names
-  the money, so it is that price;
-- one number with the asset's own money named ("69.5美元", "69.5 USD"):
-  the same;
-- a number with a vague word ("69.5美金"), the money paid, or any other
-  money ("69.5 USDT"): the question is asked again, saying what was
-  answered, since USDT and the US dollar never stand for each other;
-- anything else: asked again, saying it could not be read.
-
-Names defined here: ``said_price_question``, ``SaidPriceAnswer`` and
-``read_said_price``.
+这个文件不管追问怎么排队，那是 questions 的事。
 """
 
 from __future__ import annotations
@@ -40,7 +30,7 @@ from ledger_hand.extraction.unit_currency import currencies_in_unit
 from ledger_hand.flows.progress import Question
 from ledger_hand.flows.questions import SKIP_OR_CANCEL
 
-# The program's sentence; the keyword a test looks for is "in {money}?".
+# 程序自己的那句话。测试找的关键词是「in {money}?」。
 _SENTENCE = (
     "Trade {number} was paid in {paid}, but {asset} is priced in {money}. "
     "How much was one {unit} in {money}?"
@@ -52,8 +42,10 @@ _ANSWER_NOTE = "Answer with the price of one {unit} in {money}, such as '69.5'."
 def said_price_question(
     position: int, trades: int, asked: AskSaidPrice, again: str | None = None
 ) -> Question:
-    """The question about trade ``position`` (from 0) of ``trades``; ``again`` says why it is
-    asked again."""
+    """这个函数给第 position 笔买卖（从 0 数起，共 trades 笔）生成这道追问。
+
+    again 不为空时，说明为什么要重新问。
+    """
     number = position + 1
     words = {
         "number": number,
@@ -76,9 +68,9 @@ def said_price_question(
 
 @dataclass(frozen=True)
 class SaidPriceAnswer:
-    """What an answer says: a price in the asset's own money, a command, or why it was not used.
+    """一个回答说了什么：资产自己的钱的价、一个命令，或者为什么没被采用。
 
-    Exactly one of the three is there.
+    三样里正好有一样。
     """
 
     price: Decimal | None = None
@@ -87,10 +79,12 @@ class SaidPriceAnswer:
 
 
 def read_said_price(text: str, asked: AskSaidPrice, assets: AssetTable) -> SaidPriceAnswer:
-    """What ``text`` says about the price asked, by the rules above.
+    """这个函数按文件头的规则，读出 text 对所问的价说了什么。
 
-    Example: "69.5" gives 69.5; "69.5美金" is not used, since "美金" may
-    be USDT or the US dollar.
+    举例："69.5" → 答价 69.5。
+    举例："69.5美金" 不被采用，因为「美金」可能是 USDT，也可能是美元。
+
+    什么时候出错：读不出一个大于 0 的数，或钱不对，返回 not_used 和原因，不抛错。
     """
     tidied = tidy(text)
     if not tidied:

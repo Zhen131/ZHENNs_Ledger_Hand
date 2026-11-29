@@ -1,53 +1,17 @@
-"""A trade paid in one money for an asset the ledger prices in another: when, and how it is sent.
+"""这个文件管一件事：买卖用一种钱付，账本给资产用另一种钱标价，什么时候这样送。
 
-"今天15:30花了128欧元买了2股KO，一股69.5美元，换汇费0.19欧元": KO is priced
-in US dollars, the trade was paid in euros. The ledger takes such a trade
-with its price and total in the money paid and a rate between the two
-moneys (``costRate``), which the program works out from the price of one
-share said in the asset's own money (``core/cost_rate.py``). This module
-decides, for one trade, before it is checked, whether it goes this way
-(the contract of 2026-11-25, part 4, items 2 to 4).
+例子：「今天15:30花了128欧元买了2股KO，一股69.5美元，换汇费0.19欧元」。
+KO 用美元标价，这笔买卖用欧元付。账本收这种买卖时，价和成交金额用付的钱。
+再加两种钱之间的汇率（costRate），汇率由程序用资产自己的钱说的一股价算（core/cost_rate.py）。
+这个文件在检查之前，替一笔买卖决定要不要这样送（2026-11-25 合同第 4 部分第 2 到 4 条）。
 
-It goes this way only when all three hold; otherwise nothing changes, and
-the trade goes on as it did before (asked which money, or sent as before):
+下面三条同时成立才这样送。否则什么都不改，买卖照老办法走：
+1. 账本说了这个资产自己用哪种钱标价，叫 A（KO 是 USD）。
+2. 成交金额自己的单位点明一种账本能计价的钱 P，而且 P 不是 A（「128欧元」）。
+3. P 和 A 不是 USDT 和美元这一对，两个方向都不行（81A 第 2 部分第 2 条）。
 
-1. the ledger says which money the asset is itself priced in, A
-   (``AssetTable.price_money_of``; KO in USD);
-2. the total's own unit names one money P the ledger prices trades in,
-   and P is not A ("128欧元"); a total with no money of its own is not
-   taken, and P is never read from the fee's unit;
-3. P and A are not USDT and the US dollar, either way round: those two
-   are never set against each other (81A, part 2, item 2).
-
-Then the price's unit decides:
-
-- A named ("69.5美元"): that is the price said in A;
-- a vague word ("美金", "刀", "$"): it is A when the trade's own fee names
-  USDT or the US dollar and that is A, or, with neither named, when the
-  asset's last trade in the ledger used A (``last_money``), marked as a
-  guess; when that trade used neither USDT nor the US dollar, it is A
-  when A is one of the two, marked as a guess from A (2026-11-27);
-  otherwise nothing changes, and A is never put in its place;
-- P named ("一股64欧元"), or no price said: the user is asked the price of
-  one unit in A (``AskSaidPrice``);
-- another money named ("69.5 USDT" for KO), or a number with no money:
-  nothing changes.
-
-Taken, the trade's money is P, its price is left to be worked out as the
-total over the quantity, and the price said in A is kept apart
-(``Progress.said_prices``); a price said in P is not used. The reminders
-extraction raised about the price's money for that trade are dropped,
-since the two moneys were meant. A quantity not said is asked even when
-the ledger takes cards: the rate cannot be worked out without it. No
-amount is ever worked out across two moneys here.
-
-Nothing here asks the ledger but through the lookup handed in, once per
-asset in a passage, as for guessing a vague word; an asset that may go
-this way is looked up even when its price names its money, so that its
-rate can later be compared with the asset's own trades as listed.
-
-Names defined here: ``Taken``, ``AskPrice``, ``paid_apart`` and
-``said_price_of``.
+这个文件不管汇率怎么算，也不拿两种钱互相换算数额。
+账本只通过传进来的查询函数问，同一段话里每个资产最多问一次。
 """
 
 from __future__ import annotations
@@ -68,7 +32,7 @@ from ledger_hand.flows.progress import Progress
 
 @dataclass(frozen=True)
 class Taken:
-    """The trade goes this way: its draft as it now stands, and the price said apart."""
+    """这笔买卖要这样送：现在的草稿，加上单独存着的、用 A 说的价。"""
 
     draft: TradeDraft
     said: SaidPrice
@@ -76,24 +40,31 @@ class Taken:
 
 @dataclass(frozen=True)
 class AskPrice:
-    """The trade would go this way, but the price of one unit in its own money was not said."""
+    """这笔买卖该这样送，但人没说一个单位用资产自己的钱值多少。"""
 
     asked: AskSaidPrice
 
 
 def said_price_of(progress: Progress, position: int) -> SaidPrice | None:
-    """The price said apart for the trade at ``position``, or ``None``."""
+    """这个函数返回 position 位置那笔买卖单独存着的价，没有就返回 None。"""
     return dict(progress.said_prices).get(position)
 
 
 def paid_apart(
     progress: Progress, position: int, draft: TradeDraft, lookup: LastMoneyLookup | None
 ) -> tuple[Taken | AskPrice | None, Progress]:
-    """Whether the trade at ``position`` goes this way, and the progress.
+    """这个函数判断 position 位置的买卖要不要这样送，并返回新的进度。
 
-    ``None`` leaves the trade as it is. The progress comes back with what
-    the ledger said of the asset's trades kept, the price said apart kept
-    and the reminders about the price's money dropped, when taken.
+    再看价的单位：
+    - 点明 A（69.5美元）：这就是用 A 说的价。
+    - 含糊词（美金、刀、$）：手续费点明了 USDT 或美元，而且正是 A，就是 A。
+      手续费没点明，就看资产最后一笔买卖用的钱是不是 A，标成猜的。
+      最后一笔用的不是 USDT 也不是美元，而 A 是两者之一，就取 A，标成猜自 A（2026-11-27 定）。
+    - 点明 P（一股64欧元）或没说价：追问一个单位用 A 值多少（AskSaidPrice）。
+    - 点明别的钱（KO 的 69.5 USDT）或只有数字：什么都不改。
+
+    举例：128 欧元买 2 股 KO，一股 69.5 美元 → 答 Taken，买卖的钱是 EUR，说的价是 69.5 美元。
+    返回 None 就是买卖不动。取了的话，进度里存下这个价，并去掉关于价的钱的提醒。
     """
     assets = progress.setting.assets
     if not assets.from_ledger or draft.coin is None:
@@ -120,7 +91,7 @@ def paid_apart(
     elif said.money != own:
         return None, progress
     elif draft.price is not None and said.dropped is None:
-        # The price asked for was answered: a price said in the money paid is not used.
+        # 追问的价已经答了，用付款的钱说的价就不再用。
         said = dataclasses.replace(said, dropped=draft.price)
     taken = dataclasses.replace(draft, quote=said.paid, price=None, derived=frozenset())
     progress = _looked_up(progress, coin.symbol, lookup)
@@ -128,11 +99,10 @@ def paid_apart(
 
 
 def _looked_up(progress: Progress, code: str, lookup: LastMoneyLookup | None) -> Progress:
-    """The progress with the asset's trades as the ledger listed them, asked once a passage.
+    """这个函数返回带上账本列出的这个资产的买卖的进度，一段话里只问一次。
 
-    A trade that goes this way, or is asked about to, is looked up even
-    when its price names its money, so that its rate can be compared with
-    the asset's own trades: the same answer a vague word is guessed from.
+    要这样送、或要被追问的买卖，即使价自己点明了钱也照样去问。
+    这样它的汇率以后能和这个资产自己的买卖对比，猜含糊词用的是同一份回答。
     """
     if lookup is None:
         return progress
@@ -152,7 +122,7 @@ def _said(
     code: str,
     lookup: LastMoneyLookup | None,
 ) -> tuple[SaidPrice | str | None, Progress]:
-    """The price said in ``own``; the money paid when it must be asked; or ``None``: not taken."""
+    """这个函数返回用 own 说的价，或者要追问时返回付款的钱，或者返回 None 表示不取。"""
     assets = progress.setting.assets
     paid = _priced_money(moneys.total, assets)
     if paid is None or paid == own or {paid, own} == VAGUE_MONEY_CODES:
@@ -178,7 +148,7 @@ def _said(
 
 
 def _priced_money(word: str | None, assets: AssetTable) -> str | None:
-    """The code of the one money ``word`` names that the ledger prices trades in, or ``None``."""
+    """这个函数返回 word 点明的那一种、账本能计价的钱的代码，没有就返回 None。"""
     if word is None:
         return None
     found = assets.money(word)
@@ -192,14 +162,12 @@ def _vague_meant(
     own: str,
     lookup: LastMoneyLookup | None,
 ) -> tuple[str | None, InferredFrom | None, Progress]:
-    """What a vague word on the price means, by the rule of 2026-11-25, the money paid aside.
+    """这个函数按 2026-11-25 的规矩，判断价上的含糊词指哪种钱，付款的钱不算在内。
 
-    USDT or the US dollar named on the fee first; with neither, the money
-    of the asset's last trade in the ledger, when it is one of the two and
-    one the ledger prices in, as a guess; when that trade used neither,
-    the asset's own currency ``own``, when it is one of the two and one the
-    ledger prices in, as a guess from it (the product owner's decision of 2026-11-27);
-    otherwise nothing.
+    先看手续费有没有点明 USDT 或美元。没有，就取账本里这个资产最后一笔买卖的钱。
+    条件是它是这两种之一，而且账本用它计价，标成猜的。
+    最后一笔用的钱都不是，就取资产自己的货币 own，条件相同，标成猜自它。
+    这是 2026-11-27 产品负责人的决定。以上都不行就什么也不取。
     """
     assets = progress.setting.assets
     named = _priced_money(moneys.fee, assets)
@@ -220,13 +188,12 @@ def _vague_meant(
     return found.guessed, found, progress
 
 
-# The reminders about the price's money that a trade taken this way no longer needs.
+# 这样送的买卖不再需要的、关于价的钱的提醒。
 _MONEY_REMINDERS = frozenset({IssueKind.UNIT_NOT_THE_PRICE_CURRENCY, IssueKind.MONEY_NOT_CLEAR})
 
 
 def _kept(progress: Progress, position: int, said: SaidPrice) -> Progress:
-    """The progress with the price said apart kept, and the reminders about the price's money
-    of this trade dropped."""
+    """这个函数返回存下单独的价、并去掉这笔买卖关于价的钱的提醒之后的进度。"""
     prices = tuple(pair for pair in progress.said_prices if pair[0] != position)
     issues = tuple(
         issue

@@ -1,49 +1,13 @@
-"""Uploading a screenshot: the checks made before the vision model is shown it, then the reading.
+"""这个文件管一件事：人上传截图后，先做几道检查，都过了才交给视觉模型去念。
 
-``read_upload`` takes the bytes of a file the person uploaded, the settings
-the parts were built from, the vision model, and a way to ask the model
-server whether it has the vision model (``VisionModelCheck``). It goes step
-by step, and stops at the first step that does not pass; each that does not
-is an ``UploadProblem``:
+念成了，返回 UploadRead，里面是念出的文字（PictureRead）。
+这段文字可以给人看、让人改、再和备注合成一段话（screenshot.start_from_reading）。
+没念成，返回 UploadNotRead：哪种问题、文件大小、上限，有的话再带模型的错。
 
-1. the settings choose the cloud plug, which sends no pictures
-   (``CLOUD_PLUG``);
-2. the file is larger than the limit the settings name, in MB of
-   ``BYTES_PER_MB`` bytes; a file of exactly the limit is taken
-   (``TOO_LARGE``);
-3. the file starts neither as a PNG nor as a JPEG, judged by its own first
-   bytes (``ports.picture_kind``), never by its name or the type the browser
-   gave; an empty file is neither (``NOT_A_PICTURE``);
-4. the model server is asked whether it has the vision model: it does not
-   (``VISION_MODEL_MISSING``), or it could not be asked
-   (``VISION_MODEL_UNCHECKED``, with the ``ModelError`` that says how);
-5. the picture is read (``screenshot.read_screenshot``): the vision model
-   failed (``MODEL_FAILED``, with its ``ModelError``), read nothing
-   (``EMPTY``), or reached the longest reply and was cut off (``CUT_OFF``).
-
-The first three ask nothing of anyone, so a file that cannot be used, or a
-plug that cannot send it, is said at once. The fourth sends no picture.
-
-What was read comes back as ``UploadRead``, holding the reading itself
-(``PictureRead``), so that the text can be shown to the person, changed,
-and joined with a note (``screenshot.start_from_reading``). What was not
-comes back as ``UploadNotRead``: the problem, the file's size and the limit,
-and the model's error or the reading that was not made, when there is one.
-
-An empty reading is told by the words the local plug's message holds for a
-reply with blank text, ``EMPTY_REPLY_WORDS``, on a malformed reply: the plug
-says an empty reply that way, the thinking of a model that spent the whole
-reply on it among them, rather than with a kind of its own. A test ties the
-words to the plug's and to those the model comparison counts by. A reading
-that comes back as blank text is empty too.
-
-The vision model and the check are handed in, as the model is for
-``recording.start``; nothing here reads the clock, the machine's zone or the
-environment, and the picture is not kept.
-
-Names defined here: ``BYTES_PER_MB``, ``EMPTY_REPLY_WORDS``,
-``VisionModelPresence``, ``VisionModelCheck``, ``UploadProblem``,
-``UploadRead``, ``UploadNotRead``, ``UploadOutcome`` and ``read_upload``.
+这个文件不管图片怎么念，那是 extraction/picture_reading 的事。
+视觉模型和检查都从外面传进来，这里不读时钟、时区和环境，也不留图片。
+一个决定：「念出来是空的」靠本地插头的一句话 EMPTY_REPLY_WORDS 判断。
+插头就是这样说空回复的，整段回复都花在思考上的模型也算。有一个测试把它和插头对上。
 """
 
 from __future__ import annotations
@@ -64,14 +28,14 @@ from ledger_hand.ports import (
 )
 from ledger_hand.settings import ModelSettings, Plug
 
-# One MB, as the settings count it, and as Streamlit counts its own upload limit.
+# 一个 MB 是 1024 乘 1024 字节，设置和 Streamlit 自己的上传上限都这样算。
 BYTES_PER_MB = 1024 * 1024
-# What the local plug's message says of a reply whose text is blank.
+# 本地插头的消息里，说回复文字是空白的那句话。
 EMPTY_REPLY_WORDS = "has an empty reply"
 
 
 class VisionModelPresence(enum.Enum):
-    """Whether the model server has the vision model the settings name."""
+    """模型服务有没有设置里写的那个视觉模型。"""
 
     PRESENT = "the model server has the vision model"
     MISSING = "the model server does not have the vision model"
@@ -82,7 +46,7 @@ type VisionModelCheck = Callable[[], VisionModelPresence]
 
 
 class UploadProblem(enum.Enum):
-    """Why an uploaded screenshot was not read; the value says it in words."""
+    """上传的截图为什么没念成，枚举的值就是那句原因。"""
 
     CLOUD_PLUG = "the cloud plug sends no pictures"
     TOO_LARGE = "the file is larger than the limit"
@@ -96,19 +60,18 @@ class UploadProblem(enum.Enum):
 
 @dataclass(frozen=True)
 class UploadRead:
-    """The screenshot was read: what the vision model read on it."""
+    """截图念成了：视觉模型念出的内容。"""
 
     reading: PictureRead
 
 
 @dataclass(frozen=True)
 class UploadNotRead:
-    """Why the screenshot was not read, and what saying so needs.
+    """截图为什么没念成，以及把这件事说清要用的东西。
 
-    ``size_bytes`` is the size of the file and ``limit_mb`` the limit the
-    settings name. ``error`` is the model's error, when the server could not
-    be asked or the vision model failed; ``reading`` the reading that was not
-    made, when the picture was sent.
+    size_bytes 是文件大小，limit_mb 是设置里的上限。
+    error 是模型的错，在问不成服务或视觉模型出错时有。
+    reading 是没念成的那次结果，图片送出去之后才有。
     """
 
     problem: UploadProblem
@@ -120,7 +83,7 @@ class UploadNotRead:
 
 UploadOutcome = UploadRead | UploadNotRead
 
-# How each problem of a reply that came back is said here.
+# 回复回来了但有毛病，每种毛病在这里怎么说。
 _READING_PROBLEMS = {ReadingProblem.CUT_OFF: UploadProblem.CUT_OFF}
 
 
@@ -131,10 +94,18 @@ def read_upload(
     vision_model: ModelPort | None,
     check: VisionModelCheck | None,
 ) -> UploadOutcome:
-    """Check the uploaded ``data`` step by step and, when every step passes, read it.
+    """这个函数把上传的 data 一步步检查，每步都过了才去念，碰到第一个不过的就停。
 
-    ``vision_model`` and ``check`` are ``None`` only for the cloud plug;
-    for the local plug, a ``None`` is the caller's mistake and is refused.
+    不过的五种。云端插头不送图片。文件比上限大（正好等于上限就收）。
+    文件头不是 PNG 或 JPEG（只看开头几个字节，空文件也不是）。
+    模型服务没有视觉模型，或问不成。念的时候模型出错、什么也没念出、回复被截断。
+    前三种不问任何人，所以立刻说明。
+
+    举例：设置上限 5 MB，文件 5242880 字节正好收，5242881 字节就是 TOO_LARGE。
+
+    什么时候出错：data 不是 bytes、settings 不是 ModelSettings，抛 TypeError。
+    本地插头却没给 vision_model 或 check（只有云端插头可以是 None），抛 ValueError。
+    别的不过都不抛错，返回 UploadNotRead。
     """
     if not isinstance(data, bytes):
         raise TypeError(f"an upload is bytes, not {type(data).__name__}")
@@ -164,7 +135,7 @@ def read_upload(
 def _before_asking(
     size: int, kind: PictureKind | None, settings: ModelSettings
 ) -> UploadProblem | None:
-    """The first of the steps that ask nothing of anyone not to pass; ``None`` when all do."""
+    """这个函数返回不向任何人要东西的前三步里第一个没过的，都过了返回 None。"""
     if settings.plug is not Plug.LOCAL:
         return UploadProblem.CLOUD_PLUG
     if size > settings.screenshot_max_mb * BYTES_PER_MB:
@@ -175,7 +146,7 @@ def _before_asking(
 
 
 def _not_read(reading: PictureNotRead) -> UploadProblem:
-    """The problem of a reading that was not made: the model's error, else its first problem."""
+    """这个函数说明没念成的原因：有模型的错先看它，没有就取第一个毛病。"""
     if reading.error is not None:
         return UploadProblem.EMPTY if _is_empty_reply(reading.error) else UploadProblem.MODEL_FAILED
     first, *_ = reading.problems
@@ -183,5 +154,5 @@ def _not_read(reading: PictureNotRead) -> UploadProblem:
 
 
 def _is_empty_reply(error: ModelError) -> bool:
-    """Whether ``error`` is the local plug's way of saying the reply was blank."""
+    """这个函数判断 error 是不是本地插头在说「回复是空白的」。"""
     return error.kind is ModelErrorKind.MALFORMED_REPLY and EMPTY_REPLY_WORDS in error.message

@@ -1,24 +1,14 @@
-"""Flows: the parts strung together into the tasks the person at the keyboard does.
+"""这个文件是 flows 包的入口：说明这个包管什么，不放代码。
 
-``recording`` takes a passage the whole way: judge it, extract its trades,
-check each one, ask about what is missing one trade and one field at a time,
-read the answers back in and check again, until every trade is a record,
-skipped or impossible to record. Each step hands back the whole state as one
-value that never changes (``progress``); a command line or an interface only
-shows it. Recording writes nothing; with a book handed in, it reads the book
-for an earlier save of the same passage and for the coins confirmed before.
-``screenshot`` starts a passage from a screenshot: the text the vision model
-reads off it, then the note typed beside it, recorded as one passage.
-``uploading`` checks a screenshot the person uploaded before the vision
-model is shown it (the plug, the file's size and kind, whether the server
-has the vision model), then has it read, and says what was read or why not.
+flows 把程序的各部分串成键盘前的人要做的几件事：
+- recording：把一段话从头走到尾。判断、抽取买卖、检查。缺什么就一次追问一格，
+  读回答再检查，直到每笔买卖都成了记录、被跳过或没法记。每一步交回一份
+  整体状态（progress），它是一个不会变的值。命令行和界面只负责显示它。
+- screenshot：从截图念出的文字开始记账，截图文字和旁边的备注合成一段话。
+- uploading：人上传截图后，先检查再念，说清念出了什么或为什么没念。
+- saving：只有人说保存，才把这段话的最终记录写进小账。
+- exporting：把没导出过的买卖写成一个新的导出 JSON，文件写好才打标记。
 
-``saving`` keeps the final records of a passage in the book, only when the
-person asked for it. ``exporting`` writes the saved trades not exported yet
-as one new file the ledger can import, and marks them only once the file is
-there.
-
-This package may use every part of the program except the interface. It
-reads no clock and no time zone of the machine: the current moment and the
-zone are handed in. The book is handed in too, as a storage port.
+这个包可以用程序里除界面以外的所有部分。
+它不读本机的时钟和时区，当前时刻和时区都从外面传进来。小账也从外面传进来。
 """

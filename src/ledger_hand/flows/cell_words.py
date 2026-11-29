@@ -1,36 +1,13 @@
-"""How a trade's cells are said to the user: the cells left empty, and a figure with its money.
+"""这个文件管两件事：说哪些格是空的，以及一个数字和货币怎么连着说。
 
-Two things are said in many places: in the reply after a trade is sent
-(``record_words``), on the assistant page's card for each trade and in its
-table of the trades sent (``ui/assistant_trade_cards.py``,
-``ui/assistant_tables.py``), and by the try-out script. Each place used to
-spell them out itself; now each takes them from here, so they cannot drift
-apart.
+回复里、助手页每笔买卖的牌上、已送出买卖的表里、试跑脚本里都要说这两件事。
+以前每处自己拼，现在都从这里取，不会各说各的。
+账本自己的格名（occurredDate、fee、feeAssetId 等）仍然是数据里的名字。
+只有对人说的话才经过这里。
 
-- ``cell_names`` says which cells, given by the ledger's own names for
-  them (``occurredDate``, ``fee``, ``feeAssetId``, ...), as the ledger
-  sends them back and as a card leaves them empty. Each is said in the
-  words of the card's own line for it (``CELL_WORDS``): "fee" and
-  "feeAssetId" are "the fee and the fee's money". A name not on the list,
-  one the ledger may add later, is said as it is.
-- ``with_money`` says a figure and the money it is in, either of which may
-  be empty; ``EMPTY_CELL`` is the word for a cell with nothing in it, said
-  once, never twice in a row ("none", not "none none").
-
-The names themselves stay the ledger's wherever they are data: in what is
-sent to the ledger, what it sends back, the marks and the records. Only
-what is said to the user goes through here.
-
-Neither reads anything but its arguments, and neither draws anything:
-a figure comes in already written the way its caller writes figures.
-
-Why: the same two pieces of wording were written five and three times over,
-and the user saw the ledger's names and "none none" (the product owner's
-walkthrough of 2026-11-27); the words for each cell were fixed by the
-contract for that fix, 2026-11-28.
-
-Names defined here: ``EMPTY_CELL``, ``CELL_WORDS``, ``cell_names`` and
-``with_money``.
+这个文件只读传进来的参数，也不画任何东西。数字进来时已经是调用方写好的样子。
+这是 2026-11-27 产品负责人走查时发现的：账本的格名和「none none」直接露给了人。
+每个格怎么说，由 2026-11-28 那次修正的合同定下。
 """
 
 from __future__ import annotations
@@ -38,11 +15,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 
-# The word for a cell with nothing in it.
+# 空格的说法，一处只说一次。
 EMPTY_CELL = "none"
 
-# Each cell, by the ledger's name for it, in the words of the card's line for
-# it: "the fee's money" is the money on the card's Fee line.
+# 每个格按账本的格名，换成牌上那一行用的词。
+# 比如「the fee's money」就是牌上手续费那一行的货币。
 CELL_WORDS: Mapping[str, str] = MappingProxyType(
     {
         "occurredDate": "the day",
@@ -64,11 +41,12 @@ CELL_WORDS: Mapping[str, str] = MappingProxyType(
 
 
 def cell_names(names: Sequence[str]) -> str:
-    """The cells named by the ledger's ``names``, said in one phrase, the last joined by "and".
+    """这个函数把账本的一串格名说成一句话，最后一个前面连「and」。
 
-    Example: ("fee", "feeAssetId") gives "the fee and the fee's money";
-    ("occurredDate", "quantity", "fee") gives "the day, the quantity and
-    the fee". A name not in ``CELL_WORDS`` is said as it is.
+    举例：("fee", "feeAssetId") → 答 "the fee and the fee's money"。
+    举例：("occurredDate", "quantity", "fee") → 答 "the day, the quantity and the fee"。
+
+    不在 CELL_WORDS 里的格名（账本以后可能加的）原样说出来。
     """
     said = [CELL_WORDS.get(name, name) for name in names]
     if len(said) < 2:
@@ -77,12 +55,11 @@ def cell_names(names: Sequence[str]) -> str:
 
 
 def with_money(figure: str | None, money: str | None) -> str:
-    """A figure and the money it is in, said together; ``None`` for either left empty.
+    """这个函数把一个数字和它的货币连起来说，两个都可以是空的。
 
-    ``figure`` is the figure as its caller writes figures. Examples:
-    "2,650" and "USDT" give "2,650 USDT"; nothing and nothing give "none";
-    "1" and nothing give "1 (money: none)"; nothing and "USD" give
-    "none (USD)".
+    举例："2,650" 和 "USDT" → 答 "2,650 USDT"。
+    举例：两个都空 → 答 "none"，所以不会说成 "none none"。
+    举例："1" 配空货币 → 答 "1 (money: none)"。空数字配 "USD" → 答 "none (USD)"。
     """
     if figure is None and not money:
         return EMPTY_CELL

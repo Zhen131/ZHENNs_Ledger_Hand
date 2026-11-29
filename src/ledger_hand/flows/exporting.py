@@ -1,30 +1,15 @@
-"""Exporting: the saved trades not exported yet, written as one file the ledger can import.
+"""这个文件管一件事：把小账里没导出过的买卖，写成一个账本能导入的导出 JSON。
 
-``export`` takes the book (a storage port), the folder export files go into,
-the current moment and the time zone of the person exporting. In order:
+这个文件不管导出 JSON 的内容怎么拼，那是 export.backup 的事。
+一个决定：先写文件，写成了才给买卖打「已导出」标记。
+文件和小账没法一步一起改。标记失败了，文件在、买卖没标记，下次导出会再写一遍，人看得出来。
+反过来，标了记号却没有文件，买卖就丢了。上面的顺序排除了这种可能。
 
-1. The trades not exported yet are read from the book. With none, there is
-   nothing new to export, and nothing is written.
-2. The file's text is made by ``export.backup.export_backup``, from those
-   trades and the coin table with the coins the user confirmed and saved.
-   The export moment is the current moment, and today is the current
-   moment's date in the person's time zone, the same today the ledger is to
-   be given. When the export refuses, every reason is handed back and
-   nothing is written.
-3. The text is written to a new file named by ``export.file_name``, with the
-   word ``incremental`` in it (``export_file``). A file of that name that is
-   already there is never replaced: then nothing is marked.
-4. Only once the file is there are its trades marked as exported, at the
-   export moment.
-
-A file and the book cannot be changed together in one step. If the marking
-fails after the file was written, the file is there and its trades are not
-marked: the next export writes them again, which the person can see. The
-other way round, trades marked but no file, would lose them, and the order
-above rules it out.
-
-Names defined here: ``export``, ``ExportOutcome``, ``ExportResult`` and
-``APP_NAME``.
+做法依次是四步：
+1. 从小账读没导出的买卖，一笔也没有就什么都不写。
+2. 用 export.backup.export_backup 拼文件文字，币表带上人确认并保存过的币。
+3. 写进 export.file_name 起名、名字里带 incremental 的新文件（export_file）。
+4. 文件写成之后，才把这些买卖标成已导出，时刻是导出那一刻。
 """
 
 from __future__ import annotations
@@ -44,12 +29,12 @@ from ledger_hand.flows.coin_book import with_confirmed_coins
 from ledger_hand.flows.export_file import NotWritten, WriteProblem, write_new_file
 from ledger_hand.ports import StorageError, StoragePort
 
-# The program's name as an export file records it, beside its version.
+# 导出 JSON 里记下的程序名，旁边是版本号。
 APP_NAME = "ledger-hand"
 
 
 class ExportResult(enum.Enum):
-    """How an export ended; the value says it in words."""
+    """一次导出怎么收场，枚举的值就是那句话。"""
 
     EXPORTED = "the file was written and its trades are marked as exported"
     NOTHING_NEW = "there is nothing new to export; no file was written"
@@ -63,12 +48,11 @@ class ExportResult(enum.Enum):
 
 @dataclass(frozen=True)
 class ExportOutcome:
-    """How an export ended, and what goes with it.
+    """一次导出怎么收场，以及随之带出的东西。
 
-    ``path`` is the file written (``EXPORTED``, ``NOT_MARKED``);
-    ``identifiers`` the trades in it; ``issues`` every reason for a
-    refusal; ``problem`` and ``detail`` why the file was not written; and
-    ``error`` the book's failure when the marking failed.
+    path 是写出的文件（EXPORTED、NOT_MARKED 时有），identifiers 是文件里的买卖编号。
+    issues 是被拒绝的每一条原因。problem 和 detail 说明文件为什么没写成。
+    error 是打标记失败时小账的失败。
     """
 
     result: ExportResult
@@ -90,11 +74,15 @@ def export(
     app_name: str = APP_NAME,
     app_version: str = __version__,
 ) -> ExportOutcome:
-    """Export the trades of ``book`` not exported yet into a new file in ``folder``.
+    """这个函数把 book 里没导出过的买卖写成 folder 里的一个新文件。
 
-    Raises ``ValueError`` when ``now`` carries no offset or ``zone`` is not
-    a time zone name, and the book's ``StorageError`` when reading the book
-    fails; then nothing is written and nothing marked.
+    导出时刻就是 now。「今天」是 now 在 zone 这个时区的日期，也就是要交给账本的那个今天。
+    举例：now 是 2026-11-28 23:30（UTC），zone 是 Asia/Tokyo，今天就是 2026-11-29。
+    同名文件已经在，不会被盖掉，这时不打标记，答 NOT_WRITTEN。
+    导出被拒绝，把每条原因都交回去，什么也不写。
+
+    什么时候出错：now 不带时区偏移，或 zone 不是时区名，抛 ValueError。
+    读小账失败，抛小账的 StorageError。这两种情况什么也没写、没标记。
     """
     if not isinstance(now, datetime) or now.utcoffset() is None:
         raise ValueError("the current moment must be a datetime that carries an offset")

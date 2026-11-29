@@ -1,35 +1,18 @@
-"""Putting an answer back into a trade: the cell it fills, and what it says beside it.
+"""这个文件管一件事：把人的回答填回草稿，填哪一格，以及回答里一起说的钱怎么处理。
 
-``fill`` puts a ``Filled`` answer into a draft: the cell takes the value
-(``None`` empties it), and a currency word said with a price or a total
-becomes the pricing currency, and one said with the fee becomes the fee's
-coin, as the unit written with a number does in extraction; the answer to
-which currency the trade was priced in fills that cell. ``confirm`` puts a
-yes or a no about a coin word into the asset table or the draft: yes adds
-the coin to the table for the rest of this run; no empties the cell, so that
-the coin is asked for again.
+fill 把一个 Filled 回答放进草稿：那一格取这个值（None 就清空）。
+价或成交金额旁边说的货币词，成为计价货币。手续费旁边说的，成为手续费的币。
+这和抽取时数字旁边的单位一样。回答「按哪种货币计价」，就填那一格。
+confirm 把「是不是这个币」的是或否放进资产表或草稿：
+答是，这个币在本次运行里加进资产表。答否，清空那一格，之后再问。
 
-``fill_from_ledger`` does what ``fill`` does for a table made from the
-ledger's list, with one more rule for a word for money said with a price,
-a total or a fee (decided on 2026-11-25, so that an answer never quietly
-changes the trade's money):
+fill_from_ledger 用在从账本列表做的资产表上，对价、成交金额、手续费旁边的钱多一条规矩。
+这条规矩让回答不会悄悄改掉买卖用的钱（2026-11-25 定）：
+- 明说的钱正是买卖自己的钱，就填数字。程序之前猜过这个钱，猜的标记就去掉，因为人现在亲口说了。
+- 明说的钱和买卖自己的不一样，什么也不填，返回 MoneyClash，再问人是哪种钱。
+- 含糊的词（刀）填数字，跟着买卖已有的钱。买卖还没有钱，就仍然问，不猜。
 
-- a money named outright that is the trade's own money (or its fee's)
-  fills the number; when the program had guessed that money, the guess
-  mark goes, since the user has now said it;
-- a money named outright that is not the trade's own fills nothing: a
-  ``MoneyClash`` comes back, and the user is asked which money it is
-  (``settle_clash`` then puts the answer in);
-- a vague word ("刀") fills the number and follows the money the trade
-  has; when the trade has none yet, its money is still asked, never
-  guessed;
-- an answer to which money the trade (or its fee) was in takes away that
-  cell's guess mark.
-
-With the built-in table, ``fill`` is used as before.
-
-Names defined here: ``fill``, ``fill_from_ledger``, ``settle_clash`` and
-``confirm``.
+这个文件不管追问怎么排，那是 questions 的事。
 """
 
 from __future__ import annotations
@@ -44,7 +27,7 @@ from ledger_hand.extraction.answer_phrase import Confirmation, Filled
 from ledger_hand.extraction.unit_currency import word_identity
 from ledger_hand.flows.progress import MoneyClash
 
-# The cell a word for money said with an amount speaks for, and its guess mark.
+# 数字旁边说的钱，说的是哪一格，以及那一格的「猜的」标记。
 _MONEY_CELL = {
     Cell.PRICE: (Cell.QUOTE, Inferred.QUOTE),
     Cell.TOTAL: (Cell.QUOTE, Inferred.QUOTE),
@@ -55,7 +38,7 @@ _AMOUNT_OF = {Cell.QUANTITY: Amount.QUANTITY, Cell.PRICE: Amount.PRICE, Cell.TOT
 
 
 def fill(draft: TradeDraft, answer: Filled) -> TradeDraft:
-    """``draft`` with the answer put in."""
+    """这个函数返回填入回答之后的草稿。"""
     draft = with_value(draft, answer.cell, answer.value)
     if answer.unit is None:
         return draft
@@ -69,9 +52,10 @@ def fill(draft: TradeDraft, answer: Filled) -> TradeDraft:
 def fill_from_ledger(
     draft: TradeDraft, answer: Filled, assets: AssetTable, trade: int
 ) -> TradeDraft | MoneyClash:
-    """``draft`` with the answer put in, or the clash when its money is not the trade's.
+    """这个函数返回填入回答后的草稿，回答里的钱和买卖自己的不一样时，返回 MoneyClash。
 
-    ``trade`` is the trade's position, counting from 0, kept in the clash.
+    trade 是这笔买卖的位置，从 0 数起，会记在 MoneyClash 里。
+    举例：买卖用 USDT 计价，人答「69.5美元」，这就是冲突，要再问是哪种钱。
     """
     if answer.cell in _MARK_OF:
         return _unmarked(fill(draft, answer), _MARK_OF[answer.cell])
@@ -106,14 +90,12 @@ def fill_from_ledger(
 def settle_clash(
     draft: TradeDraft, clash: MoneyClash, chosen: str, assets: AssetTable
 ) -> TradeDraft:
-    """``draft`` once the user said which money a clash was in; ``chosen`` is the word answered.
+    """这个函数在人说清冲突里是哪种钱之后，返回改好的草稿，chosen 是人答的那个词。
 
-    The answered money takes the cell, and the guess mark goes. When it is
-    the money of the clash's answer, that number is filled in; any other
-    price or total said before in the trade's earlier money, when that
-    money was said and not guessed, is emptied, to be asked again. When it
-    is the earlier money, the clash's number is not filled, and is asked
-    again.
+    答的钱放进那一格，猜的标记去掉。
+    答的是冲突里那个回答的钱：把那个数填进去。
+    买卖之前用另一种钱说过（不是猜的）的价或成交金额，清空重问。
+    答的是以前那种钱：冲突里的数不填，重问。
     """
     target, mark = _MONEY_CELL[clash.cell]
     draft = _unmarked(with_value(draft, target, chosen), mark)
@@ -128,13 +110,13 @@ def settle_clash(
 
 
 def _emptied(draft: TradeDraft, cell: Cell) -> TradeDraft:
-    """``draft`` with the amount ``cell`` emptied, no longer marked as worked out."""
+    """这个函数清空草稿里的数额格 cell，并去掉「程序算的」标记。"""
     draft = with_value(draft, cell, None)
     return dataclasses.replace(draft, derived=draft.derived - {_AMOUNT_OF[cell]})
 
 
 def _unmarked(draft: TradeDraft, mark: Inferred) -> TradeDraft:
-    """``draft`` without the guess ``mark``; with no mark left, no trade it came from either."""
+    """这个函数去掉草稿上的猜测标记 mark，一个标记都不剩时，连「猜自哪一笔」也去掉。"""
     if mark not in draft.inferred:
         return draft
     left = draft.inferred - {mark}
@@ -149,7 +131,7 @@ def _is_vague(word: str, assets: AssetTable) -> bool:
 def confirm(
     draft: TradeDraft, assets: AssetTable, asked: ConfirmCoin, answer: Confirmation
 ) -> tuple[TradeDraft, AssetTable]:
-    """The draft and the asset table after a yes or a no about the coin word in ``asked.cell``."""
+    """这个函数返回人对 asked.cell 里的币词答是或否之后的草稿和资产表。"""
     word = value_of(draft, asked.cell)
     if answer is Confirmation.YES and isinstance(word, str):
         return draft, assets.with_confirmed(word)

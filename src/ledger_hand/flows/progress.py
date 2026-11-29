@@ -1,22 +1,12 @@
-"""Where the recording of one passage stands: one value that never changes, handed back each step.
+"""这个文件管一件事：说明记账走到哪一步的整份状态长什么样。这个状态是一个不会变的值。
 
-A ``Progress`` holds everything a command line or an interface needs to show
-and nothing it has to work out: the stage (``Stage``), every trade with its
-draft and what became of it (``TradeState``), the question waiting for its
-answer (``Question``), why the passage was stopped or what was set aside, the
-reminders from extraction, the earlier saves of the same passage when a book
-was handed in, why nothing could be done when the model failed, which prompt
-versions were used and a record of every call to the model. Its
-properties say what may be done next: whether a trade can be removed, and
-which, whether the records can be saved, whether the whole passage can be
-dropped, whether every trade is settled and whether the passage is over.
+Progress 装着命令行或界面要显示的一切，它们不用自己再去算。
+它的属性回答下一步能做什么：能不能删买卖，能不能保存，能不能整段放弃。
+还回答是不是每笔买卖都定下来了，这段话是不是已经结束。
 
-Only ``recording`` makes a ``Progress``, and ``screenshot`` for a passage
-that starts from a screenshot; this module states the shapes.
-
-Names defined here: ``Progress``, ``Stage``, ``TradeState``, ``TradeStatus``,
-``Question``, ``Failure``, ``Setting``, ``Step``, ``Call``, ``Tuning``,
-``DEFAULT_TUNING``, ``REMINDER_KINDS``, ``MoneyClash`` and ``Asked``.
+这个文件只写出各种状态的形状，不生成它们。
+生成 Progress 的只有 recording，以及从截图开始记账的 screenshot。
+没有特别的决定。
 """
 
 from __future__ import annotations
@@ -52,7 +42,7 @@ type Asked = AskCell | ConfirmCoin | AskWhichCell | AskSaidPrice
 
 
 class Stage(enum.Enum):
-    """Where the passage stands; the value says it in words."""
+    """这段话现在走到哪个阶段，枚举的值就是那句话。"""
 
     REFUSED = "the passage was not sent: it is empty, too long or not valid text"
     STOPPED = "the passage reports only things the ledger does not record"
@@ -64,14 +54,14 @@ class Stage(enum.Enum):
     DONE = "the records are final"
 
 
-# The stages after which nothing more can happen.
+# 到了这些阶段，就不会再有变化。
 _OVER = frozenset(
     {Stage.REFUSED, Stage.STOPPED, Stage.NO_TRADE, Stage.FAILED, Stage.CANCELLED, Stage.DONE}
 )
 
 
 class TradeStatus(enum.Enum):
-    """What became of one trade."""
+    """一笔买卖的结局。"""
 
     OPEN = "still being asked about"
     RECORDED = "complete"
@@ -81,7 +71,7 @@ class TradeStatus(enum.Enum):
 
 
 class Step(enum.Enum):
-    """What a call to the model was for."""
+    """一次调用模型是为了做什么。"""
 
     READING = "reading the screenshot"
     SCREENING = "judging the passage"
@@ -91,8 +81,7 @@ class Step(enum.Enum):
     ASSET_PICK = "picking the asset from the ledger's list"
 
 
-# The issues of extraction that are reminders to keep in mind, rather than a
-# field left empty that a question will take up.
+# 抽取提出的问题里，属于「要记在心里」的提醒，而不是留空后由追问去问的格。
 REMINDER_KINDS = frozenset(
     {
         IssueKind.NUMBER_CAUTION,
@@ -110,10 +99,11 @@ REMINDER_KINDS = frozenset(
 
 @dataclass(frozen=True)
 class Tuning:
-    """How the model is called: the parameters for wording a question, and how often to ask again.
+    """这个类说怎么调用模型：写追问用的参数，和模型回答读不出来时再问几次。
 
-    ``None`` leaves the plug's defaults. Judging a passage, extraction and
-    reading an answer always use the plug's defaults.
+    question_parameters 是 None 就用插头的默认值。
+    判断一段话、抽取、读回答，永远用插头的默认值。
+    asks_again 是回答不合表时再问模型几次，默认 1 次，最多 5 次。
     """
 
     question_parameters: ModelParameters | None = None
@@ -125,13 +115,12 @@ DEFAULT_TUNING = Tuning()
 
 @dataclass(frozen=True)
 class Setting:
-    """What every step of one passage shares.
+    """这个类放一段话的每一步共用的东西。
 
-    ``now`` and ``zone`` are those the passage was given with. ``assets`` is
-    the asset table, with every coin the user confirmed during this run.
-    ``unfinished`` says the ledger takes a trade with cells left empty
-    (the assistant's way, when the ledger offers it): then only which
-    asset and buy or sell are asked, and every other gap becomes a card.
+    now 和 zone 是这段话开始时给的当前时刻和时区。
+    assets 是资产表，带着本次运行里人确认过的所有币。
+    unfinished 表示账本收有空格的买卖，助手在账本支持时这样用。
+    这时只问资产和买卖方向，别的空格都做成牌。
     """
 
     now: datetime
@@ -143,11 +132,10 @@ class Setting:
 
 @dataclass(frozen=True)
 class TradeState:
-    """One trade: its draft as it stands, and what became of it.
+    """一笔买卖：现在的草稿，以及它的结局。
 
-    ``record`` is there when the trade is recorded; ``reason`` says why a
-    trade cannot be recorded; ``card`` is there when the trade is to be
-    sent as a card, with cells left empty or marked (``UNFINISHED``).
+    记录完整时有 record。reason 说明为什么不能记。
+    买卖要做成牌送出（UNFINISHED）时有 card，里面有空着或标了记号的格。
     """
 
     draft: TradeDraft
@@ -159,18 +147,14 @@ class TradeState:
 
 @dataclass(frozen=True)
 class Question:
-    """The question waiting for its answer.
+    """等着回答的那道追问。
 
-    ``trade`` is the position of the trade it is about, counting from 0.
-    ``label`` (which trade, which field) and ``notes`` (the passage's own
-    words, the values in question, what may be answered) are the program's;
-    ``sentence`` is the model's or, when it would not do, the program's, as
-    ``writer`` says. ``choices`` are the answers to choose from, and
-    ``candidates`` the two moments behind them, when the time is asked with
-    them. ``again`` says why the same question is asked again.
-    ``model_failure`` is the kind of the model's failure when the last answer
-    could not be read because the model could not be asked to read it, and
-    ``None`` otherwise.
+    trade 是它问的那笔买卖的位置，从 0 数起。
+    label（哪一笔、哪一格）和 notes（原话、有疑问的值、能怎么答）是程序写的。
+    sentence 是模型写的。模型的句子不能用时是程序的，由 writer 说明是谁写的。
+    choices 是让人选的答案。candidates 是这些答案背后的两个时刻，问时间时才有。
+    again 说明为什么同一道题又问一遍。
+    model_failure 是模型出错的类型。上一个回答读不出，是因为没法请模型去读时才有，否则是 None。
     """
 
     trade: int
@@ -186,13 +170,13 @@ class Question:
 
     @property
     def text(self) -> str:
-        """The label and the sentence, as shown."""
+        """这个属性返回显示出来的那句话：标签加上句子。"""
         return f"{self.label} {self.sentence}"
 
 
 @dataclass(frozen=True)
 class Failure:
-    """Why nothing could be done: the step, and the model's error or its replies' problems."""
+    """没法继续的原因：哪一步，以及模型的错或它的回复的毛病。"""
 
     step: Step
     error: ModelError | None
@@ -201,7 +185,7 @@ class Failure:
 
 @dataclass(frozen=True)
 class Call:
-    """One call to the model, and what it was for."""
+    """一次调用模型，以及它是为了做什么。"""
 
     step: Step
     record: ReplyRecord
@@ -209,15 +193,13 @@ class Call:
 
 @dataclass(frozen=True, kw_only=True)
 class MoneyClash:
-    """An answer whose money is not the one the trade already has; the user is asked which.
+    """这个类表示一个回答里的钱和买卖原来的钱不一样，这时要问人是哪种钱。
 
-    ``trade`` is the trade's position, counting from 0; ``cell`` the
-    amount answered (price, total or fee) and ``value`` its number, not
-    filled in yet; ``said`` the word for money answered with it and
-    ``said_code`` what it names; ``before`` what the trade's money (or
-    its fee's) named until then, and ``guessed`` whether that was the
-    program's guess. Example: "30 USDT" spent, then "2400美元" answered
-    for the price: ``before`` is USDT and ``said_code`` USD.
+    trade 是买卖的位置，从 0 数起。
+    cell 是答的那一格（价、成交金额或手续费），value 是那个数，还没填进去。
+    said 是回答里说的钱词，said_code 是它指的钱。
+    before 是买卖（或手续费）原来的钱，guessed 说明原来的钱是不是程序猜的。
+    举例：花了「30 USDT」，后来价格回答成「2400美元」→ before 是 USDT，said_code 是 USD。
     """
 
     trade: int
@@ -231,77 +213,62 @@ class MoneyClash:
 
 @dataclass(frozen=True)
 class Progress:
-    """Where the recording of one passage stands. It never changes; each step gives a new one.
+    """这个类是一段话记账走到哪一步的整份状态。它不会变，每走一步给出一个新的。
 
-    ``stopped`` holds what the passage reports that the ledger does not
-    record, when that is all it reports; ``set_aside`` the same, when it
-    reports a trade as well. ``issues`` are every issue extraction raised;
-    ``reminders`` the ones to keep in mind. ``note`` says why an answer given
-    once every trade was settled could not be used. ``prompts`` names the
-    prompt version used for each step, in the order first used.
-    ``seen_before`` lists the earlier saves of this passage, or of one that
-    differs from it only in spacing or the width of its characters, oldest
-    first; it is only ever filled when a book was handed in, and it only
-    reminds: nothing is held back for it.
-
-    ``raw_text`` is the words as the user said them, when ``passage`` was
-    tidied from them (the assistant's way); ``None`` when the passage is
-    the words themselves (the record page, a screenshot). Each draft's own
-    ``raw_text`` holds the passage, tidied on the assistant's way; the
-    trades sent to the ledger carry this one when it is there. Every step
-    after the start carries it on.
-
-    ``picks`` holds what came of each name of an asset handed to the model
-    to pick from the ledger's list at the start (the assistant's way), one
-    for each name, in the order first met; empty when none was.
-    ``names`` holds what came of each name of an asset the program looked
-    up in the user's answers and its table of company names at the start
-    (``stock_names.find_name``), one for each name, in the order first met.
-
-    ``last_moneys`` keeps what the ledger said of each asset's last trade,
-    by the asset's code, so that one asset is asked about once in a
-    passage. ``clash`` is an answer whose money is not the trade's, while
-    the user is asked which money it is; ``None`` otherwise.
-
-    ``moneys_said`` holds, for each trade in order, the words for money
-    its amounts were written with (``MoneysSaid``), or is empty when no
-    trade has any. ``said_prices`` holds, by the trade's position, the
-    price of one unit said in the asset's own money for a trade paid in
-    another money (``SaidPrice``, ``paid_apart``).
-
-    ``fees_said_none`` holds, by the trade's position, the user's words
-    its fee was taken as 0 from ("没有手续费"), when the ledger takes cards
-    (``recording``); the trade's fee and its money are then marked assumed
-    with those words (``marks.no_fee_marks``). Empty when none was.
+    阶段、每笔买卖的草稿和结局、等着回答的追问，都在里面。
+    还有为什么停下、被放到一边的东西，和抽取留下的提醒。
+    传了小账时，还有这段话以前的保存。
+    模型出错时，有为什么没法继续。再加用了哪些提示词版本，和每次调用模型的记录。
+    它的属性说明下一步能做什么。每个字段的含义见下面各组字段上方的注释。
     """
 
+    # stage 是现在的阶段，passage 是送进来的那段话，setting 是各步共用的设置。
     stage: Stage
     passage: str
     setting: Setting
     trades: tuple[TradeState, ...] = ()
     question: Question | None = None
+    # stopped 是这段话只报告了账本不记的事时，那些事。
+    # set_aside 是同样的事，但话里还有买卖时放在这里。
+    # issues 是抽取提出的全部问题，reminders 是其中要记在心里的。
     stopped: tuple[Report, ...] = ()
     set_aside: tuple[Report, ...] = ()
     issues: tuple[Issue, ...] = ()
     refused: PassageProblem | None = None
     failure: Failure | None = None
+    # note 说明全都定下来之后给的回答为什么没法用。
+    # prompts 记每一步用的提示词版本，按第一次用的顺序。
     note: str | None = None
     prompts: tuple[tuple[Step, str], ...] = ()
     calls: tuple[Call, ...] = ()
+    # seen_before 是这段话以前的保存，最旧的在前。
+    # 差别只在空格或字符宽窄的话也算。只在传了小账时才有，而且只是提醒，不拦着。
     seen_before: tuple[EarlierSave, ...] = ()
+    # raw_text 是人原样说的话。passage 是从它整理出来的时候才有（助手的做法）。
+    # passage 就是原话本身时（Record 页、截图）是 None。
+    # 每份草稿自己的 raw_text 放整理后的话。送给账本的买卖有 raw_text 就带它。
     raw_text: str | None = None
+    # picks 是一开始交给模型、从账本列表里选资产的每个名字的结果，按第一次遇到的顺序。
+    # names 是程序按人以前的回答和公司名表查的每个名字的结果（stock_names.find_name）。
     picks: tuple[AssetPick, ...] = ()
     names: tuple[NameOutcome, ...] = ()
+    # last_moneys 按资产代码存账本说的每个资产最后一笔买卖，一段话里一个资产只问一次。
+    # clash 是回答里的钱和买卖的不一样、正在问人是哪种钱时的那个冲突，否则是 None。
     last_moneys: tuple[tuple[str, LastMoney], ...] = ()
     clash: MoneyClash | None = None
+    # totals_from_units 存数量用钱说、被当成成交金额的买卖位置和原话。
     totals_from_units: tuple[tuple[int, str], ...] = ()
+    # moneys_said 按顺序存每笔买卖的数是带着哪些钱词写的（MoneysSaid），都没有就是空。
+    # said_prices 按买卖位置存「用另一种钱付的买卖」里，用资产自己的钱说的一个单位的价。
     moneys_said: tuple[MoneysSaid | None, ...] = ()
     said_prices: tuple[tuple[int, SaidPrice], ...] = ()
+    # fees_said_none 按买卖位置存人说「没有手续费」的原话，账本收牌时手续费就按 0 记。
+    # 这时手续费和它的钱标成「假设」，带着这些原话（marks.no_fee_marks）。没有就是空。
     fees_said_none: tuple[tuple[int, str], ...] = ()
 
     @property
     def records(self) -> tuple[TradeRecord, ...]:
-        """The complete trades, in passage order; none once the passage is dropped."""
+        """这个属性返回已经完整的买卖，按话里的顺序。整段话被放弃后一笔也没有。"""
         if self.stage is Stage.CANCELLED:
             return ()
         return tuple(
@@ -312,32 +279,35 @@ class Progress:
 
     @property
     def reminders(self) -> tuple[Issue, ...]:
-        """The issues of extraction to keep in mind: cautions, units, rows, numbers left over."""
+        """这个属性返回抽取留下、要记在心里的问题：小心的数、单位、被去掉的行、多出来的数。"""
         return tuple(issue for issue in self.issues if issue.kind in REMINDER_KINDS)
 
     @property
     def settled(self) -> bool:
-        """Whether every trade is settled: no question is waiting."""
+        """这个属性判断是不是每笔买卖都定下来了，也就是没有追问在等回答。"""
         return self.stage is not Stage.ASKING
 
     @property
     def over(self) -> bool:
-        """Whether nothing more can happen to this passage."""
+        """这个属性判断这段话是不是已经结束，不会再有变化。"""
         return self.stage in _OVER
 
     @property
     def can_remove(self) -> bool:
-        """Whether a recorded trade can be removed now (it then counts as skipped)."""
+        """这个属性判断现在能不能去掉一笔已记录的买卖，去掉后算作跳过。"""
         return self.stage is Stage.REVIEWING and bool(self.records)
 
     @property
     def can_cancel(self) -> bool:
-        """Whether the whole passage can be dropped now."""
+        """这个属性判断现在能不能放弃整段话。"""
         return self.stage in (Stage.ASKING, Stage.REVIEWING)
 
     @property
     def removable(self) -> tuple[int, ...]:
-        """The numbers (counting from 1, in passage order) of the trades that can be removed now."""
+        """这个属性返回现在能去掉的买卖的编号，从 1 数起，按话里的顺序。
+
+        举例：第 1、3 笔已记录，第 2 笔跳过 → 答 (1, 3)。现在不能去掉就答空。
+        """
         if not self.can_remove:
             return ()
         return tuple(
@@ -348,19 +318,18 @@ class Progress:
 
     @property
     def can_save(self) -> bool:
-        """Whether the records can be made final and saved now: all is settled, one is a record."""
+        """这个属性判断现在能不能把记录定稿并保存：全都定下来了，而且至少有一条记录。"""
         return self.stage is Stage.REVIEWING and bool(self.records)
 
     @property
     def other_zone(self) -> str | None:
-        """Another time zone than the setting's that the user named, as said, or ``None``.
+        """这个属性返回人点名的、不同于设置时区的另一个时区，按人说的原样，没有就是 None。
 
-        Read from the words as the user said them (``raw_text``, else the
-        passage), by ``core/other_zone.py``; the ledger's own Latin names are
-        those of the year of ``Setting.now``. Every trade of the passage with
-        a time then has it marked (decided on 2026-11-27: which trade the
-        zone was said for cannot be told, so all are). An answer given later
-        is not read: it is not kept here.
+        从人的原话读出（有 raw_text 就用它，否则用 passage），读法在 core/other_zone.py。
+        账本自己的拉丁文名字，取 Setting.now 那一年的。
+        话里有时间的每一笔买卖，都会标上这个时区。
+        2026-11-27 定：分不出这个时区是对哪一笔说的，所以全标。
+        以后的回答不读，也不存在这里。
         """
         said = self.raw_text if self.raw_text is not None else self.passage
         zone = self.setting.zone

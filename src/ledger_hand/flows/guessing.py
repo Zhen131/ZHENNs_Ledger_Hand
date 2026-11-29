@@ -1,57 +1,17 @@
-"""Guessing the money a vague word meant, from the asset's last trade in the ledger.
+"""这个文件管一件事：含糊的钱词（美金、刀、$）按资产在账本里最后一笔买卖的钱去猜。
 
-A trade whose pricing currency, or whose fee's currency, is still a vague
-word for money ("美金", "刀", "$") after extraction (``row_moneys``) is
-one whose own price, total and fee named neither USDT nor the US dollar.
-``guessed`` then takes the money of the asset's last trade in the ledger
-(``last_money``) and marks the cell as a guess (``Inferred``), with the
-trade it came from (``InferredFrom``); the user is told so when it is
-sent. (The product owner's rule of 2026-11-25.)
+抽取之后，计价货币或手续费的币还是含糊词。这说明价、成交金额、手续费都没点明是 USDT 还是美元。
+这时 guessed 取最后一笔买卖的钱（last_money），把那一格标成「猜的」（Inferred）。
+它还记下猜自哪一笔（InferredFrom），送出时告诉人。（2026-11-25 产品负责人定。）
 
-Nothing is guessed, and the cell stays vague so that the user is asked,
-when:
-
-- no function to look with was handed in (the Record page, and every
-  caller that hands none), or the table is not made from the ledger's
-  list;
-- the asset is not known yet, or not one of the ledger's: it is looked
-  up once it is;
-- extraction marked the cell as not clear (``MONEY_NOT_CLEAR``): the
-  trade names two moneys of its own;
-- the ledger has no trade of the asset, could not be asked, or its last
-  day used two moneys;
-- that money is neither USDT nor the US dollar (``VAGUE_MONEY_CODES``),
-  and the asset's own currency in the ledger is not one either, or is not
-  named (``own_money_to_guess``);
-- the money taken is not one the ledger prices trades in now;
-- the cell is the fee's, and the money taken would not be the trade's
-  own money: that is not settled as USDT or the US dollar (said, answered,
-  or guessed in the same pass), or is the other one
-  (``fee_money_to_follow``). The ledger keeps a fee's money that is the
-  trade's own in step with the money the user picks there; any other it
-  keeps as sent (its ``assistant-link/README.md``, ``dev@9d8c538``). So
-  "一股410，手续费1美金" no longer sends USD for the fee: the card leaves
-  it empty, doubted (``flows/recording.py``).
-
-When the last trade's money is neither USDT nor the US dollar (KO last
-bought for euros), the asset's own currency is taken instead when the
-ledger names it and it is USDT or the US dollar (KO priced in USD), marked
-as a guess from it, the last trade still named (``InferredFrom.own_money``;
-the product owner's decision of 2026-11-27 on "美金"). Only then:
-with no trade, a failure, or two moneys on the last day, nothing is guessed
-as before.
-
-A fee's currency is guessed only for a fee above zero; a fee of zero is
-recorded in the trade's own money.
-
-Example: "花了30美金买了ETH，均价2400" with ETH last bought for USDT gives
-a trade priced in USDT, marked as a guess from that trade.
-
-Each asset is looked up at most once in a passage: what the ledger said
-is kept in ``Progress.last_moneys``.
-
-Names defined here: ``guessed``, ``own_money_to_guess``, ``fee_money_to_follow``,
-``money_not_clear`` and ``last_money_of``.
+下面这些情况不猜，那一格仍然含糊，由程序问人：
+- 没传查询的函数进来（Record 页就是这样），或资产表不是从账本列表做的。
+- 资产还不认识，或不是账本里的资产。
+- 抽取标了「钱不清楚」（MONEY_NOT_CLEAR）：这笔买卖自己点了两种钱。
+- 账本里没有这个资产的买卖，或问不成，或最后一天用了两种钱。
+- 那种钱既不是 USDT 也不是美元，资产自己的货币也不是或没写明。
+- 取到的钱，账本现在不拿它计价。
+- 那一格是手续费，取到的钱又不会是买卖自己的钱。
 """
 
 from __future__ import annotations
@@ -71,10 +31,17 @@ from ledger_hand.flows.progress import Progress
 def guessed(
     progress: Progress, position: int, draft: TradeDraft, lookup: LastMoneyLookup | None
 ) -> tuple[TradeDraft, Progress]:
-    """The draft at ``position`` with its vague moneys guessed where they may be, and the progress.
+    """这个函数在能猜的地方，替 position 位置的草稿把含糊的钱猜出来，并返回新的进度。
 
-    The progress comes back with what the ledger said kept; the draft is
-    not put into it here.
+    最后一笔买卖用的钱不是 USDT 或美元时（KO 上次用欧元买），改用资产自己的货币。
+    条件是账本写明了它，而且它是 USDT 或美元（KO 用美元标价）。
+    仍标成猜的，并记下最后一笔（InferredFrom.own_money）。
+    这是 2026-11-27 产品负责人对「美金」的决定。
+    手续费的币只在手续费大于 0 时才猜，手续费为 0 就按买卖自己的钱记。
+    举例：「花了30美金买了ETH，均价2400」，ETH 上次用 USDT 买，答：用 USDT 计价、标成猜的。
+    同一段话里每个资产最多问一次账本，答案存在 Progress.last_moneys。
+
+    进度里带着账本这次说的话，但这里不把草稿放回进度。
     """
     assets = progress.setting.assets
     if lookup is None or not assets.from_ledger:
@@ -111,11 +78,11 @@ def guessed(
 
 
 def own_money_to_guess(assets: AssetTable, code: str) -> str | None:
-    """The asset's own currency, when a vague word may be taken as it; ``None`` otherwise.
+    """这个函数返回资产自己的货币，含糊的词可以当它用，不行就返回 None。
 
-    Only when the ledger names it, it is USDT or the US dollar, and the
-    ledger prices trades in it now. Example: KO priced in USD gives "USD";
-    DOT priced in EUR, or ADA with no currency named, gives ``None``.
+    条件：账本写明了它，它是 USDT 或美元，账本现在也用它计价。
+    举例：KO 用美元标价 → 答 "USD"。
+    举例：DOT 用 EUR 标价，或 ADA 没写货币 → 答 None。
     """
     own = assets.price_money_of(code)
     if own is None or own not in VAGUE_MONEY_CODES or own not in assets.pricing_codes:
@@ -124,17 +91,15 @@ def own_money_to_guess(assets: AssetTable, code: str) -> str | None:
 
 
 def fee_money_to_follow(quote: str | None, assets: AssetTable) -> str | None:
-    """The money a vague word for a trade's fee may be taken as; ``None`` when it may be none.
+    """这个函数返回手续费里的含糊词可以当成哪种钱，不能当就返回 None。
 
-    This function takes the trade's money cell as it stands (``quote``):
-    said, answered, or guessed in the same pass. Only when that is settled
-    as USDT or the US dollar may the fee's "美金" be taken as it. Example:
-    "USD" or "美元" gives "USD"; empty, "美金" not guessed, or "EUR" gives
-    ``None``.
+    它看买卖那一格的钱（quote）现在是什么：说过的、答过的、或这一轮猜的。
+    只有它已经定成 USDT 或美元，手续费的「美金」才能跟着用。
+    举例：quote 是 "USD" 或 "美元" → 答 "USD"。
+    举例：quote 为空、是还没猜的「美金」或 "EUR" → 答 None。
 
-    Why: a fee's money the program worked out is not written on the card,
-    so that the ledger keeps it in step with the money used (the product
-    owner's rule, 20A, part 5, item 1, 2026-11-29).
+    为什么：程序算出的手续费的钱不写在牌上，账本才会让它和所用的钱保持一致。
+    2026-11-29 产品负责人定（20A 第 5 部分第 1 条）。
     """
     money = quote_of(quote, assets)
     return money if money in VAGUE_MONEY_CODES else None
@@ -143,7 +108,7 @@ def fee_money_to_follow(quote: str | None, assets: AssetTable) -> str | None:
 def _vague_cells(
     progress: Progress, position: int, draft: TradeDraft, assets: AssetTable
 ) -> frozenset[Inferred]:
-    """The cells of the draft that hold a vague word and may be guessed."""
+    """这个函数返回草稿里装着含糊词、而且可以猜的那几格。"""
     cells: set[Inferred] = set()
     if _is_vague(draft.quote, assets) and not money_not_clear(
         progress, position, Field.PRICE_CURRENCY
@@ -166,8 +131,10 @@ def _is_vague(word: str | None, assets: AssetTable) -> bool:
 
 
 def money_not_clear(progress: Progress, position: int, field: Field) -> bool:
-    """Whether extraction marked this money cell of the draft at ``position`` as naming two
-    moneys ("美元还是USDT"): such a word is asked about, never guessed."""
+    """这个函数判断抽取有没有把 position 位置草稿的这个钱格标成点了两种钱。
+
+    例如「美元还是USDT」。这种词要问人，不猜。
+    """
     return any(
         issue.kind is IssueKind.MONEY_NOT_CLEAR and issue.draft == position and issue.field is field
         for issue in progress.issues
@@ -177,7 +144,10 @@ def money_not_clear(progress: Progress, position: int, field: Field) -> bool:
 def last_money_of(
     progress: Progress, code: str, lookup: LastMoneyLookup
 ) -> tuple[LastMoney, Progress]:
-    """What the ledger says of ``code``'s last trade: kept from before, or asked now and kept."""
+    """这个函数返回账本说的 code 最后一笔买卖用的钱。
+
+    以前问过就用存着的，没问过就现在问并存下。
+    """
     for known, last in progress.last_moneys:
         if known == code:
             return last, progress

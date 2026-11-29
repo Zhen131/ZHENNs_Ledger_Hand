@@ -1,28 +1,18 @@
-"""Where a proposal stands, and the demo ledger's save and reject, for the assistant page.
+"""这个文件管两件事：助手页上一条提议现在到了哪一步，以及演示账本的保存和拒绝。
 
-The assistant page shows one card for every proposal sent in its chat. It
-does not reach the ledger itself: it hands each card's identifier here and
-draws what comes back.
+助手页给聊天里送出的每条提议显示一张牌。页面自己不碰账本，
+只把每张牌的编号交到这里，再把结果画出来。
 
-- ``LedgerKind`` names which kind of ledger the parts hold: the demo
-  ledger (``ledger/fake_ledger.py``: an invented book in memory) or the
-  person's own ledger page, reached through the ledger's assistant link
-  (``ledger/link_ledger.py``). The page reads it to know whether the demo
-  buttons may be shown and how a card asks where it stands; it never
-  guesses from the ledger itself.
-- ``standing`` asks the ledger where one proposal stands
-  (``proposal_status``). A ledger that cannot say is said as such
-  (``Standing.failure``), never as the last status seen.
-- ``demo_save`` and ``demo_reject`` do on the demo ledger what the person
-  does on the real ledger's own page. They work on the demo ledger alone:
-  for any other ledger they do nothing and say so (``DemoOutcome.NOT_DEMO``),
-  so no button can write into a real ledger from here. A proposal that is
-  not pending, or not known, is said by the ledger's own failure.
+LedgerKind 说明手里是哪种账本。一种是演示账本（虚构的，在内存里）。
+另一种是人自己的账本页（通过账本的助手链接连上）。
+页面靠它决定能不能显示演示按钮，不自己去猜。
 
-This module reads no clock, no zone and no settings.
+standing 向账本问一条提议的状态。账本答不出来就如实说答不出（Standing.failure），
+不会拿上一次看到的状态顶替。
+demo_save 和 demo_reject 只在演示账本上做人在真账本页上做的事。
+换成别的账本，它们什么也不做，只说「不是演示账本」，所以这里的按钮写不进真账本。
 
-Names defined here: ``LedgerKind``, ``Standing``, ``DemoOutcome``,
-``DemoDone``, ``standing``, ``demo_save`` and ``demo_reject``.
+这个文件不读时钟、时区和设置。
 """
 
 from __future__ import annotations
@@ -36,7 +26,7 @@ from ledger_hand.ports import LedgerError, LedgerPort
 
 
 class LedgerKind(enum.Enum):
-    """Which kind of ledger the parts hold."""
+    """手里的账本是哪一种。"""
 
     DEMO = "the demo ledger (an invented book in memory, not your real ledger)"
     PAGE = "your ledger page (your real ledger, through the ledger's assistant link)"
@@ -44,10 +34,9 @@ class LedgerKind(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class Standing:
-    """Where one proposal stands: its status, or the ledger's failure when it could not say.
+    """一条提议现在到了哪一步，账本答不出来时放账本的失败。
 
-    ``state`` is all the ledger said: the trade a saved proposal wrote, why a
-    void one became void.
+    state 是账本说的全部：已保存的提议写出了哪笔买卖，作废的提议为什么作废。
     """
 
     proposal: str
@@ -57,7 +46,7 @@ class Standing:
 
 
 class DemoOutcome(enum.Enum):
-    """What came of a demo save or reject."""
+    """演示保存或拒绝的结果。"""
 
     DONE = "done"
     NOT_DEMO = "not the demo ledger, so nothing was done"
@@ -66,14 +55,17 @@ class DemoOutcome(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class DemoDone:
-    """What came of a demo save or reject, and the ledger's failure when it said no."""
+    """演示保存或拒绝的结果，账本说不行时带上账本的失败。"""
 
     outcome: DemoOutcome
     failure: LedgerError | None = None
 
 
 def standing(ledger: LedgerPort, proposal: str) -> Standing:
-    """Where ``proposal`` stands, asked of ``ledger`` now."""
+    """这个函数现在向 ledger 问提议 proposal 到了哪一步。
+
+    什么时候出错：账本抛 LedgerError 时不往外抛，放进返回值的 failure。
+    """
     try:
         state = ledger.proposal_status(proposal)
     except LedgerError as error:
@@ -82,7 +74,11 @@ def standing(ledger: LedgerPort, proposal: str) -> Standing:
 
 
 def demo_save(ledger: LedgerPort, proposal: str) -> DemoDone:
-    """Save ``proposal`` in the demo ledger, as the person would on the ledger's own page."""
+    """这个函数在演示账本里保存提议 proposal，就像人在账本自己的页面上点保存。
+
+    什么时候出错：ledger 不是演示账本，返回 NOT_DEMO，什么也不做。
+    账本说不行（比如提议已不在待确认状态），返回 FAILED 并带上账本的失败。
+    """
     if not isinstance(ledger, FakeLedger):
         return DemoDone(outcome=DemoOutcome.NOT_DEMO)
     try:
@@ -93,7 +89,10 @@ def demo_save(ledger: LedgerPort, proposal: str) -> DemoDone:
 
 
 def demo_reject(ledger: LedgerPort, proposal: str) -> DemoDone:
-    """Reject ``proposal`` in the demo ledger, as the person would on the ledger's own page."""
+    """这个函数在演示账本里拒绝提议 proposal，就像人在账本自己的页面上点拒绝。
+
+    什么时候出错：同 demo_save，不是演示账本返回 NOT_DEMO，账本说不行返回 FAILED。
+    """
     if not isinstance(ledger, FakeLedger):
         return DemoDone(outcome=DemoOutcome.NOT_DEMO)
     try:

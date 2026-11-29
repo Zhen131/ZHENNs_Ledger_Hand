@@ -1,136 +1,15 @@
-"""The program's own words to the user once the assistant has recorded what was said.
+"""这个文件管一件事：助手记完账之后，程序自己对人说的话，不由模型说。
 
-When the assistant records a trade, the program, not the model, tells the
-user how it went: one sentence for every way it can end
-(``ENDING_WORDS``, one for each ``RecordEnding``) and one for every reason
-a trade was not sent (``LEFT_OUT_WORDS``, one for each ``LeftOut``). A test
-walks both enumerations, so a new ending or reason cannot go without a
-sentence. They live here, not in the interface, because the try-out script
-says them too.
+每种结局（RecordEnding）有一句（ENDING_WORDS）。
+每种买卖没送出的原因（LeftOut）也有一句（LEFT_OUT_WORDS）。
+有一个测试把这两个枚举都过一遍，所以新增了结局或原因却没写句子，测试就会红。
+reply_for 把这些话拼成整个回复。里面有追问、结局那句、没送出的买卖。
+还有待账本确认的买卖、被账本拒绝的买卖，和抽取留下的提醒。
+送出的买卖还会带上几类说明。有：钱是猜的、用另一种钱付的汇率、价和市场价差得远、牌上空着的格。
 
-``reply_for`` puts the words together: for a question, the flow's whole
-question (its label and sentence, why it is asked again when it is, the
-answers to choose from and its notes, one to a line); for an
-ending, its sentence, filled in with what the flow or the ledger gave as
-the reason, then one line for each trade not sent, for each that waits in
-the ledger when only part was taken, and for each turned down. When a
-proposal was sent, turned down by the ledger or nothing was sent, one line
-follows for each reminder of extraction whose kind is on
-``SPOKEN_REMINDERS``, in the Record page's words (``reminder_words``); no
-other ending says them. The reminder that held a trade back is not said
-again: the line about that trade says it. The figures of a trade are
-never in these words, the table of what was sent carries them, laid out
-by the caller from the proposal itself; the one exception is a quantity
-said in another unit, said back as the number read and its unit.
-
-``spoken_reminders`` gives the reminders said, as they are, so that a
-caller that keeps them (the assistant's record) keeps the same ones.
-
-Each asset the model picked from the ledger's list for a name the program
-did not know is said in one line (``PICKED_WORDS``): the words said, the
-code with the ledger's name for it (``marks.named_asset``: the code alone
-when the name is the code, or when the asset table has no name for it),
-and that the model matched it. It is said
-in the reply that begins the recording (``begun``) and in the one that
-ends it, once when they are the same reply; not in the replies between.
-Each name the program itself matched, from the user's earlier answer or
-from its table of company names, is said the same way and at the same
-times, in its own words (``NAMED_WORDS``), saying which it was.
-
-Each trade sent whose money the program guessed from the ledger's last
-trade of its asset (``TradeRecord.inferred``) gets one line right after
-the ending's sentence (``GUESSED_WORDS``): that the money said may mean
-USDT or the US dollar (only a vague word is ever guessed; 2026-11-28),
-which money it was taken as, from which asset's last trade, and that it is
-a guess to check. The words are fixed here,
-never the model's. (Decided on 2026-11-25.) A money guessed from the
-asset's own currency in the ledger, its last trade having used neither
-USDT nor the US dollar, gets the same line naming that currency and the
-last trade's money instead (``OWN_MONEY_WORDS``, ``OWN_RATE_GUESS_WORDS``
-for the price said of a trade paid in another money; 2026-11-27).
-
-Each trade sent that was paid in another money than the one its asset is
-priced in gets its own lines after those of guessed moneys (``RATE_WORDS``,
-``WITHOUT_FX_FEE``, ``RATE_GUESS_WORDS``, ``NO_REFERENCE_WORDS``,
-``FAR_RATE_WORDS``, ``SAID_FAR_WORDS``, ``DROPPED_WORDS``): the two moneys,
-the rate and the price said it was worked out from; always, that the amount
-paid is taken without any FX fee, which is the fee; that the money of the
-price said is a guess, when it was guessed; that no earlier such trade was
-there to compare the rate with, or that the rate or the price said is far;
-and that a price said in the money paid was not used, when it did not agree.
-Its price, in the money paid, is not said to be not compared with the market
-price in another money: the price said was compared instead. (2026-11-26.)
-
-When the ledger has a tool for its exchange rates (its dev 1b016ec), one
-more line says what the rate was compared with (2026-11-27): the ledger's
-own rate, with its day, where it came from, the row as the ledger stored
-it, the rate it comes to, how far apart in a hundred and, when far, that it
-is marked (``LEDGER_RATE_WORDS``, ``LEDGER_RATE_FAR_WORDS``); or why the
-last trade paid the same way was compared with instead: the ledger has no
-rate between the two moneys (``NO_LEDGER_RATE_WORDS``), its latest is
-older than that trade (``OLDER_LEDGER_RATE_WORDS``), its rates could not be
-read (``LEDGER_RATE_NOT_READ_WORDS``, in this program's words) or it turned
-the question down (``LEDGER_RATE_REFUSED_WORDS``, with its own words); and
-that the rate is close to that trade's, when it is (``CLOSE_RATE_WORDS``).
-A ledger with no such tool is said nothing more, as before.
-
-A trade waiting whose fee's money is not the money it was paid in gets a
-line saying its fee's money is marked suspicious, and why (``DOUBT_WORDS``).
-A trade waiting whose time is marked because the user named another time
-zone gets a line saying so, and that the time was not converted
-(``OTHER_ZONE_WORDS``, 2026-11-27).
-
-Each trade sent whose price was compared with the ledger's market price
-and found far from it, or could not be compared, gets one line after
-those (``PRICE_WORDS``, one for each ``PriceVerdict``, ``None`` where
-nothing is said): far says the price, the market price with its day, how
-many times apart and which way, and that it is marked suspicious; not
-compared says why. A price within reach, or an asset with no market
-price, is not spoken of. (Decided on 2026-11-25.)
-
-A trade sent as a card with cells left empty (the ledger takes such a
-card since 2026-11-25) gets one line saying which cells are empty and to
-fill them in on the ledger's page before saving (``EMPTY_WORDS``). When
-the ledger found a problem in the cells given, its own sentence is said
-as it came (``LEDGER_PROBLEM_WORDS``); when it found none while the day,
-an amount or the money used is empty, it is never said to have found
-nothing: it could not check those (``NOT_CHECKED_YET_WORDS``), and of a
-sell, whether enough was held (``SELL_NOT_CHECKED_WORDS``). Three
-amounts that do not agree are said with the three figures, that all
-three were sent as said, and that the program does not guess which is
-wrong (``DISAGREE_WORDS``); each other cell left empty for being wrong, or
-marked suspicious for it, is said with its reason (``DOUBT_WORDS``).
-(The product owner's rule, 81A section 2 item 1; decided 2026-11-25.)
-
-A card the ledger took and found a problem in is said so even when no
-cell is empty: the ledger then keeps it from being saved. When the
-ledger's code for it is ``TOTAL_VALUE_MISMATCH`` (``MISMATCH_CODE``), the
-program's own sentence comes first (``FIX_FIGURES_WORDS``): the ledger
-took it, it cannot be saved yet, put the figures right on the ledger's
-page; then the ledger's own sentence, as it came. Which is said is decided
-by the code alone, never by the ledger's words, which may be in Chinese or
-English or two sentences joined. (The product owner's rule of
-2026-11-26: send the three figures as said; the ledger takes such a card
-since its dev 3f4223e, 2026-11-27.)
-
-``price_check_words`` says what came of the comparison in a few words,
-for every outcome, and ``not_checked_words`` why a price was not compared
-at all, for the try-out script and the line under a trade's card: a card
-carries no mark when nothing was compared, and the user should not take
-it as checked.
-
-Names defined here: ``ENDING_WORDS``, ``LEFT_OUT_WORDS``,
-``SPOKEN_REMINDERS``, ``PICKED_WORDS``, ``NAMED_WORDS``, ``GUESSED_WORDS``,
-``OWN_MONEY_WORDS``, ``OWN_RATE_GUESS_WORDS``, ``RATE_WORDS``,
-``WITHOUT_FX_FEE``, ``RATE_GUESS_WORDS``, ``NO_REFERENCE_WORDS``, ``FAR_RATE_WORDS``,
-``SAID_FAR_WORDS``, ``DROPPED_WORDS``, ``LEDGER_RATE_WORDS``, ``LEDGER_RATE_FAR_WORDS``,
-``NO_LEDGER_RATE_WORDS``, ``OLDER_LEDGER_RATE_WORDS``, ``LEDGER_RATE_NOT_READ_WORDS``,
-``LEDGER_RATE_REFUSED_WORDS``, ``CLOSE_RATE_WORDS``, ``rate_lines``, ``PRICE_WORDS``,
-``NOT_CHECKED_WORDS``, ``EMPTY_WORDS``, ``LEDGER_PROBLEM_WORDS``,
-``MISMATCH_CODE``, ``FIX_FIGURES_WORDS``,
-``NOT_CHECKED_YET_WORDS``, ``SELL_NOT_CHECKED_WORDS``, ``DISAGREE_WORDS``,
-``DOUBT_WORDS``, ``OTHER_ZONE_WORDS``, ``reply_for``, ``price_line``, ``price_check_words``,
-``not_checked_words`` and ``spoken_reminders``.
+这个文件不写买卖的数字，数字在调用方照提议排出的表里。
+只有一个例外：数量用了别的单位时，原样说出读到的数和单位。
+这些话放在这里，不放在界面里，因为试跑脚本也要说同样的话。
 """
 
 from __future__ import annotations
@@ -247,15 +126,14 @@ LEFT_OUT_WORDS: Mapping[LeftOut, str] = MappingProxyType(
     }
 )
 
-# The line for an asset the model picked from the ledger's list: the user's
-# words and the asset (``named_asset``); the model matched it, so it is said.
+# 模型从账本列表里选出资产时说的话：人的原话和资产（named_asset）。
+# 这是模型配的，不是程序配的，所以要说明。
 PICKED_WORDS = (
     'Took "{said}" as {named} from the ledger\'s list of assets. '
     "The model matched it, not the program, so please check it before you confirm."
 )
 
-# The line for an asset the program matched to a name said, by where it took it
-# from: its table of company names, or the day of the user's earlier answer.
+# 程序自己把人说的名字配上资产时说的话。按来源分：公司名表，或人以前某一天的回答。
 NAMED_WORDS: Mapping[PickedBy, str] = MappingProxyType(
     {
         PickedBy.TABLE: (
@@ -269,12 +147,10 @@ NAMED_WORDS: Mapping[PickedBy, str] = MappingProxyType(
     }
 )
 
-# The line for a trade sent whose money was guessed from the ledger's last
-# trade of its asset: one for the pricing money alone, one for it and the
-# fee's, one for the fee's alone. A money is guessed only for a cell that holds
-# a vague word ("美金", "刀"), so each line says the money said may be either,
-# and "This is a guess" is in each (2026-11-28; the word itself is not kept
-# once the money is guessed, so it is not quoted).
+# 送出的买卖里，钱是按账本里这个资产最后一笔买卖猜的。说的话有三种：
+# 只猜计价的钱、计价和手续费的钱都猜、只猜手续费的钱。
+# 只有装着含糊词（美金、刀）的格才会猜，所以每句都说「说的钱可能是 USDT 或美元」。
+# 每句都带「This is a guess」（2026-11-28 定）。猜出钱之后原来的词不再留着，所以不引用它。
 GUESSED_WORDS: Mapping[frozenset[Inferred], str] = MappingProxyType(
     {
         frozenset({Inferred.QUOTE}): (
@@ -295,9 +171,9 @@ GUESSED_WORDS: Mapping[frozenset[Inferred], str] = MappingProxyType(
     }
 )
 
-# The same lines for a money guessed from the asset's own currency in the
-# ledger, its last trade having used neither USDT nor the US dollar
-# (2026-11-27). "own currency" and "This is a guess" are in each.
+# 同样三种话，用在钱是按账本里资产自己的货币猜的时候。
+# 这时它最后一笔买卖用的既不是 USDT 也不是美元（2026-11-27 定）。
+# 每句都带「own currency」和「This is a guess」。
 OWN_MONEY_WORDS: Mapping[frozenset[Inferred], str] = MappingProxyType(
     {
         frozenset({Inferred.QUOTE}): (
@@ -319,9 +195,9 @@ OWN_MONEY_WORDS: Mapping[frozenset[Inferred], str] = MappingProxyType(
     }
 )
 
-# The lines for a trade paid in another money than its asset's own. The keywords
-# tests look for: "without any FX fee", "This is a guess", "was not compared
-# with one", "is far from".
+# 买卖用的钱和资产自己的钱不同时说的话。
+# 测试找的关键词是「without any FX fee」「This is a guess」。
+# 还有「was not compared with one」和「is far from」。
 RATE_WORDS = (
     "Trade {number}: paid in {paid}; {asset} is priced in {money}, so the rate {rate} "
     "({money} for 1 {paid}) was worked out from the {said} {money} {each} you said."
@@ -351,9 +227,9 @@ SAID_FAR_WORDS = (
     "{asset} in the ledger, {market} {money}{day} (about {times} times {way}). The rate is "
     "marked suspicious; check it before you confirm."
 )
-# The lines on what the rate was compared with, when the ledger has a tool for its
-# exchange rates. "compared with the ledger's exchange rate", "has no exchange
-# rate between", "could not be read" and "is close to" are the words to look for.
+# 账本有汇率工具时，说汇率是和什么对比的。
+# 测试找的关键词有「compared with the ledger's exchange rate」「has no exchange rate between」。
+# 还有「could not be read」和「is close to」。
 LEDGER_RATE_WORDS = (
     "Trade {number}: the rate {rate} was compared with the ledger's exchange rate of {day} "
     "({source}): 1 {base} = {stored} {quote}, which is {converted} {money} for 1 {paid}. "
@@ -391,9 +267,8 @@ DROPPED_WORDS = (
     "total ÷ the quantity."
 )
 
-# The line for a trade sent whose price was compared with the ledger's market
-# price, or could not be; None where nothing is said. "far from the market
-# price" and "not compared with the market price" are the words to look for.
+# 送出的买卖里，价和账本的市场价对比、或没能对比时说的话，不用说的写 None。
+# 测试找的关键词是「far from the market price」和「not compared with the market price」。
 PRICE_WORDS: Mapping[PriceVerdict, str | None] = MappingProxyType(
     {
         PriceVerdict.FAR: (
@@ -420,8 +295,7 @@ PRICE_WORDS: Mapping[PriceVerdict, str | None] = MappingProxyType(
     }
 )
 
-# Why a price was not compared with the market price, in a few words; None
-# for the two outcomes that were compared.
+# 价为什么没和市场价对比，用几个字说。已经对比过的两种结果写 None。
 NOT_CHECKED_WORDS: Mapping[PriceVerdict, str | None] = MappingProxyType(
     {
         PriceVerdict.FAR: None,
@@ -437,72 +311,66 @@ NOT_CHECKED_WORDS: Mapping[PriceVerdict, str | None] = MappingProxyType(
     }
 )
 
-# The line for a card sent with cells left empty; "with empty fields" is the
-# word to look for. The cells are said in the card's own words for them
-# ("the fee and the fee's money", ``cell_words.cell_names``).
+# 牌送出时有空格要说的话，测试找的关键词是「with empty fields」。
+# 空格用牌自己的说法来说，比如「the fee and the fee's money」（cell_words.cell_names）。
 EMPTY_WORDS = (
     "Trade {number} was sent with empty fields: {fields}. It waits on the ledger's pending "
     "list; fill them in on the ledger's own page before you save it."
 )
 
-# The line for what the ledger found in the cells given of a card, its own words.
+# 账本在牌上已填的格里找到问题时说的话，用账本自己的字。
 LEDGER_PROBLEM_WORDS = "Trade {number}: the ledger says: {message}"
 
-# The ledger's code for a card whose total is not quantity times price.
+# 账本给「总金额不等于数量乘价」那种牌的代码。
 MISMATCH_CODE = "TOTAL_VALUE_MISMATCH"
 
-# The program's own line for a card the ledger took with that code, said before
-# the ledger's own words; "cannot be saved yet" is the word to look for.
+# 账本带着上面那个代码收下一张牌时，程序自己说的一句，排在账本自己的话前面。
+# 测试找的关键词是「cannot be saved yet」。
 FIX_FIGURES_WORDS = (
     "Trade {number}: quantity × price does not match the total. The ledger took it, but it "
     "cannot be saved yet: on the ledger's page, choose Edit, put the figures right, then save it."
 )
 
-# The line for a card the ledger found nothing wrong with while some cell it
-# would check is empty: never said as nothing found (72C1, 2026-11-25).
+# 账本没找到问题、但它要查的某个格是空的时说的话。
+# 这时绝不说成「什么也没找到」（72C1，2026-11-25）。
 NOT_CHECKED_YET_WORDS = (
     "Trade {number}: the ledger cannot check it in full while {fields} {verb} empty; it checks "
     "again when you save."
 )
 
-# Added for a sell: whether enough was held is checked only once it is filled in.
+# 卖出时加上这一句：手里够不够卖，要等格填好才能查。
 SELL_NOT_CHECKED_WORDS = (
     " Whether you held enough to sell can be checked only once they are filled in."
 )
 
-# The line for three amounts that do not agree: the three figures, that they
-# were sent as said, and that the program does not guess which is wrong.
+# 三个数额对不上时说的话：三个数、它们照人说的原样送出、程序不猜哪个错了。
 DISAGREE_WORDS = (
     "Trade {number}: you said {quantity} at {price} for a total of {total}, but quantity × "
     "price is {product}. All three were sent as you said and all three are marked "
     "suspicious; the program does not guess which is wrong."
 )
 
-# The line for any other cell marked suspicious for being wrong, with its reason.
+# 别的因为可能不对而标成可疑的格说的话，带原因。
 DOUBT_WORDS = "Trade {number}: {field} is marked suspicious: {reason}."
 
-# The line for a trade whose time was said with another zone named; "was not
-# converted" is the word to look for.
+# 人说时间时点了另一个时区，这笔买卖说的话。测试找的关键词是「was not converted」。
 OTHER_ZONE_WORDS = (
     'Trade {number}: you said "{words}", another time zone. The time is written as said, '
     "in {zone}, the ledger's zone; it was not converted. Check it before you confirm."
 )
 
-# The cells whose emptiness keeps the ledger from checking a card in full:
-# the day, the amounts and the money used (72C1, "the holdings cannot be checked").
+# 这些格一空，账本就没法把牌查全：日子、各个数额、用的钱（72C1，手里的量查不了）。
 _CHECKED_ONLY_WHEN_GIVEN = ("occurredDate", "quantity", "price", "totalValue", "quoteAssetId")
 
-# The endings after which a guessed money is said: a trade waits, or may.
+# 说「钱是猜的」的那几种结局：有买卖在等，或可能在等。
 _SAYS_GUESSES = frozenset({RecordEnding.SENT, RecordEnding.PARTLY_SENT, RecordEnding.MAYBE_SENT})
 
-# The kinds of reminder the assistant says once recording ends: every kind
-# the Record page says, for now. Take a kind off this list to stop saying
-# it, for example the numbers no trade used, which a "一" such as that of
-# "一股是69.75美金" or "再买一个65000" still raises.
+# 记账结束后，助手要说的提醒种类：现在和 Record 页说的一样，全说。
+# 想不再说某一种，就把它从这个清单里去掉。
+# 比如「没有买卖用上的数」这一种，话里的「一」（「一股是69.75美金」「再买一个65000」）还会引出它。
 SPOKEN_REMINDERS: frozenset[IssueKind] = REMINDER_KINDS
 
-# The endings after which the reminders are said: a proposal was sent,
-# the ledger turned it down, or nothing was sent.
+# 说提醒的那几种结局：提议送出了、被账本拒绝了，或什么也没送。
 _SAYS_REMINDERS = frozenset(
     {
         RecordEnding.SENT,
@@ -515,10 +383,10 @@ _SAYS_REMINDERS = frozenset(
 
 
 def reply_for(recorded: Recorded, *, begun: bool = False) -> str:
-    """What the program tells the user about ``recorded``.
+    """这个函数返回程序对人说的整段话，内容是 recorded 记完账之后的情况。
 
-    ``begun`` says this is the reply that begins the recording; the assets
-    picked from the ledger's list are said then, and once it ends.
+    begun 为真，说明这是开始记账的那一条回复。
+    从账本列表里选出的资产，在开始的回复里说，在结束的回复里再说，中间的回复不说。
     """
     first = ENDING_WORDS[recorded.ending].format(
         question=_question(recorded), code=recorded.missing_money or "", reason=_reason(recorded)
@@ -543,7 +411,7 @@ def reply_for(recorded: Recorded, *, begun: bool = False) -> str:
 
 
 def _guessed(recorded: Recorded) -> list[str]:
-    """One line for each trade sent whose money was guessed; none for a trade turned down."""
+    """这个函数给每笔送出、而且钱是猜的买卖写一行，被拒绝的买卖不写。"""
     if recorded.ending not in _SAYS_GUESSES:
         return []
     passed = (
@@ -561,7 +429,7 @@ def _guessed(recorded: Recorded) -> list[str]:
         source = record.inferred_from
         inferred = record.inferred
         if state.card is not None:
-            # A guessed money sent empty is not said as used.
+            # 猜出的钱如果送出时是空的，就不能说成用了它。
             sent = recorded.trades[recorded.numbers.index(number)]
             inferred = frozenset(
                 one
@@ -580,7 +448,7 @@ def _guessed(recorded: Recorded) -> list[str]:
 
 
 def _cards(recorded: Recorded) -> list[str]:
-    """The lines for each card waiting: its empty cells, what the ledger found, its doubts."""
+    """这个函数给每张在等的牌写几行：空着的格、账本找到的问题、怀疑的地方。"""
     lines: list[str] = []
     for place, number in _waiting_trades(recorded):
         card = recorded.trades[place]
@@ -629,8 +497,11 @@ def _card_lines(
 
 
 def _problem_lines(number: int, problem: LedgerProblem) -> list[str]:
-    """What the ledger found in a card it took: the program's own line first for a total
-    that does not agree, chosen by the ledger's code alone; then the ledger's own words."""
+    """这个函数写账本收下的牌里，账本找到的问题。
+
+    总金额对不上时，先写程序自己的一句，只看账本给的代码，不看账本的字。
+    然后原样写账本自己的话。
+    """
     lines = []
     if problem.code == MISMATCH_CODE:
         lines.append(FIX_FIGURES_WORDS.format(number=number))
@@ -639,11 +510,10 @@ def _problem_lines(number: int, problem: LedgerProblem) -> list[str]:
 
 
 def _disagree_line(number: int, draft: TradeDraft, quote: str | None) -> str:
-    """The three figures said that do not agree, and quantity times price, in ``quote``.
+    """这个函数写三个数对不上的那一行：说的三个数，和数量乘价算出的积。
 
-    The figures are the cells' reason's (``card_record.disagree_figures``),
-    so the reply and the card say the same product. A draft doubted for
-    three amounts that disagree has all three said.
+    三个数取自牌上那条原因（card_record.disagree_figures），所以回复和牌说的积一样。
+    什么时候出错：三个数没有全说过，抛 ValueError。
     """
     if draft.quantity is None or draft.price is None or draft.total is None:
         raise ValueError("three amounts disagree only when all three were said")
@@ -658,7 +528,7 @@ def _disagree_line(number: int, draft: TradeDraft, quote: str | None) -> str:
 
 
 def _waiting_trades(recorded: Recorded) -> list[tuple[int, int]]:
-    """Each trade sent that waits in the ledger, or may: its place among those sent, its number."""
+    """这个函数返回每笔在等、或可能在等的买卖：在已送出的里排第几，和它的编号。"""
     if recorded.ending not in _SAYS_GUESSES:
         return []
     passed = (
@@ -674,7 +544,7 @@ def _waiting_trades(recorded: Recorded) -> list[tuple[int, int]]:
 
 
 def _rated(recorded: Recorded) -> list[str]:
-    """The lines for each trade waiting that was paid in another money than its asset's own."""
+    """这个函数给每笔在等、而且用了和资产自己不同的钱付的买卖写几行。"""
     if len(recorded.marked) != len(recorded.numbers):
         return []
     lines: list[str] = []
@@ -686,7 +556,7 @@ def _rated(recorded: Recorded) -> list[str]:
 
 
 def _fee_money(recorded: Recorded) -> list[str]:
-    """One line for each trade waiting whose fee's money is not the money it was paid in."""
+    """这个函数给每笔在等、而且手续费的钱和付款的钱不一样的买卖写一行。"""
     if len(recorded.marked) != len(recorded.numbers):
         return []
     lines: list[str] = []
@@ -702,7 +572,7 @@ def _fee_money(recorded: Recorded) -> list[str]:
 
 
 def _other_zone(recorded: Recorded) -> list[str]:
-    """One line for each trade waiting whose time is marked for another zone said."""
+    """这个函数给每笔在等、而且时间因人说了另一个时区而被标记的买卖写一行。"""
     if len(recorded.marked) != len(recorded.numbers):
         return []
     words = recorded.progress.other_zone
@@ -722,7 +592,13 @@ def _other_zone(recorded: Recorded) -> list[str]:
 
 
 def rate_lines(number: int, asset: str, note: RateNote) -> list[str]:
-    """The lines about trade ``number``, paid in another money than ``asset``'s own."""
+    """这个函数写第 number 笔买卖的几行，它用的钱和 asset 自己的钱不同。
+
+    第一条说汇率是怎么算出来的，第二条说付的钱不含换汇费。
+    举例：一股 69.5 美元、用欧元付的 KO。第一条是下面这句。
+    Trade 1: paid in EUR; KO is priced in USD, so the rate … (USD for 1 EUR) was worked out ...
+    后面按情况加：钱是猜的、和账本汇率或上一笔对比的结果、说的价离市场价太远。
+    """
     said = note.said
     fields: dict[str, object] = {
         "number": number,
@@ -763,8 +639,10 @@ def rate_lines(number: int, asset: str, note: RateNote) -> list[str]:
 
 
 def _reference_lines(fields: Mapping[str, object], note: RateNote) -> list[str]:
-    """The lines on the rate compared with the last trade paid the same way, or with none;
-    first, when the ledger has a tool for its exchange rates, why not with the ledger's."""
+    """这个函数写汇率和上一笔同样付法的买卖对比的结果，没有可比的就写没有。
+
+    账本有汇率工具时，先写为什么没用账本自己的汇率对比。
+    """
     lines: list[str] = []
     ledger = note.ledger
     asked = ledger is not None and ledger.outcome is not LedgerRateOutcome.NO_TOOL
@@ -785,7 +663,7 @@ def _reference_lines(fields: Mapping[str, object], note: RateNote) -> list[str]:
 def _not_the_ledgers_line(
     fields: Mapping[str, object], ledger: LedgerRateNote, note: RateNote
 ) -> str:
-    """Why the rate was not compared with the ledger's own exchange rate."""
+    """这个函数写为什么汇率没有和账本自己的汇率对比。"""
     outcome = ledger.outcome
     if outcome is LedgerRateOutcome.OLDER_THAN_TRADE:
         assert ledger.picked is not None and note.reference is not None
@@ -806,7 +684,7 @@ def _not_the_ledgers_line(
 
 
 def _compared_line(fields: Mapping[str, object], ledger: LedgerRateNote) -> str:
-    """The line on a rate compared with the ledger's own exchange rate."""
+    """这个函数写汇率和账本自己的汇率对比的那一行。"""
     picked = ledger.picked
     assert picked is not None and ledger.gap is not None
     row = picked.row
@@ -831,18 +709,17 @@ def _compared_line(fields: Mapping[str, object], ledger: LedgerRateNote) -> str:
 
 
 def _no_day_words(ledger: LedgerRateNote) -> str:
-    """The words for a trade that said no day, compared as of today; none otherwise."""
+    """这个函数写人没说日子的买卖，是按今天对比的，说了日子就什么都不写。"""
     if ledger.day_said:
         return ""
     return f"; no day was said for this trade, so it was compared as of today, {ledger.day}"
 
 
 def _priced(recorded: Recorded) -> list[str]:
-    """One line for each trade waiting whose price was far, or was not compared.
+    """这个函数给每笔在等、而且价离市场价太远或没能对比的买卖写一行。
 
-    A trade paid in another money than its asset's own says nothing of its
-    price in the money paid against a market price in another money: the
-    price said in the asset's own money was compared instead.
+    用另一种钱付的买卖，不拿付款的钱的价去和另一种钱的市场价比。
+    它改比用资产自己的钱说的那个价，所以这里不写。
     """
     if len(recorded.marked) != len(recorded.numbers):
         return []
@@ -859,13 +736,13 @@ def _priced(recorded: Recorded) -> list[str]:
 
 
 def price_line(number: int, asset: str, check: PriceCheck) -> str | None:
-    """The line about trade ``number``'s price against the market price; ``None`` for none."""
+    """这个函数写第 number 笔买卖的价和市场价对比的那一行，没有要说的就返回 None。"""
     words = PRICE_WORDS[check.verdict]
     return None if words is None else words.format(**_price_fields(number, asset, check))
 
 
 def _price_fields(number: int, asset: str, check: PriceCheck) -> dict[str, object]:
-    """What the words about ``check`` are filled in with."""
+    """这个函数返回价对比那几句话要填进去的东西。"""
     market = check.market
     return {
         "number": number,
@@ -882,16 +759,16 @@ def _price_fields(number: int, asset: str, check: PriceCheck) -> dict[str, objec
 
 
 def not_checked_words(check: PriceCheck) -> str | None:
-    """Why the price was not compared, in a few words; ``None`` when it was."""
+    """这个函数用几个字说明价为什么没对比，已经对比过就返回 None。"""
     words = NOT_CHECKED_WORDS[check.verdict]
     return None if words is None else words.format(**_price_fields(0, "", check))
 
 
 def price_check_words(check: PriceCheck) -> str:
-    """What came of comparing the price, in a few words.
+    """这个函数用几个字说明价对比的结果。
 
-    Example: "far from the market price: 64880 USDT on 2026-11-24, about 68
-    times lower"; "not compared: the ledger could not be asked ...".
+    举例：far from the market price: 64880 USDT on 2026-11-24, about 68 times lower。
+    举例：not compared: the ledger could not be asked ...
     """
     if check.verdict.compared:
         start = "far from" if check.verdict is PriceVerdict.FAR else "within reach of"
@@ -906,7 +783,7 @@ def price_check_words(check: PriceCheck) -> str:
 
 
 def _named(recorded: Recorded) -> list[str]:
-    """One line for each name the program matched itself, saying where it took it from."""
+    """这个函数给程序自己配上的每个名字写一行，说明是从哪来的。"""
     progress = recorded.progress
     lines: list[str] = []
     for outcome in progress.names:
@@ -921,7 +798,7 @@ def _named(recorded: Recorded) -> list[str]:
 
 
 def _picked(recorded: Recorded) -> list[str]:
-    """One line for each asset the model picked from the ledger's list."""
+    """这个函数给模型从账本列表里选出的每个资产写一行。"""
     progress = recorded.progress
     lines: list[str] = []
     for found in progress.picks:
@@ -934,7 +811,7 @@ def _picked(recorded: Recorded) -> list[str]:
 
 
 def _name_of(progress: Progress, code: str) -> str | None:
-    """The name the asset table gives ``code``; ``None`` when it has none."""
+    """这个函数返回资产表给 code 起的名字，没有就返回 None。"""
     coin = progress.setting.assets.find(code)
     return coin.name if coin is not None else None
 
@@ -978,7 +855,7 @@ def _left_out(trade: LeftOutTrade) -> str:
 
 
 def _reminders(recorded: Recorded) -> list[str]:
-    """One line for each reminder to say, once recording ended with a proposal or none."""
+    """这个函数在记账以提议或没有提议结束时，给每条要说的提醒写一行。"""
     ledger = recorded.progress.setting.assets.from_ledger
     return [
         f"Reminder: {reminder_text(issue, ledger=ledger)}" for issue in spoken_reminders(recorded)
@@ -986,7 +863,7 @@ def _reminders(recorded: Recorded) -> list[str]:
 
 
 def spoken_reminders(recorded: Recorded) -> tuple[Issue, ...]:
-    """The reminders the reply for ``recorded`` says, in the order said; none for most endings."""
+    """这个函数返回 recorded 的回复里要说的提醒，按说的顺序，多数结局不说。"""
     if recorded.ending not in _SAYS_REMINDERS:
         return ()
     return tuple(
@@ -997,7 +874,7 @@ def spoken_reminders(recorded: Recorded) -> tuple[Issue, ...]:
 
 
 def _held_by(issue: Issue, left_out: tuple[LeftOutTrade, ...]) -> bool:
-    """Whether ``issue`` is the reminder that held a trade back, said in that trade's line."""
+    """这个函数判断 issue 是不是那条让一笔买卖被扣住的提醒，那一笔自己的行里已经说过。"""
     return issue.kind is IssueKind.UNIT_NOT_THE_COIN and any(
         trade.why is LeftOut.QUANTITY_IN_OTHER_UNIT and issue.draft == trade.number - 1
         for trade in left_out
@@ -1005,7 +882,7 @@ def _held_by(issue: Issue, left_out: tuple[LeftOutTrade, ...]) -> bool:
 
 
 def _waiting(recorded: Recorded) -> list[str]:
-    """When only part was taken, one line for each trade that waits in the ledger."""
+    """这个函数在只收下一部分买卖时，给每笔等在账本里的买卖写一行。"""
     if recorded.ending is not RecordEnding.PARTLY_SENT:
         return []
     return [
@@ -1016,7 +893,7 @@ def _waiting(recorded: Recorded) -> list[str]:
 
 
 def _turned_down(recorded: Recorded) -> list[str]:
-    """One line for each trade the ledger's check turned down, with the ledger's sentence."""
+    """这个函数给账本检查后拒绝的每笔买卖写一行，带账本的那句话。"""
     if not recorded.checks:
         return []
     return [
