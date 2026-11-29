@@ -1,1 +1,4 @@
-"""Tests of the assistant: its tools, the judging of a call, its prompt and its results."""
+"""这个文件是助手（`assistant`）这一块的测试所在的文件夹。
+
+助手用工具去查账本、提议改买卖。这里的测试管工具调用怎么判、提示词怎么写、结果怎么摆。
+"""

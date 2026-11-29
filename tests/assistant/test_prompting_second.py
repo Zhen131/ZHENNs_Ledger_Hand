@@ -1,4 +1,8 @@
-"""Tests of the later versions of the assistant's system prompt; the latest is used."""
+"""这个文件测助手系统提示词的后几版，并确认实际用的是最新一版。
+
+各版之间改了什么、每版有哪些规矩，都在这里钉住。
+它存在是为了防旧版被改动，或评测和程序用的不是同一版。
+"""
 
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ from ledger_hand.flows.assisting import take_turn
 
 
 def test_the_latest_version_is_the_one_a_turn_uses_unless_told_otherwise() -> None:
+    """助手回答一轮时，没有另外指定，默认用第五版；第二、三、四、五版的名字各是「assistant-N」。"""
     default = inspect.signature(take_turn).parameters["prompt"].default
 
     assert default is ASSISTANT_FIFTH
@@ -26,6 +31,7 @@ def test_the_latest_version_is_the_one_a_turn_uses_unless_told_otherwise() -> No
 
 
 def test_the_measure_knows_every_version_and_takes_the_latest_by_default() -> None:
+    """评测脚本认得第一到第五共五版，按名字排序，最后一个是第五版。"""
     assert set(tool_run.PROMPTS) == {
         "assistant-1",
         "assistant-2",
@@ -37,6 +43,10 @@ def test_the_measure_knows_every_version_and_takes_the_latest_by_default() -> No
 
 
 def test_the_fourth_version_is_the_first_with_two_rules_changed() -> None:
+    """第四版和第一版行数相同，只有两行不同。
+
+    一行补了「用户写的英文时间照抄成英文」；另一行补了「没有工具能答的事，例如两天间持仓涨了多少，什么都不调」。
+    """
     first = ASSISTANT_FIRST.words.splitlines()
     fourth = ASSISTANT_FOURTH.words.splitlines()
 
@@ -60,6 +70,7 @@ def test_the_fourth_version_is_the_first_with_two_rules_changed() -> None:
     ],
 )
 def test_the_third_version_says_each_rule(rule: str) -> None:
+    """第三版提示词里，这 7 句规矩的原话都在，例如「Call nothing for them」。"""
     assert rule in ASSISTANT_THIRD.words
 
 
@@ -79,9 +90,11 @@ def test_the_third_version_says_each_rule(rule: str) -> None:
     ],
 )
 def test_the_second_version_says_each_rule(rule: str) -> None:
+    """第二版提示词里，这 10 句规矩的原话都在，例如「you cannot answer: call nothing」。"""
     assert rule in ASSISTANT_SECOND.words
 
 
 def test_the_first_version_is_left_as_it_was() -> None:
+    """第一版没被改动：名字仍是「assistant-1」，也没有后来才加的那句话。"""
     assert ASSISTANT_FIRST.name == "assistant-1"
     assert "program shows the user the table" not in ASSISTANT_FIRST.words
