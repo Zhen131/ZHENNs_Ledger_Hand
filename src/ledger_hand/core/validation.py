@@ -87,7 +87,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Context, Decimal, Inexact
 
-from ledger_hand.core.arithmetic import ledger_context, round_half_up, working_context
+from ledger_hand.core.arithmetic import (
+    ledger_context,
+    round_half_up,
+    without_ending_zeros,
+    working_context,
+)
 from ledger_hand.core.assets import AssetTable, MoneyReading, UnknownAssets
 from ledger_hand.core.coins import spoken_key
 from ledger_hand.core.ledger_limits import (
@@ -407,12 +412,15 @@ def _is_sound(amount: Amount, value: Decimal, found: list[_Problem]) -> bool:
 
 
 def _derive(blank: Amount, stated: Mapping[Amount, Decimal], places: int) -> Decimal:
-    """The one amount that was not stated, calculated from the two that were."""
+    """The one amount that was not stated, calculated from the two that were.
+
+    The zeros at its end are left out: left in, they would count against the ledger's digit limits.
+    """
     if blank is Amount.TOTAL:
         product = working_context().multiply(stated[Amount.QUANTITY], stated[Amount.PRICE])
-        return _written_plainly(round_half_up(product, MAX_DECIMAL_PLACES))
+        return without_ending_zeros(round_half_up(product, MAX_DECIMAL_PLACES))
     divisor = stated[Amount.PRICE if blank is Amount.QUANTITY else Amount.QUANTITY]
-    return _written_plainly(_quotient(stated[Amount.TOTAL], divisor, places))
+    return without_ending_zeros(_quotient(stated[Amount.TOTAL], divisor, places))
 
 
 def _quotient(dividend: Decimal, divisor: Decimal, places: int) -> Decimal:
@@ -426,15 +434,6 @@ def _quotient(dividend: Decimal, divisor: Decimal, places: int) -> Decimal:
     if not context.flags[Inexact] and fits_digit_limits(quotient):
         return quotient
     return round_half_up(quotient, places)
-
-
-def _written_plainly(value: Decimal) -> Decimal:
-    """The same number without trailing zeros after the point.
-
-    Left in, they would count against the ledger's digit limits.
-    """
-    text = format(value, "f")
-    return Decimal(text.rstrip("0").rstrip(".") if "." in text else text)
 
 
 def _agree(amounts: _Amounts, tolerance: Decimal) -> bool:

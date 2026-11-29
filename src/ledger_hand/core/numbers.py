@@ -166,7 +166,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from ledger_hand.core.arithmetic import working_context
+from ledger_hand.core.arithmetic import without_ending_zeros, working_context
 from ledger_hand.core.coins import BUILT_IN_TABLE, means_usdt, spoken_key
 from ledger_hand.core.ledger_limits import (
     MAX_DECIMAL_PLACES,
@@ -1101,5 +1101,4 @@ def _scaled(value: Decimal, power: int) -> Decimal:
     if power == 0:
         return value
     product = working_context().multiply(value, Decimal((0, (1,), power)))
-    text = format(product, "f")
-    return Decimal(text.rstrip("0").rstrip(".") if "." in text else text)
+    return without_ending_zeros(product)
