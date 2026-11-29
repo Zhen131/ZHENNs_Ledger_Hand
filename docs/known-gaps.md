@@ -1373,13 +1373,18 @@ price said in the asset's own money (`flows/paid_apart.py`,
   nothing. As a quantity "十一个" is 11, and "一百一个" said for 101 is
   asked again too. Why: the program does not pick one reading for the
   user (2026-11-28, all cells 2026-11-29).
-- **A number written right before "一" is not cut.** In "65000一共6500
-  USDT" and "70一股" the number reader takes "65000一" and "70一" as one
-  number it cannot read, so the price the model copied (65000, 70) is
-  taken for a number cut short: the reminder lists "65000一" or "70一", and
-  the price is worked out from the total when there is one (0.1 BTC for
-  6500 USDT gives 65000, marked "worked out by the program"), else left
-  empty.
+- **A number written right before "一" is cut only before a few words.**
+  Since 2026-11-29 a "一" right after a digit is cut off the number when
+  "个", "枚", "颗" (and their traditional forms), "股" or "共" follows it at
+  once: "65000一共6500 USDT" and "70一股" read the price 65000 and 70.
+  Before any other word ("65000一直没动", "70一手", "65000一下就涨了"),
+  or with a space between ("65000一 共"), the number reader still takes
+  "65000一" or "70一" as one number it cannot read: the price the model
+  copied is taken for a number cut short, the reminder lists "65000一" or
+  "70一", and the price is worked out from the total when there is one,
+  else left empty. After Chinese number words ("六万五一共") nothing is
+  cut either. Why: listing one too many is safer than reading a word as
+  part of a number, and "一手" may also mean 100 shares (2026-11-29).
 - **Some "一" are still listed.** A "一" with a word between it and the
   price ("一股是69.75美金"), one that may be another trade's quantity
   ("再买一个65000", "卖了一个65000"), and the "一" of words such as "一些"
