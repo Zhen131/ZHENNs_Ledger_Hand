@@ -1,38 +1,18 @@
-"""The ledger's exchange rates, asked for once for each pair of moneys of one proposal.
+"""这个文件管一件事：向账本要汇率，一份提议里每一对钱只问一次。
 
-A trade paid in one money P for an asset the ledger prices in another money
-Q has its rate compared, before it is sent, with the ledger's own exchange
-rate between P and Q (``core/ledger_rate.py``). This program asks for it
-itself, never the model (the ledger's tool ``list_exchange_rates``).
+一笔买卖用 P 这种钱付，买的资产账本是用 Q 定成交价的。
+送出前，要拿它的汇率和账本自己的 P 对 Q 汇率比一比（``core/ledger_rate.py``）。
+这件事由程序自己去问，不让模型问（账本的工具 ``list_exchange_rates``）。
 
-``looked_up`` asks the ledger once for each pair of moneys of the proposal:
-both moneys by the ledger's identifiers, taken from the list of assets this
-proposal already holds; up to the latest day of the trades of that pair;
-pages read until the earliest. A money the list does not hold, one two
-assets share, or one that is not cash is never asked about: nothing is
-said of the ledger then, but that it has no rate between the two moneys
-(a ledger asked would only answer ``ASSET_NOT_FOUND`` or
-``ASSET_IS_NOT_CURRENCY``, every time). A ledger that cannot be asked
-never stops the trade: it is sent all the same, and its rate compared
-with the last trade paid the same way, as before. Which failure is said
-in this program's own words and which in the ledger's goes by its code
-alone (``QUOTED_CODES``).
+``looked_up`` 对提议里每一对钱问账本一次，细则在它自己的说明里。
+``ledger_note`` 对一笔买卖说比较的结果（``LedgerRateNote``）：
 
-``ledger_note`` says, for one trade, what came of it (``LedgerRateNote``):
+- 挑出的那行（``core/ledger_rate.pick``）拿来比。
+  但它的日期早于同样付法的上一笔，就改拿上一笔比。谁更近用谁，一样近用账本的汇率。
+- 没有合适的行：拿上一笔比，和以前一样。
+- 账本没有这个工具（旧版）：拿上一笔比，和以前一样，别的不说。
 
-- the row picked (``core/ledger_rate.pick``) is compared with, unless it
-  is dated before the last trade in the ledger paid the same way, which is
-  then compared with instead (the nearer one is used; one as near, the
-  ledger's rate);
-- no row fits: the last trade is compared with, as before;
-- the ledger has no tool for it (an older one): the last trade is
-  compared with, as before, and nothing more is said.
-
-The day a trade is compared on is its own day, in its own zone; a trade
-that said no day is compared on today, in the user's zone, and says so.
-
-Names defined here: ``QUOTED_CODES``, ``Looked``, ``trade_day``,
-``looked_up`` and ``ledger_note``.
+比较用买卖自己的日子（按它自己的时区）。没说日子的，按用户的时区取今天，并说明这一点。
 """
 
 from __future__ import annotations
@@ -56,8 +36,8 @@ from ledger_hand.core.ledger_records import Asset, AssetKind
 from ledger_hand.core.zones import zone_named
 from ledger_hand.ports import LedgerError, LedgerErrorKind, LedgerPort
 
-# The ledger's codes whose own words are said when it turns the question down;
-# every other failure is said in this program's words (decided on 2026-11-27).
+# 账本拒绝这个问题时，原样说账本自己话的那几个代码。
+# 别的失败都用程序自己的话说（2026-11-27 定）。
 QUOTED_CODES = frozenset(
     {
         "INVALID_ARGUMENTS",
@@ -75,10 +55,10 @@ _CHANGED = "LEDGER_CHANGED_START_FROM_FIRST_PAGE"
 
 @dataclass(frozen=True, kw_only=True)
 class Looked:
-    """What came of asking the ledger for the rates between one pair of moneys.
+    """这个类是向账本要一对钱之间汇率的结果。
 
-    ``rows`` and the identifiers when it answered; otherwise ``outcome``
-    says how it ended, with the ledger's code and words, or this program's.
+    账本答了，就有 ``rates`` 和两种钱的标识。
+    没答，``outcome`` 说明怎么收场，带账本的代码和原话，或程序自己的话。
     """
 
     outcome: LedgerRateOutcome | None = None
@@ -91,11 +71,10 @@ class Looked:
 
 
 def trade_day(occurred_day: date | None, now: datetime, zone: str) -> tuple[date, bool]:
-    """The day a trade's rate is compared on, and whether the trade said it.
+    """这个函数返回一笔买卖拿来比汇率的日子，以及这个日子是不是它自己说的。
 
-    ``occurred_day`` is the trade's own day in its own zone, or ``None``
-    when it said none: then today in ``zone``. Example: no day said, now
-    2026-11-24 10:00 in Budapest: 24 November 2026, not said.
+    ``occurred_day`` 是买卖按自己时区的日子；没说就取 ``zone`` 的今天。
+    举例：没说日子，现在是布达佩斯 2026-11-24 10:00 → 答 2026-11-24，不是它说的。
     """
     if occurred_day is not None:
         return occurred_day, True
@@ -107,7 +86,17 @@ def looked_up(
     assets: Mapping[str, Asset],
     pairs: Mapping[tuple[str, str], Sequence[date]],
 ) -> dict[tuple[str, str], Looked]:
-    """For each pair (money paid, asset's own money) and the days of its trades: the rates."""
+    """这个函数对每一对（付的钱，资产自己的钱）向账本要汇率，``pairs`` 里是这一对买卖的日子。
+
+    两种钱都按账本的标识问，标识取自这份提议已经拿到的资产清单。
+    问到这一对买卖里最晚的那天，一页页读到最早的那天。
+    清单里没有的钱、两个资产共用的钱、不是现金的钱，都不去问：
+    账本只会回 ``ASSET_NOT_FOUND`` 或 ``ASSET_IS_NOT_CURRENCY``。
+    这时只说账本没有这两种钱之间的汇率。
+
+    账本问不了也不拦这笔买卖：照样送出，汇率和同样付法的上一笔比，和以前一样。
+    哪种失败用程序自己的话说、哪种用账本的话说，只看代码（``QUOTED_CODES``）。
+    """
     found: dict[tuple[str, str], Looked] = {}
     for (paid, own), days in pairs.items():
         paid_asset, own_asset = assets.get(paid), assets.get(own)
@@ -157,10 +146,11 @@ def ledger_note(
     reference: RateReference | None,
     limit: Decimal,
 ) -> LedgerRateNote:
-    """What came of the ledger's rate for one trade whose rate is ``rate``, on ``day``.
+    """这个函数说账本的汇率对一笔买卖（汇率是 ``rate``，日子是 ``day``）比出了什么。
 
-    ``reference`` is the last trade paid the same way, or ``None``;
-    ``limit`` how far apart, in a hundred, is far.
+    ``reference`` 是同样付法的上一笔，没有就是 ``None``。
+    ``limit`` 是差多少个百分点算远。
+    举例：买卖日子 2026-11-24，挑出的汇率行是 2026-11-22 的 → ``days_apart`` 为 2。
     """
     if looked.outcome is not None:
         return LedgerRateNote(

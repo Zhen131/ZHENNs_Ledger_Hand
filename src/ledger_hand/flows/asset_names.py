@@ -1,42 +1,16 @@
-"""The names of assets the user answered, kept in a plain file in the data folder.
+"""这个文件管一件事：把用户答过的资产名字，存在数据文件夹里的一个普通文件中。
 
-When the assistant asked which asset a trade was, and the user answered a
-code of the ledger, the name said and that code are kept here, so that
-the same name is matched at once next time (``core.stock_names``). This
-module reads and writes the file; it decides nothing about what is kept.
+助手问过一笔买卖是哪个资产，用户答了一个代码，名字和代码就存在这里。
+下次同一个名字直接对上（``core.stock_names``）。这个文件只管读和写。
+文件是 ``settings.DataPlaces.asset_names``，人能打开手改。每种账本一个列表::
 
-The file (``settings.DataPlaces.asset_names``) is JSON a person can read
-and change by hand: a version, then one list for each kind of ledger,
-each entry a name, a code and the day it was answered::
+    {"version": 1, "demo": [{"name": "小可", "code": "KO", "day": "2026-11-20"}], "page": []}
 
-    {
-      "version": 1,
-      "demo": [{"name": "小可", "code": "KO", "day": "2026-11-20"}],
-      "page": []
-    }
+演示账本上答的只在演示用。账本页面上答的只在页面用。所以演示里答的名字不会跑到真账本。
+为什么用普通文件、不放进小账：产品负责人要一个用户能打开看的小文件（2026-11-27 定）。
 
-The answers given on the demo ledger are used only there, and those given
-on the ledger page only there: a name answered in a demonstration never
-reaches the real ledger. Deleting the file forgets every answer.
-
-- ``read_names`` gives the answers of one kind of ledger. A file that is
-  not there gives none. A file that cannot be read, is not such JSON, is
-  of a newer version, or holds an entry with a field missing, a code that
-  cannot be written as a ledger code or a day that is not one, is used as
-  far as it can be (a bad entry is passed over) and is never written to,
-  so a file changed by hand is not overwritten. An entry whose name may
-  not be remembered (``stock_names.can_remember``: "股票" written by hand)
-  is passed over and kept as it is.
-- ``remember`` keeps one answer: it reads the whole file first, takes out
-  an earlier answer for the same name on the same kind of ledger (the
-  later one wins), and writes a new file beside it, which then takes its
-  name (``os.replace``); the file is never rewritten in place.
-
-Why a plain file and not the book: the product owner asked for a small
-plain file the user can open (decided on 2026-11-27).
-
-Names defined here: ``NAMES_VERSION``, ``NamesFile``, ``NamesRead``,
-``read_names`` and ``remember``.
+什么时候出错：``read_names`` 永不抛错。文件读不了、版本更新或有一条缺字段，
+就能读多少用多少，坏的跳过。这时不写这个文件，免得盖掉手改的内容。
 """
 
 from __future__ import annotations
@@ -55,16 +29,16 @@ from ledger_hand.core.ledger_limits import is_symbol
 from ledger_hand.core.stock_names import RememberedName, can_remember
 from ledger_hand.flows.standing import LedgerKind
 
-# The file's own version; it is none of the ledger's four version numbers.
+# 这个文件自己的版本号，和账本的四个版本号都没关系。
 NAMES_VERSION = 1
 
-# The key each kind of ledger's answers are kept under.
+# 每种账本的答案存在哪个键下面。
 _KIND_KEYS = {LedgerKind.DEMO: "demo", LedgerKind.PAGE: "page"}
 
 
 @dataclass(frozen=True)
 class NamesFile:
-    """The file of answers, and the kind of ledger whose answers are read and kept."""
+    """这个类是答案文件的位置，加上要读、要存的是哪一种账本的答案。"""
 
     place: Path
     kind: LedgerKind
@@ -72,7 +46,7 @@ class NamesFile:
 
 @dataclass(frozen=True)
 class NamesRead:
-    """The answers usable for one kind of ledger, and whether the file may be written."""
+    """这个类是某一种账本能用的答案，加上这个文件能不能写。"""
 
     names: tuple[RememberedName, ...]
     writable: bool
@@ -80,22 +54,23 @@ class NamesRead:
 
 @dataclass(frozen=True)
 class _Whole:
-    """The file as read: its object (``None`` when there is no file) and its answers."""
+    """这个类是读出来的整个文件：整个 JSON 对象（没有文件时是 ``None``）和其中的答案。"""
 
     data: dict[str, Any] | None
     read: NamesRead
 
 
 def read_names(names: NamesFile) -> NamesRead:
-    """The answers kept for ``names.kind``, and whether the file may be written; never raises."""
+    """这个函数返回 ``names.kind`` 那种账本的答案，和文件能不能写；永不抛错。"""
     return _read(names).read
 
 
 def remember(names: NamesFile, name: str, code: str, day: date) -> bool:
-    """Keep ``name`` as ``code``, answered on ``day``; whether it was written.
+    """这个函数把 ``name`` 记成 ``code``，回答日是 ``day``，返回有没有写进去。
 
-    Nothing is written when the file may not be (``read_names``) or the
-    folder cannot be written to.
+    文件不能写（见 ``read_names``），或文件夹写不进去，就什么都不写，返回 False。
+    同一种账本上同一个名字的旧答案会被新的换掉。
+    写的时候先写一个新文件，再换成原来的名字，不会改一半。
     """
     whole = _read(names)
     if not whole.read.writable:
@@ -143,7 +118,7 @@ def _read(names: NamesFile) -> _Whole:
 
 
 def _entry(entry: object) -> RememberedName | None:
-    """One entry as an answer; ``None`` when a field is missing or not of its shape."""
+    """这个函数把一条记录变成一个答案；缺字段或形状不对就返回 ``None``。"""
     if not isinstance(entry, dict):
         return None
     name, code, day = entry.get("name"), entry.get("code"), entry.get("day")
@@ -159,7 +134,7 @@ def _entry(entry: object) -> RememberedName | None:
 
 
 def _replace_with(place: Path, data: bytes) -> None:
-    """Write ``data`` to a new file beside ``place``, which then takes its name."""
+    """这个函数把 ``data`` 写进 ``place`` 旁边的新文件，再换成 ``place`` 的名字。"""
     place.parent.mkdir(parents=True, exist_ok=True)
     temporary = place.with_name(f".{place.name}.{uuid.uuid4().hex}.partial")
     try:

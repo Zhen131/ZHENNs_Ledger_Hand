@@ -1,157 +1,17 @@
-"""One thing the user says to the assistant, with recording a trade handed to the program.
+"""这个文件管一件事：助手页上用户说的每一句话进来之后，这一轮怎么走。
 
-``say`` is the entry for each thing the user says. It is handed the chat as
-it stands (``AssistantChat``: the assistant's ``Chat``, and a passage whose
-question waits for its answer, or a change that waits for the user to say
-which trade or which amount follows, if one does) and gives back what came
-of it (``Said``), with the chat to hand the next time. It takes one of these
-routes (``Route``):
+``say`` 是入口。它收到聊天现状（``AssistantChat``）和用户的话。
+它交回这一句的结果（``Said``），和下次用的聊天。
+一句话可以走不同的路（``Route``）。有回答在等的追问，有说助手不记的钱动了，有问现金。
+有交给模型挑工具，有模型连错两步后程序接手，有念过的截图。
+每条路的细则在 ``_said`` 和 ``_modelled`` 的说明里。
 
-- A question waits: what the user says is its answer. The model that
-  chooses tools is not asked; the recording flow reads the answer
-  (``recording.answer``), "skip" and "cancel" among them, and asks the same
-  question again when the answer cannot be used. A change that waits is
-  answered the same way, read by the program (``editing.answer``). Only one
-  thing ever waits: a new question takes the place of the one answered.
-- Otherwise, money moved that the assistant does not record, said and not
-  asked (a deposit, a withdrawal, an exchange of moneys or a dividend,
-  ``money_asks.statement``), naming no coin or share and saying no buy or
-  sell, is answered by the program before the model is asked: it records
-  none of them, so it says so and sends nothing (``Route.MANUAL``). Said
-  beside a coin or share named, or a buy or a sell, the trade goes on as
-  below, and the reply ends with a line saying that part is to be recorded
-  in the ledger by hand, and another when no trade was recorded either:
-  never half of it done unsaid. (Decided on 2026-11-26.)
-- Otherwise, a question about cash is caught before the model is asked
-  (``cash_question.caught``), read in the words tidied, as the model
-  would read them; a deposit or a withdrawal it catches is passed over
-  when a buy or a sell was spoken of beside one, as above. When it catches
-  none, how much of any money is still had ("我还有多少欧元") is caught by
-  ``money_asks.left_asked``. Then the program asks the ledger for its cash
-  balances once (``cash_answers``) and says its own fixed words, never the
-  model's (``Route.CASH``); when the words were said, not asked, and name
-  a coin or share ("今天现金买了2股KO"), the reply ends with a line that
-  they were taken as a question about cash, and a trade meant is to be
-  said again on its own (``TRADE_AS_CASH_WORDS``, 2026-11-26). With the
-  balances, a table of every money's balance, as the ledger gave it,
-  nothing added up or converted; a ledger with no tool for them (an
-  older one) gets ``cash_question.CASH_WORDS``, as before. (Decided on
-  2026-11-25; the balances, on 2026-11-26.)
-- Otherwise the model chooses tools (``assisting.take_turn``). When it asks
-  to record a trade, what the user said, word for word, is handed to the
-  recording flow (``recording.start``), once, however many such calls it
-  made; the flow judges it, extracts the trades and asks what is missing.
-  The model is not asked again in this turn: the program tells the user
-  the question, or that a proposal was sent, or why nothing was.
-- When the model goes wrong two steps in a row, the program takes over
-  once: it hands what the user said to the recording flow as what may be
-  a trade, and says what the flow found, in the same words as when the
-  model asks to record: only things the ledger does not record, such as an
-  open order, is said with its reason. Only when the flow finds no trade at
-  all is the user told it could not be done. A turn stopped at the step
-  limit, or by a failure, is not taken over. (Decided on 2026-11-24.)
-  When the second wrong step holds a change or a deletion, what was said
-  is not tried as a trade: the program goes on from that call alone
-  (``editing.taken_over``), and when nothing in it can be gone on with,
-  the turn's own words stand.
+程序对用户说的话来自 ``record_words``，没有一句是模型写的。
+一笔买卖的数不经过模型，只有「用别的单位说的数量」按读出的原样说回去。
+这个文件不读时钟、不读时区、不读设置，都是传进来的。
 
-When the model answers in its own words having looked nothing up, and a
-number the user never said in this chat stands in them beside a money
-("50 USDT"), they are not shown: the
-user is told ``cash_question.CASH_WORDS`` instead, or, when the ledger has
-a tool for cash balances, ``cash_answers.WITHHELD_WORDS``, and the turn
-says why (``TurnResult.withheld``); the chat keeps the program's words.
-Whether the ledger has that tool is asked when it matters this time (for
-those words, a question about cash, or a table of holdings or of sums
-laid out) and kept in ``Said.cash_seen``, so that the page never asks the
-ledger while it draws.
-
-When the model asks to change or delete a trade, the program goes on with
-that call (``editing.start``) and says how it ended; the model is not
-asked again in this turn. What reached the ledger is kept apart from a
-recording's (``Said.edit_sent``), and its proposal joins the chat's.
-
-Once every trade is settled, the records are sent to the ledger as one
-proposal (``proposing``); nothing is confirmed here, since the user confirms
-on the ledger's own page. The program's words come from ``record_words``;
-none of them is written by the model, and no figure of a trade passes
-through it, apart from the number of a quantity said in another unit,
-said back as it was read.
-
-The recording flow records with the asset table made from the ledger's own
-list of assets (``ledger_table``), asked for once when recording begins:
-only an asset of the ledger can be recorded, priced in money the ledger
-prices trades in. A trade whose quantity was said in a unit that is not
-the asset traded ("25U" of ETH) is held back at the start, asked nothing
-about and not sent; the reply says why (``recording.held_other_unit``).
-The name of an asset the table does not find, and that cannot be written
-as a code ("微软"), can be handed to the model to pick from the ledger's
-list (``recording.start``, ``pick_assets``); an asset taken is said in the
-reply that begins the recording and in the one that ends it, with that the
-model matched it (``record_words``). It is off (``ASSISTANT_PICKS_ASSETS``):
-measured, it picked listed assets for names the ledger lacks. Such a name
-is asked about, and the question says to add the asset first.
-Before that, the program matches such a name itself, with no call to the
-model (``recording.start``, ``name_table`` and ``remembered``;
-``core.stock_names``): first by the user's earlier answers kept in the
-names file handed in (``names``, ``asset_names``), then by its own table
-of common company names (``name_table``, off unless the caller says on).
-A name matched is said in the same replies, with where it was taken
-from. When the user answers the question "which asset" of a trade whose
-cell held a name with a code of the ledger, that name and code are kept
-in the names file (``stock_names.worth_remembering``), for the kind of
-ledger the file was handed in for; with no names file, nothing is read
-or kept.
-A vague word for money ("美金", "刀", "$") that the trade itself does not
-settle is guessed from the asset's last trade in the ledger: the flow is
-handed the one function that asks (``last_money.last_money_of``), each
-time it is started or answered, and the reply says each money guessed
-(``record_words``). (The product owner's rule of 2026-11-25.)
-The recording flow is handed no book of its own: what the assistant
-records goes to the ledger. So there is no reminder that the same words
-were saved before, and a coin the user confirms is known for that passage
-only. Its calls to the model are not counted against the step limit; the
-flow's progress keeps them apart.
-
-Whatever is said, typed or as an answer, is first tidied
-(``spoken_text.tidy_spoken``, in the zone handed in): number words and a
-time said in Chinese are written in digits, without changing what they
-are. From then on the words tidied are what was said: the model sees
-them, the flow reads them, and the chat keeps them. The words as they
-were said go to the ledger as each trade's own record of them
-(``Progress.raw_text``), and with each change or deletion asked for
-(``editing``, ``raw_text``); ``Said.read_as`` holds both, with each change.
-(Decided on 2026-11-25: the program tidies, so the model never reads a
-number or a time it might change.)
-
-Words typed or said are extracted with the version of the prompt their
-language calls for (``prompt_language.extract_prompt_for``): words with a
-Chinese character in them, once tidied, with
-``ASSISTANT_CHINESE_EXTRACT_PROMPT``, or the version handed to ``say`` for
-Chinese (``extract_for_chinese``, which the measures use); words with none
-with ``first-3``. A screenshot is always extracted with ``first-3``
-(``ASSISTANT_EXTRACT_PROMPT``): no other version was measured on one.
-
-A screenshot read is said through ``say_from_reading``: the text read, as
-the person left it, and the note typed beside it are joined into one
-passage (``screenshot.start_from_reading``) and recorded exactly as the
-words typed are, with the same asset table, the same prompt versions and
-the same holding back, set in one place (``_start``); the model that
-chooses tools is not asked, and no book is handed in. It goes into the
-chat as what the user said, and the program's reply as the assistant's
-(``Route.SCREENSHOT``). It is for when nothing waits for an answer.
-
-``Said.words_by`` says who wrote the words the user is told (``WordsBy``):
-the model, the program's own fixed words, or the recording's question, so
-that a caller shows it as it is rather than work it out.
-
-This module reads no clock, no zone and no settings: all are handed in.
-
-Names defined here: ``Route``, ``WordsBy``, ``AssistantChat``, ``Said``,
-``ScreenshotText``, ``say``, ``say_from_reading``,
-``ASSISTANT_SCREEN_PROMPT``, ``ASSISTANT_EXTRACT_PROMPT``,
-``ASSISTANT_CHINESE_EXTRACT_PROMPT``, ``ASSISTANT_PICK_PROMPT``,
-``ASSISTANT_PICKS_ASSETS`` and ``ASSISTANT_NAME_TABLE``.
+一条决定：先整理用户的话，再往下走，中文数字和时间写成阿拉伯数字，意思不变。
+原话照样送账本（2026-11-25 定：程序来整理，模型就读不到它可能改错的数和时间）。
 """
 
 from __future__ import annotations
@@ -218,52 +78,53 @@ from ledger_hand.flows.screenshot import joined_passage, start_from_reading
 from ledger_hand.ports import LedgerError, LedgerPort, Message, ModelPort, Role, ToolCall
 from ledger_hand.settings import DEFAULT_PRICE_GAP_TIMES, DEFAULT_RATE_GAP_PERCENT
 
-# The prompt versions the assistant judges and extracts what the user said
-# with. The record page keeps the first ones. Measured on 2026-11-25 on
-# sentences about a share bought with dollars, the first judging version
-# read some as no trade at all, and the first extraction version put gaps
-# into phrases; the assistant judges with the second judging version and
-# extracts with the third extraction version, the one measured best.
+# 助手判断、提取用户的话时用的提示词版本。记账页留着最早的几版。
+# 2026-11-25 用「用美元买一只股票」的句子量过。
+# 第一版判断有的读成根本没有买卖，第一版提取把短语拆出了空隙。
+# 所以助手用第二版判断、第三版提取，后者量下来最好。
 ASSISTANT_SCREEN_PROMPT = SCREEN_PROMPT_2
 ASSISTANT_EXTRACT_PROMPT = FIRST_PROMPT_3
-# The version words with a Chinese character in them are extracted with.
+# 带汉字的话，用这一版提取。
 ASSISTANT_CHINESE_EXTRACT_PROMPT = FIRST_PROMPT_3
-# The prompt version that picks, from the ledger's list, the asset a name not
-# found names. The three versions measured on the practice half of the names
-# set tied, so the first is kept.
+# 账本里找不到的名字，让模型从账本清单里挑资产，用这一版提示词。
+# 在名字集的练习那一半上量过三个版本，成绩一样，所以留第一版。
 ASSISTANT_PICK_PROMPT = ASSET_PICK_PROMPT
-# Whether the assistant hands such a name to the model at all: off. Measured
-# on 2026-11-25, every version picked a listed asset for some name the
-# ledger lacks ("谷歌" as AAPL, "柚子币" as SOL), so a wrong asset would be
-# sent; the step stays in the code, off, until a way passes the names set.
+# 助手到底要不要把这样的名字交给模型：关。
+# 2026-11-25 量过，每个版本都会为账本没有的名字，挑出清单里的资产。
+# 比如「谷歌」挑成 AAPL，「柚子币」挑成 SOL，那样会送出错的资产。
+# 这一步留在代码里、关着，等有办法通过名字集再开。
 ASSISTANT_PICKS_ASSETS = False
-# Whether the assistant matches a name the ledger's table does not find by
-# the program's own table of common company names, when the caller does not
-# say (read each time ``say`` is called): off. Measured on 2026-11-27 on the
-# practice half of the names set, the whole assistant sent two shares for
-# "2股微软和英特尔": the extraction split the words into two trades, and the
-# table matched each name. As the contract's way back says, the table stays
-# in the code, off by default, until a way passes the names set.
+# 调用方没说时，要不要用程序自己的常见公司名表，去认账本表里找不到的名字：关。
+# 每次调用 ``say`` 时现读。
+# 2026-11-27 在名字集的练习那一半上量过：整个助手对「2股微软和英特尔」送出了两只股票。
+# 因为提取把这句话拆成了两笔买卖，名字表又各认出一个名字。
+# 按合同里「退路」那一条，名字表留在代码里、默认关，等有办法通过名字集再开。
 ASSISTANT_NAME_TABLE = False
 
-# After a takeover, only this ending means it could not be done at all.
+# 接手之后，只有这一种结局算根本做不成。
 _NOT_A_TRADE = frozenset({RecordEnding.NO_TRADE})
-# A turn of the model that ended with the user told something, nothing failing.
+# 模型这一轮收场时告诉了用户一些话，而且没有失败。
 _TOLD = frozenset({Ending.ANSWERED, Ending.ANSWERED_BY_PROGRAM})
-# The tables that hold money but never cash: the page says so under each.
+# 摆了钱却从不含现金的表：页面在每张表下面都这样说。
 _WITHOUT_CASH = frozenset({ToolName.GET_POSITIONS, ToolName.GET_PERIOD_SUMMARY})
-# A question about money put in or taken out, passed over beside a buy or a sell.
+# 问入金或出金的问题；旁边有买卖时，这个问题跳过不管。
 _MOVED = frozenset({CashAsk.DEPOSIT, CashAsk.WITHDRAWAL})
 
 
 class Route(enum.Enum):
-    """Which way what the user said went."""
+    """这个枚举说的是：用户说的话走了哪条路。"""
 
+    # # 模型挑了工具。
     MODEL = "the model chose the tools"
+    # # 当作在等的那个追问的回答。
     ANSWER = "taken as the answer to the question waiting"
+    # # 模型连错两步，程序接手。
     TAKEOVER = "the program took over after two wrong steps"
+    # # 用念过的截图记账，不问挑工具的模型。
     SCREENSHOT = "recorded from a screenshot read, the model that chooses tools not asked"
+    # # 程序自己答：一个现金问题。
     CASH = "answered by the program itself: a question about cash"
+    # # 程序自己答：助手不记的钱动了，请用户去账本手记。
     MANUAL = (
         "answered by the program itself: money moved that the assistant does not record, "
         "to be recorded in the ledger by hand"
@@ -271,19 +132,22 @@ class Route(enum.Enum):
 
 
 class WordsBy(enum.Enum):
-    """Who wrote the words the user is told."""
+    """这个枚举说的是：用户看到的话是谁写的。"""
 
+    # # 模型。
     MODEL = "the model"
+    # # 程序自己的固定话。
     PROGRAM = "the program's own words"
+    # # 记账流程的追问。
     QUESTION = "the recording's question"
 
 
 @dataclass(frozen=True, kw_only=True)
 class AssistantChat:
-    """The chat so far, and what waits for the user's answer, if anything does.
+    """这个类是聊天到现在的样子，加上在等用户回答的东西（有的话）。
 
-    ``recording`` is a passage whose question waits; ``editing`` a change
-    that waits for which trade, or which amount follows. At most one waits.
+    ``recording`` 是追问在等回答的那段话；``editing`` 是在等选哪一笔、
+    或哪个金额跟着变的改动。同一时间最多一件在等。
     """
 
     chat: Chat = Chat()
@@ -297,18 +161,14 @@ class AssistantChat:
 
 @dataclass(frozen=True, kw_only=True)
 class Said:
-    """What came of one thing the user said.
+    """这个类是用户说的一句话的结果。
 
-    ``turn`` is the model's turn, when the model was asked; ``recorded`` how
-    recording ended, when there was any; ``edited`` how a change or a
-    deletion ended, when there was one; ``cash`` which kind of question
-    about cash was caught, when one was; ``cash_seen`` what the ledger said
-    of its cash, when it was asked this time (its balances, or that it has
-    no tool for them); ``manual`` the money moved said that the assistant
-    does not record, when there was any; ``reply`` what the user is told;
-    ``state`` the chat to hand the next time. ``read_as`` is what was said
-    and the words tidied from it, for words typed or answered; ``None`` for
-    a screenshot's text, which is not tidied.
+    ``turn`` 是模型这一轮，问过模型才有。``recorded`` 是记账怎么收场。
+    ``edited`` 是改或删怎么收场。``cash`` 是抓到的是哪一种现金问题。
+    ``cash_seen`` 是这次问了账本时它说的现金情况（余额，或没有这个工具）。
+    ``manual`` 是说出来的、助手不记的钱的动向。
+    ``reply`` 是告诉用户的话；``state`` 是下次用的聊天。
+    ``read_as`` 是原话和整理后的话，打的字或回答才有；截图念出的字不整理，是 ``None``。
     """
 
     route: Route
@@ -324,20 +184,19 @@ class Said:
 
     @property
     def edit_sent(self) -> EditSent | None:
-        """The change or deletion that reached the ledger this time; ``None`` for none."""
+        """这一次到了账本的改或删；没有就返回 ``None``。"""
         return self.edited.sent if self.edited is not None else None
 
     @property
     def sent(self) -> Sent | None:
-        """What reached the ledger this time, by the program's own word; ``None`` for nothing."""
+        """这一次到了账本的东西，按程序自己的话；没有就返回 ``None``。"""
         return self.recorded.sent if self.recorded is not None else None
 
     @property
     def words_by(self) -> WordsBy:
-        """Who wrote ``reply``: the model only when it answered and its words were shown.
+        """这个属性说 ``reply`` 是谁写的：只有模型回答、它的话也显示了，才算模型。
 
-        A question's own sentence may still be the model's; the question says
-        (``Question.writer``).
+        追问的那句话仍可能是模型写的，由追问自己说明（``Question.writer``）。
         """
         if self.recorded is not None and self.recorded.question is not None:
             return WordsBy.QUESTION
@@ -350,7 +209,7 @@ class Said:
 
     @property
     def well_ended(self) -> bool:
-        """Whether it was done, or the user was told why not, with nothing failing."""
+        """这个属性说有没有做成，或说清了为什么没做成，而且没有失败。"""
         if self.route in (Route.CASH, Route.MANUAL):
             return True
         if self.edited is not None:
@@ -364,8 +223,7 @@ class Said:
 
 @dataclass(frozen=True, kw_only=True)
 class ScreenshotText:
-    """A screenshot read, and the two texts to record from it: the text read, as the
-    person left it, and the note typed beside it."""
+    """这个类是念过的截图，和据此要记的两段字：用户留下的念出的字，加旁边打的备注。"""
 
     reading: PictureRead
     text: str
@@ -374,16 +232,13 @@ class ScreenshotText:
 
 @dataclass(frozen=True)
 class _Around:
-    """What every part of one thing said is handed: the ports, the moment, the zone.
+    """这个类是一件事里每个部分都拿到的东西：接口、此刻、时区，和几个设置。
 
-    ``raw_text`` is the words as the user said them, when tidying changed
-    them; a trade recorded from them is sent with these words.
-    ``chinese`` is the version words with Chinese in them are extracted with.
-    ``gap`` is how many times apart a price and the market price are far;
-    ``rate_gap`` how far apart, in a hundred, the rate of a trade paid in
-    another money and the last such rate are. ``name_table`` says whether
-    names are matched by the program's table of company names; ``names``
-    is the file of the user's answers, or ``None`` to read and keep none.
+    ``raw_text`` 是用户的原话，只有整理改了它才有；据此记的买卖，送原话。
+    ``chinese`` 是带汉字的话用的提取版本。``gap`` 是成交价和市场价差几倍算远。
+    ``rate_gap`` 是用别的钱付的买卖的汇率，和上一笔差百分之几算远。
+    ``name_table`` 说要不要用程序的常见公司名表认名字。
+    ``names`` 是用户答过的名字文件；``None`` 就不读不存。
     """
 
     model: ModelPort
@@ -415,22 +270,16 @@ def say(
     name_table: bool | None = None,
     names: NamesFile | None = None,
 ) -> Said:
-    """What comes of the user saying ``said`` after ``state``.
+    """这个函数处理用户在 ``state`` 之后说的 ``said``，交回这一句的结果。
 
-    ``tuning`` is how the recording flow calls the model to word a question;
-    the caller takes it from the settings (``recording.tuning_from``).
-    ``said`` is tidied first, and the words tidied go on in its place.
-    ``extract_for_chinese``, when given, is the version words with Chinese
-    in them are extracted with, in place of the assistant's own.
-    ``price_gap`` is how many times apart a trade's price and the ledger's
-    market price are far (``settings.load_price_gap_times``), and
-    ``rate_gap`` how far apart, in a hundred, a rate between two moneys and
-    the last one are (``settings.load_rate_gap_percent``).
-    ``name_table`` says whether a name the ledger's table does not find is
-    matched by the program's table of company names; left out, as
-    ``ASSISTANT_NAME_TABLE`` says (off), read when called; and
-    ``names`` is the file of the user's answers to read and keep, or
-    ``None`` (the default) to read and keep none.
+    先整理 ``said``，往下走的都是整理后的话。
+    ``tuning`` 是记账流程怎么叫模型把追问说成话，调用方从设置里取（``recording.tuning_from``）。
+    ``extract_for_chinese`` 有就替掉助手自己的版本，给带汉字的话用。
+    ``price_gap`` 是成交价和市场价差几倍算远（``settings.load_price_gap_times``）。
+    ``rate_gap`` 是汇率和上一笔差百分之几算远（``settings.load_rate_gap_percent``）。
+    ``name_table`` 说要不要用常见公司名表认账本表里找不到的名字，不传就按
+    ``ASSISTANT_NAME_TABLE``（关），每次调用时现读。
+    ``names`` 是用户答过的名字文件，要读也要存；``None`` 就都不做。
     """
     read_as = tidy_spoken(said, zone)
     chinese = extract_for_chinese or ASSISTANT_CHINESE_EXTRACT_PROMPT
@@ -453,8 +302,7 @@ def say(
 
 
 def _cash_known(done: Said, ledger: LedgerPort) -> Said:
-    """``done``, with whether the ledger has a tool for cash, when a table of holdings or of
-    sums was laid out and it is not known yet; the page reads it and never asks."""
+    """这个函数在摆了持仓表或合计表时，补上账本有没有现金工具；页面只读它，从不去问。"""
     if done.cash_seen is not None or done.turn is None:
         return done
     if not any(lookup.tool in _WITHOUT_CASH for lookup in done.turn.lookups):
@@ -463,7 +311,16 @@ def _cash_known(done: Said, ledger: LedgerPort) -> Said:
 
 
 def _said(state: AssistantChat, said: str, around: _Around, max_steps: int) -> Said:
-    """What comes of ``said``, the words tidied, after ``state``."""
+    """这个函数返回整理后的话 ``said`` 在 ``state`` 之后的结果，按这个顺序挑路。
+
+    1. 有追问或改动在等：这句话就是回答，不问模型（``Route.ANSWER``）。同一时间只有一件事在等。
+    2. 助手不记的钱动了，旁边没点到币、股票也没说买卖：程序先答，什么都不送（``Route.MANUAL``）。
+    3. 问现金：程序向账本要余额，说自己的固定话（``Route.CASH``）。
+    4. 其余交给挑工具的模型（``Route.MODEL``）。
+
+    钱的动向旁边有买卖时，买卖照记，回复末尾加一行说那部分请用户去账本手记。
+    没记到买卖时再加一行，所以不会悄悄只做一半（2026-11-26 定）。
+    """
     ledger = around.ledger
     if state.recording is not None:
         return _answered(state, state.recording, said, around)
@@ -488,14 +345,11 @@ def _said(state: AssistantChat, said: str, around: _Around, max_steps: int) -> S
 
 
 def _manual(said: str, ledger: LedgerPort) -> Statement | None:
-    """Money moved said that the assistant does not record, or ``None``.
+    """这个函数返回说出来的、助手不记的钱的动向，没有就返回 ``None``。
 
-    A statement that names a coin or share, or says a buy or a sell, is
-    one with a trade beside it, which goes on to the model. The ledger's
-    assets are asked for only when ``said`` may tell an exchange of moneys,
-    or is a statement with no trade seen beside it yet, to know the coins
-    and shares it holds; when it cannot be asked, the built-in coins'
-    names are used.
+    点到币或股票、或说了买卖的，是旁边带着买卖的，买卖接着交给模型。
+    话可能是钱互换，或是还没看到旁边有买卖的动向，才去问账本的资产。
+    这样才知道它有哪些币和股票；问不了时用内置币的名字。
     """
     built_in = _built_in_names()
     found = statement(said, built_in)
@@ -510,7 +364,7 @@ def _built_in_names() -> tuple[str, ...]:
 
 
 def _assets_or_none(ledger: LedgerPort) -> tuple[Asset, ...]:
-    """The ledger's assets, or none when it cannot be asked."""
+    """这个函数返回账本的资产清单；账本问不了就是空的。"""
     try:
         return ledger.list_assets()
     except LedgerError:
@@ -518,9 +372,11 @@ def _assets_or_none(ledger: LedgerPort) -> tuple[Asset, ...]:
 
 
 def _trade_named(said: str, ledger: LedgerPort) -> bool:
-    """Whether ``said``, caught as a question about cash, is said, not asked, and names a coin
-    or share: then it may be a trade ("今天现金买了2股KO"). The ledger's assets are asked
-    for only for words with no shape of a question or a request."""
+    """这个函数判断 ``said`` 是不是被当成现金问题的、点到币或股票的话。
+
+    话是说的、不是问，又点到币或股票，可能其实是买卖（「今天现金买了2股KO」）。
+    话没有问或请求的样子时，才去问账本的资产。
+    """
     if asks_or_requests(said):
         return False
     held = (*_built_in_names(), *held_names(_assets_or_none(ledger)))
@@ -528,7 +384,7 @@ def _trade_named(said: str, ledger: LedgerPort) -> bool:
 
 
 def _with_trade_line(done: Said) -> Said:
-    """``done``, a question about cash, its reply ending with ``TRADE_AS_CASH_WORDS``."""
+    """这个函数给现金问题的回复末尾加 ``TRADE_AS_CASH_WORDS``。"""
     reply = f"{done.reply}\n{TRADE_AS_CASH_WORDS}"
     items = (*done.state.chat.items[:-1], Message(Role.ASSISTANT, reply))
     chat = Chat(items=items, proposals=done.state.chat.proposals)
@@ -536,7 +392,15 @@ def _with_trade_line(done: Said) -> Said:
 
 
 def _cash_answered(state: AssistantChat, said: str, asked: CashAsk, ledger: LedgerPort) -> Said:
-    """A question about cash, answered with the ledger's balances or truthfully without."""
+    """这个函数回答一个现金问题：有账本余额就用，没有就照实说查不到。
+
+    现金问题在问模型之前就抓住（``cash_question.caught``），用整理后的话读，和模型读的一样。
+    没抓到时，再看是不是问某种钱还剩多少（``money_asks.left_asked``），比如「我还有多少欧元」。
+    抓到后，程序向账本要一次现金余额，说自己的固定话，绝不用模型的话。
+    有余额就摆每种钱的余额表，不加总不换算；账本没有这个工具（旧版），说 ``CASH_WORDS``。
+    话是说的、不是问，又点到币或股票，回复末尾加一行，请用户要记买卖就单独再说一遍。
+    （这条路 2026-11-25 定；余额的做法 2026-11-26 定。）
+    """
     seen = look_up(ledger)
     if seen.balances is not None:
         moneys = tuple(
@@ -550,8 +414,7 @@ def _cash_answered(state: AssistantChat, said: str, asked: CashAsk, ledger: Ledg
 
 
 def _with_tail(done: Said, manual: Statement) -> Said:
-    """``done``, its reply ending with the money moved to record by hand, and, when no
-    trade was recorded either, a line saying so: never half of it done unsaid."""
+    """这个函数给回复末尾加上助手不记的钱的动向，请用户去账本手记。没记到买卖就再加一行说明。"""
     lines = [manual_tail(manual.kinds)]
     recorded = done.recorded is not None and done.recorded.ending is not RecordEnding.NO_TRADE
     if not recorded:
@@ -567,7 +430,16 @@ def _with_tail(done: Said, manual: Statement) -> Said:
 
 
 def _modelled(state: AssistantChat, said: str, around: _Around, max_steps: int) -> Said:
-    """What comes of ``said`` handed to the model that chooses tools."""
+    """这个函数把 ``said`` 交给挑工具的模型，并处理它的结果。
+
+    模型要记买卖时，用户的原话交给记账流程，只交一次，不论模型发了几个这样的调用。
+    流程判断、提取买卖、追问缺的东西。这一轮不再问模型。
+    程序告诉用户追问、提议已送出，或为什么没送。
+    模型要改或删一笔，程序接着办（``editing.start``），这一轮也不再问模型。
+    模型连错两步，程序接手一次（``_taken_over``）。
+    停在步数上限或因失败而停的，不接手（2026-11-24 定）。
+    连错的第二步若是改或删，不当成买卖试，只从那个调用接着办（``editing.taken_over``）。
+    """
     model, ledger, now, zone = around.model, around.ledger, around.now, around.zone
     turn = take_turn(
         state.chat, said, model=model, ledger=ledger, now=now, zone=zone, max_steps=max_steps
@@ -599,13 +471,11 @@ def _modelled(state: AssistantChat, said: str, around: _Around, max_steps: int) 
 
 
 def _with_date_line(turn: TurnResult, around: _Around) -> TurnResult:
-    """``turn``, the model's own answer, with the program's line on a date not used added.
+    """这个函数给模型自己的回答补上程序的一行：有一个日期没被用上。
 
-    When the model ended the turn in its own words, and one of its calls to
-    change or delete a trade was a wrong step for a date that is not the
-    user's words, the user is told why it was not used, after what is said
-    already: the model's words are kept, since they may have asked aright
-    (decided on 2026-11-27 by the session that hands out the work).
+    模型用自己的话收场，而它改或删一笔的调用，有一个因日期不是用户原话而判错。
+    这时在已经说的话后面，告诉用户为什么没用这个日期。
+    模型的话照留，因为它可能问对了（2026-11-27 派活会话定）。
     """
     if turn.ending is not Ending.ANSWERED:
         return turn
@@ -633,15 +503,11 @@ def _with_date_line(turn: TurnResult, around: _Around) -> TurnResult:
 def _cash_checked(
     turn: TurnResult, ledger: LedgerPort, raw_text: str | None
 ) -> tuple[TurnResult, CashSeen | None]:
-    """``turn``, its words given way to the program's when they say a figure the user never
-    said, and what the ledger said of its cash then; ``None`` when nothing gave way.
+    """这个函数在模型的话带了用户没说过的数时，换成程序的话，并交回账本的现金情况。
 
-    Only the model's own words, with nothing looked up, are checked; a
-    turn that looked something up is left as it is. What the user said
-    counts both tidied (the chat keeps it so) and, for this sentence, as
-    said (``raw_text``), when tidying changed it. The words given are
-    ``CASH_WORDS``, or ``WITHHELD_WORDS`` when the ledger has a tool for
-    cash balances, which ``CASH_WORDS`` would deny.
+    没换就返回 ``None``。只检查模型自己的话、又什么都没查的一轮；查过东西的原样不动。
+    用户说过的话两种都算：整理后的（聊天里存的），和这一句的原话（整理改了它才有 ``raw_text``）。
+    换上的是 ``CASH_WORDS``；账本有现金余额工具时是 ``WITHHELD_WORDS``，因为前者那时不再对。
     """
     if turn.ending is not Ending.ANSWERED or turn.withheld is not None or turn.lookups:
         return turn, None
@@ -670,11 +536,13 @@ def say_from_reading(
     name_table: bool | None = None,
     names: NamesFile | None = None,
 ) -> Said:
-    """What comes of recording ``shot`` after ``state``, as if the passage were typed.
+    """这个函数把念过的截图 ``shot`` 当成打出来的话来记，返回结果。
 
-    The model that chooses tools is not asked. Raises ``ValueError`` when
-    something waits for the user's answer: a caller offers no screenshot then.
-    ``name_table`` and ``names`` are as for ``say``.
+    念出的字（照用户留下的样子）和旁边打的备注，拼成一段话（``screenshot.start_from_reading``）。
+    用同样的资产表、提示词版本和拦下规则记账，都在 ``_start`` 里定一次。
+    不问挑工具的模型，也不给小账。它进聊天算用户说的，程序的回复算助手的（``Route.SCREENSHOT``）。
+
+    什么时候出错：有追问或改动在等回答，抛 ValueError，调用方那时不该给截图。
     """
     if state.recording is not None or state.editing is not None:
         raise ValueError("something waits for the user's answer; answer it first")
@@ -703,14 +571,15 @@ def say_from_reading(
 
 
 def _begun(said: str, around: _Around, shot: ScreenshotText | None = None) -> Recorded:
-    """What the user said, word for word, handed to the recording flow; no book is handed in.
+    """这个函数把用户的原话交给记账流程，不给它小账。
 
-    With ``shot``, the passage is the screenshot's text and note joined, and
-    ``said`` is not used. The ledger's list of assets is asked for first,
-    once, and made into the asset table the flow records with; the proposal
-    at the end of this turn uses the same list. When the ledger cannot be
-    asked, or prices trades in no money at all, it ends there, and the model
-    is asked nothing.
+    有 ``shot`` 时，话是截图念出的字和备注拼起来的，``said`` 不用。
+    先问一次账本的资产清单，造成流程用的资产表；这一轮末尾的提议用同一份清单。
+    只有账本里的资产能记，成交价只用账本定价的钱。
+    账本问不了，或账本不给任何钱定成交价，在这里就结束，不问模型。
+    流程自己调模型不算进步数上限，它的进度另外记。
+    记账流程没有小账：助手记的都送账本。
+    所以不会提醒这句话以前存过，用户确认的币也只管这一段话。
     """
     if shot is not None:
         said = joined_passage(shot.text, shot.note)
@@ -727,14 +596,16 @@ def _begun(said: str, around: _Around, shot: ScreenshotText | None = None) -> Re
 
 
 def _start(said: str, around: _Around, table: AssetTable, shot: ScreenshotText | None) -> Progress:
-    """The recording flow begun the assistant's way, for words typed and a screenshot alike.
+    """这个函数用助手的办法开始记账流程，打字的话和截图一样。
 
-    The judging prompt version, the holding back, the picking of an asset from
-    the ledger's list, the looking up of an asset's last money in the
-    ledger and whether the ledger takes cards with cells left empty are
-    named here once, so the two ways cannot drift apart. When the ledger
-    takes cards, only which asset and buy or sell are asked (81A section 2
-    item 1); otherwise every gap is asked, as before.
+    下面几样在这里定一次，两条路不会各走各的。
+    它们是判断用的提示词版本，和拦下用别的单位说数量的买卖（ETH 写成「25U」）。
+    还有去账本查资产最近一笔买卖用的钱，和账本收不收带空格子的牌。
+    含糊的钱（「美金」「刀」「$」）买卖自己定不下来，
+    就按这个资产在账本里最近一笔买卖猜（2026-11-25 定）。
+    账本表里找不到的名字，程序先自己认，不问模型。
+    先看用户以前的回答，再看常见公司名表（默认关）。
+    账本收牌时，只问是哪个资产、买还是卖（81A 第二节第 1 条）；否则每个空都问，和以前一样。
     """
     assistant_way = {
         "screen_prompt": ASSISTANT_SCREEN_PROMPT,
@@ -777,11 +648,10 @@ def _start(said: str, around: _Around, table: AssetTable, shot: ScreenshotText |
 def _onward(
     progress: Progress, around: _Around, listed: tuple[Asset, ...] | None = None
 ) -> Recorded:
-    """Settled trades go to the ledger; anything else ends where the flow stands.
+    """这个函数把定好的买卖送给账本；别的情况就停在流程现在的地方。
 
-    ``listed`` is the ledger's list of assets when it was asked for this
-    turn; otherwise the proposal asks for it again, as it may have changed
-    while a question waited.
+    ``listed`` 是这一轮问到的账本资产清单。
+    没有就让提议再问一次，因为追问在等的时候，账本可能变了。
     """
     if progress.stage in SETTLED_STAGES:
         return propose(progress, around.ledger, listed, gap=around.gap, rate_gap=around.rate_gap)
@@ -805,12 +675,13 @@ def _answered(state: AssistantChat, waiting: Progress, said: str, around: _Aroun
 
 
 def _remembered(waiting: Progress, answered: Progress, names: NamesFile | None) -> None:
-    """Keep the name a trade's asset cell held and the code answered for it, when the
-    question waiting was which asset that trade is, and the answer was a code of the
-    ledger's table (``stock_names.worth_remembering``); nothing with no names file.
+    """这个函数记住格子里原来的名字和用户答的代码。
 
-    Example: "小可" asked about and answered "KO", with KO in the ledger,
-    keeps "小可" as KO, on the day of the passage's own moment.
+    只在追问问的是「这笔是哪个资产」、回答又是账本表里的代码时才记。
+
+    依据是 ``stock_names.worth_remembering``；没有名字文件就什么都不做。
+    名字文件按它对应的账本种类存。
+    举例：「小可」被问到、答「KO」，账本里有 KO → 把「小可」记成 KO，日期取这段话自己的那一刻。
     """
     question = waiting.question
     if names is None or question is None:
@@ -828,7 +699,7 @@ def _remembered(waiting: Progress, answered: Progress, names: NamesFile | None) 
 
 
 def _taken_over(turn: TurnResult, said: str, around: _Around) -> Said:
-    """Two wrong steps: what the user said is tried once as a trade to record."""
+    """这个函数在连错两步之后，把用户的话当成一笔买卖试着记一次。"""
     recorded = _begun(said, around)
     if recorded.ending in _NOT_A_TRADE:
         state = AssistantChat(chat=turn.chat)
@@ -836,7 +707,7 @@ def _taken_over(turn: TurnResult, said: str, around: _Around) -> Said:
             route=Route.TAKEOVER, reply=turn.reply, state=state, turn=turn, recorded=recorded
         )
     reply = reply_for(recorded, begun=True)
-    # The model's apology for its wrong steps gives way to the program's words.
+    # 模型为连错两步道的歉，让位给程序的话。
     kept = Chat(items=turn.chat.items[:-1], proposals=turn.chat.proposals)
     chat = _with_proposal(_with_words(kept, (Message(Role.ASSISTANT, reply),)), recorded)
     return Said(
@@ -868,7 +739,7 @@ def _with_proposal(chat: Chat, recorded: Recorded) -> Chat:
 
 
 def _edit_begun(turn: TurnResult, said: str, around: _Around) -> Said:
-    """The model's change or deletion, gone on with by the program."""
+    """这个函数把模型要改或删一笔的调用，交给程序接着办。"""
     taken = next(call for call in turn.steps[-1].calls if isinstance(call, TakenCall))
     edited = editing.begun(
         taken.call,
@@ -914,7 +785,7 @@ def _edit_answered(state: AssistantChat, waiting: EditWaiting, said: str, around
 
 
 def _edit_taken_over(turn: TurnResult, call: ToolCall, around: _Around) -> Said:
-    """Two wrong steps, the last a change or a deletion: the program goes on from that call."""
+    """这个函数在连错两步、最后一步是改或删时，程序只从那个调用接着办。"""
     user_said = turn.chat.user_said
     edited = editing.taken_over(
         call, around.ledger, user_said, now=around.now, zone=around.zone, raw_text=around.raw_text
@@ -923,7 +794,7 @@ def _edit_taken_over(turn: TurnResult, call: ToolCall, around: _Around) -> Said:
         return Said(
             route=Route.TAKEOVER, reply=turn.reply, state=AssistantChat(chat=turn.chat), turn=turn
         )
-    # The model's apology for its wrong steps gives way to the program's words.
+    # 模型为连错两步道的歉，让位给程序的话。
     kept = Chat(items=turn.chat.items[:-1], proposals=turn.chat.proposals)
     chat = _with_words(kept, (Message(Role.ASSISTANT, edited.reply),))
     if edited.sent is not None:

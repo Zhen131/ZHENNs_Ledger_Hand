@@ -1,57 +1,14 @@
-"""The assistant's record on this machine: one line of JSON for each thing said, kept in a file.
+"""这个文件管一件事：助手在这台机器上的记录。说的每件事占一行 JSON，存在一个文件里。
 
-Each time the assistant has dealt with one thing said (typed, an answer,
-or a screenshot's text), one entry is added to the end of a plain text
-file in the data folder (``settings.DataPlaces.assistant_record``): which
-kind of ledger it was said to (the demo ledger or the ledger page; never
-the link's port or token), what was said, what it was read as once
-tidied (with each change), which way it went, who wrote the reply (and the question in
-it, when one was asked), each tool the model asked for with its
-arguments as given (those dropped among them), a short piece of what was
-handed back, the failures and their codes, the trades proposed (for a
-change, the trade as it is after and as it was before; for a deletion, the
-trade deleted as it was; each with its note), each trade not sent and why, the kinds of
-reminder said, each trade sent with its proposal and how it stood when
-sent (or why the ledger turned it down), each name of an asset handed to the model to pick from the
-ledger's list when recording began (what it was, the words and the code
-the model gave, whether it was taken and why not), each trade proposed
-with its marks, what came of comparing its price with the market price
-and its cells sent empty, how it ended, the money moved said that the
-assistant does not record, what the ledger said of its cash (its balances
-as laid out, or that it has no tool for them), each trade paid in another
-money than its asset's own with the rate it was sent with, the price said
-it came from and what it was compared with (the ledger's own exchange rate
-among them), and the
-model and prompt versions used, with where the model was asked (the plug,
-the service and its address; never a key). Amounts are
-written as text, each beside the money the result names. A screenshot's
-picture is never written: only that it came from a screenshot, and the
-passage made from it.
+助手每处理完用户说的一件事，就在数据文件夹里的文本文件末尾加一条。
+文件是 ``settings.DataPlaces.assistant_record``。说的事可以是打的字、一个回答、或截图念出的字。
+一条里有说了什么、怎么走的、模型要了哪些工具、送了哪些买卖。
+还有没送的买卖和原因，以及用的模型和提示词版本。
+金额都写成文字。截图的图片不写，接口、令牌、密钥也不写。
 
-The file is not the book and not in Git. It is plain text and holds what
-the person said, word for word, with its numbers; the settings page says
-so beside the button that clears it.
-
-- ``entry_for`` makes one entry from what came of one thing said; the
-  moment is handed in, as this module reads no clock.
-- ``keep`` adds one entry. It reads the whole file first: a file holding
-  a line it cannot read, or one of a newer version, is left exactly as it
-  is and nothing is added (``NotKept`` says why). Only a last line cut
-  off half-way, with no line end, is passed over, and cut off before the
-  next entry is added; nothing else already there is ever changed.
-  Beyond ``KEPT_AT_MOST`` entries the oldest go: the entries kept are
-  written to a new file beside it, which then takes its name
-  (``os.replace``), so the file is never rewritten in place.
-- ``read_record`` gives the entries, or why the file cannot be read;
-  ``clear_record`` deletes the file, whatever it holds.
-
-Two browser tabs adding an entry at the same moment may lose one; this
-is accepted (``docs/known-gaps.md``).
-
-Names defined here: ``RECORD_VERSION``, ``KEPT_AT_MOST``,
-``RESULT_KEPT``, ``RecordProblem``, ``NotKept``, ``Kept``, ``RecordRead``,
-``Unreadable``, ``Cleared``, ``entry_for``, ``keep``, ``read_record`` and
-``clear_record``.
+这个文件不管助手怎么处理那句话，只管记下来。它不是小账，也不在 Git 里。
+文件里有用户说的原话和数字，设置页在清空按钮旁边写明了这一点。
+一条决定：两个浏览器标签同时加一条，可能丢一条，这是接受的（``docs/known-gaps.md``）。
 """
 
 from __future__ import annotations
@@ -82,77 +39,63 @@ from ledger_hand.flows.recorded import RecordEnding
 from ledger_hand.flows.standing import LedgerKind
 from ledger_hand.ports import LedgerError, ModelError
 
-# The record's own version, written in every entry; it is none of the
-# ledger's four version numbers and not the book's. Version 2 (2026-11-25,
-# 68B2): a call to record keeps one line in "sent" for each trade sent, with
-# its number, its own proposal or why the ledger turned it down. Entries of
-# version 1 are still read as they are. Version 3 (2026-11-25) added
-# "read_as": the words tidied and each change, or null when nothing was
-# changed. Entries of versions 1 and 2 are still read as they are.
-# Version 4 (2026-11-25) added "asset_picks": each name of an asset handed
-# to the model to pick from the ledger's list when recording began, or an
-# empty list. Entries of versions 1 to 3 are still read as they are.
-# Version 5 (2026-11-25, 68B3) added "ledger": which kind of ledger it was
-# said to, "demo" or "page". A new name, so a new version, as version 4's
-# golden sample is committed and never changed (architecture, rule 11).
-# Entries of versions 1 to 4 are still read as they are.
-# Version 6 (2026-11-25) added "marks": for each trade proposed, its number,
-# the marks on its cells (cell, kind, reason), what came of comparing its
-# price with the ledger's market price, and the cells sent empty (filled in
-# since cards with empty cells are sent, 2026-11-26, with no new version: a
-# trade's cell sent empty is null in "trades", and its name is in "empty").
-# Entries of versions 1 to 5 are still read as they are.
-# Version 7 (2026-11-26) added "manual": the money moved said that the
-# assistant does not record (its kinds, and whether a trade was spoken of
-# beside it), or null; and "cash": what the ledger said of its cash when it
-# was asked this time (whether it has a tool for cash balances, why it
-# could not be asked, the money named, and the balances laid out, each
-# beside its money), or null. Entries of versions 1 to 6 are still read as
-# they are.
-# Version 8 (2026-11-26) added "rates": for each trade proposed that was paid
-# in another money than its asset's own, its number, the rate sent, the two
-# moneys, the price said in the asset's own money (and the trade its money
-# was guessed from), the rate it was compared with, whether either was far,
-# and a price said in the money paid that was not used. Entries of versions
-# 1 to 7 are still read as they are.
-# Version 9 (2026-11-27) added "ledger_rate" to each of "rates": what came of
-# the ledger's own exchange rate for that trade (how it ended, the day compared
-# on and whether the trade said it, the row picked with its eight fields as the
-# ledger listed them, the rate it comes to as the asset's money for 1 of the
-# money paid, whether it was the other way round, how many days before the
-# trade, how far apart in a hundred and whether far, why it was not used, or
-# why it could not be read), or null where the ledger was not asked. A new name
-# inside "rates", so a new version, as version 8's golden sample is committed
-# and never changed. Entries of versions 1 to 8 are still read as they are.
-# Version 10 (2026-11-27) added to "models" where the model was asked: "plug"
-# (local, cloud or deepseek), "service" (its name, or null for local and for a
-# service at an address you set) and "address". Never the key. New names inside
-# "models", so a new version, as version 9's golden sample is committed and
-# never changed. Entries of versions 1 to 9 are still read as they are.
-# Version 11 (2026-11-28) added "before" to a change's and a deletion's line
-# of "trades": the trade as the ledger held it, each cell as text, as the
-# other cells are written, and "note" to it and to the trade after a change.
-# Until then the trade before a change, and the trade deleted, its note
-# among them, were kept only in the reply's words, which no longer list
-# them. New names inside "trades", so a new version, as version 10's golden
-# sample is committed and never changed. Entries of versions 1 to 10 are
-# still read as they are.
+# 记录自己的版本号，每条记录都写它。它和账本的四个版本号、小账的版本号都无关。
+# 每次加新名字就升一版，因为上一版的黄金样例已经提交，永不改（架构第 11 条）。
+# 旧版的记录照原样还能读。
+
+# 第 2 版（2026-11-25，68B2）：记账的调用每送出一笔买卖，在 "sent" 里留一行。
+# 这一行有编号、它自己的提议，或账本拒绝的原因。
+# 第 3 版（2026-11-25）：加 "read_as"。里面是整理后的话和每处改动。
+# 没改过就是 null。
+# 第 4 版（2026-11-25）：加 "asset_picks"。
+# 里面是开始记账时交给模型、从账本清单里挑的每个资产名字，没有就是空列表。
+# 第 5 版（2026-11-25，68B3）：加 "ledger"，说的是哪种账本，"demo" 或 "page"。
+
+# 第 6 版（2026-11-25）：加 "marks"。每笔送出的买卖有编号和格子上的标记（格子、种类、原因）。
+# 还有成交价和市场价的比较结果，以及留空送出的格子。
+# 带空格子的牌后来也送了（2026-11-26，没有新版本）。
+# 留空的格子在 "trades" 里是 null，它的名字在 "empty" 里。
+# 第 7 版（2026-11-26）：加 "manual"，是说出来的、助手不记的钱的动向。
+# 里面有哪几种，旁边有没有说买卖；没有就是 null。
+# 同时加 "cash"，是这次问账本时它说的现金情况。
+# 里面有它有没有这个工具、为什么问不了、点到的钱，和摆出来的余额（各自挨着它的钱）。
+# 没问就是 null。
+
+# 第 8 版（2026-11-26）：加 "rates"。每笔用了别的钱付的买卖有编号、送出的汇率和两种钱。
+# 还有按资产自己的钱说的成交价，以及这个钱是从哪一笔猜的。
+# 还有拿来比的汇率，和两者远不远。
+# 另有一个没用上的、按付出的钱说的成交价。
+# 第 9 版（2026-11-27）：给 "rates" 的每一项加 "ledger_rate"，是账本自己的汇率的结果。
+# 里面有怎么收场、比较用的日子和它是不是买卖自己说的。
+# 还有挑出的那一行和它列出的八个字段。
+# 还有折成资产的钱后，对 1 单位付出的钱是多少，以及是不是反过来的。
+# 还有比买卖早几天、差几个百分点、远不远，为什么没用、或为什么读不了。
+# 没问账本就是 null。
+# 这是 "rates" 里的新名字，所以升版，因为第 8 版的黄金样例已经提交，永不改。
+
+# 第 10 版（2026-11-27）：给 "models"（问模型的地方）加 "plug"（local、cloud 或 deepseek）。
+# 还加 "service"，是它的名字；本机的和你自己设的地址，是 null。
+# 还加 "address"。永不写密钥。
+# 这是 "models" 里的新名字，所以升版，因为第 9 版的黄金样例已经提交，永不改。
+# 第 11 版（2026-11-28）：给改一笔、删一笔在 "trades" 里的那一行加 "before"。
+# 它是账本原来那一笔，每个格子写成文字。改后的那一笔和 "before" 里都加 "note"。
+# 在这之前，改前的和被删的那一笔（包括备注），只留在回复的话里。
+# 而回复已不再列出它们。
+# 这是 "trades" 里的新名字，所以升版，因为第 10 版的黄金样例已经提交，永不改。
 RECORD_VERSION = 11
 
-# One thousand: an entry is a few thousand bytes, so the file stays at a few
-# megabytes and is read whole in a blink each time an entry is added; at
-# twenty things said a day it holds about the last seven weeks.
+# 1000 条：一条几千字节，文件只有几兆，每次加一条都能一眨眼整个读完。
+# 每天说 20 件事，大约留下最近 7 周的。
 KEPT_AT_MOST = 1000
 
-# What a tool handed back can run to a whole list; the first part is enough
-# to see what it was, and the ledger keeps the rest.
+# 一个工具交回的东西可能是整张清单，留前面一段就够看出是什么了，其余账本里有。
 RESULT_KEPT = 300
 
 _LINE_END = b"\n"
 
 
 class RecordProblem(enum.Enum):
-    """Why the record was not added to, or cannot be read."""
+    """这个枚举说的是：为什么没往记录里加，或为什么记录读不了。"""
 
     NEWER_VERSION = "the record file was written by a newer version of this program"
     LINE_NOT_READ = "a line of the record file cannot be read"
@@ -163,7 +106,7 @@ class RecordProblem(enum.Enum):
 
 @dataclass(frozen=True)
 class NotKept:
-    """Why nothing was added: the problem, and what the system or the file said."""
+    """这个类是没加成的结果：原因，加上系统或文件说了什么。"""
 
     problem: RecordProblem
     detail: str = ""
@@ -171,16 +114,16 @@ class NotKept:
 
 @dataclass(frozen=True)
 class Kept:
-    """The entry was added; ``entries`` is how many the file holds now."""
+    """这个类是加成了：``entries`` 是文件现在有几条。"""
 
     entries: int
 
 
 @dataclass(frozen=True)
 class RecordRead:
-    """The entries of the file, oldest first; none when there is no file yet.
+    """这个类是文件里的各条记录，最旧的在前；还没有文件就是空的。
 
-    ``cut_line`` says that a last line cut off half-way was passed over.
+    ``cut_line`` 为真，表示最后一行写到一半，被跳过了。
     """
 
     entries: tuple[Mapping[str, Any], ...]
@@ -189,20 +132,20 @@ class RecordRead:
 
 @dataclass(frozen=True)
 class Unreadable:
-    """Why the file cannot be read: the problem, and which line or what the system said."""
+    """这个类是文件读不了的原因：问题，加上是哪一行或系统说了什么。"""
 
     problem: RecordProblem
     detail: str
 
 
 class Cleared(enum.Enum):
-    """What came of clearing the record."""
+    """这个枚举说的是：清空记录的结果。"""
 
     DELETED = "the record file was deleted"
     NOTHING_THERE = "there was no record file"
 
 
-# --- one entry ----------------------------------------------------------------
+# --- 一条记录 ----------------------------------------------------------------
 
 
 def entry_for(
@@ -217,14 +160,14 @@ def entry_for(
     service: str | None = None,
     address: str | None = None,
 ) -> dict[str, Any]:
-    """The entry for ``words``, said at ``at``, and ``said``, what came of them.
+    """这个函数造出一条记录：``words`` 是在 ``at`` 说的，``said`` 是它们的结果。
 
-    ``words`` are what the person said; for a screenshot, the passage made
-    from its text and note. ``model`` and ``vision_model`` name the models;
-    ``vision_model`` is written only for a screenshot's text. ``ledger`` is
-    which kind of ledger it was said to. ``plug``, ``service`` and
-    ``address`` say where the model was asked: "deepseek", "DeepSeek" and
-    "https://api.deepseek.com" for DeepSeek. No key is ever handed in.
+    ``words`` 是用户说的话；截图时，是用截图的字和备注拼成的那段话。
+    ``model`` 和 ``vision_model`` 是模型的名字，``vision_model`` 只在截图念字时才写。
+    ``ledger`` 是说给哪种账本的。``plug``、``service``、``address`` 说明在哪里问的模型，
+    比如 DeepSeek 是 "deepseek"、"DeepSeek" 和 "https://api.deepseek.com"。永远不传密钥。
+
+    什么时候出错：``at`` 没带时区偏移，抛 ValueError。
     """
     if at.utcoffset() is None:
         raise ValueError("the moment of an entry must carry an offset")
@@ -264,7 +207,7 @@ def entry_for(
 
 
 def _read_as(said: Said) -> dict[str, Any] | None:
-    """The words tidied and each change, when tidying changed anything; ``None`` otherwise."""
+    """这个函数返回整理后的话和每处改动；整理没改任何东西就返回 ``None``。"""
     tidied = said.read_as
     if tidied is None or not tidied.changed:
         return None
@@ -276,7 +219,7 @@ def _read_as(said: Said) -> dict[str, Any] | None:
 
 
 def _question_by(said: Said) -> str | None:
-    """Who wrote the sentence of the question asked, when one was: the model or the program."""
+    """这个函数说提出追问的那句话是谁写的（模型或程序）；没有追问就是 ``None``。"""
     question = said.recorded.question if said.recorded is not None else None
     return question.writer.name.lower() if question is not None else None
 
@@ -317,7 +260,7 @@ def _call(handled: TakenCall | RefusedCall | NotRunCall) -> dict[str, Any]:
 
 
 def _as_text(value: Any) -> Any:
-    """``value`` with every number in it written as text, as the model gave it."""
+    """这个函数把 ``value`` 里的每个数都写成文字，照模型给的样子。"""
     if isinstance(value, Mapping):
         return {str(key): _as_text(inner) for key, inner in value.items()}
     if isinstance(value, list | tuple):
@@ -376,18 +319,16 @@ def _trades(said: Said) -> list[dict[str, Any]]:
 
 
 def _facts(facts: TradeFacts | TradeCard, *, with_note: bool = False) -> dict[str, str | None]:
-    """A trade, each cell as text; a cell a card left empty is ``None`` (null).
+    """这个函数把一笔买卖的每个格子写成文字；牌里留空的格子是 ``None``（null）。
 
-    ``with_note`` adds its note, as text ("" for none): a change's trade
-    before and after, and a trade deleted, keep it, since the reply that
-    once listed it no longer does (2026-11-28). A trade recorded never had
-    it in the record nor in its reply, and keeps the names it has had since
-    version 1, which the golden samples of versions 2 to 4 hold.
+    ``with_note`` 加上备注，没有就是 ""。改一笔前后的那一笔、被删的那一笔要留备注，
+    因为原来列出它的回复现在不列了（2026-11-28 定）。
+    记下的买卖从来没有备注这一项，也沿用第 1 版起的名字，第 2 到 4 版的黄金样例里就有。
     """
     occurred = facts.occurred
     when: str | None = None
     if occurred is not None:
-        # A trade known only to its day keeps its day alone, never a made-up 00:00.
+        # 只知道日子的买卖只留日子，绝不编出一个 00:00。
         when = occurred.date().isoformat() if facts.date_only else occurred.isoformat()
     return {
         "occurred": when,
@@ -428,10 +369,9 @@ def _left_out(said: Said) -> list[dict[str, Any]]:
 
 
 def _asset_picks(said: Said) -> list[dict[str, Any]]:
-    """Each name handed over to pick an asset, when recording began this time; else none.
+    """这个函数返回交给模型挑资产的每个名字，只在这一次开始记账时有，否则为空。
 
-    The picks are made when recording begins; an answer to a question that
-    followed keeps none, so that each pick is kept once.
+    挑选是在开始记账时做的。接在追问后面的回答不留，所以每次挑选只留一次。
     """
     if said.recorded is None or said.route is Route.ANSWER:
         return []
@@ -454,10 +394,9 @@ def _reminders(said: Said) -> list[str]:
 
 
 def _sent(said: Said) -> list[dict[str, Any]]:
-    # A proposal sent this time waits in the ledger to be confirmed: that is
-    # how it stood when it was sent, which is what is kept. A trade the
-    # ledger turned down keeps its code; one the ledger may have taken
-    # without answering in time is kept as "maybe_sent", with no proposal.
+    # 这一次送出的提议，在账本里等确认：留下的是送出时的样子。
+    # 账本拒绝的买卖留着它的代码。
+    # 账本可能已经收下、却没及时回答的，留成 "maybe_sent"，没有提议。
     waiting = ProposalStatus.PENDING.value
     sent: list[dict[str, Any]] = []
     recorded = said.recorded
@@ -484,7 +423,7 @@ def _sent(said: Said) -> list[dict[str, Any]]:
 
 
 def _marks(said: Said) -> list[dict[str, Any]]:
-    """For each trade proposed: its marks, its price check and its cells sent empty."""
+    """这个函数返回每笔送出的买卖：它的标记、成交价检查，和留空送出的格子。"""
     recorded = said.recorded
     if recorded is None or len(recorded.marked) != len(recorded.numbers):
         return []
@@ -503,7 +442,7 @@ def _marks(said: Said) -> list[dict[str, Any]]:
 
 
 def _manual(said: Said) -> dict[str, Any] | None:
-    """The money moved said that the assistant does not record, or ``None``."""
+    """这个函数返回说出来的、助手不记的钱的动向，没有就返回 ``None``。"""
     manual = said.manual
     if manual is None:
         return None
@@ -511,10 +450,9 @@ def _manual(said: Said) -> dict[str, Any] | None:
 
 
 def _cash(said: Said) -> dict[str, Any] | None:
-    """What the ledger said of its cash this time, or ``None`` when it was not asked.
+    """这个函数返回这一次账本说的现金情况，没问就返回 ``None``。
 
-    The balances are kept only when they were laid out as the answer, each
-    beside its money, as the ledger gave them.
+    余额只在作为答案摆出来时才留，各自挨着它的钱，照账本给的样子。
     """
     seen = said.cash_seen
     if seen is None:
@@ -533,10 +471,10 @@ def _cash(said: Said) -> dict[str, Any] | None:
 
 
 def _rates(said: Said) -> list[dict[str, Any]]:
-    """For each trade proposed that was paid in another money: its rate and what it rests on.
+    """这个函数返回每笔用了别的钱付的买卖：它的汇率，和汇率依据的东西。
 
-    Example: number 1, rate "1.0859375", USD for 1 EUR, from 69.5 USD a
-    share said, compared with nothing.
+    举例：编号 1，汇率 "1.0859375"，用 USD 换 1 EUR，依据是按每股 69.5 USD 说的成交价，
+    没拿什么去比。
     """
     recorded = said.recorded
     if recorded is None or len(recorded.marked) != len(recorded.numbers):
@@ -581,11 +519,10 @@ def _rates(said: Said) -> list[dict[str, Any]]:
 
 
 def _ledger_rate(ledger: LedgerRateNote | None) -> dict[str, Any] | None:
-    """What came of the ledger's own exchange rate for one trade, or ``None`` when not asked.
+    """这个函数返回账本自己的汇率对一笔买卖的结果，没问就返回 ``None``。
 
-    Example: compared, on 2026-11-20, the row "1 USD = 0.925 EUR" of
-    frankfurter, coming to "1.0810810811", the other way round, 1 day
-    before, "0.1" apart, not far.
+    举例：2026-11-20 比过，用了 frankfurter 的「1 USD = 0.925 EUR」那一行，
+    折成 "1.0810810811"，是反过来的，早 1 天，差 "0.1"，不算远。
     """
     if ledger is None:
         return None
@@ -609,7 +546,7 @@ def _ledger_rate(ledger: LedgerRateNote | None) -> dict[str, Any] | None:
     }
 
 
-# How a lookup of the ledger's exchange rates ends when nothing could be read.
+# 查账本汇率读不出东西时的几种收场。
 _NOT_READ = frozenset(
     {LedgerRateOutcome.NOT_READ, LedgerRateOutcome.REFUSED, LedgerRateOutcome.NO_TOOL}
 )
@@ -639,12 +576,12 @@ def _prompts(said: Said) -> dict[str, str]:
     return prompts
 
 
-# --- the file -----------------------------------------------------------------
+# --- 文件 -----------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class _Lines:
-    """The whole lines of the file as they are, and whether a half line followed them."""
+    """这个类是文件里完整的几行，原样，以及后面有没有跟着写到一半的一行。"""
 
     whole: tuple[bytes, ...]
     cut: bool
@@ -652,7 +589,14 @@ class _Lines:
 
 
 def keep(place: Path | None, entry: Mapping[str, Any]) -> Kept | NotKept:
-    """Add ``entry`` to the record at ``place``; how many it holds now, or why not."""
+    """这个函数把 ``entry`` 加到 ``place`` 的记录里，返回现在有几条，或为什么没加。
+
+    先把整个文件读一遍。有一行读不了，或是更新版本的，文件原样不动，什么也不加。
+    只有最后一行写到一半、没有换行，才跳过它，加新条之前先截掉；别的内容永不改。
+    超过 ``KEPT_AT_MOST``（1000 条），最旧的去掉。
+    留下的写进旁边的新文件，再换成原来的名字（``os.replace``），所以文件从不就地重写。
+    举例：已有 1000 条再加 1 条 → 去掉最旧的 1 条，仍是 1000 条。
+    """
     if place is None:
         return NotKept(RecordProblem.NO_DATA_FOLDER)
     try:
@@ -675,7 +619,7 @@ def keep(place: Path | None, entry: Mapping[str, Any]) -> Kept | NotKept:
 
 
 def read_record(place: Path) -> RecordRead | Unreadable:
-    """The entries of the record at ``place``, or why they cannot be read; it changes nothing."""
+    """这个函数返回 ``place`` 处记录的各条，或为什么读不了；它什么都不改。"""
     try:
         data = _read_bytes(place)
     except OSError as error:
@@ -688,7 +632,10 @@ def read_record(place: Path) -> RecordRead | Unreadable:
 
 
 def clear_record(place: Path) -> Cleared:
-    """Delete the record at ``place``, whatever it holds. Raises ``OSError`` when it cannot."""
+    """这个函数删掉 ``place`` 处的记录，里面有什么都删。
+
+    什么时候出错：删不掉就抛 ``OSError``。
+    """
     try:
         place.unlink()
     except FileNotFoundError:
@@ -704,14 +651,14 @@ def _read_bytes(place: Path) -> bytes:
 
 
 def _split(data: bytes) -> _Lines:
-    """The whole lines of ``data``; what follows the last line end is a half line."""
+    """这个函数返回 ``data`` 里完整的几行；最后一个换行之后的是写到一半的一行。"""
     end = data.rfind(_LINE_END) + 1
     whole = tuple(line + _LINE_END for line in data[:end].split(_LINE_END)[:-1])
     return _Lines(whole=whole, cut=end < len(data), size_whole=end)
 
 
 def _first_problem(lines: Sequence[bytes]) -> Unreadable | None:
-    """Why the file cannot be read: its first line that cannot, or is of a newer version."""
+    """这个函数说文件为什么读不了：第一行读不了的，或是更新版本的。"""
     for number, line in enumerate(lines, start=1):
         version = _version_of(line)
         if version is None:
@@ -725,7 +672,7 @@ def _first_problem(lines: Sequence[bytes]) -> Unreadable | None:
 
 
 def _version_of(line: bytes) -> int | None:
-    """The version of the entry on ``line``, or ``None`` when it is not an entry."""
+    """这个函数返回 ``line`` 那一行的版本号；它不是一条记录就返回 ``None``。"""
     try:
         entry = json.loads(line.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -737,7 +684,7 @@ def _version_of(line: bytes) -> int | None:
 
 
 def _append(place: Path, line: bytes, *, cut_at: int | None) -> None:
-    """Add ``line`` at the end; first cut the half line off at ``cut_at``, when there is one."""
+    """这个函数把 ``line`` 加到末尾；有写到一半的一行，就先在 ``cut_at`` 处截掉。"""
     place.parent.mkdir(parents=True, exist_ok=True)
     if cut_at is not None:
         os.truncate(place, cut_at)
@@ -748,7 +695,7 @@ def _append(place: Path, line: bytes, *, cut_at: int | None) -> None:
 
 
 def _replace_with(place: Path, lines: Sequence[bytes]) -> None:
-    """Write ``lines`` to a new file beside ``place``, which then takes its name."""
+    """这个函数把 ``lines`` 写进 ``place`` 旁边的新文件，再换成 ``place`` 的名字。"""
     temporary = place.with_name(f".{place.name}.{uuid.uuid4().hex}.partial")
     try:
         with temporary.open("xb") as file:

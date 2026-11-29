@@ -1,41 +1,16 @@
-"""The money of an asset's last trade in the ledger, to guess what a vague word for money meant.
+"""这个文件管一件事：猜含糊的「钱」是哪种钱，办法是看这个资产最近一笔买卖用的钱。
 
-When the user says only a vague word for money ("美金", "刀", "$") for a
-trade, and the trade itself names neither USDT nor the US dollar, the
-program looks at the asset's trades in the ledger (the product owner's
-rule of 2026-11-25). ``last_money_of`` makes the one function the
-recording flow is handed for that; the flow itself never touches the
-ledger, and without the function nothing is guessed.
+用户只说「美金」「刀」「$」，这笔买卖又没写 USDT 或美元，程序就去看账本里这个资产的买卖
+（2026-11-25 定）。``last_money_of`` 造出记账流程拿到的查询函数。
+记账流程自己不碰账本，没有这个函数就什么都不猜。
 
-How the last trade is found:
+举例：ETH 在 2026-08-03 用 USDT 买，之后没有更新的买卖 → 答 USDT，来源是那一笔。
+举例：BTC 8-01 用美元买、8-02 用 USDT 买 → 答 USDT。
+举例：SOL 同一天既用 USDT 又用美元买 → 不猜（``LastMoneyMiss.TWO_MONEYS``）。
 
-- only trades whose time is not after the current moment count, a buy or
-  a sell alike;
-- the latest such day is taken, on the clock of each trade's own time:
-  the ledger may know a trade only to the day, and this program's trades
-  carry no mark of that, so days are compared, not moments;
-- when every trade of that day used one money, that money is the answer,
-  with the latest of them as the trade it came from;
-- when that day used more than one money, whichever came first, nothing
-  is guessed (``LastMoneyMiss.TWO_MONEYS``).
-
-Example: ETH bought for USDT on 2026-08-03 and nothing later gives USDT,
-from that trade. BTC bought for US dollars on 2026-08-01 and for USDT on
-2026-08-02 gives USDT. SOL bought for USDT and for US dollars on the same
-day gives nothing.
-
-What the ledger listed of the asset is kept with the answer (``listed``),
-so that the rate of a trade paid in another money can be compared with
-the asset's own last such trade without asking the ledger again
-(``proposing``, 2026-11-26); it plays no part in which money is found.
-
-An asset with no trade gives nothing (``NO_TRADE``); so does a ledger
-that cannot be asked, or says it does not know the asset
-(``LEDGER_FAILED``). Whether the money found may be used (USDT or the US
-dollar, and one the ledger prices trades in now) is the flow's to judge.
-
-Names defined here: ``LastMoney``, ``LastMoneyMiss``, ``LastMoneyLookup``
-and ``last_money_of``.
+账本列出的这个资产的买卖也跟着答案一起带回（``listed``）。
+这样别的钱付的一笔，可以和这个资产上一笔同样的买卖比成交价，不用再问账本（2026-11-26 定）。
+找到的钱能不能用，由记账流程自己判断。
 """
 
 from __future__ import annotations
@@ -51,7 +26,7 @@ from ledger_hand.ports import LedgerError, LedgerPort
 
 
 class LastMoneyMiss(enum.Enum):
-    """Why no money was found for an asset."""
+    """这个枚举说的是：为什么没找到这个资产的钱。"""
 
     NO_TRADE = "the ledger has no trade of this asset up to now"
     TWO_MONEYS = "the latest day of its trades used more than one money"
@@ -60,12 +35,10 @@ class LastMoneyMiss(enum.Enum):
 
 @dataclass(frozen=True)
 class LastMoney:
-    """What the ledger's trades of one asset say: the trade a money is taken from, or why none.
+    """这个类是账本里一个资产的买卖给出的答案：钱取自哪一笔，或者为什么没有。
 
-    Exactly one of ``found`` and ``miss`` is there. ``listed`` holds the
-    asset's trades as the ledger listed them, none when it could not be
-    asked; it is not part of what the answer is, and two answers that
-    differ only in it are the same.
+    ``found`` 和 ``miss`` 恰好有一个。``listed`` 是账本列出的这个资产的买卖，
+    账本问不了时是空的。它不算答案的一部分，只有它不同的两个答案算同一个。
     """
 
     found: InferredFrom | None = None
@@ -82,11 +55,12 @@ type LastMoneyLookup = Callable[[str], LastMoney]
 
 
 def last_money_of(ledger: LedgerPort, now: datetime) -> LastMoneyLookup:
-    """The function that asks ``ledger`` for an asset's trades up to ``now``, and finds its money.
+    """这个函数造出一个查询函数：向 ``ledger`` 要资产在 ``now`` 之前的买卖，再找出用的钱。
 
-    Each call asks the ledger once (``list_trades``); the recording flow
-    keeps each answer for the rest of the passage, so one asset is asked
-    about at most once.
+    每次查询问账本一次（``list_trades``）。记账流程在同一段话里留着每次的答案，
+    所以一个资产最多只问一次。
+
+    什么时候出错：``now`` 没带时区偏移，抛 ValueError。
     """
     if now.utcoffset() is None:
         raise ValueError("the current moment must carry a time zone offset")
@@ -102,7 +76,14 @@ def last_money_of(ledger: LedgerPort, now: datetime) -> LastMoneyLookup:
 
 
 def _last_money(code: str, trades: tuple[LedgerTrade, ...], now: datetime) -> LastMoney:
-    """The money of the latest day's trades of ``code`` up to ``now``, when that day used one."""
+    """这个函数返回 ``code`` 在 ``now`` 之前最晚一天的买卖用的钱；那天只用一种钱才有答案。
+
+    - 只算发生时间不晚于现在的买卖，买和卖都算。
+    - 按每笔自己的时区比日子，不比时刻。账本有时只知道到哪一天。
+    - 那天用了不止一种钱，不管谁先谁后都不猜（``TWO_MONEYS``）。
+    - 钱来自那天最晚的一笔。
+    - 没有买卖就答 ``NO_TRADE``。
+    """
     own = tuple(trade for trade in trades if trade.facts.asset == code)
     past = [trade for trade in own if trade.facts.occurred <= now]
     if not past:

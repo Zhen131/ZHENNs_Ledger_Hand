@@ -1,32 +1,17 @@
-"""A question about cash, caught before the model is asked, and answered truthfully.
+"""这个文件管一件事：用户问现金的问题，在问模型之前就拦住，照实回答。
 
-The assistant cannot look up a cash balance, a deposit or a withdrawal:
-none of the eight tools it hands the model reads one. Asked "我还有多少USDT",
-the model may say a figure of its own, or take a holding's cost or the
-money spent in a stretch of time for what is left. So the program reads
-what the user said first (``core.cash_words``):
+助手查不了现金余额、入金或出金，模型拿到的八个工具里没有一个能读它们。
+被问「我还有多少USDT」，模型可能自己编个数，或把持仓成本当成剩下的钱。
+所以程序先读用户的话（``core.cash_words``）：
 
-- ``caught`` says whether it asks about cash. The words for a money are
-  the base words and, only when the sentence has the shape of asking what
-  is still had or names a balance, the code and name of each cash asset
-  the ledger lists (``list_assets``, asked for then and only then); the
-  names of its other assets keep "ETH 余额" a holding. When the ledger
-  cannot be asked, the base words and the built-in coins' names are used.
-- ``CASH_WORDS`` is what the user is told then, in place of anything the
-  model would say: this assistant cannot look up cash yet, the ledger's
-  home page shows the cash balance, and no figure is worked out from the
-  trades. No table is laid out and no figure is said.
-- ``withheld_cash`` is the check behind it: when the question was not
-  caught, and the model answered without looking anything up, words that
-  name a money and hold a number the user never said in this chat ("你的
-  USDT 余额是 50", "You still have fifty dollars") are not shown; the user
-  is told ``CASH_WORDS`` instead. A figure the user said may be asked back.
+- ``caught`` 判断这句话是不是在问现金。
+- ``CASH_WORDS`` 是这时告诉用户的话，替换模型本会说的。
+  意思是助手还查不了现金，余额在账本首页，也不从买卖里算。不摆表，不说数。
+- ``withheld_cash`` 是后面的检查。问题没被拦住、模型又没查就回答，
+  回答里带一个用户没说过的数，就不显示，改说 ``CASH_WORDS``。
 
-What the user is told is the program's own, never the model's. (The
-product owner, 2026-11-25: "账本现在没有查现金余额的工具。助手被问到现金就照实说
-查不到，不要自己从买卖里推。")
-
-Names defined here: ``CASH_WORDS``, ``caught`` and ``withheld_cash``.
+告诉用户的话永远是程序自己的，不是模型的。
+2026-11-25 产品负责人定：助手被问到现金就照实说查不到，不要自己从买卖里推。
 """
 
 from __future__ import annotations
@@ -57,7 +42,7 @@ CASH_WORDS = (
 
 
 def _assets(ledger: LedgerPort) -> tuple[Asset, ...] | None:
-    """The ledger's list of assets, or ``None`` when it cannot be asked."""
+    """这个函数返回账本的资产清单，账本问不了就返回 ``None``。"""
     try:
         return ledger.list_assets()
     except LedgerError:
@@ -65,17 +50,17 @@ def _assets(ledger: LedgerPort) -> tuple[Asset, ...] | None:
 
 
 def _words(ledger: LedgerPort) -> tuple[str, ...]:
-    """The words for a money, the ledger's cash assets among them when it can be asked."""
+    """这个函数返回钱的词；账本问得了就把它的现金资产也算进去。"""
     assets = _assets(ledger)
     return money_words(assets) if assets is not None else BASE_MONEY_WORDS
 
 
 def caught(said: str, ledger: LedgerPort) -> CashAsk | None:
-    """Which kind of question about cash ``said`` is, or ``None`` when it goes to the model.
+    """这个函数判断 ``said`` 是哪一种现金问题；不是，就返回 ``None``，话交给模型。
 
-    The ledger's assets are asked for only when the sentence names a balance
-    or has the shape of asking what is still had. When it cannot be asked,
-    the base words for a money and the built-in coins' names are used.
+    钱的词是基础词。只有句子点到余额、或问还剩多少，才去问账本的资产清单。
+    这时再加上每个现金资产的代码和名字；别的资产的名字，让「ETH 余额」仍算持仓。
+    账本问不了时，用基础词和内置币的名字。
     """
     if not (may_ask_what_is_left(said) or names_a_balance(said)):
         return cash_question(said)
@@ -87,12 +72,12 @@ def caught(said: str, ledger: LedgerPort) -> CashAsk | None:
 
 
 def withheld_cash(reply: str, ledger: LedgerPort, user_said: Sequence[str] = ()) -> Withheld | None:
-    """Why the model's ``reply``, with nothing looked up, may not be shown; ``None`` when it may.
+    """这个函数说模型的 ``reply`` 为什么不能显示；能显示就返回 ``None``。
 
-    Words that name a money and hold a number the user never said in this
-    chat are not shown (``unsaid_cash_figure``); a figure the user said may
-    be asked back ("手续费是 1 USDT 吗？"). The ledger is asked for its cash
-    assets only when the reply holds a digit.
+    前提是模型没查任何东西。回答点到钱，又带一个用户在这次聊天里没说过的数，就不显示
+    （``unsaid_cash_figure``），比如「你的 USDT 余额是 50」。
+    用户自己说过的数，可以被问回去（「手续费是 1 USDT 吗？」）。
+    只有回答里有数字，才去问账本的现金资产。
     """
     words = _words(ledger) if any(c.isdigit() for c in reply) else BASE_MONEY_WORDS
     found = unsaid_cash_figure(reply, words, user_said)

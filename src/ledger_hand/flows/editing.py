@@ -1,69 +1,15 @@
-"""Changing or deleting one trade: the program finds it, and proposes the change to the ledger.
+"""这个文件管一件事：改一笔或删一笔买卖。哪一笔由程序去找，改动作为提议送给账本。
 
-The model only says which trade (the user's words for the time, the asset
-and the side), which part (a choice) and the new value (the user's words);
-``edit_calls`` judged that. Everything after is the program's:
+模型只说三件事：是哪一笔（时间用用户原话，加资产和方向）、改哪一格、新值（用户原话）。
+这些由 ``edit_calls`` 判过。判过之后的事全归程序，步骤见 ``start``。
 
-1. Find it. The period, asset and side become conditions the read tools'
-   own way (``asking.find_conditions``): a period that cannot be read, or
-   an asset the ledger does not have, ends here in the program's words.
-   With no condition at all, the program does not look through every
-   trade: it asks which one is meant. The ledger is asked every time, so
-   the model need not have listed the trades first.
-2. Count. None: the program says so, with what it looked for, and does not
-   look again more widely. More than ``MOST_LISTED``: it lists the latest
-   and asks the user to say more. Two or more: it lists them, numbered
-   from 1 in time order, and asks which (``Picking``).
-3. Read the new value (``new_values``), by the field, and put it into the
-   trade. A value not taken, or one the trade already has, changes nothing,
-   and the program says why. A new quantity, price or total that leaves
-   the three out of step makes the program ask which of the other two
-   follows (``Choosing``). A vague word for money with the new number
-   ("2美金") taken as the money the part is in now is said in a line of
-   its own, in the question and in the reply once it is sent
-   (``edit_words.vague_money_line``, 2026-11-28).
-4. Propose. A change sends the whole trade, every other part as the ledger
-   holds it and the words it was recorded from untouched; a deletion sends
-   its identifier. Both carry the sentence that asked for them, word for
-   word. The ledger checks it: passed, it waits there to be confirmed;
-   turned down, the program gives the ledger's reason; a trade the ledger
-   no longer has is said to be gone. A proposal the ledger did not answer
-   in time is never sent again: the user is asked to look at the ledger.
+程序等回答时（``EditWaiting``），用户的下一句话由程序读（``answer``），不交给模型。
+所以被改或被删的那一笔，只可能是找到的唯一一笔，或用户亲口选的编号。
+绝不是模型点名的，也不是程序替用户挑的。
 
-While the program waits for an answer (``EditWaiting``), the user's next
-words are read by the program (``answer``), not the model: a number, or
-which amount follows, or "cancel". An answer it cannot read asks the same
-question again. Once it can, the trade is looked up again by the same
-conditions, and taken as the ledger holds it now: nothing listed before is
-pieced back together, so a change saved in the meantime is not undone. A
-trade gone by then is said to be gone.
-
-So the trade changed or deleted is always either the only one found, or
-the one whose number the user gave; never one the model named, and never
-one picked by the program.
-
-A period the model copied that is cut out of a longer time the user said
-("9月" out of "9月13号") is not looked up at all: the program says the
-same fixed sentence at once (``begun``), and proposes nothing.
-
-When the model goes wrong twice in a row and its second try was a change
-or a deletion, ``taken_over`` goes on from that call alone: a period it
-gave that is not the user's words is said to the user, with what the
-model wrote, what the user said and an example (``date_not_as_said_words``);
-one cut out of a longer time they said, or a new value that is not their
-words, is said in a fixed sentence; nothing is looked for. A call that can
-be taken after all goes on as above.
-
-A date the model only put this year to is taken as the user's date
-(``edit_calls.this_year_read``); once it was looked for, whatever came of
-it, the reply ends with a line saying it was read as this year
-(``edit_words.this_year_line``, 2026-11-27).
-
-This module reads no clock, no zone of the machine and no settings.
-
-Names defined here: ``EditKind``, ``EditEnding``, ``EditRequest``,
-``Picking``, ``Choosing``, ``EditWaiting``, ``EditSent``, ``Edited``,
-``start``, ``begun``, ``answer`` and ``taken_over``.
+这个文件不读时钟、不读机器的时区、不读设置。
+一条决定：模型照抄的时间若是截出来的，就不查。比如从「9月13号」里截出「9月」。
+程序立刻说同一句固定的话，什么都不提议（``begun``）。
 """
 
 from __future__ import annotations
@@ -108,34 +54,48 @@ from ledger_hand.ports import LedgerError, LedgerErrorKind, LedgerPort, ToolCall
 
 
 class EditKind(enum.Enum):
+    """这个枚举说的是：这次是改一笔，还是删一笔。"""
+
     CHANGE = "change"
     DELETE = "delete"
 
 
 class EditEnding(enum.Enum):
-    """How a change or a deletion ended this time."""
+    """这个枚举说的是：改一笔或删一笔这一次怎么收场。"""
 
+    # 账本里有一份提议在等确认。
     SENT = "sent"
     """A proposal waits in the ledger to be confirmed."""
+    # 不止一笔买卖对得上；程序问了是哪一笔，在等回答。
     PICKING = "picking"
     """More than one trade matches; the program asked which, and waits."""
+    # 新的金额让数量、成交价、成交金额三者对不上；程序问了哪个跟着变，在等回答。
     CHOOSING = "choosing"
     """A new amount leaves the three out of step; the program asked which follows, and waits."""
+    # 没有买卖对得上要找的东西。
     NOT_FOUND = "not_found"
     """No trade matches what was looked for."""
+    # 没说是哪一笔；程序请用户说。
     NO_CONDITIONS = "no_conditions"
     """Nothing said which trade; the program asked the user to say it."""
+    # 对得上的买卖比能列出的多；程序请用户多说一点。
     TOO_MANY = "too_many"
     """More trades match than are listed; the program asked the user to say more."""
+    # 什么都没提议，程序说了为什么。可能是话读不懂、账本没有这个资产，
+    # 或新值没采用、本来就是这个值，或这笔已经没了。
     TOLD = "told"
     """Nothing was proposed, and the program said why: words it cannot read, an asset the
     ledger lacks, a value not taken or already there, a trade gone."""
+    # 账本的检查把提议拒绝了；账本里什么都没在等。
     LEDGER_REFUSED = "ledger_refused"
     """The ledger's check turned the proposal down; nothing waits there."""
+    # 用户放弃了。
     CANCELLED = "cancelled"
     """The user dropped it."""
+    # 账本问不了。
     LEDGER_FAILED = "ledger_failed"
     """The ledger could not be asked."""
+    # 账本没及时回答这份提议：它可能已经到了。不会重送；请用户去看账本的待确认清单。
     MAYBE_SENT = "maybe_sent"
     """The ledger did not answer the proposal in time: it may have reached it. It is not
     sent again; the user is asked to look at the ledger's pending list."""
@@ -143,12 +103,11 @@ class EditEnding(enum.Enum):
 
 @dataclass(frozen=True, kw_only=True)
 class EditRequest:
-    """What is to be done: delete, or change ``field`` to ``value``, read from ``words``.
+    """这个类是要办的事：删，或把 ``field`` 改成 ``value``，``words`` 是读出新值的那句话。
 
-    ``said`` is the user's sentence that asked for it, word for word: the
-    proposal carries it to the ledger, even when a later answer (a number,
-    which amount follows) settles which trade. On the assistant's way it is
-    the sentence as said, before it was tidied (``raw_text``).
+    ``said`` 是用户要求这件事的那句原话。提议把它带给账本，
+    即使后来用户答了编号、哪个金额跟着变，才定下是哪一笔。
+    走助手这条路时，它是整理之前的那句话（``raw_text``）。
     """
 
     kind: EditKind
@@ -160,7 +119,7 @@ class EditRequest:
 
 @dataclass(frozen=True, kw_only=True)
 class Picking:
-    """Waiting for which of the listed trades: the conditions, and their identifiers in order."""
+    """这个类是在等用户选列出的哪一笔：条件，和按顺序排的标识。"""
 
     request: EditRequest
     conditions: Conditions
@@ -169,7 +128,7 @@ class Picking:
 
 @dataclass(frozen=True, kw_only=True)
 class Choosing:
-    """Waiting for which amount follows: the trade, how it was found, the amounts offered."""
+    """这个类是在等用户选哪个金额跟着变：那一笔、怎么找到的、给出的几个金额。"""
 
     request: EditRequest
     conditions: Conditions
@@ -182,7 +141,7 @@ type EditWaiting = Picking | Choosing
 
 @dataclass(frozen=True, kw_only=True)
 class EditSent:
-    """What reached the ledger: the proposal, whether a change or a deletion, of which trade."""
+    """这个类是到了账本的东西：那份提议、是改还是删、针对哪一笔。"""
 
     proposal: str
     kind: EditKind
@@ -191,13 +150,11 @@ class EditSent:
 
 @dataclass(frozen=True, kw_only=True)
 class Edited:
-    """How a change or a deletion ended this time, and what it rests on.
+    """这个类是改或删这一次怎么收场，和它依据的东西。
 
-    ``reply`` is the program's words to the user; ``waiting`` what the next
-    words will answer, if anything; ``before`` the trade as the ledger
-    held it and ``after`` the trade proposed (``None`` for a deletion);
-    ``listed`` the trades shown; ``checks`` the ledger's checks when it
-    turned the proposal down.
+    ``reply`` 是程序对用户说的话。``waiting`` 是下一句话要回答的事，没有就是空。
+    ``before`` 是账本里原来的那一笔，``after`` 是提议后的那一笔（删时是 ``None``）。
+    ``listed`` 是摆出来的买卖。``checks`` 是账本拒绝提议时它的检查结果。
     """
 
     ending: EditEnding
@@ -227,11 +184,18 @@ def start(
     zone: str,
     raw_text: str | None = None,
 ) -> Edited:
-    """Find the trade ``call`` names and propose its change or deletion, or say why not.
+    """这个函数找 ``call`` 点名的那一笔，提议改或删；找不到就说为什么。
 
-    ``user_said`` holds the words the call is checked against, tidied on the
-    assistant's way; ``raw_text`` is the last of them as the user said it,
-    when tidying changed it, and goes to the ledger in its place.
+    1. 找：时间、资产、方向变成条件（``asking.find_conditions``）。时间读不懂、
+       账本没有这个资产，在这里用程序的话结束。一个条件都没有，就问是哪一笔，不翻遍所有买卖。
+       每次都问账本，所以模型不必先列过买卖。
+    2. 数和读新值，见 ``_looked``、``_onto``。
+    3. 提议，见 ``_proposed``。
+    4. 模型只给日期补上今年的，按用户的日期用（``edit_calls.this_year_read``）。
+       查过之后，不论结果如何，回复末尾加一行说是当作今年读的（2026-11-27 定）。
+
+    ``user_said`` 是拿来核对调用的话，已经整理过。``raw_text`` 是其中最后一句的原话，
+    整理改了它时，送给账本的是原话。
     """
     try:
         return _started(call, _Around(ledger, now, zone), user_said, raw_text)
@@ -284,7 +248,7 @@ def _started(
     edited = _looked(trades, request, conditions, around)
     if call.this_year is None:
         return edited
-    # The user's date was looked for read as this year: said once it was (2026-11-27).
+    # 用户的日期是当作今年读的：查过之后要说一声（2026-11-27 定）。
     line = edit_words.this_year_line(call.this_year)
     return dataclasses.replace(edited, reply=f"{edited.reply}\n{line}")
 
@@ -292,7 +256,13 @@ def _started(
 def _looked(
     trades: tuple[LedgerTrade, ...], request: EditRequest, conditions: Conditions, around: _Around
 ) -> Edited:
-    """What comes of the trades found by ``conditions``: none, too many, a pick, or the one."""
+    """这个函数说按 ``conditions`` 找到的这些买卖会怎样。
+
+    - 一笔都没有：如实说找了什么，不放宽再找。
+    - 比 ``MOST_LISTED`` 多（现在是 10 笔）：列最近的 10 笔，请用户多说一点。
+    - 两笔以上：按时间从 1 起编号列出，问是哪一笔（``Picking``）。
+    - 恰好一笔：接着办这一笔。
+    """
     if not trades:
         return Edited(ending=EditEnding.NOT_FOUND, reply=edit_words.not_found_words(conditions))
     if len(trades) > MOST_LISTED:
@@ -333,7 +303,11 @@ def _picking(
 def _onto(
     trade: LedgerTrade, request: EditRequest, conditions: Conditions, around: _Around
 ) -> Edited:
-    """The change or the deletion of the one trade found, proposed, or why not."""
+    """这个函数办找到的那一笔：删就提议删，改就读新值、放进这笔买卖再提议。
+
+    新值没采用，或这笔本来就是这个值，什么都不改，并说为什么。
+    新数量、成交价、成交金额让三者对不上，就问另外两个里哪个跟着变（``Choosing``）。
+    """
     if request.kind is EditKind.DELETE:
         return _proposed(trade, None, request, conditions, around.ledger)
     assert request.field is not None and request.value is not None
@@ -353,11 +327,11 @@ def _onto(
 def _noted(
     edited: Edited, request: EditRequest, trade: LedgerTrade, assets: Sequence[Asset]
 ) -> Edited:
-    """``edited`` with a line saying a vague word for money was taken as the part's money.
+    """这个函数给 ``edited`` 补一行：说含糊的钱的词被当成了这一格的钱。
 
-    Said only when the change goes on: sent to the ledger, or waiting for
-    which amount follows. Example: the fee 1 USD changed to "2美金" ends
-    with '"美金" may mean USDT or the US dollar; it was taken as USD, ...'.
+    只有改动接着往下办时才说：已送账本，或在等哪个金额跟着变。
+    举例：手续费原来是 1 USD，改成「2美金」，末尾说「美金」可能是 USDT 或美元，
+    这里当作 USD（``edit_words.vague_money_line``，2026-11-28 定）。
     """
     if edited.ending not in (EditEnding.SENT, EditEnding.CHOOSING):
         return edited
@@ -393,11 +367,11 @@ def _proposed(
     conditions: Conditions,
     ledger: LedgerPort,
 ) -> Edited:
-    """Send the change (``after``) or the deletion (no ``after``) of ``trade`` to the ledger.
+    """这个函数把 ``trade`` 的改动（有 ``after``）或删除（没有 ``after``）送给账本。
 
-    A trade the ledger no longer has, by its failure or by its check's code,
-    is said to be gone. A proposal the ledger did not answer in time is not
-    sent again (``MAYBE_SENT``).
+    两者都带用户要求它的那句原话。账本检查通过，提议就在账本里等确认；
+    被拒，就说账本给的原因。账本已经没有这笔，不论是报错还是检查的代码，都说它没了。
+    账本没及时回答的提议不重送（``MAYBE_SENT``），请用户去看账本。
     """
     try:
         if after is None:
@@ -442,7 +416,12 @@ def _proposed(
 def answer(
     waiting: EditWaiting, said: str, ledger: LedgerPort, *, now: datetime, zone: str
 ) -> Edited:
-    """The user's ``said`` read as the answer to what ``waiting`` asked."""
+    """这个函数把用户的 ``said`` 当成 ``waiting`` 所问问题的回答来读。
+
+    回答有三种：一个编号、哪个金额跟着变、或「取消」。读不懂就把同一个问题再问一遍。
+    读懂后，按同样的条件重新去账本找这一笔，按账本现在的样子用它。
+    先前列过的东西不拼回去，所以这中间别处存过的改动不会被撤掉。这笔已经没了，就说它没了。
+    """
     if is_cancel(said):
         return Edited(ending=EditEnding.CANCELLED, reply=edit_words.CANCELLED)
     around = _Around(ledger, now, zone)
@@ -455,7 +434,7 @@ def answer(
 
 
 def _again(conditions: Conditions, trade_id: str, ledger: LedgerPort) -> LedgerTrade | None:
-    """The trade ``trade_id``, looked up again by the same conditions, as it stands now."""
+    """这个函数按同样的条件重新找 ``trade_id`` 那一笔，返回它现在的样子。"""
     return next((trade for trade in _found(conditions, ledger) if trade.id == trade_id), None)
 
 
@@ -482,7 +461,7 @@ def _chosen(waiting: Choosing, said: str, around: _Around) -> Edited:
     assets = around.ledger.list_assets()
     changed = changed_trade(request.field, request.value, trade.facts, assets)
     if not isinstance(changed, Fixes):
-        # The trade changed under the question; it is taken as it stands now.
+        # 这笔买卖在提问期间变了，按它现在的样子办。
         return _onto(trade, request, waiting.conditions, around)
     follows = read_follower(said, waiting.offered)
     fix = next((one for one in changed.fixes if one.follows is follows), None)
@@ -510,8 +489,10 @@ def begun(
     zone: str,
     raw_text: str | None = None,
 ) -> Edited:
-    """A call taken by the turn, gone on with; a period cut out of a longer time says the
-    fixed words and looks nothing up."""
+    """这个函数接着办一次被接下的调用。
+
+    时间若是从更长的时间里截出来的，就说固定的话，什么都不查。
+    """
     verdict = judge_edit_at(call, user_said, now=now, zone=zone)
     if not isinstance(verdict, EditCall):
         return Edited(ending=EditEnding.TOLD, reply=edit_words.PERIOD_AGAIN)
@@ -527,10 +508,13 @@ def taken_over(
     zone: str,
     raw_text: str | None = None,
 ) -> Edited | None:
-    """After two wrong steps, the last a change or a deletion: go on from that call alone.
+    """这个函数在连错两步、最后一步是改或删时，只从那一个调用接着办。
 
-    ``None`` when nothing in the call can be gone on with: the turn's own
-    words stand.
+    时间不是用户原话，就把模型写的、用户说的和一个例子说给用户听（``date_not_as_said_words``）。
+    时间是截出来的，或新值不是用户原话，说一句固定的话。这几种都什么都不查。
+    调用其实能接下，就照 ``start`` 办。
+
+    什么时候出错：不会抛错。调用里什么都接不下去时返回 ``None``，这一轮自己的话照旧。
     """
     verdict = judge_edit_at(call, user_said, now=now, zone=zone)
     if isinstance(verdict, EditCall):

@@ -1,107 +1,13 @@
-"""Sending the trades of a settled passage to the ledger, as one proposal to record them.
+"""这个文件管一件事：把定好的一段话里的买卖，作为一份提议送给账本。
 
-``propose`` takes a passage whose every trade is settled (``recording``),
-the ledger port and, when the caller already has it, the ledger's list of
-assets asked for at the start of the same turn. It makes the records
-final, sorts out the trades it cannot send, each with its reason, and sends
-the rest as one proposal; nothing is asked of the user again here, since
-the user confirms or changes a proposal on the ledger's own page. Without
-a list handed in, the ledger is asked for one, once.
+``propose`` 收到一段所有买卖都定好了的话（``recording``）和账本接口。
+它把记录定稿，挑出送不了的买卖并写上原因，把其余的作为一份提议送出去。
+这里不再问用户，因为用户在账本自己的页面上确认或修改。
 
-Each trade is filled from the flow's record as it stands: its moment,
-side, quantity, price, total and fee, the platform and the note. No figure
-is worked out, rounded or converted here; a platform or note the flow left
-out (``None``) is sent as empty text. The user's words, as they were said,
-go into every trade (``raw_text``): the progress's own ``raw_text`` when
-the passage was tidied from them on the assistant's way, the passage
-itself otherwise.
+这个文件不算数、不舍入、不换算，每个数照流程给的原样送。
+它也不管买卖怎么从话里读出来，那是 ``recording`` 的事。
 
-A trade is left out, and the others still sent, when:
-
-- the user said to skip it, or the flow found it cannot be recorded;
-- the flow held it back at the start, its quantity said in a unit that is
-  not the asset traded ("25U" of ETH); it is told by that unit and the
-  number as read, before any other reason it may also have;
-- the money it is priced in, or its fee was taken in, is a money the
-  ledger does not have at all ("欧元" with no euro): it is told so, by
-  that money's code, never as an asset the ledger lacks;
-- the asset, the asset its fee was taken in, or the money it is priced in
-  is not in the ledger, by its code, or that money is one the ledger
-  prices no trade in: the user adds it there first; the assistant never
-  does. This is checked again here, against the list, as a second guard.
-
-With an asset table made from the ledger's list, the flow already finds
-such a trade cannot be recorded; it is told here in the words above, with
-the word the user said for the asset, and money traded as an asset is said
-to be an exchange of currencies, which the assistant does not record.
-
-A trade that names a code two assets of the ledger share (a coin and a
-stock) is not sent either: both are named, and none is picked.
-
-A trade known only to its day is sent with its day alone (``date_only``):
-no time of day is made up for it, and the ledger takes it so.
-
-Once the trades to send are known, and only then, the ledger is asked
-once for its market prices. Each trade's price is compared with its
-asset's (``core/price_check.py``), far at ``gap`` times apart
-(``settings.LEDGER_HAND_PRICE_GAP_TIMES``), and the marks on its cells
-are worked out (``core/marks.py``, ``core/card_record.py``): they come
-back with the proposal (``Recorded.marked``), for the user to see. A
-ledger that cannot be asked for its market prices leaves every price not
-compared, and the trades are sent all the same. A card whose price or
-money used is empty is not compared.
-
-Each trade goes as a card (``core/trade_card.py``). When the flow was
-told the ledger takes cards (``Setting.unfinished``), every card is sent
-that way (``propose_cards``), with its marks after the guard
-(``marks.sent_marks``): a cell sent empty keeps only a suspicious mark,
-and no time of day is marked when none is sent. A trade the flow settled
-with cells left empty or marked (``TradeStatus.UNFINISHED``) is sent
-with those cells empty (``null``), never 0. Otherwise every trade is
-whole and is sent as before (``propose_add``), its marks kept here.
-
-A trade paid in one money for an asset the ledger prices in another (its
-record holds the price said in the asset's own money, ``said_price``) is
-sent with its rate between the two moneys (``costRate``): the quantity
-times the price said over the total paid, worked out by
-``core/cost_rate.py``. Every other trade is sent with no rate, as before.
-Its rate is compared with the ledger's own exchange rate between the two
-moneys, asked for by this program, once for each pair of moneys of the
-proposal (``flows/ledger_rates.py``, 2026-11-27); unless the ledger has
-none up to the trade's day, has no tool for them, cannot be asked, or its
-rate is dated before the latest trade below: then with the rate of the
-latest trade in the ledger paid in the same money for an asset priced in
-the same money, as before: the asset's own trades as listed when its money
-was looked up, and otherwise those of one more call for trades with no
-condition, asked once for the whole proposal. Either is far at
-``rate_gap`` in a hundred (``settings.LEDGER_HAND_RATE_GAP_PERCENT``); with
-neither, it is not compared. The price said is compared with
-the ledger's market price of the asset, in that same money. Either one far
-marks the rate suspicious, and the trade is sent all the same; what came of
-it goes back with the proposal (``MarkedTrade.rate``), for the words said.
-
-A trade whose fee is taken in a money other than the one it was paid in
-(paid in USD, fee in EUR) has its fee's money marked suspicious: nothing
-else changes (2026-11-26).
-
-A trade whose fee the flow took as 0 because the user said there was none
-(``Progress.fees_said_none``) has its fee, and its fee's money when it is
-sent with one, marked assumed, the user's words quoted (2026-11-28).
-
-When the user's words name a time zone other than the ledger's
-(``Progress.other_zone``), every trade with a time has its time of day, or
-its day when only the day is sent, marked suspicious: the time is written
-in the ledger's zone and never converted (2026-11-27). A trade with no time
-gets no such mark.
-
-Each trade is priced in the money its record names. The ledger checks each
-trade on its own: those it takes wait there, each as a proposal of its
-own, and those it turns down are told with its reason; it may take all,
-some or none. A ledger that cannot be asked ends it with its failure; one
-that does not answer in time may have taken them, and they are never sent
-again. The user's words go with the call (``said``), as said.
-
-Names defined here: ``propose``.
+一条决定：账本没及时回答时，买卖可能已经被收下，所以绝不重送（``MAYBE_SENT``）。
 """
 
 from __future__ import annotations
@@ -176,12 +82,20 @@ def propose(
     gap: Decimal = DEFAULT_PRICE_GAP_TIMES,
     rate_gap: Decimal = DEFAULT_RATE_GAP_PERCENT,
 ) -> Recorded:
-    """Send the settled trades of ``progress`` to ``ledger`` as one proposal, as far as can be.
+    """这个函数把 ``progress`` 里定好的买卖作为一份提议送给 ``ledger``，能送多少送多少。
 
-    ``listed`` is the ledger's list of assets when the caller asked for it
-    already this turn; it is used as it is, and the ledger is not asked again.
-    ``gap`` is how many times apart a price and the market price are far;
-    ``rate_gap`` how far apart, in a hundred, a rate and the last one are.
+    ``listed`` 是调用方这一轮已经问到的账本资产清单，有就原样用，不再问账本。
+    ``gap`` 是成交价和市场价差几倍算远，``rate_gap`` 是汇率和上一笔差百分之几算远。
+
+    有五种买卖不送，其余照送。
+    一是用户说不要的。二是流程判定记不了的。三是数量用了别的单位的（ETH 写成「25U」）。
+    四是资产或用的钱账本里没有的。五是两个资产共用一个代码的。
+    只知道日子的买卖，只带日子送，不编几点（``date_only``）。
+    账本收牌时，空格子送 ``null``，不送 0；不收牌就整笔送（``propose_add``）。
+    先知道要送哪些，才向账本问一次市场价；问不了就都不比，照样送。
+
+    什么时候出错：``progress`` 还没定完，抛 ValueError。账本问不了，返回 ``LEDGER_FAILED``。
+    账本没及时回答，返回 ``MAYBE_SENT``。
     """
     if progress.stage is Stage.REVIEWING:
         progress = finish(progress)
@@ -229,12 +143,12 @@ def _rates(
     rate_gap: Decimal,
     assets: Mapping[str, Asset],
 ) -> dict[int, RateNote]:
-    """Each trade paid in another money, by its number: its rate, compared with the ledger's
-    exchange rate or the last such trade.
+    """这个函数返回每笔用了别的钱付的买卖，按编号给出汇率和比较结果。
 
-    The ledger is asked for its exchange rates first, once for each pair of
-    moneys, up to the latest day of their trades. The price said is not
-    compared with the market price here (``_marked`` does).
+    比较是和账本的汇率比，或和同样付法的上一笔比。
+    先向账本要汇率，每一对钱问一次，问到这一对买卖里最晚的那天。
+    说的成交价和市场价的比较不在这里做，由 ``_marked`` 做。
+    举例：买 3 个，成交价按资产自己的钱说 36.2，实际付 100 → 汇率 1.086。
     """
     rated: dict[int, RateNote] = {}
     every: list[tuple[LedgerTrade, ...] | None] = []
@@ -268,7 +182,7 @@ def _rates(
             limit=rate_gap,
         )
         if from_ledger.outcome is LedgerRateOutcome.COMPARED:
-            # Compared with the ledger's own rate: the last trade plays no part.
+            # 已经和账本自己的汇率比过了，上一笔就不再参与。
             reference = None
         far = reference is not None and far_from_reference(rate, reference.rate, share)
         dropped = said.dropped
@@ -297,12 +211,11 @@ def _reference(
     ledger: LedgerPort,
     every: list[tuple[LedgerTrade, ...] | None],
 ) -> RateReference | None:
-    """The trade the rate of ``record`` is compared with, or ``None`` when there is none.
+    """这个函数返回拿来和 ``record`` 的汇率比的那一笔，没有就返回 ``None``。
 
-    The asset's own trades as listed when its money was looked up come
-    first; then, asked once for the whole proposal and kept in ``every``,
-    the ledger's trades with no condition, the asset's own first. A ledger
-    that cannot be asked gives none.
+    先用查这种钱时已经列出的这个资产自己的买卖。
+    再用账本里不带条件的全部买卖，资产自己的排在前面。这一份整份提议只问一次，存在 ``every`` 里。
+    账本问不了就没有。
     """
     said = record.said_price
     assert said is not None
@@ -339,15 +252,13 @@ def _marked(
     *,
     no_fees: Mapping[int, str] | None = None,
 ) -> tuple[MarkedTrade, ...]:
-    """Each trade to send, its price compared with the market price and its cells marked.
+    """这个函数返回每笔要送的买卖：成交价和市场价比过，格子也标好了。
 
-    The ledger is asked for its market prices once. When it cannot be asked,
-    no price is compared and the trades are still sent (decided on 2026-11-25).
-    ``zone_words`` is another zone said in the passage and the ledger's zone
-    (``other_zone_said``): every trade with a time then has it marked.
-    ``no_fees`` holds, by the trade's number, the user's words its fee was
-    taken as 0 from (``Progress.fees_said_none``): its fee and the fee's
-    money are then marked assumed (``no_fee_marks``).
+    账本只问一次市场价。问不了就不比成交价，买卖照样送（2026-11-25 定）。
+    ``zone_words`` 是话里说的另一个时区和账本的时区（``other_zone_said``）：
+    有时间的买卖，时间都标成可疑。
+    ``no_fees`` 按买卖编号放用户的原话，手续费是据此记成 0 的（``Progress.fees_said_none``）：
+    手续费和它的钱标成推的（``no_fee_marks``）。
     """
     markets: tuple[MarketPrice, ...] = ()
     failure: str | None = None
@@ -385,18 +296,20 @@ def _marked(
 
 
 def _no_fee_marked(marks: TradeMarks, words: str | None, money: str | None) -> TradeMarks:
-    """``marks`` with the fee and its money marked assumed, taken as 0 from the user's ``words``;
-    ``marks`` as they are when ``words`` is ``None``. ``money`` is the fee's money sent."""
+    """这个函数给 ``marks`` 把手续费和它的钱标成推的，依据是用户的原话 ``words``。
+
+    ``words`` 是 ``None`` 就原样返回。``money`` 是送出的手续费用的钱。
+    """
     for mark in no_fee_marks(words, money) if words is not None else ():
         marks = with_mark(marks, mark)
     return marks
 
 
 def _fee_money_apart(record: _Sendable, assets: Mapping[str, Asset]) -> str | None:
-    """The fee's money when it is a money other than the one the trade was paid in, or ``None``.
+    """这个函数在手续费用的钱和付款的钱不同时返回手续费的钱，否则返回 ``None``。
 
-    A fee taken in the asset traded, or a fee or trade whose money is empty,
-    is not one. Example: paid in USD, fee in EUR: "EUR".
+    手续费用的是买卖的资产本身，或手续费、付款的钱是空的，都不算。
+    举例：用 USD 付，手续费用 EUR → 答 "EUR"（2026-11-26 定）。
     """
     fee, paid = record.fee_coin, record.quote
     if fee is None or paid is None or fee == paid or fee == record.coin:
@@ -414,8 +327,10 @@ def _said_check(
     failure: str | None,
     gap: Decimal,
 ) -> PriceCheck | None:
-    """The price said in the asset's own money against its market price, in that money;
-    ``None`` when the ledger could not be asked for its market prices."""
+    """这个函数拿资产自己的钱说的成交价，和同一种钱的市场价比。
+
+    账本问不了市场价，就返回 ``None``。
+    """
     if failure is not None:
         return None
     own = [market for market in markets if market.asset == record.coin]
@@ -425,7 +340,7 @@ def _said_check(
 def _price_check(
     record: _Sendable, markets: Sequence[MarketPrice], failure: str | None, gap: Decimal
 ) -> PriceCheck:
-    """One trade's price against its asset's market price; a card with no price, none."""
+    """这个函数拿一笔买卖的成交价和它资产的市场价比；牌里没有成交价就不比。"""
     if record.price is None:
         return no_price(record.quote)
     if failure is not None:
@@ -453,7 +368,7 @@ def _sent(
             result = ledger.propose_add(whole, said)
     except LedgerError as error:
         if error.kind is LedgerErrorKind.TIMED_OUT:
-            # The ledger's rule 4: it may have taken them; never send them again.
+            # 账本的第 4 条规矩：它可能已经收下了，绝不再送。
             return Recorded(
                 ending=RecordEnding.MAYBE_SENT,
                 progress=progress,
@@ -483,7 +398,7 @@ def _sent(
 
 
 def _flow_left_out(progress: Progress) -> tuple[tuple[LeftOutTrade, ...], tuple[_Numbered, ...]]:
-    """The trades the flow left out, with why, and its records, each with its number."""
+    """这个函数返回流程没送的买卖和各自的原因，以及它的记录，每个都带编号。"""
     left_out: list[LeftOutTrade] = []
     records: list[_Numbered] = []
     assets = progress.setting.assets
@@ -504,8 +419,10 @@ def _flow_left_out(progress: Progress) -> tuple[tuple[LeftOutTrade, ...], tuple[
 
 
 def _name_absent(number: int, word: str, codes: tuple[str, ...]) -> LeftOutTrade:
-    """A trade held back because the program's table gives its name only codes the ledger
-    lacks: the codes, and the name as said. Example: "特斯拉" with no TSLA."""
+    """这个函数说一笔被拦下的买卖：程序的公司名字表给它的代码，账本里都没有。
+
+    给出这些代码，和原话里的名字。举例：「特斯拉」而账本里没有 TSLA。
+    """
     return LeftOutTrade(
         number=number, why=LeftOut.NAME_NOT_IN_LEDGER, code=codes[0], reason=word, codes=codes
     )
@@ -514,14 +431,12 @@ def _name_absent(number: int, word: str, codes: tuple[str, ...]) -> LeftOutTrade
 def _cannot_record(
     number: int, trade: TradeState, assets: AssetTable, issues: tuple[Issue, ...]
 ) -> LeftOutTrade:
-    """A trade the flow found cannot be recorded, with why; the ledger's own reasons by name.
+    """这个函数说流程判定记不了的一笔买卖为什么不送；账本自己的原因点名说。
 
-    With a table made from the ledger's list, money traded as an asset, an
-    asset or a fee's asset the ledger lacks, and money the ledger prices
-    nothing in are told by what the user said, as the second guard below
-    would tell them. Any other reason is the flow's own words. A trade
-    held back at the start, with no reason of the core's, is told by the
-    unit its quantity was said in, first.
+    用账本资产清单造出的表，能按用户的话说清三种。
+    一是把钱当资产买卖。二是资产或手续费资产账本没有。三是账本不用来定成交价的钱。
+    第二道守卫同样这样说。别的原因用流程自己的话。
+    一开始就被拦、又没有核心给的原因的，先说它数量用的单位。
     """
     draft = trade.draft
     if trade.reason is None:
@@ -566,10 +481,10 @@ def _ledger_reason(
 def _money_lacked(
     draft: TradeDraft, reason: object, assets: AssetTable
 ) -> tuple[LeftOut, str] | None:
-    """Why, and in which money, a trade priced or charged in money the ledger lacks is left out.
+    """这个函数说用账本没有的钱定成交价或收手续费的买卖为什么不送，以及是哪种钱。
 
-    Example: "价格2200欧元" with no euro in the ledger is told as the
-    ledger having no currency EUR yet, never as an asset it lacks.
+    举例：「价格2200欧元」而账本里没有欧元，说成账本还没有 EUR 这种货币，
+    不说成它缺一个资产。
     """
     if reason is Violation.QUOTE_CANNOT_PRICE and draft.quote is not None:
         code = assets.missing_money(draft.quote)
@@ -585,9 +500,11 @@ def _money_lacked(
 def _told_by_same_code(
     left_out: tuple[LeftOutTrade, ...], ledger: LedgerPort, listed: Sequence[Asset] | None
 ) -> tuple[LeftOutTrade, ...]:
-    """When nothing is sent: each trade the ledger seemed to lack, told by the two assets
-    sharing its code when that is why. The ledger is asked for its list only then, and a
-    ledger that cannot be asked leaves the words as they were."""
+    """这个函数在什么都没送时，改说看着像账本缺资产的买卖。
+
+    原因若是两个资产共用代码，就改成点出这两个资产。
+    原因确是这个才改。只有那时才去问账本的资产清单；问不了就保持原话。
+    """
     if not any(trade.why in _SAME_CODE_MAY_TELL for trade in left_out):
         return left_out
     if listed is None:
@@ -599,15 +516,15 @@ def _told_by_same_code(
     return tuple(_same_code(trade, shared) for trade in left_out)
 
 
-# The reasons a trade left out for an asset the ledger seemed to lack may be told instead
-# by two assets that share its code.
+# 一笔买卖因账本似乎缺这个资产而不送时，原因可能其实是两个资产共用它的代码。
 _SAME_CODE_MAY_TELL = frozenset({LeftOut.NOT_IN_LEDGER, LeftOut.NAME_NOT_IN_LEDGER})
 
 
 def _same_code(trade: LeftOutTrade, shared: Mapping[str, SameCode]) -> LeftOutTrade:
-    """A trade left out for an asset the ledger lacks, told instead by the two assets that
-    share its code, when that is why the table did not have it. For a name of the program's
-    table of company names, any of its codes may be the one shared."""
+    """这个函数把因账本缺资产而不送的一笔，改成共用这个代码的两个资产来说。
+
+    只在表里没有它正是因为共用时才改。公司名字表里的名字，它的任何一个代码都可能是共用的。
+    """
     if trade.why not in _SAME_CODE_MAY_TELL:
         return trade
     codes = trade.codes or ((trade.code,) if trade.code is not None else ())
@@ -624,7 +541,7 @@ def _sendable(
     shared: Mapping[str, SameCode],
     said: str,
 ) -> tuple[tuple[int, ...], tuple[TradeCard, ...], tuple[LeftOutTrade, ...]]:
-    """The records that can be sent, as cards, with their numbers; the rest, with why."""
+    """这个函数返回能送的记录（变成牌，带编号），和其余的买卖及原因。"""
     numbers: list[int] = []
     trades: list[TradeCard] = []
     not_sent: list[LeftOutTrade] = []
@@ -663,10 +580,9 @@ def _why_not(number: int, record: _Sendable, assets: Mapping[str, Asset]) -> Lef
 
 
 def _card(record: CardRecord, assets: Mapping[str, Asset], said: str) -> TradeCard:
-    """A trade settled with cells left empty, as the ledger takes it: each empty cell ``None``.
+    """这个函数把留了空格子定下来的一笔买卖，变成账本收的牌：每个空格子是 ``None``。
 
-    A day alone holds the start of that day, as for a record; no day
-    holds no time and no zone.
+    只有日子，就用那天的开头，和记录一样；连日子都没有，就没有时间和时区。
     """
     occurred = record.occurred
     moment: datetime | None = None
@@ -697,10 +613,9 @@ def _card(record: CardRecord, assets: Mapping[str, Asset], said: str) -> TradeCa
 
 
 def _facts(record: TradeRecord, assets: Mapping[str, Asset], said: str) -> TradeFacts:
-    """The record as the ledger takes it: every figure as the flow gave it.
+    """这个函数把记录变成账本收的样子：每个数都照流程给的原样。
 
-    A trade known only to its day holds the start of that day, with that
-    day's offset in its zone, and says so (``date_only``).
+    只知道日子的买卖，时间取那天的开头，带上那天在它时区里的偏移，并标明（``date_only``）。
     """
     moment = record.occurred.value
     date_only = not isinstance(moment, datetime)
@@ -727,7 +642,10 @@ def _facts(record: TradeRecord, assets: Mapping[str, Asset], said: str) -> Trade
 
 
 def _start_of(day: date, zone: str) -> datetime:
-    """The start of ``day`` in ``zone``, held with that moment's fixed offset."""
+    """这个函数返回 ``day`` 在 ``zone`` 里的开头，带那一刻固定的偏移。
+
+    举例：2026-11-28 在 Europe/Budapest → 2026-11-28 00:00，偏移 +01:00。
+    """
     start = datetime.combine(day, time(0), tzinfo=ZoneInfo(zone))
     offset = start.utcoffset()
     assert offset is not None

@@ -1,53 +1,17 @@
-"""The ledger's cash balances answered, and money the assistant does not record said truthfully.
+"""这个文件管一件事：回答账本的现金余额，并照实说明助手不记的那几种钱的动向。
 
-Three readings of what the user said come before the model is asked
-(``conversation``), in this order (decided on 2026-11-26):
+问模型之前，先按这个顺序读用户的话（``conversation``，2026-11-26 定）：
 
-1. Money moved that the assistant does not record (``money_asks.statement``):
-   a deposit, a withdrawal, an exchange of moneys or a dividend, said, not
-   asked. Alone, the program says ``manual_words`` and sends nothing; with
-   a buy or a sell beside it, the trade is recorded as before and the
-   reply ends with ``manual_tail``: never half of it done unsaid.
-2. The question about cash (``cash_question.caught``), unchanged.
-3. Only when that one finds none: how much of any money of the tables is
-   still had (``money_asks.left_asked``), "我还有多少欧元" among them.
+1. 助手不记的钱动了（``money_asks.statement``）：入金、出金、不同钱互换、分红，是说不是问。
+   单独说，程序说 ``manual_words``，什么都不送。旁边还有买卖，买卖照常记，
+   回复末尾加 ``manual_tail``，不会悄悄只做一半。
+2. 问现金（``cash_question.caught``），和以前一样。
+3. 上一条没抓到，才看是不是问某种钱还剩多少（``money_asks.left_asked``），比如「我还有多少欧元」。
 
-``look_up`` asks the ledger for its cash balances, once, and says what it
-found (``CashSeen``): the balances, that the ledger has no tool for them
-(an older one, ``NO_CASH_TOOL``), or that it could not be asked.
-``cash_words`` is what the user is told of a question about cash then:
-
-- the ledger has the tool, and a balance or a "how much is left" was
-  asked: ``BALANCES_WORDS`` with the day, and the table of every money, 0
-  among them, as the ledger gave it, laid out by the page. Nothing is added
-  up and nothing converted. A money named that the ledger lacks gets
-  ``not_in_ledger_words``; a balance below 0 gets ``BELOW_ZERO_WORDS``; a
-  vague word ("美金") picks no row. No row at all: ``NO_CASH_ROWS``.
-- a deposit or a withdrawal asked: ``NO_DETAIL_WORDS``, no table, since
-  a balance is not a sum of deposits.
-- the ledger has no tool: ``CASH_WORDS``, word for word as before.
-- the ledger could not be asked: ``not_asked_words``, no figure.
-
-A question about cash said, not asked, that names a coin or share
-("今天现金买了2股KO") may be a trade the question about cash took for one;
-its reply then ends with ``TRADE_AS_CASH_WORDS``, and the trade is to be
-said again (2026-11-26).
-
-``WITHHELD_WORDS`` stand in for the model's words with a figure beside a
-money unasked (``cash_question.withheld_cash``) when the ledger has the
-tool: ``CASH_WORDS`` would no longer be true then.
-
-Every word here is the program's; no figure passes through the model.
-
-``seen_words`` says what the ledger said of its cash this time, for the
-page's "How this was done" and the try-out script alike.
-
-Names defined here: ``CashSeen``, ``look_up``, ``cash_words``, ``seen_words``,
-``BALANCES_WORDS``, ``NO_CASH_ROWS``, ``BELOW_ZERO_WORDS``,
-``NO_DETAIL_WORDS``, ``WITHHELD_WORDS``, ``not_in_ledger_words``,
-``not_asked_words``, ``manual_words``, ``manual_tail``, ``NOT_RECORDED_EITHER``,
-``TRADE_AS_CASH_WORDS``
-and ``money_of_the_ledger``.
+``look_up`` 向账本问一次现金余额，结果是 ``CashSeen``。
+结果有三种：余额，账本没有这个工具（``NO_CASH_TOOL``），或问不了。
+``cash_words`` 决定这时告诉用户什么，细则在它自己的说明里。
+这里每句话都是程序自己的，没有数字经过模型。
 """
 
 from __future__ import annotations
@@ -91,12 +55,11 @@ NOT_RECORDED_EITHER = (
 
 @dataclass(frozen=True)
 class CashSeen:
-    """What the ledger said of its cash this time, asked once.
+    """这个类是账本这一次说的现金情况，只问了一次。
 
-    ``tool`` is whether it has a tool for cash balances: ``None`` when it
-    could not be asked (``failure`` says why). ``balances`` are its own,
-    when it gave them. ``named`` is the money the user named, by code, when
-    one was. ``shown`` says the balances were laid out as the answer.
+    ``tool`` 是账本有没有现金余额的工具，问不了时是 ``None``（原因在 ``failure``）。
+    ``balances`` 是账本给的余额。``named`` 是用户点到的钱的代码。
+    ``shown`` 表示余额已经作为答案摆出来了。
     """
 
     tool: bool | None
@@ -107,7 +70,7 @@ class CashSeen:
 
 
 def look_up(ledger: LedgerPort) -> CashSeen:
-    """The ledger asked for its cash balances once: them, no tool, or why it could not be."""
+    """这个函数向账本问一次现金余额，返回余额、没有工具，或为什么问不了。"""
     try:
         return CashSeen(tool=True, balances=ledger.cash_balances())
     except LedgerError as error:
@@ -117,21 +80,16 @@ def look_up(ledger: LedgerPort) -> CashSeen:
 
 
 def seen_words(seen: CashSeen, asked: CashAsk | None) -> str:
-    """What the ledger said of its cash this time, in words, for "how it was done".
+    """这个函数用一句话说账本这一次对现金说了什么，给页面和试跑脚本用。
 
-    ``asked`` is the question about cash said, or ``None`` when the cash was
-    asked beside something else (a table of holdings or of sums, or the
-    model's own words held back). Examples: "read from the ledger, counted
-    up to 2026-11-24"; "the ledger has no tool for them"; "the ledger could
-    not be asked (LINK_GONE)". Read for a deposit or a withdrawal asked, the
-    balances were not shown, and that is said; read for any other
-    question and none there, that the ledger holds no cash. Asked
-    beside something else, only that the ledger has the tool. The page and
-    the try-out script start the line their own way.
+    ``asked`` 是说出来的现金问题；现金是顺带问的（摆持仓表、合计表，
+    或扣下模型自己的话）时是 ``None``。
+    举例：「读了账本，算到 2026-11-24」；「账本没有这个工具」；「问不了账本（LINK_GONE）」。
+    问入金或出金时余额没摆出来，会这样说；别的问题且一行都没有，说账本没有现金。
+    顺带问时，只说账本有这个工具。页面和试跑脚本各自起这句话的头。
 
-    Why: the page said a question about cash was one "which it cannot look
-    up", and only "has a tool" when it had read the ledger (the product
-    owner's walkthrough of 2026-11-27).
+    为什么这样说：页面原来一律说助手查不了现金。
+    现在读过账本才说有工具（2026-11-27 产品负责人走查时指出）。
     """
     if seen.tool is False:
         return "the ledger has no tool for them"
@@ -152,7 +110,7 @@ def seen_words(seen: CashSeen, asked: CashAsk | None) -> str:
 
 
 def money_of_the_ledger(assets: Sequence[Asset]) -> tuple[tuple[str, str], ...]:
-    """The code and name of each cash asset of the ledger, each with its code."""
+    """这个函数返回账本里每个现金资产的代码和名字，每个词配上它的代码。"""
     return tuple(
         (word, asset.code)
         for asset in assets
@@ -162,12 +120,12 @@ def money_of_the_ledger(assets: Sequence[Asset]) -> tuple[tuple[str, str], ...]:
 
 
 def not_in_ledger_words(code: str) -> str:
-    """The ledger has no money ``code``: for example, "The ledger has no money EUR."."""
+    """这个函数说账本没有 ``code`` 这种钱，比如「The ledger has no money EUR.」。"""
     return f"The ledger has no money {code}."
 
 
 def not_asked_words(failure: LedgerError) -> str:
-    """The ledger could not be asked for its cash balances, and why; no figure."""
+    """这个函数说账本的现金余额问不了和原因，不给数。"""
     return (
         f"The ledger could not be asked for its cash balances: {failure.message} "
         "No figure is given, and none is worked out from your trades."
@@ -175,7 +133,17 @@ def not_asked_words(failure: LedgerError) -> str:
 
 
 def cash_words(asked: CashAsk, seen: CashSeen) -> tuple[str, CashSeen]:
-    """What the user is told of the question ``asked``, and ``seen`` as laid out (``shown``)."""
+    """这个函数返回对现金问题 ``asked`` 告诉用户的话，和摆出来之后的 ``seen``（``shown``）。
+
+    - 账本有工具，用户问余额或还剩多少：``BALANCES_WORDS`` 加日期，页面再摆每种钱的表（0 也摆）。
+      不加总，不换算。点到账本没有的钱说 ``not_in_ledger_words``。
+      余额小于 0 加 ``BELOW_ZERO_WORDS``。
+      含糊的词（「美金」）不挑任何一行。一行都没有说 ``NO_CASH_ROWS``。
+    - 问入金或出金：``NO_DETAIL_WORDS``，不摆表，因为余额不是入金的总和。
+    - 账本没有工具：``CASH_WORDS``，和以前一字不差。账本问不了：``not_asked_words``，不给数。
+    - 说的是现金却点到币或股票（「今天现金买了2股KO」），可能是买卖被当成问现金。
+      回复末尾加 ``TRADE_AS_CASH_WORDS``，请用户把买卖再说一遍（2026-11-26 定）。
+    """
     if seen.tool is False:
         return CASH_WORDS, seen
     if seen.failure is not None:
@@ -204,10 +172,10 @@ def _kinds(kinds: Sequence[Manual]) -> str:
 
 
 def manual_words(kinds: Sequence[Manual]) -> str:
-    """Money moved that the assistant does not record, said alone: nothing was sent.
+    """这个函数说助手不记的钱动了，单独说时什么都没送。
 
-    For example: "The assistant does not record deposits, so nothing was
-    sent to the ledger. Please record it in the ledger yourself."
+    举例：说了入金 → 「The assistant does not record deposits, so nothing was
+    sent to the ledger. Please record it in the ledger yourself.」
     """
     return (
         f"The assistant does not record {_kinds(kinds)}, so nothing was sent to the "
@@ -216,7 +184,7 @@ def manual_words(kinds: Sequence[Manual]) -> str:
 
 
 def manual_tail(kinds: Sequence[Manual]) -> str:
-    """The line that ends a reply to a trade said beside money the assistant does not record."""
+    """这个函数给回复补一行。买卖旁边还说了助手不记的钱动，那部分请用户自己去账本记。"""
     return (
         f"You also spoke of {_kinds(kinds)}: the assistant does not record those. "
         "Please record that part in the ledger yourself."
