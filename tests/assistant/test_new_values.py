@@ -100,7 +100,10 @@ def test_a_new_share_price_that_reads_two_ways_changes_nothing(words: str) -> No
 
 @pytest.mark.parametrize("words", ["70股", "70 share", "1股"])
 def test_a_new_share_price_said_in_shares_changes_nothing(words: str) -> None:
-    """成交价写成「70股」「70 share」「1股」，单位是股数不是钱，放进 KO 那笔买卖时什么都不改。"""
+    """成交价写成「70股」「70 share」「1股」，放进 KO 那笔买卖时什么都不改。
+
+    因为单位「股」「share」不是这笔记价用的 USD。
+    """
     ko_buy = next(trade for trade in dict(DEMO_TRADES).values() if trade.asset == "KO")
     value = read_new_value("price", words, DEMO_EURO_ASSETS, now=INVENTED_NOW, zone=INVENTED_ZONE)
 
@@ -150,7 +153,7 @@ def test_a_fee_with_the_fees_own_asset_is_taken() -> None:
 def test_a_unit_that_is_not_what_the_fee_is_in_changes_nothing(unit: str) -> None:
     """手续费原来用 BTC 付，新值 0.3 的单位写成 U、USDT、ETH 或「刀」，都不改。
 
-    因为程序一次只改一样，说明里写「one at a time」。
+    因为那等于数和资产两样一起改，程序一次只改一样，说明里写「one at a time」。
     """
     changed = changed_trade("fee", NumberValue(D("0.3"), unit), BTC_BUY, INVENTED_ASSETS)
     assert isinstance(changed, NotTaken)

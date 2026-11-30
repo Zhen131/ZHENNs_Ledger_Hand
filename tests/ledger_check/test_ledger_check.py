@@ -1,7 +1,9 @@
 """这个文件测账本那一档自己的逻辑，不需要账本代码，也不运行账本的检查程序。
 
 账本到底说了什么，由那一档（`scripts/check.sh ledger`）去查，这里不查。
-这里管四件事。怎么判账本的回答对不对，什么时候跳过，怎么读账本文件夹的 Git 文件，交出哪些样例。
+这里测怎么判账本的回答对不对、怎么读账本打印的报告、什么时候跳过。
+还测怎么读账本文件夹的 Git 文件、问它干不干净，交出哪些样例。
+两个时区库意见不一时，哪几笔算差异、怎么判、怎么提示，也在这里测。
 它存在是为了防这一档自己判错，让坏文件蒙混过关或好文件被冤枉。
 """
 
@@ -85,13 +87,15 @@ def test_both_wordings_of_selling_more_than_is_held_count(error: LedgerError) ->
         LedgerError(
             "LEDGER_DATA_INVALID_TRADE_TIMELINE", "trades", "Mixed currencies are not supported"
         ),
-        # 话相同，但错误代码不同。
+        # 话相同，但错误代码不同；最后一条的代码和话都不同。
         LedgerError("LEDGER_DATA_INVALID_ENTITY", "trades[0].quantity", SHORTFALL.message),
         TOTAL_OFF,
     ],
 )
 def test_nothing_else_counts_as_selling_more_than_is_held(error: LedgerError) -> None:
-    """同一个错误代码下的别的错，和话相同但代码不同的错，都不算「卖出多于持仓」。"""
+    """同一个错误代码下的别的错，话相同但代码不同的错，还有一条成交金额对不上的错。
+    这几种都不算「卖出多于持仓」。
+    """
     assert not is_holdings_shortfall(error)
 
 

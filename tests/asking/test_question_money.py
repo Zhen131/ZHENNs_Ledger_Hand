@@ -2,7 +2,8 @@
 
 按账本列出的资产表，一笔买卖可以用 USD 记价，不只是 USDT。
 这时程序自己的句子要点出这种钱，也要告诉模型。模型写的句子若提了别的钱，就不能用。
-没有传钱的名字时，每句话都是内置的那一句，写 USDT。
+没传记价的钱（`money`）时，程序的句子是内置的那一句，写 USDT。
+没传货币词清单（`money_words`）时，模型句子里写了 USDT 也照用。
 它存在是为了防追问把美元问成 USDT。这里的已知信息和模型回复都是编的。
 """
 
@@ -95,7 +96,7 @@ def test_a_model_sentence_naming_the_trade_s_money_is_used() -> None:
 
 
 def test_without_money_words_a_sentence_naming_usdt_is_judged_as_before() -> None:
-    """没传钱的名字时，模型的句子写了 USDT 仍被采用，判法和以前一样。"""
+    """没传货币词清单（`money_words`）时，模型的句子写了 USDT 仍被采用，判法和以前一样。"""
     model = ScriptedModel([said("What was the price of one MSFT share, in USDT?")])
 
     result = write_question(facts(None), model, BUILT_IN_TABLE)

@@ -131,7 +131,10 @@ def test_a_blank_optional_argument_counts_as_not_given() -> None:
 
 
 def test_words_from_an_earlier_message_of_the_chat_count_as_copied() -> None:
-    """用户在本次聊天里说了两句话，调用里的买卖说法、栏名、新值都抄自这些话，就收下。"""
+    """用户在本次聊天里说了两句话，「第二笔」和新值 0.000002 抄自第二句，栏名 fee 在选项里，就收下。
+
+    （名字说「前一句」，可三个参数都出自第二句，没试到第一句。）
+    """
     said = ("10月6号那天我都做了什么交易", "第二笔改成0.000002")
 
     verdict = judge(

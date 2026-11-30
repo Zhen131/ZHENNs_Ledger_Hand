@@ -43,7 +43,7 @@ def test_a_comma_between_two_numbers_is_not_a_thousands_comma() -> None:
 
 
 def test_words_whose_every_number_is_in_the_table_pass() -> None:
-    """话里的数 10 和 61,940 都在表和用户的话里，就放行。"""
+    """话里的 10 在表头和用户的话里，61,940 在表里（写作 61940），就放行。"""
     assert check_explanation("你10月一共买入了两笔，共 61,940 USDT", AGAINST) is None
 
 
