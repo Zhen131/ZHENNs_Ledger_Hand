@@ -102,7 +102,7 @@ def bing() -> FakeLedger:
 
 
 class FailingTrades(FakeLedger):
-    """这个类是 `jia` 那本账，但它的买卖清单永远要不到。"""
+    """这个类是一本买卖清单永远要不到的假账，`ding` 用它装 `jia` 的资产和买卖。"""
 
     def list_trades(self, trade_filter: TradeFilter) -> TradeList:
         """这个方法记下被问了一次买卖清单，然后抛出账本连不上的错误。"""

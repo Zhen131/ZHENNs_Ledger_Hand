@@ -81,7 +81,7 @@ def test_while_a_question_waits_nothing_can_be_removed_or_saved() -> None:
 
 
 def test_a_skipped_trade_is_not_removable() -> None:
-    """追问时答「skip」把一笔跳过，再答完别的追问后，复核时只有第 2 笔能删，也能存。"""
+    """问第 1 笔时答「skip」把它跳过，再答完第 2 笔的追问后，复核时只有第 2 笔能删，也能存。"""
     model = RoutedModel(screen=[SPOT], extraction=[TWO_ROWS])
     seen = walk(begin(TWO_TRADES, model), model, "skip", "0.2 USDT", "昨天下午 4 点")
 
@@ -93,7 +93,7 @@ def test_a_skipped_trade_is_not_removable() -> None:
 
 @pytest.mark.parametrize("ending", [finish, cancel])
 def test_once_the_passage_is_over_nothing_can_be_removed_or_saved(ending: object) -> None:
-    """这段话存完（`finish`）或放弃（`cancel`）以后，都已经结束，不能删、不能存。"""
+    """这段话定稿（`finish`）或放弃（`cancel`）以后，都已经结束，不能删、不能存。"""
     progress = ending(settled_two())  # type: ignore[operator]
 
     assert progress.over

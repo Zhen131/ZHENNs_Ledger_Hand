@@ -210,7 +210,7 @@ def test_an_answer_naming_an_asset_not_in_the_table_is_not_taken() -> None:
 
 
 def test_coins_confirmed_before_are_not_joined_and_none_are_kept() -> None:
-    """账本里以前确认过 PIKA，但这张表是别人给的，开始记账时表里没有 PIKA。
+    """账本里以前确认过 PIKA，但这张表不许当场确认新币，开始记账时表里没加进 PIKA。
     存下以后，确认过的币没有留，存下的买卖里成交价的钱是 USDT。
     """
     book = MemoryStore()
@@ -233,7 +233,7 @@ def test_coins_confirmed_before_are_not_joined_and_none_are_kept() -> None:
 
 
 def _bought_in_usd() -> Progress:
-    """这个函数造一段记完的话：用美元买的那只微软股票，已经存完（`finish`）。"""
+    """这个函数造一段记完的话：用美元买的那只微软股票，已经定稿（`finish`）。"""
     return finish(begin(SHARES, model_for(SHARES, SHARE_ROW)))
 
 

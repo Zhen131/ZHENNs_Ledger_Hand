@@ -137,7 +137,7 @@ def test_records_are_listed_then_one_removed_then_saved_listed_and_exported(
 
 @pytest.mark.parametrize("last", [[], ["no"], ["later"], ["  "]])
 def test_without_the_answer_save_nothing_is_saved(places: DataPlaces, last: list[str]) -> None:
-    """问「存不存」时，没有回答，或回答「no」「later」、一个空格，都不存。
+    """问「存不存」时，没有回答，或回答「no」「later」、只答空格，都不存。
     脚本说什么都没留，状态码 1，再列出来是 0 笔。
     """
     status, shown = record_and_save(places, *ANSWERS, "done", *last)

@@ -41,8 +41,9 @@ def under_the_trade(lines: list[str]) -> list[str]:
 
 
 def test_the_fourth_sentence_prints_the_price_suspicious_and_the_total_worked_out() -> None:
-    """买 0.01 个 BTC、花 950U 时：成交价标可疑，写明离账本里 BTC 的市场价 64880 USDT 太远。
-    成交金额标算出来的。价格检查一行说离市场价远，比它低约 68 倍。
+    """说「0.01个BTC 花了950U」，假模型把 950U 抄成成交价：成交价标可疑。
+    理由写明离账本里 BTC 的市场价 64880 USDT 太远，成交金额标算出来的。
+    「price check」一行说离市场价远，比它低约 68 倍。
     """
     marks, price = under_the_trade(run(ROW_1_WORDS, ROW_1_CELLS, demo_ledger()))
 
@@ -77,7 +78,9 @@ def test_a_trade_with_no_mark_and_no_market_price_says_so() -> None:
 
 
 def test_a_market_price_in_another_money_prints_not_compared() -> None:
-    """ETH 的市场价是用 USD 记的，这笔买卖用 USDT，价格检查一行说没比，因为两种钱不当成一种。"""
+    """ETH 的市场价是用 USD 记的，这笔买卖用 USDT。
+    「price check」一行说没比，因为两种钱不当成一种。
+    """
     ledger = FakeLedger(
         assets=DEMO_ASSETS, trades=DEMO_TRADES, prices={("ETH", "USD"): Decimal("2700")}
     )

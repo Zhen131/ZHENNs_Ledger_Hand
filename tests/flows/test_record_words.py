@@ -1,5 +1,6 @@
 """这个文件测助手记完用户的话之后，程序回的那几句固定的话。
-每一种收场、每一种买卖没送出的原因，都有对应的一句；记账的每个阶段，要么对应一种收场，要么属于「记完了」的阶段。
+每一种收场、每一种买卖没送出的原因，都有对应的一句。
+记账的每个阶段，要么对应一种收场，要么接着去送提议（复核、完成这两个阶段）。
 它存在是为了防新加了一种收场或原因，却忘了配上回话。
 这些话要能填进具体的值，回话里不留没填的占位。值都是编的。
 """
@@ -41,7 +42,7 @@ def test_every_reason_a_trade_was_not_sent_has_a_sentence() -> None:
 
 
 def test_every_stage_of_the_flow_ends_or_goes_on_to_the_proposal() -> None:
-    """记账的每个阶段，要么对应一种收场，要么属于「记完了」的那几个阶段，两边不重叠。"""
+    """记账的每个阶段，要么对应一种收场，要么属于接着送提议的两个阶段，两边不重叠。"""
     assert set(STAGE_ENDINGS) | SETTLED_STAGES == set(Stage)
     assert not set(STAGE_ENDINGS) & SETTLED_STAGES
 

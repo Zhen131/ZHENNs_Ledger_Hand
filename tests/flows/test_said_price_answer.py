@@ -1,6 +1,6 @@
 """这个文件测读「一股用它自己的钱定价是多少」这一问的回答。
 例子里 KO 用欧元付，问的是一股 KO 值多少美元。
-它存在是为了防把「70 一股」读错成别的数，或把读不清的数硬读出一个价。数是编的。
+它存在是为了防把「70 一股」读错成别的数，或把读不清的数硬读出一个成交价。数是编的。
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ def test_a_share_price_said_with_a_piece_is_the_price_of_one(answer: str) -> Non
 
 @pytest.mark.parametrize("answer", ["三千一股", "30万一个", "十一个"])
 def test_a_share_price_that_reads_two_ways_is_asked_again(answer: str) -> None:
-    """「三千一股」「30万一个」「十一个」读不出一个价格：价格是空。
-    说明写着不能读成大于 0 的美元价。
+    """「三千一股」「30万一个」「十一个」都读不出一个成交价：读出的成交价是空。
+    说明写着读不成一个大于 0 的美元成交价。
     """
     said = read_said_price(answer, KO_IN_USD, EURO)
 

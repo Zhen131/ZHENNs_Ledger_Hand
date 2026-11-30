@@ -1,10 +1,11 @@
 """这个文件测手动试截图的脚本 `scripts/try_screenshot.py`，两个模型都用假的代替。
 只给 `--help` 时，脚本打印说明，什么都不读。
-文件读不了、不是 PNG 或 JPEG，或设置选了云端插头，脚本在叫模型之前就以状态码 2 停下。
+脚本在叫模型之前就以状态码 2 停下的情况：参数不合规矩、文件读不了或不是 PNG、JPEG；
+还有设置选了云端插头、本机时区不认。
 读了一张图，脚本按顺序打印：读出的文字、备注、接成的那段话、记出的买卖。
-然后每次调用一行，读图那次排最后。
-图读了、那段话也读出了买卖，状态码是 0；图没读成，或买卖没读出，状态码是 1。
-测试用的文件只有 PNG 或 JPEG 开头的几个字节加编的字，不是真图；最后一条测跑完没留下别的文件。
+然后每次调用一行，读图那次排最后。读图和读买卖都没出错，状态码是 0，没读出买卖也是 0。
+图没读成，或读买卖那一步模型出错，状态码是 1。
+测试用的文件只有 PNG 或 JPEG 开头的几个字节加编的字，不是真图；另有一条测跑完没留下别的文件。
 """
 
 from __future__ import annotations
@@ -166,7 +167,9 @@ def test_a_file_that_cannot_be_read_stops_the_script(
 def test_settings_that_choose_the_cloud_plug_stop_the_script_before_anything_is_sent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """设置选了云端插头时，脚本说这个设置被拒绝，状态码 2，没有去连任何模型。"""
+    """设置选了云端插头时，脚本说这个设置被拒绝，状态码 2。
+    连模型的插头（`connect_model`）没被叫。
+    """
     for name in list(os.environ):
         if name.startswith("LEDGER_HAND_MODEL_"):
             monkeypatch.delenv(name)

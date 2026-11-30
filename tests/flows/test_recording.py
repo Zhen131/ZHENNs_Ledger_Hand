@@ -133,7 +133,7 @@ def test_the_question_is_put_together_and_labelled_by_the_program() -> None:
 
 def test_complete_trades_ask_nothing_and_one_can_be_removed() -> None:
     """两笔都记全时不追问，也没有调用写追问的模型，直接进入复核，能去掉、能放弃。
-    去掉第 2 笔后只剩 ETH，第 2 笔是跳过；存完（`finish`）以后也还是只有 ETH。
+    去掉第 2 笔后只剩 ETH，第 2 笔是跳过；定稿（`finish`）以后也还是只有 ETH。
     """
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     settled = begin(COMPLETE_TWO, model)
@@ -201,8 +201,8 @@ def test_a_number_that_is_no_record_is_said_and_nothing_changes() -> None:
 
 
 def test_steps_that_do_not_fit_the_stage_are_mistakes_of_the_caller() -> None:
-    """阶段不对时调用会报错：追问中去掉或存完，说要等都定下来再做。
-    已经存完的话再回答，说没有在问什么；再放弃，说现在不能放弃。
+    """阶段不对时调用会报错：追问中去掉或定稿，说要等都定下来再做。
+    已经定稿的话再回答，说没有在问什么；再放弃，说现在不能放弃。
     """
     model = two_trades()
     asking = begin(TWO_TRADES, model)

@@ -20,7 +20,9 @@ from tests.flows.test_conversation_asset_pick import RECORD, row_of, said_as
 
 
 def run(arguments: list[str], answers: list[str] = ()) -> str:  # type: ignore[assignment]
-    """这个函数说一句话（把「小可」当币名），再依次给出 `answers`，返回脚本打印的全部文字。"""
+    """这个函数说一句话（买 2 股「小可」，资产名是编的），再依次给出 `answers`。
+    返回脚本打印的全部文字。
+    """
     words = said_as("小可")
     model = RoutedModel(
         tools=[RECORD],

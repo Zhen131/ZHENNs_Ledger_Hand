@@ -43,7 +43,7 @@ def test_a_money_guessed_from_the_last_trade_says_the_word_may_be_either(
     price: str, fee: str, line: str
 ) -> None:
     """买 3 股 INTC，一股「30美金」，手续费写 0 或「1美金」两种：成交价的钱假定成 USD。
-    依据是 INTC 上一笔买卖。手续费写了「1美金」时，手续费的钱也是 USD。
+    依据是 INTC 上一笔买卖；两种情况记下的手续费的钱都是 USD，写「1美金」时那一行还提手续费。
     回话里写明这个词可能指 USDT 或美元。
     """
     said = talk(

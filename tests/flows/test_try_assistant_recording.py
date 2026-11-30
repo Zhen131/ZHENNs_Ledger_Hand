@@ -100,7 +100,7 @@ def test_reject_leaves_the_book_as_it_was() -> None:
 
 def test_a_question_left_waiting_ends_well_and_sends_nothing() -> None:
     """只说一句没有手续费的买卖，追问还在等：状态码 0，收场是「asking」，没有送东西进账本。
-    脚本还打印这段话到现在为止叫了 2 次模型。
+    脚本还打印：除了选工具那几步，这段话到现在叫了 2 次模型。
     """
     status, printed = run([NO_FEE], recording_model(), FakeLedger())
 

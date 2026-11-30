@@ -38,7 +38,7 @@ NEW_COIN_ROWS = table(
 
 
 def done_two() -> tuple[Progress, RoutedModel]:
-    """这个函数造一段记完的话：买 0.5 ETH、卖 2 SOL 两笔都记全，已存完（`finish`），连同假模型。"""
+    """这个函数造一段记完的话：买 0.5 ETH、卖 2 SOL 两笔都记全，已定稿（`finish`），连同假模型。"""
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     return finish(begin(COMPLETE_TWO, model)), model
 
@@ -94,7 +94,7 @@ def test_a_passage_with_no_record_left_saves_nothing_and_leaves_the_book_alone()
 
 
 def test_records_that_are_not_final_are_not_saved() -> None:
-    """还在复核、没有存完（`finish`）的话去存，会报错，说记的买卖还不是定下来的；账本没碰。"""
+    """还在复核、没有定稿（`finish`）的话去存，会报错，说记的买卖还不是定下来的；账本没碰。"""
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     reviewing = begin(COMPLETE_TWO, model)
     book = MemoryStore()

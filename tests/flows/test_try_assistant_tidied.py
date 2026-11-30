@@ -109,7 +109,7 @@ def test_a_question_waiting_prints_the_cell_it_asks_about_before_the_ending() ->
 
 
 def test_each_kind_of_question_is_named_in_one_word() -> None:
-    """四种追问各有一个词：问时间叫「time」，问手续费叫「fee」，问新币叫「new-coin」，问哪一格叫「which-cell」。"""
+    """这里试的四种追问各有一个词：问时间叫「time」，问手续费叫「fee」，问新币叫「new-coin」，问哪一格叫「which-cell」。"""
     assert asked_about(AskCell(Cell.OCCURRED, Missing.OCCURRED)) == "time"
     assert asked_about(AskCell(Cell.FEE, Missing.FEE)) == "fee"
     assert asked_about(ConfirmCoin(Cell.COIN, Missing.COIN_CONFIRMATION)) == "new-coin"

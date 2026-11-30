@@ -115,7 +115,7 @@ def test_by_default_a_rate_nine_and_a_half_in_a_hundred_away_is_not_far() -> Non
 
 def test_with_the_setting_at_five_the_same_rate_is_far() -> None:
     """界限设成 5% 时，同样的汇率 1.0859375 对参照 1.2 就算远。
-    汇率标可疑，理由和回话里都写着「离 2026-11-01 那笔欧元买卖的 1.2 远」。
+    汇率标可疑，理由写着离 2026-11-01 那笔欧元买卖的 1.2 远，回话里也说离 1.2 远。
     """
     said = said_with(E1, E1_ROW, ko_paid_in_euros("1.2"), gap=Decimal(5))
 

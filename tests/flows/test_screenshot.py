@@ -222,7 +222,7 @@ def test_the_book_is_read_as_for_a_typed_passage() -> None:
 
 def test_a_reading_that_was_not_made_is_refused() -> None:
     """读图没成功（超时）的结果拿来开始记账，会报错，说没读成；传一段普通文字则报类型错误。
-    两次判断的模型都没被叫。
+    两次都没叫判断那一步的模型。
     """
     not_read = PictureNotRead(ModelError(ModelErrorKind.TIMED_OUT, "slow"), (), (), "read-1")
     model = extraction()

@@ -166,7 +166,7 @@ def test_an_answer_s_money_never_quietly_replaces_the_trade_s(
     trade_money: str, answered: str, then: str
 ) -> None:
     """买 0.0125 个 ETH，用 `trade_money` 付，没说成交价，助手追问成交价；用户答 `answered`。
-    回答的钱和原来的钱不冲突时，直接填成交价 2400，钱不变。
+    不冲突时直接填成交价 2400，钱不变（「美金」按账本上一笔 ETH 记成 USDT）。
     回答的钱和原来的钱不同时，不悄悄换，再问计价的钱，并写明「现在你说的」和原来不同。
     """
     ledger = jia()
@@ -315,7 +315,7 @@ def test_a_price_names_a_money_outright_only_in_a_word_that_names_one(
 
 @pytest.mark.parametrize("cell", ["USDT", "美元"])
 def test_the_two_currency_cells_never_count_as_named_outright(cell: str) -> None:
-    """成交价写「2400刀」，另有价格币种一格或手续费币种一格写 USDT 或美元时，这两格不算明说。
+    """成交价写「2400刀」，另有成交价币种一格或手续费币种一格写 USDT 或美元时，这两格不算明说。
     成交价的钱仍是「刀」。
     """
     quote = _row_quote({"coin": "ETH", "price": "2400刀", "price_currency": cell})

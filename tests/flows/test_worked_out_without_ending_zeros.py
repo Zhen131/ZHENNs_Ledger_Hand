@@ -140,7 +140,7 @@ def test_b4_a_third_amount_that_does_not_fit_is_written_without_its_ending_zeros
 
 
 def test_b5_a_product_with_no_ending_zeros_is_as_before() -> None:
-    """买 0.094326 个 SOL，均价 212.03，一共 200 USDT：乘积 19.99994178 本来就没有末尾的零。
+    """买 0.094326 个 SOL，成交价 212.03，一共 200 USDT：乘积 19.99994178 本来就没有末尾的零。
     理由和以前一样，类型是三个数对不上。
     """
     said = one("今天上午8:25花了200 USDT买入了0.094326个SOL，均价212.03 USDT，手续费0", SOL_200)
@@ -199,7 +199,7 @@ def big_btc(quantity: str, price: str, total: str) -> dict[str, str]:
 
 def test_a_product_of_29_digits_that_disagrees_is_sent_doubted_and_written_in_full() -> None:
     """数量和成交价都是 10 的 14 次方，乘积是 29 位数，和说的成交金额 5 对不上。
-    照样送出并标可疑，乘积在理由和回话里写全，没有指数写法。
+    照样送出，成交金额那格的理由和回话里把乘积写全，没有指数写法。
     """
     q = "100000000000000"
     said = one(
@@ -219,7 +219,7 @@ def test_a_product_of_29_digits_that_disagrees_is_sent_doubted_and_written_in_fu
 
 def test_a_third_amount_of_41_digits_is_sent_doubted_and_written_in_full() -> None:
     """数量和成交价都是 10 的 20 次方、没说成交金额，算出的第三个数有 41 位，账本放不下。
-    照样送出，成交金额留空并标可疑，理由里把那个数写全。
+    照样送出，成交金额留空，理由说账本放不下，并把那个数写全。
     """
     q = "100000000000000000000"
     said = one(

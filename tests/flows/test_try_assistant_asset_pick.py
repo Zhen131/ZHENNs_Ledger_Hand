@@ -1,5 +1,5 @@
 """这个文件测手动试助手的脚本 `scripts/try_assistant.py` 打印「从清单里挑资产」的结果。
-没给账本时，脚本用演示账本。挑中了一个名字，就打印挑出的代码和模型摘出的那几个字。
+没给账本时，脚本用带欧元、收卡的演示账本。挑中了一个名字，就打印挑出的代码和模型摘出的那几个字。
 没挑中，就打印原因；接着回答追问时，不再打印这一行。
 假模型代替真模型，句子都是编的。
 """
@@ -31,7 +31,8 @@ def _picking_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def run(words: list[str], coin: str, picks: list[Step], answers: list[Step] = ()) -> str:  # type: ignore[assignment]
     """这个函数用假模型跑一遍脚本，说 `words`，模型把币读成 `coin`，挑资产照 `picks`。
-    返回打印出来的全部文字；给了 `answers` 时，用演示账本，会接着追问手续费。
+    返回打印出来的全部文字。给了 `answers` 时，手续费一格留空。
+    并改用不收带空格子的卡的演示账本，这样会接着追问手续费。
     """
     row = row_of(coin) if not answers else row_of(coin) | {"fee": ""}
     model = RoutedModel(

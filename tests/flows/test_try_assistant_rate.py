@@ -32,7 +32,7 @@ def run(*sentences: str, cells: dict[str, str]) -> str:
 
 def test_the_rate_is_printed_under_the_trade_with_what_it_came_from() -> None:
     """用 128 欧元买 2 股 KO，一股 69.5 美元：脚本打印成交价 64、汇率 1.0859375 和它的来源。
-    来源写着是用户说的一股 69.5 USD；账本里没有可比的买卖，回话说不含换汇费。
+    来源是用户说的一股 69.5 USD，账本里没有可比的买卖；回话说 128 欧元不含换汇费。
     """
     printed = run(E1, cells=E1_ROW)
 

@@ -29,7 +29,8 @@ def run(arguments: list[str], model: ScriptedModel) -> tuple[int, list[str]]:
 
 def test_a_summary_prints_its_header_and_rows_and_the_models_words() -> None:
     """问「我10月一共买了多少钱的币」，模型查 10 月汇总：脚本打印表头和 USDT 那一行。
-    表头里「币」没对上任何资产，查的是全部资产，共 5 笔。最后三行说话的是模型，话照打。
+    表头写明「币」没对上任何资产，查的是全部资产，共 5 笔。
+    最后三行写明话是模型说的、照打模型的话、收场是「answered」。
     """
     status, lines = run(
         ["我10月一共买了多少钱的币？"],
@@ -59,7 +60,7 @@ def test_a_summary_prints_its_header_and_rows_and_the_models_words() -> None:
 
 def test_words_withheld_are_marked_as_the_programs_with_the_reason() -> None:
     """模型说「你买了 0.0083 BTC」，可账本交回的是 0.0082，数对不上，模型的话被扣下。
-    脚本写明这句话是程序的，原因是 0.0083 不在账本交回的内容里。
+    脚本写明话改由程序说，原因是 0.0083 不在账本交回的内容里。
     """
     _, lines = run(
         ["10月6号那天我都做了什么交易"],

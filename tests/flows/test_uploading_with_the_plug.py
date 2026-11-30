@@ -33,7 +33,7 @@ def through_the_plug(answer: dict[str, object]) -> tuple[object, FakeServer]:
 
 
 def test_an_answer_with_blank_text_is_an_empty_reading() -> None:
-    """回答的文字是空的、只有空格、或只有换行和制表符时，都算读出来是空的。
+    """回答的文字是空的、只有空格、或只有换行、制表符和空格时，都算读出来是空的。
     服务器只被问了 1 次。
     """
     for content in ("", "   ", "\n\t "):
