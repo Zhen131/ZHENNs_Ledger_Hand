@@ -52,7 +52,7 @@ def test_selling_more_than_held_is_recognised_behind_the_prefix_and_without_it()
 
 
 def test_an_offset_the_databases_disagree_on_is_recognised_behind_the_prefix() -> None:
-    """第 14 笔买卖的偏移报错带着固定开头，仍被认作时区库有差的那一类。"""
+    """第 15 笔（`trades[14]`）买卖的偏移报错带着固定开头，仍被认作时区库有差的那一类。"""
     error = LedgerError(
         "LEDGER_DATA_INVALID_ENTITY",
         "trades[14].occurredAt",

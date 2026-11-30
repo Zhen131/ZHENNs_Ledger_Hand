@@ -473,7 +473,10 @@ EXCEPT_ZONE_DATA = ledger_check.AcceptedExceptZoneData()
 
 
 def test_only_refusals_where_the_databases_disagree_are_as_expected() -> None:
-    """账本只在第 3、7 笔上报了偏移错，而这两笔正是两个时区库意见不一的，判下来没有问题。"""
+    """账本只在第 4、8 笔（`trades[3]`、`trades[7]`）上报了偏移错。
+
+    这两笔正是两个时区库意见不一的，判下来没有问题。
+    """
     verdict = refused(offset_refused(3), offset_refused(7))
 
     assert judge(EXCEPT_ZONE_DATA, verdict, frozenset({3, 7})) == []
@@ -493,9 +496,8 @@ def test_any_other_error_beside_them_fails() -> None:
 
 
 def test_an_offset_refused_where_the_databases_agree_fails() -> None:
-    """账本在第 5 笔报了偏移错，而两个库只在第 3 笔意见不一，就出两个问题。
-
-    一是第 5 笔的错无法解释；二是第 3 笔本该被拒却没被拒。
+    """账本在第 6 笔（`trades[5]`）报了偏移错，两个库只在第 4 笔（`trades[3]`）意见不一。
+    这样出两个问题：一是第 6 笔的错无法解释；二是第 4 笔本该被拒却没被拒。
     """
     verdict = refused(offset_refused(5))
 
@@ -508,7 +510,7 @@ def test_an_offset_refused_where_the_databases_agree_fails() -> None:
 
 
 def test_a_trade_the_databases_disagree_on_must_be_refused_for_it() -> None:
-    """两个库对第 3 笔意见不一，账本却整份收下，判为有问题：它该对第 3 笔提出异议。"""
+    """两个库对第 4 笔（`trades[3]`）意见不一，账本却整份收下，判为有问题：它该对这笔提出异议。"""
     assert judge(EXCEPT_ZONE_DATA, ACCEPTED, frozenset({3})) == [
         "the time zone databases disagree on trades[3], yet the ledger did not object"
     ]
@@ -523,7 +525,7 @@ def test_with_no_disagreement_the_file_must_simply_be_accepted() -> None:
 def test_a_refusal_at_another_path_or_with_another_code_is_not_the_databases() -> None:
     """路径和话里的买卖序号对不上，或错误代码不同的偏移错，不算时区库的差异。
 
-    第一条路径写第 4 笔、话写第 3 笔；第二条的错误代码不同。
+    第一条路径写第 5 笔（`trades[4]`）、话写第 4 笔（`trades[3]`）；第二条的错误代码不同。
     """
     elsewhere = LedgerError(
         "LEDGER_DATA_INVALID_ENTITY",
@@ -538,7 +540,7 @@ def test_a_refusal_at_another_path_or_with_another_code_is_not_the_databases() -
 
 
 def test_the_offsets_of_timed_trades_are_probed_and_days_are_not() -> None:
-    """只写了日期的买卖不探测偏移；写了具体时刻的（位置 1 和 2）才探测。"""
+    """只写了日期的买卖不探测偏移；写了具体时刻的第 2、3 笔（`trades[1]`、`trades[2]`）才探测。"""
     text = json.dumps(
         {
             "ledgerData": {
@@ -582,8 +584,8 @@ def test_our_offset_is_written_as_the_ledger_writes_it(
 
 def test_gaps_are_the_probes_where_the_ledger_gives_another_offset() -> None:
     """账本给的偏移和本程序的不同，或账本没给偏移的探测点，才算时区库的差异。
-
-    位置 0 账本给 +01:00、位置 9 账本没给；位置 4 两边都是 +02:00，不算。
+    第 1 笔（`trades[0]`）账本给 +01:00，第 10 笔（`trades[9]`）账本没给。
+    第 5 笔（`trades[4]`）两边都是 +02:00，不算。
     """
     probes = [
         (0, "2026-10-05T05:46:00+00:00", "UTC"),

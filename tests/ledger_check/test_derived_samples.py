@@ -47,7 +47,7 @@ def source_sample() -> Sample:
 
 
 def test_the_trades_the_databases_disagree_on_are_left_out_and_the_rest_must_be_accepted() -> None:
-    """位置 1 和 4 的两笔，两个时区库意见不一，重导出时去掉。
+    """第 2 笔（`trades[1]`）和第 5 笔（`trades[4]`），两个时区库意见不一，重导出时去掉。
 
     其余买卖留下，要求被账本收下，「今天」是 2026-10-05，报告写「去掉 2 笔」。
     """
