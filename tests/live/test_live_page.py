@@ -28,7 +28,7 @@ SECONDS_ALLOWED = 600
 def test_one_passage_reaches_its_first_question_or_is_settled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """在记账页发「Bought 0.02 BTC at 94,900 yesterday」，页面不出异常，也没有错误提示。
+    """打开页面时没有异常和错误提示；在记账页发「Bought 0.02 BTC at 94,900 yesterday」后不出异常。
     期望程序最后一句话以「[Trade 1 of 」（第一个追问）或「Every trade is settled」开头。
     跑前跑后仓库里 `data/` 有没有不变；模型连不上时失败。"""
     monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(tmp_path / "data"))

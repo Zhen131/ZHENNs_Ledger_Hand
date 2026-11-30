@@ -54,7 +54,8 @@ def asked_for_the_absent_model(settings: ModelSettings) -> ModelError:
 
 def test_a_missing_model_is_said_for_the_plug_that_asked_for_it() -> None:
     """本机插头和云端插头各问一次没有的模型。期望两边都报 `MODEL_NOT_FOUND`，模型清单前后不变。
-    本机那句话里有 `ollama pull` 加模型名；云端那句话里没有「ollama」。地址不在本机就跳过。"""
+    本机那句话里有 `ollama pull` 加模型名；云端那句话里没有「ollama」（不分大小写）。
+    地址不在本机就跳过。"""
     local = load_model_settings()
     if urlsplit(local.base_url).hostname not in LOOPBACK_HOSTS:
         pytest.skip(

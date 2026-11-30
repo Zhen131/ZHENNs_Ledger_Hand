@@ -82,7 +82,7 @@ def check_recorded(said: Said, expect: dict[str, Any]) -> None:
 
 
 def amount(gold: str | None) -> Decimal | None:
-    """这个函数把文件里的一个数字字符串变成数；文件里是 `None`（这格送出时是空的）就还是 `None`。"""
+    """这个函数把文件里的一个数字字符串变成数；文件里写 `null`（这格送出时是空的）就给 `None`。"""
     return None if gold is None else Decimal(gold)
 
 
