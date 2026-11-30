@@ -3,7 +3,7 @@
 它存在是为了防止新增一种失败没人配话，或者红框里的话说错、说漏。
 测的有：每张话表对每个枚举成员都有一句。
 模型、账本、步数到顶、程序接手没成、记录失败，各自在回答下面的红框里说出来。
-还测记账页自己的话没被改，以及「没问清有没有识图模型」那一句指向服务器。
+还测Record 页自己的话没被改，以及「没问清有没有识图模型」那一句指向服务器。
 还查 `assistant_*.py` 界面文件里都不写死「USDT」。用到的值都是编的。
 """
 
@@ -78,7 +78,7 @@ def test_a_demo_failure_says_the_ledgers_words() -> None:
 def test_every_screenshot_problem_is_said_as_the_record_page_says_it(
     problem: UploadProblem,
 ) -> None:
-    """念不了截图的每一种原因，Assistant 页说的话和记账页的一样。
+    """念不了截图的每一种原因，Assistant 页说的话和Record 页的一样。
 
     用的是 3_000_000 字节的文件、上限 2 MB。
     """
@@ -100,7 +100,7 @@ def test_every_screenshot_problem_is_said_as_the_record_page_says_it(
 def test_the_vision_list_not_clear_is_said_as_the_servers_side(error: ModelError) -> None:
     """问服务器识图模型在不在，答案读不懂或被状态 400 拒绝时，说成服务器那边没答清。
 
-    这句话和记账页的不同，也不再叫人「换个说法」（不含 "another way"）。
+    这句话和Record 页的不同，也不再叫人「换个说法」（不含 "another way"）。
     """
     outcome = UploadNotRead(
         problem=UploadProblem.VISION_MODEL_UNCHECKED, size_bytes=1000, limit_mb=2, error=error
@@ -116,7 +116,7 @@ def test_the_vision_list_not_clear_is_said_as_the_servers_side(error: ModelError
 
 
 def test_the_vision_server_unreachable_is_still_said_the_record_pages_way() -> None:
-    """服务器连不上（`UNREACHABLE`）时，Assistant 页说的话仍和记账页的一样。"""
+    """服务器连不上（`UNREACHABLE`）时，Assistant 页说的话仍和Record 页的一样。"""
     error = ModelError(ModelErrorKind.UNREACHABLE, "invented: refused")
     outcome = UploadNotRead(
         problem=UploadProblem.VISION_MODEL_UNCHECKED, size_bytes=1000, limit_mb=2, error=error
@@ -143,7 +143,7 @@ def test_no_assistant_file_of_the_interface_names_one_money() -> None:
 
 @pytest.mark.parametrize("kind", list(ModelErrorKind))
 def test_each_model_failure_is_said_under_the_reply(kind: ModelErrorKind) -> None:
-    """模型每一种失败，发「我现在持有什么」后，第 1 轮的红框里是记账页说模型出事的那句。"""
+    """模型每一种失败，发「我现在持有什么」后，第 1 轮的红框里是Record 页说模型出事的那句。"""
     error = ModelError(kind, "invented failure")
     page = open_assistant(RoutedModel(tools=[error]), ledger=FakeLedger())
 

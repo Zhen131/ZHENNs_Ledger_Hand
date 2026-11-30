@@ -210,7 +210,7 @@ def a_trade() -> TradeFacts:
 
 
 def a_progress() -> Progress:
-    """这个函数造一段还没开始记录的进度，时间用编出来的那本账的固定时刻。"""
+    """这个函数造一段还没开始记录的进度，时间用编出来的那本账本的固定时刻。"""
     return recording.unbegun("invented", now=INVENTED_NOW, zone=INVENTED_ZONE)
 
 

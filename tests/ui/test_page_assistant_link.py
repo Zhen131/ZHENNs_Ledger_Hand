@@ -251,8 +251,8 @@ def test_the_demo_ledger_is_reached_first_and_the_ledger_page_block_is_not_drawn
 
 
 def test_switching_clears_the_chat_and_the_page_line_cannot_be_taken_for_the_demo() -> None:
-    """选项从「The demo ledger」切到「Your ledger page」，聊天里只剩一条切换说明。
-    说明以「Switched to your ledger page.」开头。账本行变成信息框，
+    """选项从「The demo ledger (invented, in memory)」切到「Your ledger page (your real ledger)」。
+    聊天里只剩一条以「Switched to your ledger page.」开头的说明。账本行变成信息框，
     写「your ledger page」和「your real ledger」，不再是演示账本的小字。
     """
     fixture = Fixture()

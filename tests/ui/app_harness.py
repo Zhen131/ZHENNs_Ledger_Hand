@@ -1,7 +1,8 @@
 """这个文件是界面测试共用的帮手。它造出一个假装打开的页面，再给几个在页面上操作的小函数。
 
 它用 Streamlit 自带的测试运行器，在程序里「假装打开」`src/ledger_hand/ui/app.py`。
-打开前先把测试交进来的假模型和账本、固定的时钟和时区放进页面要找的地方。
+打开前先把测试交进来的假模型和小账、固定的时钟和时区放进页面要找的地方。
+小账是手自己存在本机的那份买卖记录（代码里叫 `book`）。
 这样页面不用真的模型。控件只靠键（key）找，不靠在页面上的位置找。
 这个文件自己不含测试。
 """
@@ -38,7 +39,7 @@ def dont_save_key(number: int) -> str:
 
 
 def open_page(model: ModelPort, book: StoragePort) -> AppTest:
-    """这个函数造出一个打开过的页面：用测试交进来的假模型和账本，停在 Record 页。"""
+    """这个函数造出一个打开过的页面：用测试交进来的假模型和小账，停在 Record 页。"""
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = Parts(
         model=model,
