@@ -73,7 +73,9 @@ def test_the_interface_imports_nothing_third_party_but_streamlit() -> None:
 
 
 def test_what_lasts_between_reruns_is_named_only_in_the_interface() -> None:
-    """提到 `session_state` 的文件至少有一个，而且全都在 `ui/` 里。"""
+    """提到 `session_state` 的文件至少有一个，而且全都在 `ui/` 里。
+    只算当属性、名字或导入的名字用的，字符串里、注释里的不算。
+    """
     namers = [relative(path) for path in package_files() if names_session_state(path)]
 
     assert namers, "the interface is expected to keep its state"

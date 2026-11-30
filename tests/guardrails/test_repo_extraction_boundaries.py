@@ -51,8 +51,9 @@ def test_extraction_imports_only_the_standard_library_the_core_and_the_ports() -
 
 
 def test_extraction_calls_nothing_that_reads_the_clock_or_the_machines_zone() -> None:
-    """`extraction/` 里没有调 `now`、`utcnow`、`today`、`timestamp`、`fromtimestamp`、`from_file`。
-    每次调 `astimezone` 都带了参数，也没有 "localtime" 这个字符串。
+    """`extraction/` 里没有对任何东西调 `.now()`、`.utcnow()`、`.today()`、
+    `.timestamp()`、`.fromtimestamp()`、`.from_file()`；每次调 `.astimezone()` 都带了参数。
+    也没有内容正好是 "localtime" 的字符串。
     """
     for path in extraction_files():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -66,7 +67,9 @@ def test_extraction_calls_nothing_that_reads_the_clock_or_the_machines_zone() ->
 
 
 def test_extraction_names_no_environment_variable() -> None:
-    """`extraction/` 的每个文件，都没有 `environ`、`getenv` 这类环境变量的名字。"""
+    """`extraction/` 的每个文件，都不把 `environ`、`getenv` 这类名字当变量名或属性用。
+    字符串里、注释里的不算。
+    """
     for path in extraction_files():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Attribute):

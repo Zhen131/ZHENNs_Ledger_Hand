@@ -3,7 +3,7 @@
 记一段话的每一步，当前时刻和时区都由外面递进来，分层检查已经这样管着这两层。
 这里是第二道关：不用分层表，直接查源码，所以只改表就放不开它。
 查它们不导入 `time` 模块、不调读时钟或本机时区的方法、不碰环境变量。
-源码里也不许出现 "localtime" 这个字串。
+也不许有内容正好是 "localtime" 的字符串；注释里的、"/etc/localtime" 不算。
 `asking/` 另外只许导入标准库、`core` 和 `ports`。
 判断时钟和时区的函数是 `clock_problems`，同一文件夹里另有一份测试直接测它。
 """
@@ -166,7 +166,8 @@ def test_asking_imports_only_the_standard_library_the_core_and_the_ports() -> No
 @pytest.mark.parametrize("part", PARTS)
 def test_the_part_calls_nothing_that_reads_the_clock_or_the_machines_zone(part: str) -> None:
     """`asking/` 和 `flows/` 的每个文件，都不调读时钟、读本机时区的方法。
-    也不把 `now` 这类方法不调用就递出去，也不写 "localtime"。
+    也不把 `datetime`、`date` 的 `now` 这类方法不调用就递出去。
+    也没有内容正好是 "localtime" 的字符串。
     """
     for path in files_of(part):
         assert problems_in(path, Rule.CLOCK_OR_ZONE) == [], path.name
@@ -174,7 +175,9 @@ def test_the_part_calls_nothing_that_reads_the_clock_or_the_machines_zone(part: 
 
 @pytest.mark.parametrize("part", PARTS)
 def test_the_part_names_no_environment_variable(part: str) -> None:
-    """`asking/` 和 `flows/` 的每个文件，都没有 `environ`、`getenv` 这类环境变量的名字。"""
+    """`asking/` 和 `flows/` 的每个文件，都不把 `environ`、`getenv` 这类名字当变量名或属性用。
+    字符串里、注释里的不算。
+    """
     for path in files_of(part):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Attribute):

@@ -2,7 +2,8 @@
 
 `test_repo_clock_free_parts.py` 用同一个函数去扫真包的 `asking/` 和 `flows/`。
 这里把 `test_layering.py` 的表里列的各种读法直接喂给它，每一种都必须被认出来。
-外面递进来的时间处理代码，守卫一向放行，现在也必须继续放行。
+处理外面递进来的时间的代码，守卫一向放行，现在也必须继续放行。
+例外是带时区的 `fromtimestamp`：守卫一向拒绝，现在也照旧拒绝。
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ HANDED_OVER = [
     lines("import datetime", "read_clock = datetime.datetime.now"),
 ]
 
-# 守卫对 `fromtimestamp` 一向一律拒绝，不管给没给时区。
+# 对任何东西调 `.fromtimestamp(...)`，不管给没给时区，守卫一向都拒绝。
 WITH_FROMTIMESTAMP = [source for source in PURE_TIME_CODE if "fromtimestamp" in source]
 ALWAYS_LET_THROUGH = [
     *(source for source in PURE_TIME_CODE if "fromtimestamp" not in source),
