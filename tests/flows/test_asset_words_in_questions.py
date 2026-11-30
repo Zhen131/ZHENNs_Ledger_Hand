@@ -165,7 +165,7 @@ def test_no_sentence_of_the_program_says_coin_of_a_share_or_an_unknown_asset(
 
 
 def test_a_coin_is_still_asked_about_as_a_coin() -> None:
-    """问币的数量时，不给称呼和给「币」这个称呼，程序的句子是同一句：
+    """问币的数量时，不给称呼，和称呼给成 coin，程序的句子是同一句：
     「How much of the coin was bought or sold?」。
     """
     sentence = template_sentence(AskCell(Cell.QUANTITY, Missing.TWO_OF_QUANTITY_PRICE_TOTAL), None)

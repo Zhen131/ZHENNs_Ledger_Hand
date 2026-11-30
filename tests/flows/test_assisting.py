@@ -174,7 +174,7 @@ def test_a_date_the_model_wrote_itself_is_judged_not_copied() -> None:
 
 
 def test_figures_handed_to_the_recording_tool_are_dropped_not_a_wrong_step() -> None:
-    """用户用英文说买了 0.02 BTC、价格 94900。模型叫记账工具时自己带了数量和价格。
+    """用户用英文说买了 0.02 BTC、成交价 94900。模型叫记账工具时自己带了数量和成交价。
     这两样被去掉，不算错的一步，结果里没有 0.02 和 94900。
     账本一次没问，这一轮转去记账，模型只问了一次。
     """
@@ -407,7 +407,7 @@ def test_the_chat_handed_back_holds_the_turns_calls_and_results() -> None:
 
 
 def test_figures_given_to_a_tool_that_takes_none_never_reach_the_model_again() -> None:
-    """用户说「查一下 0.02 BTC 的持仓」，模型给查持仓的调用带了数量和价格 94900，这个工具不收数。
+    """用户说「查一下 0.02 BTC 的持仓」，模型给查持仓的调用带了数量和成交价 94900，这个工具不收数。
     这一步照常执行，原来写的参数留在步骤记录里。
     之后发给模型的对话里，那个调用没有任何参数，聊天里也找不到 94900。
     """

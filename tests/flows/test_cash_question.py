@@ -119,7 +119,7 @@ def test_a_coin_still_held_is_not_cash_and_goes_to_the_model() -> None:
 
 def test_a_ledger_that_cannot_be_asked_still_leaves_the_base_words() -> None:
     """账本问不了时，「我还有多少USDT」仍认成问还剩多少。
-    「我还有多少Euro」因为账本的现金清单读不到，认不出，答 `None`。
+    「我还有多少Euro」要靠账本的资产清单才认得出，这时认不出，答 `None`。
     """
     failing = FakeLedger(failure=LedgerError(LedgerErrorKind.UNREACHABLE, "X", "gone"))
 
@@ -293,7 +293,7 @@ def test_a_figure_said_in_an_earlier_turn_is_let_through_on_the_page_flow() -> N
     模型答「Do you mean the trade with a 2 USDT fee?」。这个 2 是用户说过的，所以回答原样显示。
     """
     # 三位或更多位的数，会先被更早那道「没查过账本就带数字」的检查扣下。
-    # 所以这里用一个小数。
+    # 所以这里用一位数 2。
     model = RoutedModel(
         tools=[words("我听到了。"), words("Do you mean the trade with a 2 USDT fee?")]
     )

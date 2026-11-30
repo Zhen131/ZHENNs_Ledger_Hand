@@ -400,7 +400,7 @@ def test_a_change_keeps_the_trade_after_and_before() -> None:
 
 def test_a_deletion_keeps_the_trade_deleted() -> None:
     """用户说把 9 月 25 号那笔 ADA 删掉。记录里是一条「删」：t-03，
-    并存着被删那笔的样子：资产 ADA、数量 640、价格 0.2931、平台 OKX。
+    并存着被删那笔的样子：资产 ADA、数量 640、成交价 0.2931、平台 OKX。
     """
     from tests.flows.test_editing import delete, talk
 

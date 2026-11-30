@@ -41,7 +41,7 @@ def test_a_kept_coin_the_table_knows_already_changes_nothing() -> None:
 
 def test_only_the_confirmed_coins_the_records_use_are_kept() -> None:
     """币表里用户确认过 PIKA 和 ZORK。只有买卖「以太」和 BTC 的两笔记录时，一个也不留。
-    再加上卖 1000 个 PIKA 的那笔，只留 PIKA，不留没用到的 ZORK。
+    只给卖 1000 个 PIKA 的那一笔时，只留 PIKA，不留没用到的 ZORK。
     """
     table = BUILT_IN_TABLE.with_confirmed("PIKA").with_confirmed("ZORK")
     every = records()

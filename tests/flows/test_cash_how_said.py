@@ -122,7 +122,7 @@ def test_f2_holdings_asked_say_only_that_the_ledger_has_the_tool(ledger: object)
 
 
 def test_f2b_the_models_cash_figure_held_back_says_only_that_the_ledger_has_the_tool() -> None:
-    """用户说「帮我看看账户」，模型回答「你账上还有 50 USDT」，这个数用户没说过，被扣下。
+    """用户说「帮我看看账户」，模型回答「你账上还有 50 USDT」，这个数没从账本读过。
     余额那一行只说账本有这个工具，这一轮不算现金问题。
     """
     said = said_once("帮我看看账户", k1(), tools=[words("你账上还有 50 USDT。")])
