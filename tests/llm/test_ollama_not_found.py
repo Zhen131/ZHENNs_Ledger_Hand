@@ -1,9 +1,7 @@
-"""Tests of telling Ollama's "no such model" apart from a 404 of something else at the address.
-
-Ollama says it does not have a model with a 404 whose JSON ``error`` says
-"not found" and names a model. An address that points at another service
-may answer 404 with ``{"error": "Not Found"}``: that is not a missing model,
-and is a server error that keeps the raw status. Every value is invented.
+"""这个文件测怎样分清 Ollama 说的「没有这个模型」，和这个地址上别的服务回的 404。
+Ollama 说没有模型时，回 404，JSON 的 `error` 里有「not found」和「model」。
+别的服务可能回 404 加 `{"error": "Not Found"}`，那不是缺模型，是服务器出错，要保留原状态码。
+它存在是为了防把别的 404 错当成缺模型。值都是编的。
 """
 
 from __future__ import annotations
@@ -24,6 +22,7 @@ HELLO = [Message(Role.USER, "hello")]
 
 
 def fails_as(status: int, data: object) -> ModelError:
+    """给 `read_chat_answer` 一份状态码 `status`、内容是 `data` 的回答，要求它抛 `ModelError`。"""
     answer = Answer(status, json.dumps(data).encode("utf-8"))
     with pytest.raises(ModelError) as caught:
         read_chat_answer(answer, ENDPOINT, requested_model=ASKED, elapsed_seconds=0.1)
@@ -33,14 +32,16 @@ def fails_as(status: int, data: object) -> ModelError:
 @pytest.mark.parametrize(
     "said",
     [
-        # Ollama's own two ways of saying it.
+        # Ollama 自己的两种说法，引号不同。
         'model "qwen9:1b" not found, try pulling it first',
         "model 'qwen9:1b' not found",
-        # The same words in other cases.
+        # 同样的话，大小写不同。
         "MODEL qwen9:1b NOT FOUND",
     ],
 )
 def test_a_404_that_names_a_model_not_found_is_model_not_found(said: str) -> None:
+    """404 的 `error` 里有「not found」和「model」时，报 `MODEL_NOT_FOUND`，带状态码 404。
+    共 3 种说法：两种引号的写法，和一句全大写的。"""
     error = fails_as(404, {"error": said})
 
     assert error.kind is ModelErrorKind.MODEL_NOT_FOUND
@@ -52,6 +53,8 @@ def test_a_404_that_names_a_model_not_found_is_model_not_found(said: str) -> Non
     ["Not Found", "not found", "404 Not Found", "page not found", "route /api/chat not found"],
 )
 def test_a_404_that_does_not_name_a_model_is_a_server_error_with_its_status(said: str) -> None:
+    """404 的 `error` 里没有「model」时，报 `SERVER_ERROR`，带状态码 404。
+    例如「Not Found」「page not found」。回话开头里留着这句话。"""
     error = fails_as(404, {"error": said})
 
     assert error.kind is ModelErrorKind.SERVER_ERROR
@@ -60,6 +63,7 @@ def test_a_404_that_does_not_name_a_model_is_a_server_error_with_its_status(said
 
 
 def test_the_whole_plug_sorts_another_services_404_as_a_server_error() -> None:
+    """整个本机插头收到 404 加 `{"error": "Not Found"}`，报 `SERVER_ERROR`，带状态码 404。"""
     server = FakeServer([json_response(404, {"error": "Not Found"})])
 
     with pytest.raises(ModelError) as caught:

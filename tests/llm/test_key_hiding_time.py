@@ -1,13 +1,8 @@
-"""Hiding the key takes time in step with the length of the answer, whatever the answer holds.
-
-A server that answers with a long run of backslashes, or with a long run of
-escapes, must not make hiding the key take long: the cap on an answer's
-size and the time allowed for a call would mean nothing if handing back the
-error took minutes. Each case is first timed on a short answer, with a bound
-that a time growing with the square of the length would already break, so
-that a slow way of hiding fails here in about a second instead of running
-for hours; then on an answer of 1 MiB, with the bound of one second. Every
-key is invented.
+"""这个文件测藏密钥要花多久：回答越长花的时间成比例涨，不管回答里装的是什么。
+服务器若回一长串反斜杠或转义，藏密钥就不能慢。
+否则回答大小的上限和每次调用的期限就成了摆设。
+它存在是为了防藏密钥的办法写慢了，一个长回答就能拖住程序几分钟。
+先用 16 KiB 的短回答快速查，再用 1 MiB 的回答查。密钥都是编的。
 """
 
 from __future__ import annotations
@@ -27,12 +22,12 @@ from ledger_hand.settings import ModelSettings, Secret
 from tests.llm.fake_cloud import CLOUD_SETTINGS
 from tests.llm.fake_server import mock_transport
 
-# A key holding every character a way of writing escapes, a backslash among them.
+# 这把假密钥含各种写法要转义的字符，包括反斜杠。
 KEY = "sk-invented-\"time\\key%41&<b>/'end"
 SHORT = 16 * 1024
 LONG = 1024 * 1024
-# With the time growing with the square of the length, 16 KiB of backslashes
-# took over a second; growing in step with it, it takes well under a hundredth.
+# 短回答的界限 0.5 秒，是让时间随长度平方增长的做法过不了。
+# 长回答 1 MiB 的界限是 1 秒。
 SHORT_BOUND_SECONDS = 0.5
 LONG_BOUND_SECONDS = 1.0
 HELLO = [Message(Role.USER, "hello")]
@@ -48,11 +43,13 @@ SHAPES = {
 
 
 def body(shape: str, size: int) -> str:
+    """造出由一种写法的单位重复到 `size` 个字符左右的长文字。"""
     unit = SHAPES[shape]
     return unit * (size // len(unit))
 
 
 def timed(work: Callable[[], object]) -> float:
+    """跑一遍 `work`，返回它花了多少秒。"""
     started = time.perf_counter()
     work()
     return time.perf_counter() - started
@@ -62,6 +59,8 @@ def timed(work: Callable[[], object]) -> float:
 def test_hiding_the_key_in_a_long_text_of_escapes_takes_time_in_step_with_its_length(
     shape: str,
 ) -> None:
+    """对 6 种长文字（反斜杠、百分号转义、数字实体、Unicode 转义等）各查一次。
+    16 KiB 的藏密钥要在 0.5 秒内完成，1 MiB 的回答取回话开头要在 1 秒内完成。"""
     secret = Secret(KEY)
 
     assert timed(lambda: hide(body(shape, SHORT), secret)) < SHORT_BOUND_SECONDS
@@ -69,6 +68,8 @@ def test_hiding_the_key_in_a_long_text_of_escapes_takes_time_in_step_with_its_le
 
 
 def test_the_key_written_back_at_the_end_of_a_long_text_of_escapes_is_hidden_in_time() -> None:
+    """1 MiB 的反斜杠加字母之后，末尾写回一把转义过的密钥。
+    这把密钥照样要被藏起来，结果以占位符结尾，花的时间在 1 秒内。"""
     secret = Secret(KEY)
     written = KEY.replace("\\", "\\\\").replace('"', '\\"')
     text = body("backslash and a letter", LONG) + " " + written
@@ -82,11 +83,13 @@ def test_the_key_written_back_at_the_end_of_a_long_text_of_escapes_is_hidden_in_
 
 
 def local(transport: httpx.BaseTransport) -> ModelPort:
+    """造出带假密钥、不重试的本机插头，请求走传进来的假传输层。"""
     settings = ModelSettings(api_key=Secret(KEY), retries=0, retry_wait_seconds=0.0)
     return OllamaModel(settings, transport=transport)
 
 
 def cloud(transport: httpx.BaseTransport) -> ModelPort:
+    """造出带假密钥的云端插头，请求走传进来的假传输层。"""
     return CloudModel(dataclasses.replace(CLOUD_SETTINGS, api_key=Secret(KEY)), transport=transport)
 
 
@@ -94,6 +97,8 @@ PLUGS = {"local": local, "cloud": cloud}
 
 
 def failing_in(plug: str, status: int, content: str) -> float:
+    """让 `plug` 这种插头收到状态码 `status`、正文 `content` 的回答，
+    要求它抛 `ModelError`，返回从调用到抛错花的秒数。"""
     transport = mock_transport(lambda _: httpx.Response(status, content=content.encode()))
     model = PLUGS[plug](transport)
     started = time.perf_counter()
@@ -107,6 +112,8 @@ def failing_in(plug: str, status: int, content: str) -> float:
 def test_an_answer_of_backslashes_is_handed_back_as_fast_as_a_plain_one(
     plug: str, status: int
 ) -> None:
+    """本机和云端两种插头，收到状态码 400 或 200 的回答时，都要抛错。
+    16 KiB 反斜杠在 0.5 秒内抛出；1 MiB 的普通字符和 1 MiB 的反斜杠，各在 1 秒内抛出。"""
     assert failing_in(plug, status, body("backslashes", SHORT)) < SHORT_BOUND_SECONDS
 
     plain = failing_in(plug, status, "x" * LONG)
