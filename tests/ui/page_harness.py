@@ -36,7 +36,8 @@ from tests.ui.app_harness import APP_FILE, NOW, ZONE
 class PlugLikeModel:
     """这个类是照剧本回答的假模型。
 
-    调用没给参数时，它用 `settings` 对应插头的默认参数，并记下每次调用用的参数。
+    它记下每次调用该用的参数：没给参数时，记 `settings` 对应插头的默认参数。
+    回答时把原样的参数交给剧本 `routed`。
     """
 
     def __init__(self, settings: ModelSettings, routed: RoutedModel) -> None:
@@ -51,7 +52,7 @@ class PlugLikeModel:
         reply_schema: JsonSchema | None = None,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
-        """这个方法记下这次调用用的参数，再照剧本回一句；没给参数时用设置对应的默认参数。"""
+        """这个方法记下这次调用该用的参数（没给就记设置的默认参数），再照剧本回一句。"""
         chosen = parameters_from(self.settings) if parameters is None else parameters
         self.used.append(chosen)
         return self.routed.chat(messages, reply_schema=reply_schema, parameters=parameters)

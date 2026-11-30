@@ -2,7 +2,7 @@
 
 页面用演示账本（「现在」是演示账本的固定时刻）和假模型。
 成交价离市场价太远的那句话，卡片上成交价用红字标「SUSPICIOUS:」并写原因。
-总额写程序算出来的。
+成交金额写程序算出来的。
 卡片上没有能改这笔买卖的东西；原因按原样显示，里面带什么符号都一样。
 成交价差距的设置被拒时，只有 Assistant 页停下。
 用到的话和数字都是编的。
@@ -80,7 +80,7 @@ def markdown_of(page: AppTest, key: str) -> list[str]:
 def test_the_fourth_sentence_shows_the_price_suspicious_and_the_total_worked_out() -> None:
     """说花 950U 买 0.01 个 BTC、手续费 0，成交价那一格写「Price: 950 USDT」，带红色可疑标记。
     原因是离账本里 BTC 的市场价 64880 USDT 太远。
-    总额写「Total: 9.5 USDT」，注明是数量乘成交价算出来的。
+    成交金额写「Total: 9.5 USDT」，注明是数量乘成交价算出来的。
     """
     page = said_on_page(FOURTH, FOURTH_ROW, demo_ledger())
 

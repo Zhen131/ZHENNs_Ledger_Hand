@@ -251,9 +251,9 @@ def test_the_demo_ledger_is_reached_first_and_the_ledger_page_block_is_not_drawn
 
 
 def test_switching_clears_the_chat_and_the_page_line_cannot_be_taken_for_the_demo() -> None:
-    """从演示账本切到账本页，聊天被清掉，只剩一条以「Switched to your ledger page.」开头的说明。
-
-    账本行变成信息框，写「your ledger page」和「your real ledger」，不再是演示账本的小字。
+    """选项从「The demo ledger」切到「Your ledger page」，聊天里只剩一条切换说明。
+    说明以「Switched to your ledger page.」开头。账本行变成信息框，
+    写「your ledger page」和「your real ledger」，不再是演示账本的小字。
     """
     fixture = Fixture()
     page = open_page(one_buy_model(), fixture, first=AssistantLedger.DEMO)
@@ -307,9 +307,9 @@ def test_before_start_the_block_says_not_started_and_shows_no_port() -> None:
 
 
 def test_after_start_waiting_the_block_shows_the_port_and_the_three_steps() -> None:
-    """链接已启动、账本页还没连上时，状态行是等待那句。页面显示接口 47668 和三步。
+    """链接已启动、账本页还没连上时，状态行是等待那句。页面显示「Port: 47668」和三步。
 
-    第一步里有账本页地址「http://127.0.0.1:3068」，也提到「Connect assistant」按钮。
+    三步写在同一段里，有账本页地址、「Connect assistant」按钮、填接口 47668 贴令牌。
     """
     fixture = Fixture()
     fixture_page = open_page(RoutedModel(), fixture)
@@ -422,7 +422,7 @@ def test_a_link_killed_in_the_middle_is_said_and_typing_asks_no_model() -> None:
 def test_typing_while_the_page_is_not_connected_asks_no_model_and_says_how(
     page_state: PageState,
 ) -> None:
-    """账本页没连上或已断开时发话，不问模型，也不问账本，聊天里多一条红字。
+    """账本页没连上或已断开时发话，不问模型，也没问账本提议到哪一步。聊天里多一条红字。
 
     红字以「Your ledger page is not connected yet」开头，并写出要填的接口 47668。
     """
@@ -487,7 +487,7 @@ def test_the_token_is_drawn_nowhere_until_show_token_and_nowhere_after_hide() ->
 
 
 def test_the_token_reaches_no_chat_no_record_and_no_model(tmp_path: Path) -> None:
-    """显示过令牌后再记一笔买卖，令牌和接口号都不在助手记录文件里，也不在聊天里。
+    """显示过令牌后再记一笔买卖，令牌和接口号 47668 都不在助手记录文件里。聊天里也没有令牌。
 
     交给模型的所有调用里也没有令牌；记录文件里写着「"ledger": "page"」。
     """
@@ -531,8 +531,9 @@ def _pending(ledger: FakeLedger, proposal: str) -> bool:
 
 
 def test_a_card_says_it_was_sent_to_the_page_and_drawing_again_asks_nothing() -> None:
-    """发出后重画 10 次，一次也没问账本，卡片写「Status: sent, waiting for you to press Save」。
-    括号里是「not checked yet」。页面上没有「Refresh」，也没有演示的保存和拒绝按钮。
+    """发出后重画 10 次，一次也没问账本提议到哪一步，卡片写「Status: sent, waiting ...」。
+
+    括号里是「not checked yet」。「Proposals sent」那块的「Refresh」和演示的保存、拒绝按钮都没画。
     """
     fixture = Fixture()
     page, proposal = sent_once(fixture)

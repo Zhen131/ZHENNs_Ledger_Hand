@@ -2,7 +2,7 @@
 
 页面用收卡片的演示账本（现在真账本也是这样收的）和假模型。
 空着的格子显示「none」，卡片说要去账本页填哪些格子。
-三个对不上的数显示三个可疑格子，总额按你说的写。
+三个对不上的数显示三个可疑格子，成交金额按你说的写。
 卡片上没有能改这笔买卖的输入框和按钮。用到的话和数字都是编的。
 """
 
@@ -69,9 +69,9 @@ def test_the_table_of_what_was_sent_says_the_card_waits_to_be_filled_in() -> Non
 
 
 def test_three_figures_that_disagree_show_three_suspicious_cells_and_the_total_said() -> None:
-    """说花 200 USDT 买 0.094326 个 SOL、均价 212.03，三个数对不上。
+    """说花 200 USDT 买 0.094326 个 SOL、成交价 212.03，三个数对不上。
 
-    数量、价、总额三个格子都带可疑标记；总额写你说的 200 USDT，并说程序不判断哪个错。
+    数量、成交价、成交金额三个格子都带可疑标记；成交金额写你说的 200 USDT，并说程序不判断哪个错。
     """
     page = said_on_page(SOL_200, SOL_200_ROW, demo_ledger().taking_cards())
 

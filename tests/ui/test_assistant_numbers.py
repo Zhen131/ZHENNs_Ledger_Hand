@@ -80,7 +80,7 @@ def test_only_a_decimal_is_shown() -> None:
 def test_every_figure_of_the_proposal_table_reads_back_to_the_trade() -> None:
     """买 2 股 MSFT、成交价 410.125、成交金额 820.25、手续费 1，币种都是 USD。
 
-    提议表里的数量、价、金额、手续费读回去，都等于这笔买卖的数，币种是 USD。
+    提议表里的数量、成交价、成交金额、手续费读回去，都等于这笔买卖的数，币种是 USD。
     """
     facts = TradeFacts(
         occurred=datetime(2026, 11, 24, 15, 30, tzinfo=ZoneInfo("Europe/Budapest")),

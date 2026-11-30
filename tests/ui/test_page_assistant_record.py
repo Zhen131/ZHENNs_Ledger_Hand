@@ -152,9 +152,9 @@ def warnings_under(page: AppTest, number: int) -> list[str]:
 
 
 def test_three_things_said_make_three_entries_each_read_back(tmp_path: Path) -> None:
-    """在 Assistant 页说三句话，记录文件里就有三行，读回来每条的话、版本、时间都对。
+    """在 Assistant 页说三句话，记录文件里就有三行，读回来每条的话和版本都对。
 
-    第 1 条带着发出的买入提议 `proposal-1`，三轮回答下面都没有警告。
+    第 1 条的时间对，带着发出的买入提议 `proposal-1`；三轮回答下面都没有警告。
     """
     data = tmp_path / "data"
     model = one_buy_model(answered("Invented answer one."), answered("Invented answer two."))
@@ -247,7 +247,7 @@ def test_a_folder_that_cannot_be_written_still_sends_and_the_page_says_it_was_no
 def test_without_a_data_folder_nothing_is_written_and_the_page_says_no_record(
     tmp_path: Path,
 ) -> None:
-    """没有数据文件夹时，什么都不写，提议照样发出，回答下面的小字说「这次没有记录」。
+    """没有数据文件夹时，什么都不写，提议照样发出，回答下面的小字是「No record this time」那句。
 
     记录区里没有警告。
     """

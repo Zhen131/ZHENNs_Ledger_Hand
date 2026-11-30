@@ -163,7 +163,10 @@ def test_a_complete_trade_shows_the_table_the_sent_line_and_a_pending_card() -> 
 
 
 def test_a_demo_save_makes_the_card_saved_and_the_trade_is_in_the_demo_ledger() -> None:
-    """点卡片上的演示保存后，卡片写「Status: saved」，演示账本里多一笔买卖，那两个按钮消失。"""
+    """点卡片上的「Save in the demo ledger」后，卡片写「Status: saved」，演示账本里多一笔买卖。
+
+    这笔的演示保存、演示拒绝两个按钮都消失。
+    """
     ledger = usdt_only_ledger()
     page = say_on_page(open_assistant(one_buy_model(), ledger=ledger), ONE_BUY)
     (proposal,) = pending(ledger)
@@ -261,7 +264,7 @@ def test_a_question_about_the_ledger_shows_the_header_and_the_table() -> None:
 
 
 def test_how_it_was_done_names_the_tool_its_arguments_and_the_steps() -> None:
-    """问同一句话后，「怎么做的」那一块写出用了哪个工具、参数是什么、走了几步。
+    """问同一句话后，「How this was done」那一块写出用了哪个工具、参数是什么、走了几步。
 
     例如「Tool: list_trades」带参数 `period`，「Steps of the model: 2 of at most 6」。
     """
@@ -284,8 +287,8 @@ def test_how_it_was_done_names_the_tool_its_arguments_and_the_steps() -> None:
 
 def test_two_trades_listed_the_second_button_pressed_and_the_change_sent() -> None:
     """要把 10 月 6 号那笔的手续费改成 0.000009，有 2 笔符合，页面先列出两笔，还没发给账本。
-
-    点第二个按钮后，改动才发出：改的是 t-06，只有 Fee 一行打上改动标记，改后是 0.000009 USDT。
+    点第二个按钮后改动才发出：改 t-06，Fee 一行有改动标记、改后是 0.000009 USDT。
+    Asset 一行没有标记。
     """
     ledger = FakeLedger()
     model = RoutedModel(
