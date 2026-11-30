@@ -1,11 +1,9 @@
-"""Tests of changing or deleting one trade through the assistant, with a scripted model.
-
-The model only names the trade (the user's words for the time, the asset,
-the side), the part and the new value; the program finds the trade, asks
-which one when several match, reads the new value, asks which amount
-follows when the three fall out of step, and proposes. The fake ledger
-stands in for the ledger, with its invented book. Every sentence is
-invented.
+"""这个文件测用户通过助手改或删一笔买卖的整条流程。
+模型只说出是哪一笔（时间、资产、买卖方向）、改哪一项、新值是什么。
+程序自己去找那一笔，几笔符合就追问选哪一笔，再读新值。
+数量、成交价、成交金额对不上时，问跟着改哪一个，最后发出提案。
+它存在是为了防找错买卖、新值读错，或没有用户确认就动了账本。
+用的是假模型和假账本，句子都是编的。
 """
 
 from __future__ import annotations
@@ -34,6 +32,7 @@ BOOK = dict(INVENTED_TRADES)
 
 
 def calls(*pairs: tuple[str, dict[str, object]]) -> ToolReply:
+    """这个函数造一次模型回复，里面带着依次要执行的几个工具调用。"""
     return ToolReply(
         text="",
         calls=tuple(ToolCall(name=name, arguments=arguments) for name, arguments in pairs),
@@ -42,16 +41,19 @@ def calls(*pairs: tuple[str, dict[str, object]]) -> ToolReply:
 
 
 def delete(**arguments: object) -> ToolReply:
+    """这个函数造一次模型回复：要删除一笔买卖，条件由参数给。"""
     return calls(("propose_trade_delete", arguments))
 
 
 def update(**arguments: object) -> ToolReply:
+    """这个函数造一次模型回复：要修改一笔买卖，条件和新值由参数给。"""
     return calls(("propose_trade_update", arguments))
 
 
 def talk(
     *said: str, steps: list[Step], ledger: FakeLedger | None = None
 ) -> tuple[list[Said], ScriptedModel, FakeLedger]:
+    """这个函数让用户依次说几句话，返回每句的回应、假模型和假账本。"""
     model = ScriptedModel(steps)
     ledger = ledger or FakeLedger()
     state = AssistantChat()
@@ -72,17 +74,23 @@ def talk(
 
 
 def proposed(ledger: FakeLedger) -> list[str]:
+    """这个函数列出账本被调用过的提案类方法。"""
     return [call for call in ledger.calls if call.startswith("propose_")]
 
 
 def book(ledger: FakeLedger) -> list[tuple[str, TradeFacts]]:
+    """这个函数列出账本现在的全部买卖：编号和内容。"""
     return [(trade.id, trade.facts) for trade in ledger.list_trades(TradeFilter()).trades]
 
 
-# --- found straight away -----------------------------------------------------
+# --- 一下子就找到 -----------------------------------------------------------------------
 
 
 def test_the_only_trade_of_a_day_is_proposed_for_deletion_and_the_book_is_unchanged() -> None:
+    """用户说「把9月25号那笔ADA删掉」，那天只有一笔。
+    应该对这笔（t-03）发出删除提案，账本里的买卖还没变，提案在等确认。
+    回复里不重复买卖的数字，模型只被叫了一次。
+    """
     (said,), model, ledger = talk(
         "把9月25号那笔ADA删掉",
         steps=[delete(period="9月25号", asset="ADA")],
@@ -105,6 +113,10 @@ def test_the_only_trade_of_a_day_is_proposed_for_deletion_and_the_book_is_unchan
 
 
 def test_a_change_called_without_listing_first_still_finds_the_one_trade() -> None:
+    """模型没先查列表，直接要把 9月25号那笔 ADA 的平台改成 Binance。
+    程序自己查账本找到这一笔（t-03）。新的平台是 Binance。
+    改前改后的对比在页面的表里，回复里没有。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA的平台改成Binance",
         steps=[update(period="9月25号", asset="ADA", field="platform", new_value="Binance")],
@@ -125,6 +137,9 @@ def test_a_change_called_without_listing_first_still_finds_the_one_trade() -> No
 
 
 def test_the_ledger_holds_the_proposal_and_nothing_else_moves_until_it_is_saved() -> None:
+    """删除提案发出后，账本里还有 11 笔买卖。
+    账本保存这个提案后，t-03 才从账本里消失。
+    """
     (said,), _, ledger = talk("把9月25号那笔ADA删掉", steps=[delete(period="9月25号", asset="ADA")])
     assert said.edit_sent is not None
     assert len(book(ledger)) == 11
@@ -135,6 +150,10 @@ def test_the_ledger_holds_the_proposal_and_nothing_else_moves_until_it_is_saved(
 
 
 def test_the_turn_ends_with_the_program_words_and_a_result_after_every_call() -> None:
+    """模型一次回了三个调用：查列表、删除、改备注。
+    只有删除被执行并发出，另两个没有执行。
+    三个调用各有一条结果，回复说明改备注这一项没做。
+    """
     (said,), _, _ = talk(
         "把9月25号那笔ADA删掉",
         steps=[
@@ -162,10 +181,14 @@ def test_the_turn_ends_with_the_program_words_and_a_result_after_every_call() ->
     assert "this was not done: changing the note to '删掉'" in said.reply
 
 
-# --- more than one ------------------------------------------------------------
+# --- 不止一笔 ---------------------------------------------------------------------------
 
 
 def test_two_trades_of_a_day_are_listed_and_the_second_answer_picks_the_second() -> None:
+    """10月6号有两笔：t-05 的 BTC 和 t-06 的 ETH。
+    用户要改手续费，应该先列出两笔问选哪一笔，答「第二笔」后对 t-06 发出提案。
+    新手续费是 0.000009，其余各项和原话不变。
+    """
     (first, second), model, ledger = talk(
         "把10月6号那笔的手续费改成0.000009",
         "第二笔",
@@ -199,6 +222,10 @@ def test_two_trades_of_a_day_are_listed_and_the_second_answer_picks_the_second()
 
 
 def test_a_number_out_of_the_list_asks_the_same_question_again() -> None:
+    """清单里只有两笔，用户却答「第三笔」。
+    应该说清单里没有第 3 笔，再问一次。
+    用户改答「the first one」后，对 t-05 发出一次删除提案。
+    """
     (_, again, picked), _, ledger = talk(
         "把10月6号那笔删掉",
         "第三笔",
@@ -216,6 +243,9 @@ def test_a_number_out_of_the_list_asks_the_same_question_again() -> None:
 
 
 def test_cancel_drops_what_waits() -> None:
+    """用户被问选哪一笔时说「取消」。
+    应该回固定的取消的话，没有在等的追问，也没有提案。
+    """
     (_, cancelled), _, ledger = talk("把10月6号那笔删掉", "取消", steps=[delete(period="10月6号")])
 
     assert cancelled.edited is not None
@@ -226,6 +256,9 @@ def test_cancel_drops_what_waits() -> None:
 
 
 def test_a_trade_given_by_the_model_is_dropped_and_no_wrong_step() -> None:
+    """模型在删除调用里多给了一个买卖编号 t-06。
+    程序不采用它，仍按日期找到两笔，追问选哪一笔，没有提案发出。
+    """
     (said,), _, ledger = talk("把10月6号那笔删掉", steps=[delete(period="10月6号", trade="t-06")])
 
     assert said.edited is not None
@@ -234,6 +267,9 @@ def test_a_trade_given_by_the_model_is_dropped_and_no_wrong_step() -> None:
 
 
 def test_the_trade_picked_is_looked_up_again_and_taken_as_it_stands_now() -> None:
+    """追问选哪一笔之后，账本里第 2 笔的备注被改成了「checked」。
+    用户答「2」后，应该按账本现在的样子来改：改前的备注是「checked」。
+    """
     ledger = FakeLedger()
     (first,), _, _ = talk("把10月6号那笔删掉", steps=[delete(period="10月6号")], ledger=ledger)
     saved = ledger.propose_update(
@@ -259,6 +295,9 @@ def test_the_trade_picked_is_looked_up_again_and_taken_as_it_stands_now() -> Non
 
 
 def test_a_trade_gone_before_the_answer_is_said_to_be_gone() -> None:
+    """追问选哪一笔之后，第 2 笔已被删掉并保存。
+    用户答「第二笔」，应该回「那笔已不在账本里」的固定话，不发提案。
+    """
     ledger = FakeLedger()
     (first,), _, _ = talk(
         "把10月6号那笔的备注改成ok",
@@ -283,6 +322,9 @@ def test_a_trade_gone_before_the_answer_is_said_to_be_gone() -> None:
 
 
 def test_more_than_the_list_holds_asks_to_say_more_and_waits_for_nothing() -> None:
+    """8月有 12 笔 ADA，比清单能列的多。
+    应该只列 10 笔，请用户说得更具体，不再等回答，也没有提案。
+    """
     start = datetime(2026, 8, 1, 9, 0, tzinfo=ZoneInfo(INVENTED_ZONE))
     many = [
         (
@@ -304,10 +346,13 @@ def test_more_than_the_list_holds_asks_to_say_more_and_waits_for_nothing() -> No
     assert proposed(ledger) == []
 
 
-# --- nothing to go by, nothing found -----------------------------------------
+# --- 没有条件，或没找到 -----------------------------------------------------------------
 
 
 def test_no_condition_at_all_looks_up_nothing_and_asks_which_trade() -> None:
+    """用户说「把那笔删掉」，模型只给了资产 BTC 和卖出，没有日期。
+    应该不去账本查，回固定的话请用户说清是哪一笔。
+    """
     (said,), _, ledger = talk("把那笔删掉", steps=[delete(asset="BTC", side="sell")])
 
     assert said.edited is not None
@@ -317,6 +362,9 @@ def test_no_condition_at_all_looks_up_nothing_and_asks_which_trade() -> None:
 
 
 def test_nothing_found_says_what_was_looked_for_and_does_not_look_again() -> None:
+    """用户要删 10月7号的 BTC，账本里没有。
+    应该只查一次，回复写明找的是时间 2026-10-07、资产 BTC，没有提案。
+    """
     (said,), _, ledger = talk("把10月7号那笔BTC删掉", steps=[delete(period="10月7号", asset="BTC")])
 
     assert said.edited is not None
@@ -328,6 +376,9 @@ def test_nothing_found_says_what_was_looked_for_and_does_not_look_again() -> Non
 
 
 def test_a_period_the_program_cannot_read_is_said_and_nothing_looked_up() -> None:
+    """用户说「把11月初那笔删掉」，「11月初」程序读不懂。
+    应该在回复里说出这个词，不去账本查。
+    """
     (said,), _, ledger = talk("把11月初那笔删掉", steps=[delete(period="11月初")])
 
     assert said.edited is not None
@@ -336,10 +387,13 @@ def test_a_period_the_program_cannot_read_is_said_and_nothing_looked_up() -> Non
     assert "list_trades" not in ledger.calls
 
 
-# --- a period that is not the user's words --------------------------------------
+# --- 时间不是用户的原话 -----------------------------------------------------------------
 
 
 def test_a_year_the_model_wrote_is_a_wrong_step_and_nothing_is_looked_up() -> None:
+    """模型把日期写成「2023-09-25」，用户说的是「9月25号」。
+    这一步应该被拒绝，拒绝结果里带用户的原话，账本没被调用，模型被叫了两次。
+    """
     (said,), model, ledger = talk(
         "把9月25号那笔ADA删掉",
         steps=[delete(period="2023-09-25", asset="ADA"), "Sorry."],
@@ -354,6 +408,10 @@ def test_a_year_the_model_wrote_is_a_wrong_step_and_nothing_is_looked_up() -> No
 
 
 def test_the_year_written_twice_says_the_fixed_words_and_proposes_nothing() -> None:
+    """模型两次都写「2023-09-25」。
+    应该由程序回话：说明日期不能用，写出模型写的和用户说的，账本没被调用。
+    2026-11-27 起，日期没照抄时回复里这样说。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA删掉",
         steps=[
@@ -363,7 +421,7 @@ def test_the_year_written_twice_says_the_fixed_words_and_proposes_nothing() -> N
     )
 
     assert said.route is Route.TAKEOVER
-    # Since 2026-11-27 a date not copied is said with what was written and what was said.
+    # 2026-11-27 起，日期没照抄时，回复里要说出模型写的和用户说的。
     assert said.reply.startswith('I could not use the date: the assistant wrote "2023-09-25"')
     assert "Dates are taken only as you said them" in said.reply
     assert ledger.calls == []
@@ -371,6 +429,9 @@ def test_the_year_written_twice_says_the_fixed_words_and_proposes_nothing() -> N
 
 
 def test_a_wrong_year_then_the_users_words_goes_on() -> None:
+    """模型第一次写了「2023-09-25」，第二次改回用户的「9月25号」。
+    应该接着办，对 t-03 发出提案。
+    """
     (said,), _, _ = talk(
         "把9月25号那笔ADA删掉",
         steps=[delete(period="2023-09-25", asset="ADA"), delete(period="9月25号", asset="ADA")],
@@ -381,6 +442,9 @@ def test_a_wrong_year_then_the_users_words_goes_on() -> None:
 
 
 def test_a_new_value_not_copied_twice_asks_for_the_value_again() -> None:
+    """用户说数量改成「六百四十一」，模型两次都写成 614，不是用户的话。
+    应该回固定的话请用户再说一次新值，账本没被调用。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA的数量改成六百四十一",
         steps=[
@@ -394,6 +458,9 @@ def test_a_new_value_not_copied_twice_asks_for_the_value_again() -> None:
 
 
 def test_two_wrong_steps_with_nothing_to_go_on_keep_the_turns_words() -> None:
+    """模型两次都用了不认识的参数名，没给出任何条件。
+    应该由程序接管回话，没有改或删的结果，账本没被调用，这一轮不算正常结束。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA删掉",
         steps=[delete(when="9月25号"), delete(when="9月25号")],
@@ -406,10 +473,14 @@ def test_two_wrong_steps_with_nothing_to_go_on_keep_the_turns_words() -> None:
     assert not said.well_ended
 
 
-# --- the new value --------------------------------------------------------------
+# --- 新值 -------------------------------------------------------------------------------
 
 
 def test_a_new_quantity_out_of_step_offers_two_ways_worked_out_to_the_digit() -> None:
+    """10月6号 BTC 的数量从 0.0082 改成 0.0081，数量乘成交价对不上成交金额。
+    应该给出两种办法：总额变 501.714 USDT，或成交价变 62704.69135802 USDT。
+    用户答「总额」后，数量 0.0081、成交价 61940、总额 501.714。
+    """
     (first, second), _, ledger = talk(
         "把10月6号那笔BTC的数量改成0.0081",
         "总额",
@@ -438,6 +509,9 @@ def test_a_new_quantity_out_of_step_offers_two_ways_worked_out_to_the_digit() ->
 
 
 def test_choosing_the_price_works_it_out_by_the_ledgers_rules() -> None:
+    """同样的修改，用户答「2」选成交价跟着变。
+    成交价应该是 62704.69135802，数量乘成交价和总额相差不超过 0.01。
+    """
     (_, second), _, _ = talk(
         "把10月6号那笔BTC的数量改成0.0081",
         "2",
@@ -455,6 +529,9 @@ def test_choosing_the_price_works_it_out_by_the_ledgers_rules() -> None:
 
 
 def test_an_unreadable_choice_asks_again_and_waits() -> None:
+    """用户被问跟着改哪一个，却答「随便」。
+    应该再问一次，仍在等回答，没有提案。
+    """
     (_, again), _, ledger = talk(
         "把10月6号那笔BTC的数量改成0.0081",
         "随便",
@@ -468,6 +545,10 @@ def test_an_unreadable_choice_asks_again_and_waits() -> None:
 
 
 def test_a_pick_followed_by_a_choice_waits_for_one_thing_at_a_time() -> None:
+    """10月6号有两笔，用户要改数量。
+    应该先等选哪一笔，答「1」后等选哪一项跟着改，答「price」后发出提案。
+    前两步里没有记新买卖的追问在等。
+    """
     (first, second, third), _, _ = talk(
         "把10月6号那笔的数量改成0.0081",
         "1",
@@ -484,6 +565,9 @@ def test_a_pick_followed_by_a_choice_waits_for_one_thing_at_a_time() -> None:
 
 
 def test_a_change_that_keeps_the_amounts_in_step_is_sent_without_a_question() -> None:
+    """10月21号 BTC 的总额改成 396.7249，数量和成交价仍对得上。
+    应该不追问，直接对 t-08 发出提案。
+    """
     (said,), _, _ = talk(
         "把10月21号那笔BTC的总额改成396.7249",
         steps=[update(period="10月21号", asset="BTC", field="total", new_value="396.7249")],
@@ -494,6 +578,9 @@ def test_a_change_that_keeps_the_amounts_in_step_is_sent_without_a_question() ->
 
 
 def test_a_time_with_only_the_day_changes_nothing() -> None:
+    """用户把时间改成「9月24号」，只有日期没有钟点。
+    应该回话说要写时间（time of day），没有提案。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA的时间改成9月24号",
         steps=[update(period="9月25号", asset="ADA", field="time", new_value="9月24号")],
@@ -506,6 +593,9 @@ def test_a_time_with_only_the_day_changes_nothing() -> None:
 
 
 def test_a_time_with_the_day_and_the_clock_is_proposed() -> None:
+    """用户把时间改成「9月24号20:37」。
+    新的时间应该是 2026-09-24 20:37（演示账本的时区）。
+    """
     (said,), _, _ = talk(
         "把9月25号那笔ADA的时间改成9月24号20:37",
         steps=[update(period="9月25号", asset="ADA", field="time", new_value="9月24号20:37")],
@@ -518,6 +608,9 @@ def test_a_time_with_the_day_and_the_clock_is_proposed() -> None:
 
 
 def test_a_unit_that_is_not_what_the_field_is_in_changes_nothing() -> None:
+    """用户把手续费改成「0.3U」，单位 U 不是手续费这一格用的。
+    应该回话说一次只改一项（one at a time），没有提案。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA的手续费改成0.3U",
         steps=[update(period="9月25号", asset="ADA", field="fee", new_value="0.3U")],
@@ -530,6 +623,9 @@ def test_a_unit_that_is_not_what_the_field_is_in_changes_nothing() -> None:
 
 
 def test_the_same_value_as_now_is_not_sent() -> None:
+    """用户把平台改成「OKX」，而它本来就是 OKX。
+    应该回「已经是这个值，没有要改的」，没有提案。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA的平台改成OKX",
         steps=[update(period="9月25号", asset="ADA", field="platform", new_value="OKX")],
@@ -540,6 +636,9 @@ def test_the_same_value_as_now_is_not_sent() -> None:
 
 
 def test_a_number_that_may_hold_a_thousands_mark_is_not_taken() -> None:
+    """用户把数量改成「1.500」，这个数可能带千位分隔的点。
+    应该不采用，回话说明那个点可能是千位分隔，请换个说法，没有提案。
+    """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA的数量改成1.500",
         steps=[update(period="9月25号", asset="ADA", field="quantity", new_value="1.500")],
@@ -551,6 +650,9 @@ def test_a_number_that_may_hold_a_thousands_mark_is_not_taken() -> None:
 
 
 def test_the_side_changed_by_its_word() -> None:
+    """用户说「把11月19号那笔ETH改成卖出」。
+    新的买卖方向应该是卖出。
+    """
     (said,), _, _ = talk(
         "把11月19号那笔ETH改成卖出",
         steps=[update(period="11月19号", asset="ETH", field="side", new_value="卖出")],
@@ -562,10 +664,14 @@ def test_the_side_changed_by_its_word() -> None:
     assert after.side is Side.SELL
 
 
-# --- the ledger's check -----------------------------------------------------------
+# --- 账本的检查 -------------------------------------------------------------------------
 
 
 def test_deleting_a_buy_a_later_sell_rests_on_is_turned_down_and_nothing_waits() -> None:
+    """9月18号那笔 ETH 买入，后面有一笔卖出靠它。
+    用户要删它，账本拒绝：卖出会超过持仓。
+    应该回话说明，没有提案在等，账本里的买卖不变。
+    """
     (said,), _, ledger = talk("把9月18号那笔ETH删掉", steps=[delete(period="9月18号", asset="ETH")])
 
     assert said.edited is not None
@@ -576,10 +682,13 @@ def test_deleting_a_buy_a_later_sell_rests_on_is_turned_down_and_nothing_waits()
     assert book(ledger) == list(INVENTED_TRADES)
 
 
-# --- what was said before -----------------------------------------------------------
+# --- 前面说过的话 -----------------------------------------------------------------------
 
 
 def test_the_asset_said_the_time_before_is_used_and_the_table_says_so() -> None:
+    """用户先说「9月25号我买的ADA」，再说「把9月25号那笔删掉」，第二句没说资产。
+    模型沿用第一句的 ADA，应该对 t-03 发出删除提案，回复里的查找条件写明 Asset: ADA。
+    """
     model_steps: list[Step] = [
         calls(("list_trades", {"period": "9月25号", "asset": "ADA"})),
         "One ADA buy.",
@@ -592,12 +701,15 @@ def test_the_asset_said_the_time_before_is_used_and_the_table_says_so() -> None:
     assert "Asset: ADA" in said.reply
 
 
-# --- a period cut out of a longer time ---------------------------------------------
+# --- 从更长的时间里截出来的一段 ---------------------------------------------------------
 
 CUT_SENTENCE = "把9月13号那笔BTC的时间改成9月13号上午10点15分"
 
 
 def test_a_month_cut_out_of_the_day_proposes_nothing_and_says_the_fixed_words() -> None:
+    """用户说的是 9月13号，模型两次都只写「9月」，把日子丢了。
+    应该回固定的话请用户带上日期再说，账本没被调用，没有提案。
+    """
     cut = update(period="9月", asset="BTC", field="time", new_value="9月13号上午10点15分")
     (said,), _, ledger = talk(CUT_SENTENCE, steps=[cut, cut])
 
@@ -607,6 +719,9 @@ def test_a_month_cut_out_of_the_day_proposes_nothing_and_says_the_fixed_words() 
 
 
 def test_a_month_cut_out_of_the_day_says_the_fixed_words_at_once() -> None:
+    """同样模型只写了一次「9月」。
+    应该马上回固定的话，不再等模型第二次，模型只被叫一次，账本没被调用。
+    """
     cut = update(period="9月", asset="BTC", field="time", new_value="9月13号上午10点15分")
     (said,), model, ledger = talk(CUT_SENTENCE, steps=[cut])
 
@@ -624,6 +739,9 @@ def test_a_month_cut_out_of_the_day_says_the_fixed_words_at_once() -> None:
     [("把9月30号那笔BTC删掉", "9月"), ("把11月4号那笔ADA删掉", "11月")],
 )
 def test_other_days_cut_to_their_month_propose_nothing(sentence: str, month: str) -> None:
+    """9月30号的 BTC 和 11月4号的 ADA，模型两次都只写月份。
+    两种情况都应该回固定的话请用户带上日期，账本没被调用。
+    """
     asset = "BTC" if "BTC" in sentence else "ADA"
     cut = delete(period=month, asset=asset)
     (said,), _, ledger = talk(sentence, steps=[cut, cut])
@@ -633,6 +751,9 @@ def test_other_days_cut_to_their_month_propose_nothing(sentence: str, month: str
 
 
 def test_a_month_said_as_a_month_still_finds_its_trades() -> None:
+    """用户说的就是「10月份那笔BTC」，模型写「10月」。
+    应该照常去找，10月有不止一笔 BTC，所以追问选哪一笔。
+    """
     (said,), _, _ = talk("把10月份那笔BTC删掉", steps=[delete(period="10月", asset="BTC")])
 
     assert said.edited is not None
@@ -649,6 +770,10 @@ def test_a_month_said_as_a_month_still_finds_its_trades() -> None:
 def test_a_month_said_before_does_not_make_a_cut_day_a_fair_copy(
     before: str, sentence: str, month: str, asset: str
 ) -> None:
+    """用户先问过「9月我都买了什么」（另一种是 11月），再要删 9月13号那笔 BTC（11月4号那笔 ADA）。
+    模型写的仍是月份，不能算对用户这句话的照抄。
+    应该回固定的话请用户带上日期，没有提案。
+    """
     steps: list[Step] = [
         calls(("list_trades", {"period": month})),
         "Here they are.",
@@ -662,6 +787,9 @@ def test_a_month_said_before_does_not_make_a_cut_day_a_fair_copy(
 
 
 def test_a_month_said_before_still_finds_the_trade_when_this_sentence_names_no_time() -> None:
+    """用户先说「9月我买的ADA」，再说「把那笔ADA删掉」，第二句没提时间。
+    模型沿用 9月，应该找到 t-03 并发出删除提案。
+    """
     steps: list[Step] = [
         calls(("list_trades", {"period": "9月", "asset": "ADA"})),
         "One ADA buy.",

@@ -1,14 +1,9 @@
-"""Tests of when the fee's money goes on the card: said, or the trade's own, never another guess.
-
-A vague word for the fee's money ("美金", "刀") is taken from the ledger's
-last trade only as the trade's own money, once that is settled as USDT or
-the US dollar; otherwise the card leaves the fee's money empty and
-doubted, so that the ledger keeps it in step with the money the user picks
-there (21B, part 6). One test a line of that table. The demo ledger with
-a euro, as on the assistant page (MSFT last traded in USD, with no money
-of its own named), and the book of ``test_own_money_examples`` for the
-lines that need another asset. A scripted model stands in for every call;
-every sentence and figure is invented.
+"""这个文件测手续费用哪种钱怎么填上卡片。
+用户说了就按说的，没说就跟这笔买卖自己的钱，不再另外推断。
+手续费用含糊词（「美金」「刀」）时，只有买卖自己的钱已定为 USDT 或美元，才从账本上一笔里取。
+否则卡片上手续费币种留空并标为可疑，等用户在账本里选好再跟上。
+每条测试对应例表的一行。用的是带欧元的演示账本，和另一个文件里的账本。
+假模型，句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -60,6 +55,7 @@ def talk(
     now: datetime = INVENTED_NOW,
     zone: str = INVENTED_ZONE,
 ) -> list[Said]:
+    """这个函数让用户依次说几句话，返回每一句的回应；抽取结果的格子、账本、现在的时刻由调用方给。"""
     model = RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", words[0][:6]))],
@@ -84,19 +80,24 @@ def talk(
 
 
 def card_of(said: Said) -> TradeCard:
+    """这个函数检查回应已经发出一张卡，并返回这张卡。"""
     assert said.recorded is not None and said.recorded.ending is RecordEnding.SENT, said.reply
     (card,) = said.recorded.trades
     return card
 
 
 def fee_money_mark(said: Said) -> tuple[MarkKind, str | None] | None:
+    """这个函数取出手续费币种那一格的标记，返回种类和理由，没有标记就返回 `None`。"""
     assert said.recorded is not None
     mark = said.recorded.marked[0].marks.on(Field.FEE_ASSET_ID)
     return None if mark is None else (mark.kind, mark.reason)
 
 
 def left_for_the_user(said: Said, word: str) -> None:
-    """The fee's money sent empty, doubted with the new reason, and no guess on it."""
+    """这个函数检查手续费币种是留给用户的。
+    卡上手续费是 1，币种为空，币种那一格只有一个可疑标记，理由写明用户说的词。
+    回复里没有推断的说法，只说手续费币种待定。
+    """
     card = card_of(said)
     assert card.fee == Decimal(1) and card.fee_asset is None
     mark = fee_money_mark(said)
@@ -109,7 +110,7 @@ def left_for_the_user(said: Said, word: str) -> None:
     assert "the fee's money" in said.reply
 
 
-# --- lines 1 to 9: unchanged -----------------------------------------------------------------
+# --- 第 1 到 9 行：和以前一样 -----------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -126,6 +127,10 @@ def left_for_the_user(said: Said, word: str) -> None:
 def test_lines_1_to_8_a_fee_s_money_said_or_the_trade_s_own_is_sent_as_before(
     line: int, price: str, fee: str, quote: str, fee_asset: str | None, mark: MarkKind | None
 ) -> None:
+    """买 1 股 MSFT，参数是例表的第 1、2、3、6、7、8 行，结果和以前一样。
+    手续费 USDT 配成交价 USD 标可疑，同钱不标。
+    手续费只写数字时币种留空，两处都写「美金」时标为推断。
+    """
     (said,) = talk(
         f"{SAID}一股{price}，手续费{fee}",
         cells=MSFT | {"price": price, "fee": fee},
@@ -142,6 +147,9 @@ def test_lines_1_to_8_a_fee_s_money_said_or_the_trade_s_own_is_sent_as_before(
 def test_lines_4_and_5_no_fee_is_0_in_the_trade_s_money_as_before(
     line: int, price: str, quote: str | None
 ) -> None:
+    """用户说「没有手续费」，成交价写「410美元」或只写「410」。
+    手续费应该是 0，币种跟买卖自己的钱。前一种标为推断，后一种没有钱，币种为空、不标。
+    """
     (said,) = talk(
         f"{SAID}一股{price}，没有手续费",
         cells=MSFT | {"price": price},
@@ -155,6 +163,9 @@ def test_lines_4_and_5_no_fee_is_0_in_the_trade_s_money_as_before(
 
 
 def test_line_9_a_vague_fee_beside_usdt_said_is_usdt() -> None:
+    """买 0.1 BTC，一共 6000 USDT，手续费写「1刀」。
+    应该发出，成交价币种和手续费币种都是 USDT，手续费币种没有标记。
+    """
     (said,) = talk(
         "2026年11月24号10点在OKX买了0.1个BTC，一共6000 USDT，手续费1刀",
         cells={
@@ -174,10 +185,13 @@ def test_line_9_a_vague_fee_beside_usdt_said_is_usdt() -> None:
     assert fee_money_mark(said) is None
 
 
-# --- lines 10 to 13c: the fee's money is no longer guessed apart from the trade's --------------
+# --- 第 10 到 13c 行：手续费的钱不再另外推断 -----------------------------------
 
 
 def test_line_10_no_money_said_for_the_price_leaves_the_fee_s_money_to_the_user() -> None:
+    """成交价只写「410」没写钱，手续费写「1美金」。
+    手续费币种应该留给用户，成交价币种也为空，不去查账本里 MSFT 的上一笔。
+    """
     ledger = demo_ledger_with_euro_rates()
     (said,) = talk(
         f"{SAID}一股410，手续费1美金", cells=MSFT | {"price": "410", "fee": "1美金"}, ledger=ledger
@@ -185,11 +199,14 @@ def test_line_10_no_money_said_for_the_price_leaves_the_fee_s_money_to_the_user(
 
     left_for_the_user(said, "美金")
     assert card_of(said).quote is None
-    # Nothing is guessed, so the ledger's last MSFT trade is not looked up.
+    # 没有推断，所以不去查账本里 MSFT 的上一笔。
     assert "list_trades" not in ledger.calls
 
 
 def test_line_11_paid_in_euros_leaves_the_fee_s_money_to_the_user() -> None:
+    """花了 410 欧元买 1 股 MSFT，手续费写「1美金」。
+    手续费币种应该留给用户，成交价币种是 EUR。
+    """
     (said,) = talk(
         "2026年11月24号10点在IBKR花了410欧元买了1股MSFT，手续费1美金",
         cells=MSFT | {"total": "410欧元", "fee": "1美金"},
@@ -203,6 +220,10 @@ def test_line_11_paid_in_euros_leaves_the_fee_s_money_to_the_user() -> None:
 def test_line_12_a_ledger_that_takes_no_cards_asks_the_money_used_then_guesses_the_fee_as_it() -> (
     None
 ):
+    """账本不收没填完的卡，成交价只写「410」，手续费写「1美金」。
+    应该先追问成交价币种。用户答「美元」后发出，成交价和手续费币种都是 USD。
+    手续费币种标为推断，理由是照账本里 MSFT 上一笔（t-10，2026-11-12）的 USD。
+    """
     first, second = talk(
         f"{SAID}一股410，手续费1美金",
         "美元",
@@ -222,6 +243,10 @@ def test_line_12_a_ledger_that_takes_no_cards_asks_the_money_used_then_guesses_t
 
 
 def test_line_12_with_ko_the_fee_s_money_guessed_alone_is_ko_s_own_currency() -> None:
+    """同样账本不收没填完的卡，买 KO，成交价只写「70」，手续费写「1美金」。
+    先追问成交价币种，答「美元」后手续费币种也是 USD。
+    回复说明这是 KO 在账本里自己的币种（它上一笔用的是 EUR）。
+    """
     first, second = talk(
         "今天15:30买了1股KO，一股70，手续费1美金",
         "美元",
@@ -242,8 +267,11 @@ def test_line_12_with_ko_the_fee_s_money_guessed_alone_is_ko_s_own_currency() ->
 
 
 def test_line_12_a_last_trade_in_another_money_than_the_one_answered_asks_the_fee_s() -> None:
-    # The last TUS trade used USDT; the money used is answered as USD, so "美金" for the fee is
-    # not taken as USDT: the fee's money is asked (21B, decision point 3).
+    """TUS 在账本里上一笔用的是 USDT，用户答成交价币种是「美元」。
+    手续费的「美金」不能当成 USDT，应该追问手续费用哪种钱，不发出。
+    """
+    # TUS 的上一笔用的是 USDT，而用户答的成交价币种是 USD。
+    # 所以手续费的「美金」不当成 USDT，改为追问手续费用哪种钱。
     book = FakeLedger(
         assets=(*own.ASSETS, own._held("TUS", AssetKind.STOCK, None)),
         trades=(*own.TRADES, ("t-tus", own._bought("TUS", "USDT", (2026, 11, 20, 9, 0)))),
@@ -267,6 +295,9 @@ def test_line_12_a_last_trade_in_another_money_than_the_one_answered_asks_the_fe
 
 
 def test_line_13_the_record_page_asks_the_money_used_then_the_fee_s() -> None:
+    """记账页处理同样的话：成交价没写钱，手续费写「1美金」。
+    应该先问成交价币种，答「美元」后接着问手续费币种。
+    """
     words = f"{SAID}一股410，手续费1美金"
     model = RoutedModel(
         screen=[screened(("spot_trade", words[:6]))],
@@ -286,6 +317,7 @@ def test_line_13_the_record_page_asks_the_money_used_then_the_fee_s() -> None:
 
 
 def _own_book() -> FakeLedger:
+    """这个函数造一本带 ORCL 和 TWO 两个股票的账：TWO 最近一天先用 USDT、后用 USD 买过。"""
     assets = (
         *own.ASSETS,
         own._held("ORCL", AssetKind.STOCK, None),
@@ -310,6 +342,10 @@ def _own_book() -> FakeLedger:
 def test_lines_13a_to_13c_the_fee_s_money_is_left_to_the_user_whatever_the_last_trade(
     line: str, coin: str, price: str
 ) -> None:
+    """三种账本情形：这个资产没有过买卖、KO 上一笔用 EUR 而它自己用 USD、
+    上一天里用了两种钱。成交价只写数字，手续费写「1美金」。
+    三种都应该把手续费币种留给用户，成交价币种也为空。
+    """
     said = own.talk(
         f"今天15:30买了1股{coin}，一股{price}，手续费1美金",
         {"side": "buy", "coin": coin, "quantity": "1股", "time": "今天15:30"}

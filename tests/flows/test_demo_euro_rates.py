@@ -1,12 +1,8 @@
-"""Tests of the demo ledger's made-up exchange rates, as the assistant page and the
-try-out script use them.
-
-The demo ledger with a euro has no tool for exchange rates unless it is
-turned on (``listing_rates``), so every test written before keeps its
-ledger; the page and the script turn it on (``demo_ledger_with_euro_rates``).
-The demonstration sentence, two shares of KO for 128 euros at 69.5 dollars
-a share, works out 1.0859375 and is not marked. A scripted model stands in
-for every call. Every sentence and figure is invented.
+"""这个文件测演示账本里编出来的欧元汇率，助手页面和试跑脚本用它。
+带欧元的演示账本，默认没有查汇率的工具，要打开（`demo_ledger_with_euro_rates`）才有。
+这样别的测试用到的账本不变。
+演示句是 2 股 KO 花了 128 欧元、每股 69.5 美元，算出 1.0859375，不标可疑。
+用的是假模型，句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -32,6 +28,7 @@ from tests.flows.test_paid_apart_examples import E1, E1_ROW, RECORD, mark_on, on
 
 
 def test_the_demo_ledger_with_a_euro_alone_has_no_tool_for_exchange_rates() -> None:
+    """只带欧元的演示账本被问汇率时，应该抛出 `LedgerError`，错误码是 `NO_RATE_TOOL`。"""
     request = RateRequest(
         currency_id="asset-eur",
         other_id="asset-usd",
@@ -45,6 +42,9 @@ def test_the_demo_ledger_with_a_euro_alone_has_no_tool_for_exchange_rates() -> N
 
 
 def test_its_made_up_rates_go_both_ways_on_different_days_none_after_its_today() -> None:
+    """编出来的汇率应该欧元对美元、美元对欧元两个方向都有。
+    共有两个不同的日期，没有一个晚于演示账本的今天。
+    """
     directions = {(rate.base_code, rate.quote_code) for rate in DEMO_EURO_RATES}
     days = {rate.rate_date for rate in DEMO_EURO_RATES}
 
@@ -54,6 +54,10 @@ def test_its_made_up_rates_go_both_ways_on_different_days_none_after_its_today()
 
 
 def test_the_demonstration_sentence_is_compared_with_the_ledgers_rate_and_not_marked() -> None:
+    """演示句交给打开了汇率的演示账本。
+    应该拿账本的汇率比过（2026-11-21，frankfurter，1 USD = 0.93 EUR），差得不远。
+    成本汇率没有被标为可疑，回复里也没有「没比过」的说法。
+    """
     said = one(E1, E1_ROW, demo_ledger_with_euro_rates())
     (card,) = sent(said)
 
@@ -70,6 +74,9 @@ def test_the_demonstration_sentence_is_compared_with_the_ledgers_rate_and_not_ma
 
 
 def test_the_try_out_script_uses_the_demo_ledger_with_its_rates_by_default() -> None:
+    """试跑脚本处理演示句，没指定账本。
+    输出里应该写明和账本的汇率 1.0752688172（2026-11-21，frankfurter）比过。
+    """
     model = RoutedModel(
         tools=[RECORD], screen=[screened(("spot_trade", "KO"))], extraction=[table(row(**E1_ROW))]
     )

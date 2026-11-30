@@ -1,16 +1,9 @@
-"""Tests of the golden record of version 10: the program reads it, and reads it beside 1 to 9.
-
-The golden record of version 10 is a committed file of three invented
-entries made by this program's own code at version 10, and never changed
-afterwards: the three things said of the golden record of version 9, the
-first asked of DeepSeek (deepseek-v4-pro at https://api.deepseek.com), the
-second of a cloud service at an address set by hand, the third of the
-local model. Version 10 added "plug", "service" and "address" to "models".
-
-- The file is still the bytes that were committed.
-- An entry made now has the same names as the golden ones, in order, and
-  so does its "models".
-- A file holding entries of all ten versions is read whole.
+"""这个文件测助手记录文件第 10 版的黄金样例。
+程序要读得懂它，并且能和第 1 到 9 版的记录接在一个文件里一起读。
+样例是 3 条编的记录，说的是第 9 版样例里同样的三句话。
+第一条问的是 DeepSeek 云服务（deepseek-v4-pro）。
+第二条问的是手填地址的云服务，第三条问的是本机模型。
+第 10 版给「models」加了「plug」「service」「address」三项。样例文件提交后不再改。
 """
 
 from __future__ import annotations
@@ -29,21 +22,27 @@ EARLIER = [
     Path(__file__).parent / "golden" / f"assistant-record-v{number}.jsonl"
     for number in range(1, 10)
 ]
-# The digest of the file as committed. A golden sample is never changed.
+# 这个文件提交时的摘要（SHA-256）。黄金样例永远不改。
 GOLDEN_SHA256 = "37b6cc029b365c298126db1b294ece8905a8437b13db60098bd12d5cca398f1e"
 
 
 def _read(place: Path) -> RecordRead:
+    """这个函数读指定位置的记录文件，返回读出的结果。"""
     read = read_record(place)
     assert isinstance(read, RecordRead)
     return read
 
 
 def test_the_file_is_still_the_bytes_that_were_committed() -> None:
+    """黄金样例文件的 SHA-256，应该仍是提交时记下的那个值。"""
     assert hashlib.sha256(GOLDEN.read_bytes()).hexdigest() == GOLDEN_SHA256
 
 
 def test_the_current_code_reads_every_entry_of_version_ten() -> None:
+    """现在的程序读样例，应该读出 3 条格式版本都是 10 的记录。
+    三条的「models」依次写着 DeepSeek 云服务、手填地址的云服务、本机模型。
+    各有模型名、接入方式、服务名和地址。
+    """
     entries = _read(GOLDEN).entries
 
     assert [entry["format_version"] for entry in entries] == [10, 10, 10]
@@ -73,6 +72,9 @@ def test_the_current_code_reads_every_entry_of_version_ten() -> None:
 
 
 def test_an_entry_made_now_has_the_names_of_the_golden_ones() -> None:
+    """现在造出的记录，字段名和顺序应该和第 10 版样例里每条的一样。
+    「models」里的字段名也要一样。同时确认现在的记录版本号是 11。
+    """
     made = [
         entry_for(
             said,
@@ -95,6 +97,10 @@ def test_an_entry_made_now_has_the_names_of_the_golden_ones() -> None:
 
 
 def test_a_file_with_entries_of_all_ten_versions_is_read_whole(tmp_path: Path) -> None:
+    """第 1 到 10 版样例首尾相接放进一个文件，应该整个读完。
+    格式版本依次是 1 的 4 条、2 的 3 条、3 的 3 条、4 的 3 条、5 的 2 条，之后 6 到 10 版各 3 条。
+    前 27 条的「models」里没有「plug」，文件末尾没有被截断的行。
+    """
     place = tmp_path / "assistant-record.jsonl"
     shutil.copyfile(EARLIER[0], place)
     with place.open("ab") as out:

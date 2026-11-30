@@ -1,15 +1,9 @@
-"""Tests of the golden record of version 3: the program reads it, and reads it beside 1 and 2.
-
-The golden record of version 3 is a committed file of three invented
-entries made by this program's own code at version 3, and never changed
-afterwards: a trade said with its time and price in number words, tidied
-and sent; the same kind of trade said in digits, nothing tidied; and a
-screenshot's text, which is not tidied. Version 3 added "read_as".
-
-- The file is still the bytes that were committed.
-- An entry made now has the same names as the golden ones, in order, and
-  the same names in each line of "sent".
-- A file holding entries of all three versions is read whole.
+"""这个文件测助手记录文件第 3 版的黄金样例。
+程序要读得懂它，并且能和第 1、2 版的记录接在一个文件里一起读。
+样例是 3 条编的记录。
+一条用中文数字说时间和价格，整理后发出。
+一条用阿拉伯数字说同样的话，不用整理。一条是截图的文字，也不整理。
+第 3 版加了「read_as」这一项。样例文件提交后不再改。
 """
 
 from __future__ import annotations
@@ -30,21 +24,27 @@ from tests.flows.test_conversation_screenshot import SHARES, SHARES_ROW, typed
 GOLDEN = Path(__file__).parent / "golden" / "assistant-record-v3.jsonl"
 VERSION_ONE = Path(__file__).parent / "golden" / "assistant-record-v1.jsonl"
 VERSION_TWO = Path(__file__).parent / "golden" / "assistant-record-v2.jsonl"
-# The digest of the file as committed. A golden sample is never changed.
+# 这个文件提交时的摘要（SHA-256）。黄金样例永远不改。
 GOLDEN_SHA256 = "c91612d334b4df85617dcad379ac5c5c0c25ee5494e98981e9f4e80dc596a5e4"
 
 
 def _read(place: Path) -> RecordRead:
+    """这个函数读指定位置的记录文件，返回读出的结果。"""
     read = read_record(place)
     assert isinstance(read, RecordRead)
     return read
 
 
 def test_the_file_is_still_the_bytes_that_were_committed() -> None:
+    """黄金样例文件的 SHA-256，应该仍是提交时记下的那个值。"""
     assert hashlib.sha256(GOLDEN.read_bytes()).hexdigest() == GOLDEN_SHA256
 
 
 def test_the_current_code_reads_every_entry_of_version_three() -> None:
+    """现在的程序读样例，应该读出 3 条格式版本都是 3 的记录，路线依次是模型、模型、截图。
+    第 1 条原话是中文数字，整理后改了 6 处，买卖时间是 2026-11-20 15:30。
+    第 2 条和截图那条没有整理记录。
+    """
     entries = _read(GOLDEN).entries
 
     assert [entry["format_version"] for entry in entries] == [3, 3, 3]
@@ -67,8 +67,11 @@ def test_the_current_code_reads_every_entry_of_version_three() -> None:
 
 
 def test_an_entry_of_version_three_keeps_every_name_an_entry_of_version_four_has() -> None:
-    # Version 4 added "asset_picks" and nothing else; the names of an entry made now
-    # are checked against version 4's golden record, in test_golden_record_v4.py.
+    """现在造出的记录，字段名和顺序应该和第 3 版样例里每条的一样。
+    后来版本加的字段不算。买卖和「sent」那一行的字段名也要一样。
+    """
+    # 第 4 版只加了「asset_picks」，没有别的。
+    # 现在造出的记录的字段名，在第 4 版黄金样例的测试里再核对。
     said, _ = typed(SHARES, [SHARES_ROW], FakeLedger())
     made = entry_for(said, words=SHARES, at=INVENTED_NOW, model="invented-model")
     entries = _read(GOLDEN).entries
@@ -84,6 +87,10 @@ def test_an_entry_of_version_three_keeps_every_name_an_entry_of_version_four_has
 
 
 def test_a_file_with_entries_of_all_three_versions_is_read_whole(tmp_path: Path) -> None:
+    """第 1、2、3 版样例首尾相接放进一个文件，应该整个读完。
+    格式版本依次是 1 的 4 条、2 的 3 条、3 的 3 条。
+    第 1 版和第 2 版样例的第 1 条里没有「read_as」，文件末尾没有被截断的行。
+    """
     place = tmp_path / "assistant-record.jsonl"
     shutil.copyfile(VERSION_ONE, place)
     with place.open("ab") as out:

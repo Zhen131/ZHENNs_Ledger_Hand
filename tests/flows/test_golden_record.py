@@ -1,18 +1,9 @@
-"""Tests of the golden record of version 1: the program still reads it, and adds to a copy of it.
-
-The golden record is a committed file of four invented entries made by this
-program's own code at version 1, and never changed afterwards. Every test
-copies it into a temporary folder first and works on the copy only.
-
-- The file is still the bytes that were committed.
-- The current code reads the copy and gets the four entries with what they
-  hold: a trade not sent and why, a reminder said and a share priced in
-  dollars in the first; a question in the second; a screenshot in the third;
-  the model's own answer in the fourth.
-- An entry made now has the same names as the golden ones; what one line
-  of "sent" holds changed at version 2, checked against the golden record of
-  version 2 (``test_golden_record_v2.py``).
-- Adding to the copy keeps the four entries as they were.
+"""这个文件测助手记录文件第 1 版的黄金样例。
+程序现在还要读得懂它，往它的副本里加记录也不能坏。
+黄金样例是提交进仓库的文件，里面 4 条记录是第 1 版造的，之后一个字节也没改过。
+每条测试先把它抄进临时文件夹，只动副本。
+它存在是为了防止改了记录格式，却读不了用户手里的老记录。
+记录里的内容都是编的。
 """
 
 from __future__ import annotations
@@ -33,27 +24,34 @@ from ledger_hand.ledger.invented_book import INVENTED_NOW
 from tests.flows.test_conversation_screenshot import SHARES, SHARES_ROW, typed
 
 GOLDEN = Path(__file__).parent / "golden" / "assistant-record-v1.jsonl"
-# The digest of the file as committed. A golden sample is never changed.
+# 这个文件提交时的摘要（SHA-256）。黄金样例永远不改。
 GOLDEN_SHA256 = "f75426f37e96b704e3ec81df835594e5962c46a4b5f43c8fc8359ab2659aab29"
 
 
 def copy_of(folder: Path) -> Path:
+    """这个函数把黄金样例抄进临时文件夹，返回副本的位置。"""
     target = folder / "assistant-record.jsonl"
     shutil.copyfile(GOLDEN, target)
     return target
 
 
 def read_copy(folder: Path) -> RecordRead:
+    """这个函数读黄金样例的副本，返回读出的结果。"""
     read = read_record(copy_of(folder))
     assert isinstance(read, RecordRead)
     return read
 
 
 def test_the_file_is_still_the_bytes_that_were_committed() -> None:
+    """黄金样例文件的 SHA-256，应该仍是提交时记下的那个值。"""
     assert hashlib.sha256(GOLDEN.read_bytes()).hexdigest() == GOLDEN_SHA256
 
 
 def test_the_current_code_reads_every_entry_of_version_one(tmp_path: Path) -> None:
+    """现在的程序读副本，应该读出 4 条记录，没有被截断的最后一行。
+    四条的格式版本都是 1。
+    走的路线依次是模型、模型、截图、模型，话由谁写依次是程序、问题、程序、模型。
+    """
     read = read_copy(tmp_path)
 
     assert len(read.entries) == 4
@@ -71,6 +69,10 @@ def test_the_current_code_reads_every_entry_of_version_one(tmp_path: Path) -> No
 def test_the_first_entry_holds_a_trade_left_out_a_reminder_and_a_share_in_dollars(
     tmp_path: Path,
 ) -> None:
+    """第 1 条记录里应该有：一笔没发的买卖（25 U 买 ETH，数量用了别的单位）、一条提醒。
+    还有一笔 MSFT 按 USD 记的买卖（成交价 410、手续费 1 USD）、一条等确认的提案。
+    以及调用的工具和用到的模型名。
+    """
     first = read_copy(tmp_path).entries[0]
 
     assert first["left_out"] == [
@@ -99,6 +101,10 @@ def test_the_first_entry_holds_a_trade_left_out_a_reminder_and_a_share_in_dollar
 def test_the_other_entries_hold_a_question_a_screenshot_and_the_models_answer(
     tmp_path: Path,
 ) -> None:
+    """后三条记录各是一样东西。
+    第 2 条是程序提的一个问题（在追问，没发出）。
+    第 3 条是一次截图（用到读图的模型和提示词）。第 4 条是模型自己写的一句回答。
+    """
     _, question, screenshot, answer = read_copy(tmp_path).entries
 
     assert question["question_by"] == "program"
@@ -112,9 +118,11 @@ def test_the_other_entries_hold_a_question_a_screenshot_and_the_models_answer(
 
 
 def test_an_entry_of_version_one_keeps_every_name_an_entry_of_version_two_has() -> None:
-    # Version 2 changed what one line of "sent" holds, not the names of an entry
-    # (68B2); the names of an entry made now are checked against version 2's
-    # golden record, in test_golden_record_v2.py.
+    """现在造出的记录，字段名和顺序应该和第 1 版样例里每条的一样。
+    后来版本加的字段不算。
+    """
+    # 第 2 版改的是「sent」每一行放什么，记录的字段名没变。
+    # 现在造出的记录的字段名，在第 2 版黄金样例的测试里再核对。
     golden = read_record(GOLDEN)
     assert isinstance(golden, RecordRead)
     said, _ = typed(SHARES, [SHARES_ROW], FakeLedger())
@@ -129,6 +137,9 @@ def test_an_entry_of_version_one_keeps_every_name_an_entry_of_version_two_has() 
 
 
 def test_adding_to_a_copy_keeps_the_golden_entries_as_they_were(tmp_path: Path) -> None:
+    """往副本里再加一条记录。
+    应该共 5 条，副本的开头仍是黄金样例的原样，样例文件本身不变。
+    """
     place = copy_of(tmp_path)
     said, _ = typed(SHARES, [SHARES_ROW], FakeLedger())
 

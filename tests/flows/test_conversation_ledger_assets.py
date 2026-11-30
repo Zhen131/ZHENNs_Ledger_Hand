@@ -1,12 +1,8 @@
-"""Tests of the assistant recording with the asset table the ledger's own list makes.
-
-The ledger's assets are what may be traded, and the money it prices trades
-in is what a trade may be priced in: a share bought with US dollars is
-recorded priced in USD; a price with no money named is asked about when the
-ledger prices in more than one; one money is never taken for another; an
-asset or a name the ledger lacks is not sent, with the word the user said.
-A scripted model stands in for every call and the fake ledger for the
-ledger. Every sentence, reply and trade is invented.
+"""这个文件测助手记账时，用账本自己的资产清单和定价的钱来核对每笔买卖。
+账本里有的资产才能记，账本拿来定价的钱才能当成交价的币种。
+它存在是为了防三种出错。
+一是把一种钱当成另一种钱，二是漏问该问的币种，三是把账本没有的资产发出去。
+用的是假模型和假账本，句子、回复和买卖都是编的。
 """
 
 from __future__ import annotations
@@ -33,7 +29,7 @@ RECORD = ToolReply(
 EURO = Asset(
     id="asset-eur", code="EUR", name="Euro", kind=AssetKind.CASH, pricing=Pricing.CANNOT_PRICE
 )
-# The invented book with USD the one money trades are priced in; USDT stays, pricing nothing.
+# 编的账本里只让 USD 能定价，USDT 还在，但不能拿来定价。
 USD_ONLY_ASSETS = tuple(
     Asset(id=one.id, code=one.code, name=one.name, kind=one.kind, pricing=Pricing.CANNOT_PRICE)
     if one.code == "USDT"
@@ -69,6 +65,9 @@ def talk(
     ledger: FakeLedger,
     answers: list[Step] = (),  # type: ignore[assignment]
 ) -> list[Said]:
+    """这个函数让用户依次说几句话，返回每一句得到的回应。
+    模型用假的，抽取结果由 `rows` 给，账本由调用方给。
+    """
     evidence = said[0].split("，")[0]
     model = RoutedModel(
         tools=[RECORD],
@@ -93,10 +92,14 @@ def talk(
     return seen
 
 
-# --- a share bought with US dollars -----------------------------------------------
+# --- 用美元买股票 -----------------------------------------------------------------------
 
 
 def test_a_share_bought_with_dollars_is_one_proposal_priced_in_usd() -> None:
+    """用户说「2股MSFT，410美元一股，手续费1美元」。
+    应该发出一笔买入：MSFT、2 股、成交价 410、总额 820、手续费 1，币种都是 USD，
+    平台 IBKR，时间 2026-11-24 15:30。账本依次被问清单、市场价，再收到提案。
+    """
     ledger = FakeLedger()
 
     (said,) = talk(SHARES, rows=[SHARES_ROW], ledger=ledger)
@@ -121,6 +124,9 @@ def test_a_share_bought_with_dollars_is_one_proposal_priced_in_usd() -> None:
 
 
 def test_a_price_with_no_money_is_asked_about_and_the_answer_prices_the_trade() -> None:
+    """用户说买 0.02 BTC，价格 94900，没写用哪种钱。
+    应该先追问定价币种，选项是 USDT、USD。答「USDT」后发出，总额 1898 USDT。
+    """
     first, second = talk(ONE_BUY, "USDT", rows=[ONE_BUY_ROW], ledger=FakeLedger())
 
     assert first.recorded is not None and first.recorded.ending is RecordEnding.ASKING
@@ -137,6 +143,9 @@ def test_a_price_with_no_money_is_asked_about_and_the_answer_prices_the_trade() 
 
 
 def test_with_usdt_the_one_money_a_price_with_no_money_is_sent_without_a_question() -> None:
+    """账本里只有 USDT 能定价。
+    用户说买 0.02 BTC、价格 94900，没写用哪种钱。应该不追问，直接按 USDT 发出。
+    """
     (said,) = talk(ONE_BUY, rows=[ONE_BUY_ROW], ledger=usdt_only_ledger())
 
     assert said.recorded is not None and said.recorded.ending is RecordEnding.SENT
@@ -145,6 +154,9 @@ def test_with_usdt_the_one_money_a_price_with_no_money_is_sent_without_a_questio
 
 
 def test_dao_said_with_two_moneys_to_price_in_asks_which() -> None:
+    """用户说「花了100刀买了0.001 BTC」，账本有两种钱能定价。
+    应该追问定价币种，不发给账本。
+    """
     words = "今天上午9:40花了100刀买了0.001 BTC，手续费0"
     model_row = row(
         side="buy", coin="BTC", quantity="0.001 BTC", total="100刀", fee="0", time="今天上午9:40"
@@ -158,6 +170,9 @@ def test_dao_said_with_two_moneys_to_price_in_asks_which() -> None:
 
 
 def test_a_price_in_u_and_a_total_in_dollars_ask_which_money() -> None:
+    """用户说价格 90000U、总共 900 美元，两处用的钱不同。
+    应该追问定价币种。
+    """
     words = "今天上午9:40买了0.01 BTC，价格90000U，总共900美元，手续费0"
     model_row = row(
         side="buy",
@@ -176,6 +191,10 @@ def test_a_price_in_u_and_a_total_in_dollars_ask_which_money() -> None:
 
 
 def test_a_fee_in_dao_with_two_moneys_asks_what_the_fee_was_paid_in() -> None:
+    """用户说「2股MSFT，410美元一股，手续费1刀」，账本有两种钱能定价。
+    应该直接发出，成交价和手续费都按 USD 记。
+    这笔没有程序推断出来的字段，回复里也没有「This is a guess」。
+    """
     words = "今天15:30在IBKR买了2股MSFT，410美元一股，手续费1刀"
     model_row = SHARES_ROW | {"fee": "1刀"}
 
@@ -190,6 +209,9 @@ def test_a_fee_in_dao_with_two_moneys_asks_what_the_fee_was_paid_in() -> None:
 
 
 def test_a_fee_in_dao_when_the_trade_names_both_moneys_is_still_asked_about() -> None:
+    """用户说成交价 410 美元，总共 820 USDT，手续费 1 刀。
+    应该先追问定价币种，答「美元」后还要追问手续费用哪种钱付，不去查账本的买卖列表。
+    """
     words = "今天15:30在IBKR买了2股MSFT，410美元一股，总共820 USDT，手续费1刀"
     model_row = SHARES_ROW | {"total": "820 USDT", "fee": "1刀"}
     ledger = FakeLedger()
@@ -202,10 +224,13 @@ def test_a_fee_in_dao_when_the_trade_names_both_moneys_is_still_asked_about() ->
     assert "list_trades" not in ledger.calls
 
 
-# --- one money is never taken for another ---------------------------------------------
+# --- 一种钱不当成另一种钱 ---------------------------------------------------------------
 
 
 def test_a_price_in_u_when_only_usd_prices_is_not_sent_and_never_taken_for_usd() -> None:
+    """账本只能用 USD 定价，用户说「410U一股」。
+    应该不把 U 当成 USD：这笔不发，记为账本不能用 USDT 定价，回复里这样说。
+    """
     words = "今天15:30在IBKR买了2股MSFT，410U一股，手续费1美元"
     model_row = SHARES_ROW | {"price": "410U"}
     ledger = FakeLedger(assets=USD_ONLY_ASSETS)
@@ -220,6 +245,9 @@ def test_a_price_in_u_when_only_usd_prices_is_not_sent_and_never_taken_for_usd()
 
 
 def test_a_price_in_dollars_when_only_usdt_prices_is_not_sent_and_never_taken_for_usdt() -> None:
+    """账本只能用 USDT 定价，用户说「410美元一股」。
+    应该不把美元当成 USDT：这笔不发，记为账本不能用 USD 定价，回复里这样说。
+    """
     ledger = usdt_only_ledger()
 
     (said,) = talk(SHARES, rows=[SHARES_ROW], ledger=ledger)
@@ -232,6 +260,9 @@ def test_a_price_in_dollars_when_only_usdt_prices_is_not_sent_and_never_taken_fo
 
 
 def test_a_missing_price_is_asked_in_the_money_the_trade_is_priced_in() -> None:
+    """用户说买 2 股 MSFT，手续费 1 美元，没说成交价。
+    应该先追问币种，答「美元」后用 USD 问每股成交价，不提 USDT。答「410」后发出，总额 820。
+    """
     words = "今天15:30在IBKR买了2股MSFT，手续费1美元"
     model_row = row(
         side="buy", coin="MSFT", quantity="2股", fee="1美元", time="今天15:30", platform="IBKR"
@@ -249,10 +280,13 @@ def test_a_missing_price_is_asked_in_the_money_the_trade_is_priced_in() -> None:
     assert (trade.quote, trade.price, trade.total) == ("USD", Decimal("410"), Decimal("820"))
 
 
-# --- what the ledger lacks, and money traded ------------------------------------------
+# --- 账本没有的资产，和把钱当资产买 -----------------------------------------------------
 
 
 def test_a_coin_known_by_name_but_not_in_the_ledger_is_named_as_said() -> None:
+    """用户说买了 100 狗狗币，价格 0.2 USDT。
+    账本里没有这个资产，应该不发，回复里按用户的原话写「狗狗币」。
+    """
     words = "今天上午9:40买了100狗狗币，价格0.2 USDT，手续费0"
     model_row = row(
         side="buy", coin="狗狗币", quantity="100", price="0.2 USDT", fee="0", time="今天上午9:40"
@@ -267,6 +301,9 @@ def test_a_coin_known_by_name_but_not_in_the_ledger_is_named_as_said() -> None:
 
 
 def test_a_share_the_ledger_lacks_is_not_sent_and_the_user_is_asked_to_add_it() -> None:
+    """用户说买了 2 股 AAPL，而账本里没有 AAPL。
+    应该不发，回复请用户先去账本里添加。
+    """
     words = "今天15:30在IBKR买了2股AAPL，230美元一股，手续费1美元"
     model_row = SHARES_ROW | {"coin": "AAPL", "price": "230美元"}
 
@@ -279,6 +316,9 @@ def test_a_share_the_ledger_lacks_is_not_sent_and_the_user_is_asked_to_add_it() 
 
 
 def test_money_the_ledger_prices_nothing_in_bought_as_an_asset_is_an_exchange() -> None:
+    """用户说用 1.08 美元一个买了 100 EUR，账本里 EUR 是钱，不能定价。
+    应该不发，记为换汇，回复说 EUR 是账本里的货币，不说它不是资产。
+    """
     words = "今天上午9:40买了100 EUR，价格1.08美元，手续费0"
     model_row = row(
         side="buy", coin="EUR", quantity="100 EUR", price="1.08美元", fee="0", time="今天上午9:40"
@@ -295,6 +335,9 @@ def test_money_the_ledger_prices_nothing_in_bought_as_an_asset_is_an_exchange() 
 
 
 def test_usdt_bought_with_dollars_is_an_exchange_and_is_not_sent() -> None:
+    """用户说用美元买了 500 USDT，价格 1 美元。
+    应该不发，记为换汇，回复说账本不记货币互换。
+    """
     words = "今天上午9:40用美元买了500 USDT，价格1美元，手续费0"
     model_row = row(
         side="buy", coin="USDT", quantity="500 USDT", price="1美元", fee="0", time="今天上午9:40"
@@ -309,6 +352,9 @@ def test_usdt_bought_with_dollars_is_an_exchange_and_is_not_sent() -> None:
 
 
 def test_money_written_after_a_number_that_the_reader_does_not_know_is_never_usdt_or_usd() -> None:
+    """用户说买了 0.1 BTC，价格 60000 欧元，账本里 EUR 不能定价。
+    应该没有发给账本的买卖，这笔也没有生成记录。
+    """
     words = "今天上午9:40买了0.1 BTC，价格60000欧元，手续费0"
     model_row = row(
         side="buy", coin="BTC", quantity="0.1 BTC", price="60000欧元", fee="0", time="今天上午9:40"
@@ -324,22 +370,27 @@ def test_money_written_after_a_number_that_the_reader_does_not_know_is_never_usd
     assert state.record is None
 
 
-# --- the second guard, against the list asked for when the trade is sent ---------------
+# --- 第二道关：发出买卖时再问一次账本的清单 ---------------------------------------------
 
 
 class ChangingLedger(FakeLedger):
-    """A fake ledger whose list of assets is a different one from the second time on."""
+    """这个类是假账本：资产清单第一次问是一份，第二次起换成另一份。"""
 
     def __init__(self, first: tuple[Asset, ...], later: tuple[Asset, ...]) -> None:
         super().__init__(assets=first)
         self._lists = [first, later]
 
     def list_assets(self) -> tuple[Asset, ...]:
+        """这个方法记下一次调用，第一次返回前一份清单，之后返回后一份。"""
         self.calls.append("list_assets")
         return self._lists[0] if len(self._lists) == 1 else self._lists.pop(0)
 
 
 def test_money_the_ledger_stopped_pricing_in_while_a_question_waited_is_not_sent() -> None:
+    """用户没说手续费，被追问时账本的清单变了，只剩 USDT 能定价。
+    用户答「1美元」后，应该不发，记为账本不能用 USD 定价。
+    账本被问了两次清单。
+    """
     words = "今天15:30在IBKR买了2股MSFT，410美元一股"
     model_row = SHARES_ROW | {"fee": ""}
     ledger = ChangingLedger(INVENTED_ASSETS, USDT_ONLY_ASSETS)
@@ -354,6 +405,9 @@ def test_money_the_ledger_stopped_pricing_in_while_a_question_waited_is_not_sent
 
 
 def test_a_price_in_u_and_a_total_in_dollars_when_only_usdt_prices_is_not_sent() -> None:
+    """账本只能用 USDT 定价，用户说价格 90000U、总共 900 美元。
+    应该不发，记为账本不能用 USD 定价。
+    """
     words = "今天上午9:40买了0.01 BTC，价格90000U，总共900美元，手续费0"
     model_row = row(
         side="buy",

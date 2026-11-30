@@ -1,12 +1,9 @@
-"""Tests of the assistant saying the reminders, and holding back a quantity said in another unit.
-
-A trade whose quantity carries a unit that is not the asset traded ("25U"
-of ETH) is not sent through the assistant and nothing is asked about it;
-the reply says why, with the number and the unit as read. Every other
-reminder is said, one line each, once recording ends with a proposal sent,
-turned down or nothing sent. The record page keeps the number and only
-reminds, as before. A scripted model stands in for every call and the fake
-ledger for the ledger. Every sentence, reply and trade is invented.
+"""这个文件测助手记账时的两件事。
+一是数量用了别的单位的买卖会被扣下，二是其余提醒会逐条说出来。
+例如「25U 的 ETH」，单位 U 不是 ETH，这笔不发，也不追问，回复里说明原因。
+它存在是为了防止把 25 当成 25 个 ETH 记进账本。
+记账页保持原样：数量照记，只提醒。
+用的是假模型和假账本，句子、回复和买卖都是编的。
 """
 
 from __future__ import annotations
@@ -65,6 +62,7 @@ def talk(
     answers: list[Step] = (),  # type: ignore[assignment]
     ledger: FakeLedger | None = None,
 ) -> tuple[list[Said], RoutedModel, FakeLedger]:
+    """这个函数让用户依次说几句话，返回每一句的回应、假模型和假账本。"""
     ledger = FakeLedger() if ledger is None else ledger
     model = RoutedModel(
         tools=[RECORD],
@@ -89,10 +87,14 @@ def talk(
     return seen, model, ledger
 
 
-# --- a quantity said in another unit ------------------------------------------
+# --- 数量用了别的单位 -------------------------------------------------------------------
 
 
 def test_25u_of_eth_is_not_sent_nothing_is_asked_and_the_reply_says_why() -> None:
+    """用户说「25U 买了点 ETH，2,388 一个」。
+    应该不发、不追问：记下第 1 笔因数量用了别的单位（25，U）被扣下，账本只被问了清单。
+    回复第二行说明原因，不再有进行中的记账。
+    """
     (said,), model, ledger = talk(U25, rows=[U25_ROW])
 
     recorded = said.recorded
@@ -111,12 +113,16 @@ def test_25u_of_eth_is_not_sent_nothing_is_asked_and_the_reply_says_why() -> Non
 
 
 def test_the_reminder_that_held_the_trade_back_is_not_said_twice() -> None:
+    """25U 的买卖被扣下后，回复里不再重复说「单位不是这笔币」那条提醒。"""
     (said,), _, _ = talk(U25, rows=[U25_ROW])
 
     assert "a unit that is not the trade's coin" not in said.reply
 
 
 def test_of_two_trades_the_one_in_another_unit_is_held_and_the_other_sent() -> None:
+    """一句话两笔：25U 的 ETH 和 0.02 BTC。
+    应该只发第 2 笔 BTC（0.02、USDT），第 1 笔被扣下，回复第二行说明。
+    """
     (said,), _, ledger = talk(U25 + "；" + BTC, rows=[U25_ROW, BTC_ROW])
 
     recorded = said.recorded
@@ -131,6 +137,10 @@ def test_of_two_trades_the_one_in_another_unit_is_held_and_the_other_sent() -> N
 
 
 def test_the_other_trade_is_still_asked_about_and_the_held_one_said_when_it_ends() -> None:
+    """同样两笔，BTC 那笔没说手续费。
+    应该先追问第 2 笔的手续费，这时不提被扣的第 1 笔。
+    答「0」发出后，回复才说第 1 笔没发。
+    """
     no_fee = dict(BTC_ROW, fee="")
     (first, second), _, _ = talk(
         U25 + "；" + BTC, "0", rows=[U25_ROW, no_fee], answers=[copied("0")]
@@ -144,17 +154,23 @@ def test_the_other_trade_is_still_asked_about_and_the_held_one_said_when_it_ends
 
 
 def test_a_quantity_in_the_assets_own_unit_is_sent_with_nothing_more_said() -> None:
+    """用户说买了 0.5 ETH，数量用的是 ETH 自己的单位。
+    应该发出，回复只有结尾那一句，没有任何提醒。
+    """
     (said,), _, _ = talk(ETH, rows=[ETH_ROW])
 
     recorded = said.recorded
     assert recorded is not None and recorded.ending is RecordEnding.SENT
     (trade,) = recorded.trades
     assert (trade.asset, trade.quantity) == ("ETH", Decimal("0.5"))
-    # The words are as they were before any reminder was said: the ending's sentence alone.
+    # 和没有提醒功能之前一样，回复只有结尾那一句。
     assert said.reply == ENDING_WORDS[RecordEnding.SENT]
 
 
 def test_with_no_asset_said_a_unit_that_is_money_holds_the_trade_back() -> None:
+    """用户说「25U」，没说买的是什么资产。
+    单位 U 是钱，应该扣下这笔：不发、不问模型，回复说 U 不是买卖的资产。
+    """
     no_coin = dict(U25_ROW, coin="")
     (said,), model, _ = talk(U25, rows=[no_coin])
 
@@ -167,6 +183,9 @@ def test_with_no_asset_said_a_unit_that_is_money_holds_the_trade_back() -> None:
 
 
 def test_with_no_asset_said_a_unit_that_is_an_asset_is_asked_about_as_before() -> None:
+    """用户说「0.1个BTC」，没说资产，单位 BTC 本身是资产。
+    应该照旧追问是哪个资产，这笔还没结束。
+    """
     passage = "今天上午9:40在币安买了0.1个BTC，价格94900 USDT，手续费0 USDT"
     no_coin = row(
         side="buy",
@@ -185,6 +204,9 @@ def test_with_no_asset_said_a_unit_that_is_an_asset_is_asked_about_as_before() -
 
 
 def test_a_trade_in_another_unit_that_is_also_money_traded_is_told_by_the_unit() -> None:
+    """用户说用 25U 买了 USD，数量用别的单位，买的又是钱。
+    应该按数量单位不对来扣下，不按把钱当资产买来算。
+    """
     passage = "今天上午9:40在币安用25U买了USD，价格1 USDT，手续费0 USDT"
     money_row = row(
         side="buy",
@@ -203,10 +225,13 @@ def test_a_trade_in_another_unit_that_is_also_money_traded_is_told_by_the_unit()
     assert left.why is LeftOut.QUANTITY_IN_OTHER_UNIT
 
 
-# --- the other reminders ----------------------------------------------------------
+# --- 其余的提醒 -------------------------------------------------------------------------
 
 
 def test_a_number_no_trade_used_is_said_as_a_reminder_and_the_trade_still_sent() -> None:
+    """用户说 0.02 BTC 的买入，末尾多了「第3次补仓」。
+    应该照常发出，并附一条提醒：话里有没被任何一笔用上的数字 3。
+    """
     passage = BTC + "，第3次补仓"
     (said,), _, _ = talk(passage, rows=[BTC_ROW])
 
@@ -225,6 +250,9 @@ def test_a_number_no_trade_used_is_said_as_a_reminder_and_the_trade_still_sent()
 
 
 def test_a_question_waiting_says_no_reminder() -> None:
+    """同样的话但没说手续费，正在追问。
+    这时回复里不说提醒。
+    """
     no_fee = dict(BTC_ROW, fee="")
     (said,), _, _ = talk(BTC + "，第3次补仓", rows=[no_fee])
 
@@ -233,15 +261,19 @@ def test_a_question_waiting_says_no_reminder() -> None:
 
 
 def test_every_reminder_kind_is_said_unless_taken_off_the_list() -> None:
+    """要说出来的提醒种类，和程序里全部的提醒种类一样。"""
     from ledger_hand.flows.progress import REMINDER_KINDS
 
     assert SPOKEN_REMINDERS == REMINDER_KINDS
 
 
-# --- the record page keeps the number ---------------------------------------------
+# --- 记账页保留数量 ---------------------------------------------------------------------
 
 
 def test_the_record_page_keeps_25u_as_the_quantity_and_only_reminds() -> None:
+    """记账页收到同样的 25U 的话。
+    应该仍把数量记成 25，这笔进入追问，提醒里有「单位不是这笔币」这一条。
+    """
     model = RoutedModel(
         screen=[screened(("spot_trade", "今天下午3点"))], extraction=[table(U25_ROW)]
     )

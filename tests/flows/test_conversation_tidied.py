@@ -1,11 +1,9 @@
-"""Tests of words tidied on the assistant's way: the model sees them, the ledger the words said.
-
-Each thing typed or answered is tidied before anything else. The model that
-chooses tools, the judging and the extraction steps all see the words
-tidied, so a scripted model here copies its phrases from them; each trade
-sent carries the words as the user said them. A screenshot's text is not
-tidied, and the record page never is. Every sentence, figure and reply is
-invented.
+"""这个文件测助手把用户的话整理一遍再用：「零点零零五」整理成 0.005。
+选工具、判断、抽取这几步的模型看到整理后的话。
+发给账本的买卖带的却是用户的原话。
+它存在是为了防模型读不懂中文数字，或者账本里的原话被整理改掉。
+截图读出的文字不整理，记账页也从不整理。
+用的是假模型和假账本，句子、数字和回复都是编的。
 """
 
 from __future__ import annotations
@@ -55,6 +53,7 @@ NO_FEE_ROW = row(
 
 
 def _model(rows: list[dict[str, str]], answers: list[Step] = ()) -> RoutedModel:  # type: ignore[assignment]
+    """这个函数造一个假模型，抽取结果由 `rows` 给，追问的回答由 `answers` 给。"""
     return RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", "2026年11月20号下午14点12分"))],
@@ -66,6 +65,7 @@ def _model(rows: list[dict[str, str]], answers: list[Step] = ()) -> RoutedModel:
 def _say(
     words: str, model: RoutedModel, ledger: FakeLedger, state: AssistantChat | None = None
 ) -> Said:
+    """这个函数让助手处理用户说的一句话，返回回应。"""
     return say(
         state or AssistantChat(),
         words,
@@ -78,7 +78,7 @@ def _say(
 
 
 def _user_words(model: RoutedModel) -> list[str]:
-    """What the model that chooses tools was told the user said, each time it was asked."""
+    """这个函数列出选工具的模型每次被问时，被告知的用户的话。"""
     return [
         item.content
         for call in model.tools.calls
@@ -88,6 +88,10 @@ def _user_words(model: RoutedModel) -> list[str]:
 
 
 def test_a_trade_said_in_number_words_is_sent_with_its_figures_and_the_words_as_said() -> None:
+    """用户用中文数字说了一笔买入：0.005 BTC、成交价 64530.2 USDT、手续费 0.25 USDT。
+    模型和抽取看到整理后的话。应该发出，成交金额 322.651，
+    买卖里存的是原话，账本收到的也是原话。
+    """
     ledger = FakeLedger()
     model = _model([ROW])
 
@@ -113,6 +117,10 @@ def test_a_trade_said_in_number_words_is_sent_with_its_figures_and_the_words_as_
 
 
 def test_an_answer_in_number_words_is_tidied_and_the_first_words_still_go_to_the_ledger() -> None:
+    """第一句没说手续费，被追问后用户答「手续费零点零三个USDT」。
+    回答整理成「手续费0.03个USDT」，应该发出，手续费 0.03。
+    买卖里存的是第一句原话。
+    """
     ledger = FakeLedger()
     model = _model([NO_FEE_ROW], answers=[copied("0.03个USDT")])
 
@@ -131,6 +139,9 @@ def test_an_answer_in_number_words_is_tidied_and_the_first_words_still_go_to_the
 
 
 def test_a_time_said_with_another_zone_reaches_the_model_as_it_was_said() -> None:
+    """用户说「北京时间二六年十一月二十号下午三点」买了零点零零五个 BTC。
+    整理后只有数量变成 0.005，时间那段原样不动，模型看到的就是这句整理后的话。
+    """
     words = "北京时间二六年十一月二十号下午三点在币安买了零点零零五个BTC"
     model = _model([])
 
@@ -142,6 +153,9 @@ def test_a_time_said_with_another_zone_reaches_the_model_as_it_was_said() -> Non
 
 
 def test_words_in_english_reach_the_model_exactly_as_typed() -> None:
+    """用户说的是英文，带日期时间和手续费 2 USDT。
+    整理不改它，模型看到的就是原样。
+    """
     words = "Bought 0.02 BTC at 94900 at 9:40:15 on 20 November 2026, fee 2 USDT"
     model = _model([])
 
@@ -153,6 +167,9 @@ def test_words_in_english_reach_the_model_exactly_as_typed() -> None:
 
 
 def test_a_screenshot_s_text_is_not_tidied() -> None:
+    """截图读出的文字不整理，也不另存原话。
+    应该没有整理记录，记账进度里的原话为空。
+    """
     said, _ = from_reading(SHARES, [SHARES_ROW], FakeLedger())
 
     assert said.read_as is None
@@ -161,6 +178,9 @@ def test_a_screenshot_s_text_is_not_tidied() -> None:
 
 
 def test_the_record_page_s_way_sends_the_passage_as_the_words_said() -> None:
+    """记账页这条路给的是整理好的话。
+    应该没有另存的原话，发出的买卖里的原话就是传进去的这句话。
+    """
     model = RoutedModel(screen=[screened(("spot_trade", "x"))], extraction=[table(ROW)])
     progress = recording.start(TIDIED, model, now=INVENTED_NOW, zone=INVENTED_ZONE)
     ledger = FakeLedger()
@@ -172,6 +192,9 @@ def test_the_record_page_s_way_sends_the_passage_as_the_words_said() -> None:
 
 
 def test_the_record_keeps_the_words_tidied_beside_the_words_said() -> None:
+    """助手的记录里要同时存原话和整理后的话。
+    第一处改动是年份：把「二六」写成「2026」。
+    """
     said = _say(SAID, _model([ROW]), FakeLedger())
 
     entry = entry_for(said, words=SAID, at=INVENTED_NOW, model="invented-model")
@@ -182,6 +205,7 @@ def test_the_record_keeps_the_words_tidied_beside_the_words_said() -> None:
 
 
 def test_the_record_has_no_words_tidied_when_nothing_was_changed() -> None:
+    """话里没有可整理的地方时，助手记录里的整理后那一项应该为空。"""
     words = "Bought 0.02 BTC at 94900"
     said = _say(words, _model([]), FakeLedger())
 

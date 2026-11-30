@@ -1,10 +1,7 @@
-"""Tests of recording a screenshot read through the assistant, and who wrote each reply.
-
-The text read off a screenshot, as the person left it, and the note are
-recorded exactly as the same words typed: the same asset table, prompt
-versions and holding back, the same proposal, the same reasons for a trade
-not sent, the same reply. The model that chooses tools is not asked, and
-nothing reaches a book. Every sentence, reply and trade is invented.
+"""这个文件测助手处理截图读出的文字：它和同样的话打字输入，走的是同一套记账。
+资产表、提示词版本、扣下买卖的规矩、提案和回复都一样，只是不再问选工具的模型。
+它存在是为了防截图这条路和打字那条路悄悄走出两种结果。
+用的是假模型和假账本，句子、回复和买卖都是编的。
 """
 
 from __future__ import annotations
@@ -67,6 +64,7 @@ NO_FEE_ROW = row(
 
 
 def reading_of(text: str) -> PictureRead:
+    """这个函数造一份截图读出的结果，文字由调用方给。"""
     return PictureRead(text=text, calls=(scripted_record(),), version=READ_PROMPT.name)
 
 
@@ -76,6 +74,7 @@ def typed(
     ledger: FakeLedger,
     answers: list[Step] = (),  # type: ignore[assignment]
 ) -> tuple[Said, RoutedModel]:
+    """这个函数让用户打字说一句话，返回回应和用到的假模型。"""
     model = RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", words.split("，")[0]))],
@@ -97,6 +96,7 @@ def typed(
 def from_reading(
     words: str, rows: list[dict[str, str]], ledger: FakeLedger, note: str = ""
 ) -> tuple[Said, RoutedModel]:
+    """这个函数让助手处理截图读出的文字（可带备注），返回回应和假模型。"""
     model = RoutedModel(
         screen=[screened(("spot_trade", words.split("，")[0]))], extraction=[table(*rows)]
     )
@@ -112,6 +112,9 @@ def from_reading(
 
 
 def what_came(said: Said) -> tuple[object, ...]:
+    """这个函数取出一次回应里要拿来比较的几样。
+    它们是回复、结局、发出的买卖、买卖序号、没发的买卖和发出的内容。
+    """
     recorded = said.recorded
     assert recorded is not None
     return (
@@ -132,6 +135,9 @@ def what_came(said: Said) -> tuple[object, ...]:
 def test_typed_and_from_a_screenshot_send_and_say_the_same(
     words: str, rows: list[dict[str, str]]
 ) -> None:
+    """同一句话分别打字和走截图：一句是 2 股 MSFT、410 美元，一句是 25U 买 ETH。
+    两条路的回复、结局、发出的买卖和没发的买卖应该完全一样。
+    """
     by_typing, _ = typed(words, rows, FakeLedger())
     by_reading, _ = from_reading(words, rows, FakeLedger())
 
@@ -139,6 +145,10 @@ def test_typed_and_from_a_screenshot_send_and_say_the_same(
 
 
 def test_the_screenshot_way_uses_the_assistants_prompts_and_holds_another_unit_back() -> None:
+    """截图读出「25U 买 ETH」。
+    应该扣下这笔，什么也不发。
+    步骤里用的是读图提示词和助手自己的筛选、抽取提示词，没问选工具的模型。
+    """
     said, model = from_reading(OTHER_UNIT, [OTHER_UNIT_ROW], FakeLedger())
 
     assert said.recorded is not None
@@ -151,6 +161,10 @@ def test_the_screenshot_way_uses_the_assistants_prompts_and_holds_another_unit_b
 
 
 def test_a_share_from_a_screenshot_is_sent_priced_in_dollars() -> None:
+    """截图读出「2股MSFT，410美元一股」。
+    应该发出，MSFT 按 USD 定价、手续费也是 USD，路线标为截图。
+    聊天记录是用户那句话加助手回复，回复是程序写的。
+    """
     ledger = FakeLedger()
 
     said, model = from_reading(SHARES, [SHARES_ROW], ledger)
@@ -170,6 +184,9 @@ def test_a_share_from_a_screenshot_is_sent_priced_in_dollars() -> None:
 
 
 def test_the_note_is_joined_after_the_text_read() -> None:
+    """截图读出的文字后面带一条备注「手续费 0.1 USDT」。
+    应该接在文字后面，中间空一行，合成记账用的整段话。
+    """
     said, _ = from_reading(NO_FEE, [NO_FEE_ROW], usdt_only_ledger(), note="手续费 0.1 USDT")
 
     assert said.recorded is not None
@@ -177,6 +194,9 @@ def test_the_note_is_joined_after_the_text_read() -> None:
 
 
 def test_a_question_from_a_screenshot_waits_and_the_answer_goes_on_as_typed() -> None:
+    """截图读出的话没说手续费，应该先追问，回复标为问题。
+    用户再打字答「手续费 0.1 USDT」，就按回答接着记账并发出，仍没问选工具的模型。
+    """
     ledger = usdt_only_ledger()
     model = RoutedModel(
         screen=[screened(("spot_trade", "买了0.02 BTC"))],
@@ -211,6 +231,9 @@ def test_a_question_from_a_screenshot_waits_and_the_answer_goes_on_as_typed() ->
 
 
 def test_a_screenshot_is_refused_while_something_waits() -> None:
+    """已经有一个追问在等回答时，再交一张截图。
+    应该报错 `ValueError`，错误信息里有 `waits`。
+    """
     ledger = usdt_only_ledger()
     first, _ = typed(NO_FEE, [NO_FEE_ROW], ledger)
     assert first.state.recording is not None
@@ -227,6 +250,9 @@ def test_a_screenshot_is_refused_while_something_waits() -> None:
 
 
 def test_the_text_as_the_person_left_it_is_what_is_recorded() -> None:
+    """读图结果里的文字是乱的，但用户留下的文字是「2股MSFT」那句。
+    记账用的整段话应该是用户留下的那句。
+    """
     model = RoutedModel(
         screen=[screened(("spot_trade", "买了2股MSFT"))], extraction=[table(SHARES_ROW)]
     )
@@ -244,6 +270,9 @@ def test_the_text_as_the_person_left_it_is_what_is_recorded() -> None:
 
 
 def test_a_model_answer_is_by_the_model_and_a_withheld_one_by_the_program() -> None:
+    """助手直接回「你好」时，这句话标为模型写的。
+    把回合记录去掉后，同一份回应标为程序写的。
+    """
     model = RoutedModel(tools=["你好"])
     said = say(
         AssistantChat(),

@@ -1,12 +1,8 @@
-"""Tests of the assistant picking, from the ledger's list, the asset a Chinese name names.
-
-Against the demo book, a scripted model stands in for every call: the
-tools, judging, extraction, the pick and the questions. What is checked:
-a name picked is sent as the ledger's asset and said in the reply; a name
-not picked, for any reason, is asked about as before and nothing ends; a
-name the program knows, or that can be a code, is never handed over; one
-name said twice is handed over once; a screenshot's text is picked from as
-well; and the Record page's way never picks. Every sentence is invented.
+"""这个文件测助手记账时，模型从账本的资产清单里挑资产这一步。
+用户说「微软的股票」，资产表认不出，就让模型挑出 MSFT。
+它存在是为了防三种出错。
+一是挑错了照样记账，二是挑不中却当成没事，三是不该交给模型的名字也交了出去。
+用的是假模型和演示账本，说的话都是编的。
 """
 
 from __future__ import annotations
@@ -51,18 +47,22 @@ RECORD = ToolReply(
 
 @pytest.fixture(autouse=True)
 def _picking_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The step is off on the assistant; these tests turn it on to try it."""
+    """这个固定装置打开助手的挑选资产这一步，并关掉公司名表。
+    默认两样都是关的，这些测试要先打开挑选才能试它。
+    """
     monkeypatch.setattr(conversation, "ASSISTANT_PICKS_ASSETS", True)
-    # The program's table of company names would match these names before the model
-    # is asked; it is turned off, so that the step these tests lock is reached.
+    # 程序自带的公司名表会抢在模型之前认出这些名字。
+    # 这里把它关掉，这些测试要测的挑选这一步才会走到。
     monkeypatch.setattr(conversation, "ASSISTANT_NAME_TABLE", False)
 
 
 def said_as(coin: str) -> str:
+    """这个函数造一句买入的话：在 IBKR 买 2 股，每股 100 美元，手续费 1 美元。"""
     return f"2026年11月20号14:30在IBKR买了2股{coin}，100美元一股，手续费1美元"
 
 
 def row_of(coin: str) -> dict[str, str]:
+    """这个函数造抽取结果里对应的一行，资产格写成 `coin`。"""
     return row(
         side="buy",
         coin=coin,
@@ -75,6 +75,7 @@ def row_of(coin: str) -> dict[str, str]:
 
 
 def pick(said: str, code: str) -> str:
+    """这个函数造模型挑选时回的那段 JSON：原话里的词 `said` 和代码 `code`。"""
     return json.dumps({"said": said, "code": code}, ensure_ascii=False)
 
 
@@ -84,6 +85,7 @@ def model_for(
     picks: Sequence[ScriptStep] = (),
     answers: Sequence[ScriptStep] = (),
 ) -> RoutedModel:
+    """这个函数造一个按步骤分流的假模型，挑选和提问的回答由调用方给。"""
     return RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", words.split("，")[0]))],
@@ -94,6 +96,7 @@ def model_for(
 
 
 def talk(model: RoutedModel, *words: str, ledger: FakeLedger | None = None) -> list[Said]:
+    """这个函数让用户依次说几句话，返回每一句得到的回应。"""
     ledger = ledger if ledger is not None else demo_ledger()
     state = AssistantChat()
     seen = []
@@ -113,13 +116,18 @@ def talk(model: RoutedModel, *words: str, ledger: FakeLedger | None = None) -> l
 
 
 def picked_line(said: str, code: str, name: str) -> str:
+    """这个函数造回复里该有的那一行，说明哪个词被换成了哪个资产。"""
     return PICKED_WORDS.format(said=said, named=named_asset(code, name))
 
 
-# --- a name picked ---------------------------------------------------------------------
+# --- 挑中了名字 --- -------------------------------------------------------------------------
 
 
 def test_a_chinese_name_picked_is_sent_as_the_ledgers_asset_and_said() -> None:
+    """用户说「2股微软的股票」，模型挑出 MSFT。
+    应该按 MSFT、2 股、100 美元、总额 200、手续费 1 美元发给账本，
+    回复里只说一次这个词被换成了 MSFT。挑选只调用一次，记下了这次挑选。
+    """
     words = said_as("微软的股票")
     model = model_for(words, [row_of("微软的股票")], picks=[pick("微软", "MSFT")])
     ledger = demo_ledger()
@@ -146,6 +154,9 @@ def test_a_chinese_name_picked_is_sent_as_the_ledgers_asset_and_said() -> None:
 
 
 def test_the_model_is_called_to_pick_at_temperature_zero_with_a_short_reply() -> None:
+    """挑选时只叫一次模型，温度是 0，回答最多 100 个 token。
+    发给模型的最后一条消息以「Words: 微软」和清单开头。
+    """
     words = said_as("微软")
     model = model_for(words, [row_of("微软")], picks=[pick("微软", "MSFT")])
 
@@ -159,6 +170,9 @@ def test_the_model_is_called_to_pick_at_temperature_zero_with_a_short_reply() ->
 
 
 def test_an_english_name_in_two_words_is_picked() -> None:
+    """用户说「2股Coca Cola」，模型挑出 KO。
+    应该发给账本，资产是 KO，回复里说这个词被换成了 KO。
+    """
     words = said_as("Coca Cola")
     model = model_for(words, [row_of("Coca Cola")], picks=[pick("Coca Cola", "KO")])
 
@@ -170,6 +184,10 @@ def test_an_english_name_in_two_words_is_picked() -> None:
 
 
 def test_a_name_picked_is_said_when_recording_begins_and_when_it_ends_not_between() -> None:
+    """用户先说「微软」没说手续费，被追问；再答「1美元」。
+    挑中的那一行在追问那条回复和最后记账那条回复里各有，
+    但挑选只调用了一次。
+    """
     words = "2026年11月20号14:30在IBKR买了2股微软，100美元一股"
     no_fee = row(
         side="buy",
@@ -192,6 +210,9 @@ def test_a_name_picked_is_said_when_recording_begins_and_when_it_ends_not_betwee
 
 
 def test_one_name_said_in_two_trades_is_handed_over_once() -> None:
+    """同一句话里两笔买卖都写「微软」（2 股和 3 股）。
+    模型只被问一次，两笔都记成 MSFT，回复里只说一次这个词被换成了 MSFT。
+    """
     words = said_as("微软") + "；又买了3股微软，101美元一股，手续费1美元"
     second = row_of("微软") | {"quantity": "3股", "price": "101美元"}
     model = model_for(words, [row_of("微软"), second], picks=[pick("微软", "MSFT")])
@@ -204,10 +225,11 @@ def test_one_name_said_in_two_trades_is_handed_over_once() -> None:
     assert said.reply.count(picked_line("微软", "MSFT", "Microsoft")) == 1
 
 
-# --- a name not picked -----------------------------------------------------------------
+# --- 没挑中名字 --- -------------------------------------------------------------------------
 
 
 def assert_asked_about_the_asset(said: Said) -> None:
+    """这个函数检查回应是在追问资产：记账停在追问，什么也没发给账本。"""
     assert said.recorded is not None and said.recorded.ending is RecordEnding.ASKING
     assert said.recorded.progress.trades[0].status.name == "OPEN"
     assert said.reply.startswith("[Trade 1 of 1: asset]")
@@ -219,6 +241,9 @@ def assert_asked_about_the_asset(said: Said) -> None:
 
 
 def test_a_name_the_list_lacks_sends_nothing_and_asks_which_asset() -> None:
+    """用户说「2股特斯拉」，模型回答清单里没有。
+    应该什么也不发，追问是哪个资产，原因记为清单里没有。
+    """
     words = said_as("特斯拉")
     model = model_for(words, [row_of("特斯拉")], picks=[pick("特斯拉", "")])
 
@@ -244,6 +269,9 @@ def test_a_name_the_list_lacks_sends_nothing_and_asks_which_asset() -> None:
 def test_a_pick_not_taken_asks_which_asset_and_ends_nothing(
     coin: str, step: ScriptStep, miss: PickMiss
 ) -> None:
+    """六种挑不中的情况，都追问是哪个资产，不发给账本，原因各记各的。
+    例如代码不在清单里（TSLA、USD）、名字后多出字（以太坊经典）、模型超时。
+    """
     words = said_as(coin)
     model = model_for(words, [row_of(coin)], picks=[step])
 
@@ -256,6 +284,9 @@ def test_a_pick_not_taken_asks_which_asset_and_ends_nothing(
 
 
 def test_after_a_miss_the_code_answered_is_recorded() -> None:
+    """模型挑不中，用户被追问后直接答「MSFT」。
+    应该记成 MSFT 并发给账本，回复里没有「Took」。
+    """
     words = said_as("微软")
     model = RoutedModel(
         tools=[RECORD],
@@ -273,7 +304,7 @@ def test_after_a_miss_the_code_answered_is_recorded() -> None:
     assert "Took " not in last.reply
 
 
-# --- names never handed over -----------------------------------------------------------
+# --- 不交给模型的名字 --- ----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -288,6 +319,9 @@ def test_after_a_miss_the_code_answered_is_recorded() -> None:
 def test_a_code_a_shielded_coin_money_or_the_ledgers_own_name_is_not_handed_over(
     coin: str, ending: RecordEnding
 ) -> None:
+    """TSLA、狗狗币、USDT 这三种名字不交给模型，一次也不问，也无单可发。
+    账本里的英文名 Microsoft 同样不问模型，照常记成 MSFT。
+    """
     words = said_as(coin)
     model = model_for(words, [row_of(coin)])
 
@@ -304,6 +338,9 @@ def test_a_code_a_shielded_coin_money_or_the_ledgers_own_name_is_not_handed_over
 
 
 def test_a_ledger_of_more_than_five_hundred_assets_traded_is_not_handed_over() -> None:
+    """账本里除 USD 外有 501 个股票资产，比清单上限多一个。
+    应该不叫模型，追问是哪个资产，原因记为清单太长。
+    """
     assets = [
         Asset(
             id="usd", code="USD", name="US dollar", kind=AssetKind.CASH, pricing=Pricing.CAN_PRICE
@@ -330,10 +367,13 @@ def test_a_ledger_of_more_than_five_hundred_assets_traded_is_not_handed_over() -
     assert found.miss is PickMiss.LIST_TOO_LONG
 
 
-# --- a screenshot, and the Record page ---------------------------------------------------
+# --- 截图，和记账页 --- -----------------------------------------------------------------------
 
 
 def test_a_screenshots_text_is_picked_from_as_well() -> None:
+    """截图读出的文字「2股微软」，也走同样的挑选。
+    应该记成 MSFT 并发给账本，回复里说这个词被换成了 MSFT。
+    """
     text = said_as("微软")
     model = RoutedModel(
         screen=[screened(("spot_trade", text.split("，")[0]))],
@@ -357,6 +397,9 @@ def test_a_screenshots_text_is_picked_from_as_well() -> None:
 
 
 def test_the_record_pages_way_never_hands_a_name_over() -> None:
+    """记账页那条路用内置币表，不交名字给模型。
+    应该一次也没问模型，没有挑选记录，步骤里也没有挑选这一步。
+    """
     words = said_as("微软")
     model = model_for(words, [row_of("微软")], picks=[pick("微软", "MSFT")])
 
@@ -370,6 +413,9 @@ def test_the_record_pages_way_never_hands_a_name_over() -> None:
 
 
 def test_with_picking_left_off_the_ledgers_table_never_hands_a_name_over() -> None:
+    """用账本做的资产表，但没打开挑选开关。
+    应该一次也没问模型，没有挑选记录，步骤里也没有挑选这一步。
+    """
     words = said_as("微软")
     model = model_for(words, [row_of("微软")], picks=[pick("微软", "MSFT")])
     table_made = table_of(DEMO_ASSETS)

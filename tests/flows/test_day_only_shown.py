@@ -1,10 +1,7 @@
-"""A trade known only to its day is shown and kept with its day alone, never as 00:00.
-
-The assistant sends such a trade with its day alone; the try-out script,
-the assistant's record and the stocks measure's result line say the day
-alone too, so that "bought at midnight" and "no time of day said" stay
-apart. A scripted model and the demo ledger stand in; every sentence is
-invented.
+"""这个文件测只知道日期、不知道几点的买卖：显示和保存时只写日期，不写成 00:00。
+助手发出的买卖、试跑脚本的输出、助手的记录、股票评测的结果行都要这样。
+它存在是为了分清「半夜零点买的」和「没说几点」。
+用的是假模型和演示账本，句子都是编的。
 """
 
 from __future__ import annotations
@@ -34,6 +31,9 @@ TIMED = "今天上午10点买了0.5个ETH，成交价2650 USDT，手续费0"
 
 
 def test_the_record_keeps_the_day_alone() -> None:
+    """用户说「11月22号买了0.5个ETH」，没说几点。
+    助手记录里这笔买卖的时间应该只是「2026-11-22」。
+    """
     said, _ = send(WORDS, CELLS)
 
     entry = entry_for(said, words=WORDS, at=INVENTED_NOW, model="invented-model")
@@ -43,6 +43,9 @@ def test_the_record_keeps_the_day_alone() -> None:
 
 
 def test_the_record_keeps_a_moment_as_before() -> None:
+    """用户说「今天上午10点」买了 0.5 个 ETH。
+    助手记录里的时间应该是「2026-11-24T10:00:00+01:00」。
+    """
     said, _ = send(TIMED, CELLS | {"time": "今天上午10点"})
 
     entry = entry_for(said, words=TIMED, at=INVENTED_NOW, model="invented-model")
@@ -52,6 +55,9 @@ def test_the_record_keeps_a_moment_as_before() -> None:
 
 
 def test_the_try_out_script_prints_the_day_alone() -> None:
+    """试跑脚本处理只有日期的那句话。
+    应该正常结束，输出的「trade 1」那行以「2026-11-22 buy 0.5 ETH at 2650 USDT」开头，没有 00:00。
+    """
     model = RoutedModel(
         tools=[RECORD], screen=[screened(("spot_trade", "ETH"))], extraction=[table(row(**CELLS))]
     )
@@ -66,6 +72,9 @@ def test_the_try_out_script_prints_the_day_alone() -> None:
 
 
 def test_the_stocks_measure_says_day_only_not_midnight() -> None:
+    """股票评测处理只有日期的那句话。
+    结果的说明里应该写「day only」，不出现 00:00。结果行里发出的买卖时间是「2026-11-22」。
+    """
     said, _ = send(WORDS, CELLS)
     outcome = outcome_of(said)
     gold = StockGold(expect="asked", ask="time")
