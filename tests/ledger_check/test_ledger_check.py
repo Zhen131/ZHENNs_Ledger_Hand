@@ -461,7 +461,10 @@ def test_the_process_zones_are_the_machine_s_own_and_two_far_apart() -> None:
 
 
 def offset_refused(place: int) -> LedgerError:
-    """这个函数造账本的一条错：第 `place` 笔买卖的偏移，不是它的时区在那一刻的偏移。"""
+    """这个函数造账本的一条错：`trades[place]` 这笔买卖的偏移，不是它的时区在那一刻的偏移。
+
+    `place` 从 0 数：`offset_refused(3)` 说的是第 4 笔买卖。
+    """
     return LedgerError(
         "LEDGER_DATA_INVALID_ENTITY",
         f"trades[{place}].occurredAt",
