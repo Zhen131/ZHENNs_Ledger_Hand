@@ -94,7 +94,7 @@ def test_a_timeout_is_still_tried_again_with_doubling_waits() -> None:
 
 
 def test_a_rate_limit_is_its_own_kind_and_still_tried_again() -> None:
-    """被限流（不管说没说等多久）和 503 值得重试，带 401 的服务器出错不值得。
+    """被限流（两组都带 429、没说等多久）和 503 值得重试，带 401 的服务器出错不值得。
     `RETRYABLE` 恰好是超时、被限流、服务器出错这三类。"""
     assert worth_retrying(rate_limited(None))
     assert worth_retrying(ModelError(ModelErrorKind.RATE_LIMITED, "x", status=429))

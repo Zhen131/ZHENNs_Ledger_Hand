@@ -82,7 +82,7 @@ def test_odd_record_fields_say_not_reported_instead_of_failing(
     reply_tokens: int | None,
     finish: FinishReason,
 ) -> None:
-    """结束原因、词数、模型名里有一项怪时，调用仍成功，文字照拿，只有这一项写成「没报」。
+    """结束原因、词数或模型名怪时，调用仍成功，文字照拿，只有怪的那几项写成「没报」。
     没报的写法：`NOT_REPORTED`、词数为空、模型名改用请求的那个。
     另有 `length` 记成 `LENGTH_LIMIT`，10 的 30 次方的词数照收。"""
     body = chat_reply("text", model=ASKED)
