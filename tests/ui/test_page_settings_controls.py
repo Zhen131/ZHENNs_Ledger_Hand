@@ -201,7 +201,7 @@ def test_a_change_elsewhere_keeps_the_card_on_the_service_that_cannot_be_used(
 def test_reset_goes_back_to_the_service_in_use_and_every_default(bare_machine: Path) -> None:
     """改了 Thinking、Longest reply，又点了缺密钥的 DeepSeek，再点「Reset all」。
 
-    设置全回默认，Thinking 回到 model，Longest reply 回到 1024，按钮回到本机，红棕色的框没了。
+    设置全回默认，Thinking 回 `Thinking.MODEL`，Longest reply 回 1024，按钮回本机，红棕色框没了。
     """
     page = to_settings(open_built(Builds(RoutedModel())))
     page = set_setting(page, Variable.THINK, "off")

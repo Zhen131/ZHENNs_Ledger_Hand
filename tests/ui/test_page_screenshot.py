@@ -368,12 +368,12 @@ def test_the_upload_box_takes_any_kind_of_file_and_no_limit_of_its_own(tmp_path:
 
 
 def test_the_screenshot_area_draws_no_caption_and_no_error(tmp_path: Path) -> None:
-    """念好截图后，表下面只有两条小字，没有红字，两个文本框正是读出框和「Note」框。"""
+    """念好截图后，整页只有两条小字，没有红字，两个文本框正是读出框和「Note」框。"""
     page, _, _ = page_reading(tmp_path, recording(), READ)
 
     page = fill(upload(page, PNG), note=NOTE).run()
 
-    # 表下面只有两条：第一条是星号的说明，最后一条是「Save」旁边的那句话。
+    # 整页只有两条小字：第一条是星号的说明，第二条是「Save」旁边的那句话。
     first, last = (str(caption.value) for caption in page.caption)
     assert first.startswith("An amount marked * was worked out by the program")
     assert last == sayings.save_hint(None)

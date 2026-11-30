@@ -73,7 +73,7 @@ def saved_coins(book: SqliteStore) -> list[str]:
 
 
 def test_two_complete_trades_ask_nothing_and_each_can_be_left_out(tmp_path: Path) -> None:
-    """两笔齐全的买卖不追问，表里都是「complete」，每笔的「Don't save」和「Save」都能点。
+    """两笔齐全的买卖不追问，表里都是「complete」，两笔各自的「Don't save」和「Save」都能点。
 
     程序最后一句话以「Every trade is settled; 2 will be saved.」开头。
     """

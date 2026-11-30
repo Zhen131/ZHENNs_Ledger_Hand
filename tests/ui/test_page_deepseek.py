@@ -1,11 +1,11 @@
 """这个文件测用 DeepSeek 或另一个云服务时的页面：顶部提醒、各种失败、助手记录、账本。
 
 Assistant 页和 Record 页顶上有一行话，说打的字送到哪里；用本机时没有这一行。
-云端服务出的每种毛病，两个页面都各说一句话，而且不会改去问本机模型。
-Settings 页能切到 DeepSeek 再切回；缺密钥、地址不对时，每个页面各说一句话。
+云端服务出的每种毛病，两个页面都会说出来，而且不会改去问本机模型。
+Settings 页能切到 DeepSeek 再切回；缺密钥时三个页面各说一句话，
+地址不对时 Settings 页照样打开并说明为什么。
 助手记录写下模型是在哪问的，账本会被告知模型自己的名字。
-它存在是为了防云端出事时页面说错话、悄悄改用本机，或把密钥写出去。
-密钥是假的，没有任何请求发到网上。
+它存在是为了防云端出事时页面说错话、悄悄改用本机，或把密钥写出去。密钥是假的。
 """
 
 from __future__ import annotations
@@ -341,7 +341,7 @@ def plug_line(page: AppTest) -> str:
 def test_switching_to_deepseek_and_back_on_the_settings_page(deepseek_key: Path) -> None:
     """环境里有 DeepSeek 密钥时，在 Settings 页点「DeepSeek」再点回本机。
 
-    切过去后地址、模型是 DeepSeek 的；切回后回到本机默认，页面上找不到那把假密钥。
+    切过去后地址、模型是 DeepSeek 的；切回后除了留着密钥，其余都是本机默认，页面上没有假密钥。
     """
     builds = Builds(RoutedModel())
     page = to_settings(open_built(builds))

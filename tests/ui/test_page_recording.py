@@ -122,7 +122,7 @@ def test_the_price_and_the_total_stand_side_by_side(tmp_path: Path) -> None:
 def test_the_answer_completes_the_trade_and_save_keeps_both_in_the_book(tmp_path: Path) -> None:
     """回答「2 USDT」后第 2 笔手续费补上，两笔都是「complete」，点「Save」前小账里还没有。
 
-    点了「Save」，小账里有 BTC（手续费 1）和 ETH（手续费 2）两笔，表空了，两个按钮都灰。
+    点「Save」后小账里有 BTC（手续费 1）、ETH（手续费 2），表空，「Save」「Discard all」都灰。
     """
     book = book_at(tmp_path)
     page = send(send(open_page(two_trades(), book), TWO), "2 USDT")
@@ -341,9 +341,9 @@ def test_a_passage_without_a_trade_says_so(tmp_path: Path) -> None:
 def test_a_model_that_fails_gets_one_plain_sentence_and_the_page_does_not_break(
     tmp_path: Path, kind: ModelErrorKind, step: str
 ) -> None:
-    """六种模型失败，各在「判断」和「抽取」两步出一次，聊天里程序只说一句话。
+    """六种模型失败，各在「判断」和「抽取」两步出一次，聊天里程序只说一句话，表空。
 
-    话以「The model gave no usable reply while 」开头，含「nothing was recorded」，表空。
+    话以「The model gave no usable reply while 」开头，含「nothing was recorded」；再发空话也不崩。
     """
     error = ModelError(kind, "invented")
     if step == "judging":

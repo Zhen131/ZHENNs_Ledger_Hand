@@ -2,7 +2,7 @@
 
 密钥被服务器拒绝（状态 401）、调用太频繁被叫等几秒，各有一句话出现在 Record 页聊天里。
 Settings 页上那行状态说现在用哪个插头、有没有密钥，不写出密钥本身。
-还测在 Settings 页切到云端时缺地址或缺密钥会被拒，设置原样不变。
+还测在 Settings 页切到云端时缺地址、地址不是 https、缺密钥会被拒，设置原样不变。
 它存在是为了防云端出事时页面说错话，或把密钥写到页面上。
 密钥是一把假的，模型是照剧本回的，没有任何请求发到网上。
 """
@@ -112,7 +112,7 @@ def test_the_settings_page_says_the_cloud_plug_and_that_there_is_a_key(
 ) -> None:
     """环境里设了云端插头和密钥时，Settings 页的状态小字说在用云端、密钥已设置。
 
-    页面底部那张表里，插头一行现值是 cloud、默认是 local，密钥一行现值是 set。整页找不到那把假密钥。
+    「Every setting…」表里插头现值 cloud、默认 local，密钥现值 set；整页没有假密钥。
     """
     page = to_settings(open_built(Builds(RoutedModel())))
 
@@ -151,7 +151,7 @@ def test_switching_to_the_cloud_without_what_it_needs_is_refused_and_changes_not
 ) -> None:
     """切到云端时被拒、设置不变：没填地址；地址是不在本机的 `http://`；有 `https://` 地址但没密钥。
 
-    红色提示点名缺的那项，状态小字还是本机。
+    红色提示点名出问题的那项，状态小字还是本机。
     """
     builds = Builds(RoutedModel())
     page = to_settings(open_built(builds))

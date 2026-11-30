@@ -1,6 +1,7 @@
 """这个文件测 Settings 页上的设置：每项的现值、默认值和原因，以及一动就生效的改动。
 
-底部那张表每项设置一行，密钥那行只写有没有，密钥本身不出现在任何页面。
+「Every setting, its default and why」那张表每项设置一行，密钥那行只写有没有。
+密钥本身不出现在 Record 页和 Settings 页上。
 除了密钥，每项设置都有一个名字通俗的控件，显示在用的值。控件一动就重建零件，下一次问模型就用新值。
 被拒的改动说出哪项设置、什么规矩，设置不变，控件退回原样。
 改动只管这个标签页，不写到任何地方。环境里的设置被拒时，页面照样打开并说明。
@@ -76,7 +77,7 @@ def settings_note(page: AppTest) -> tuple[str, str]:
 def test_every_setting_has_a_row_with_its_value_now_its_default_and_why(
     bare_machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """底部的表每项设置一行，列出现值、默认值、管什么和为什么这个默认值。
+    """「Every setting, its default and why」那张表每项设置一行，列出现值、默认值、管什么和为什么。
 
     环境里把服务器地址设成 `http://127.0.0.1:59999` 时，那行的现值是它，默认值是 `http://127.0.0.1:11434`。
     """
@@ -132,7 +133,7 @@ def test_each_setting_but_the_key_has_a_control_showing_its_value_now(bare_machi
 def test_each_control_has_a_plain_name_and_the_variable_only_in_its_help(
     bare_machine: Path,
 ) -> None:
-    """每项设置都有一个通俗的名字，控件的名字用它，名字里不含环境变量名。
+    """每项设置都有一个通俗的名字，控件的名字用它，不含环境变量名。插头那个控件不查名字。
 
     控件的帮助文字里有那个环境变量名，还有「Default: 」。
     """
@@ -190,9 +191,9 @@ def test_a_new_temperature_is_the_one_the_next_call_uses(bare_machine: Path) -> 
 def test_half_way_through_a_passage_the_next_question_uses_the_new_settings(
     bare_machine: Path,
 ) -> None:
-    """一段话正被追问手续费时，去 Settings 页把追问用的 Temperature 改成 0.2，再回来回答。
+    """一段话正被追问手续费时，去 Settings 页把「Temperature for follow-up questions」改成 0.2。
 
-    下一个追问（问时间）用的是 0.2；第一个追问用的还是默认值。
+    回来回答后，下一个追问（问时间）用的是 0.2；第一个追问用的是默认值 0.7。
     """
     routed = RoutedModel(screen=[SPOT], extraction=[TWO_QUESTIONS_ROWS])
     builds = Builds(routed)

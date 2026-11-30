@@ -4,6 +4,7 @@
 点 Continue 后按打出来的话去记，选工具的模型不被问，小账也没被调用。
 小账是手自己存在本机的那份买卖记录。
 Record 页和 Assistant 页各存各的截图。还测用云端插头时的顶部提醒和红字。
+还测服务器没说清有没有识图模型时的红字，和截图等检查时又打字的提示。
 它存在是为了防截图这条路走歪，或两页的截图串在一起。图片和回复都是编的。
 """
 
@@ -91,7 +92,7 @@ def test_a_screenshot_read_changed_and_continued_is_recorded_without_tools_or_bo
 
 
 def test_a_screenshot_with_the_fee_missing_asks_and_the_upload_box_is_grey_meanwhile() -> None:
-    """截图里没有手续费，点 Continue 后，第 2 轮的小字是「Sent to the ledger: nothing」。
+    """截图里没有手续费，点 Continue 后，第 2 轮的小字里有「Sent to the ledger: nothing」。
 
     上传框全是灰的，选工具的模型没被问过。
     """
@@ -123,7 +124,10 @@ def test_a_screenshot_read_on_the_record_page_is_not_seen_on_the_assistant_page(
 
 
 def test_a_screenshot_read_on_the_assistant_page_is_not_seen_on_the_record_page() -> None:
-    """在 Assistant 页念好一张截图后切到 Record 页，那边没有文本框，上传框还能用。"""
+    """在 Assistant 页念好一张截图后切到 Record 页，那边没有文本框，上传框还能用。
+
+    Assistant 页念好的那份还存着，没被清掉。
+    """
     page = opened(RoutedModel(), RoutedModel(pictures=["read on the assistant page"]))
 
     page = upload_on(page, "assistant_screenshot_upload_0")
@@ -210,7 +214,7 @@ def test_typing_while_a_screenshot_waits_says_to_continue_or_drop_first() -> Non
 
 
 def test_a_tool_call_model_is_never_handed_a_picture() -> None:
-    """上传截图后，选工具的模型既没被交图片，也没被问话，图片只给识图模型。"""
+    """上传截图后，选工具的模型既没被交图片，也没被问话。"""
     record = ToolReply(
         text="", calls=(ToolCall(name="propose_trade_add", arguments={}),), record=scripted_record()
     )

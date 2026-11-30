@@ -283,7 +283,7 @@ def test_the_pasted_key_is_the_one_sent_and_a_refusal_says_paste_it_again(
 ) -> None:
     """贴上密钥后在 Record 页发一段话，请求头里用的就是贴的那把，服务器回 401。
 
-    Record 页和 Assistant 页的话都说「That key was pasted on the Settings page」，不让人去环境里查。
+    两页的话都说「That key was pasted on the Settings page」；Record 页那句不让人去环境里查。
     """
     seen = recording_wiring(monkeypatch, refused)
     page = set_setting(real_settings_page(), Variable.PLUG, "deepseek")
