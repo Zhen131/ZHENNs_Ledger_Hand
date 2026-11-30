@@ -143,7 +143,7 @@ def test_a_long_text_is_read_in_one_pass() -> None:
     assert numbers_in("9" * 100_000) == ["9" * 100_000]
 
 
-# --- 开头一个词的「一」：认数时唯一要切开的地方 ----------------------
+# --- 数字后面「一个」「一股」「一共」里的「一」：要切开 ----------------------
 
 
 @pytest.mark.parametrize(
@@ -168,8 +168,8 @@ def test_a_long_text_is_read_in_one_pass() -> None:
 def test_a_number_ending_in_a_digit_then_one_and_a_word_it_begins_is_cut_before_the_one(
     text: str, expected: list[str]
 ) -> None:
-    """阿拉伯数字后面紧跟「一」，而「一」又开头一个词时，在「一」前面切开。
-    十四组，以「一」开头的词例如「一个」「一枚」「一颗」「一股」「一共」。
+    """阿拉伯数字后面紧跟「一」，「一」后面又是量词、「股」或「共」时，在「一」前面切开。
+    量词是个、個、枚、颗、顆，十四组，例如「一个」「一枚」「一颗」「一股」「一共」。
     例如「3000一个」认成 3000 和一，「65000一共6500」认成三个数。
     """
     assert numbers_in(text) == expected
@@ -207,8 +207,8 @@ def test_a_number_ending_in_a_digit_then_one_and_a_word_it_begins_is_cut_before_
 def test_every_other_mixture_of_the_two_writings_stays_one_run(
     text: str, expected: list[str]
 ) -> None:
-    """别的混着写的仍认成一个数，二十四组。
-    例如「1千零5」「3000一」，「65000一直没动」认成「65000一」。
+    """别的混着写的仍认成一个数，二十四组，例如「1千零5」「3000一」。
+    「65000一直没动」认成「65000一」：「一直」「一下」「一手」的「一」后不是量词、「股」或「共」。
     「十一个」「六万五一共」的「一」前不是阿拉伯数字，不切。「70每股」只认 70。
     """
     assert numbers_in(text) == expected

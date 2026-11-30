@@ -162,7 +162,7 @@ def amount(text: str, assets: AssetTable = BUILT_IN_ASSETS) -> object:
 def test_a_one_after_a_place_with_a_counter_after_it_reads_two_ways_in_any_cell(
     text: str, assets: AssetTable
 ) -> None:
-    """「30万」这类位后面接「一」再接量词时，数量、成交金额、手续费也有两种读法。
+    """万、千、百、亿后面接「一」或「1」再接量词时，数量、成交金额、手续费也有两种读法。
     十三组，例如「30万一个」「三十万一个」「30万1个」「三千一股」，都读不定，整段都算。
     这里不按成交价读，没有「一个」的拆法。
     """

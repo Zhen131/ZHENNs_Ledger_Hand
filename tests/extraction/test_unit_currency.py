@@ -53,7 +53,8 @@ def test_other_words_name_nothing(word: str) -> None:
 
 def test_a_word_allowed_for_the_call_names_itself_in_lookup_form() -> None:
     """这次调用允许的词，指它自己，写成查表用的写法（大写、半角）。
-    允许 `BONK` 时，「bonk」和全角的「ＢＯＮＫ」都指 BONK；只允许 `PEPE2` 时，`BONK` 什么也不指。
+    允许 BONK（大写小写都行）时，「bonk」和全角「ＢＯＮＫ」都指 BONK。
+    只允许 `PEPE2` 时，`BONK` 什么也不指。
     """
     assert identity_of("bonk", BUILT_IN_ASSETS, ("BONK",)) == "BONK"
     assert identity_of("ＢＯＮＫ", BUILT_IN_ASSETS, ("bonk",)) == "BONK"

@@ -1,7 +1,7 @@
 """这个文件测「紧跟数字的『一』什么时候单独切出去」。
 办法是用一小组字符拼出最长 5 个字符的短文字，一段一段全试。
 连着写的数字和中文数字，找片段时算一个数，只有一种写法例外。
-例外是：以阿拉伯数字结尾，后面是「一」，再接一个以「一」开头的词。
+例外是：阿拉伯数字后面是「一」，再接量词（个、個、枚、颗、顆）、「股」或「共」。
 例如「3000一个」「70一股」「65000一共」，这时「一」前面的数可以单独抄。
 第一条测试查：只在这种写法的地方切，别处不切。
 第二条查：多放行的片段，周围没有更长的一段能读成一个数。原来放行的，现在不拒。
@@ -50,7 +50,7 @@ def every_text(longest: int) -> Iterator[str]:
 
 
 def texts_with_a_one_that_begins_a_word(longest: int) -> Iterator[str]:
-    """这个函数依次给出至少含「一个数字、一、一个以一开头的词」的文字，长度不超过 `longest`。"""
+    """这个函数依次给出至少含「数字、一、个枚股共之一」的文字，长度不超过 `longest`。"""
     seen: set[str] = set()
     for length in range(3, longest + 1):
         for place in range(length - 2):
@@ -72,7 +72,7 @@ def inside(spans: list[tuple[int, int]], length: int) -> list[bool]:
 
 
 def test_runs_are_cut_exactly_where_a_digit_one_and_a_word_it_begins_stand() -> None:
-    """每一段短文字（长度到 5）里，只有含「数字、一、以一开头的词」的才切开，别的不切。
+    """每一段短文字（长度到 5）里，只有含「数字、一、个枚股共之一」的才切开，别的不切。
     查的是切开前后的两种数，在这样的文字上不同，在别的文字上相同。
     """
     wrong = [
@@ -88,7 +88,7 @@ def test_what_the_cut_lets_through_is_never_part_of_a_longer_number(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """切开后多放行的片段，周围没有更长的一段能读成一个数。
-    查的范围是用那组字符拼成的、含「数字、一、以一开头的词」的短文字。
+    查的范围是用那组字符拼成的、含「数字、一、个枚股共之一」的短文字。
     原来放行的片段，现在也没被拒。还要有放行的情况，免得查了个空。
     """
     let_through = 0
