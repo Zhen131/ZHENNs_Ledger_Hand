@@ -126,7 +126,8 @@ def test_the_shared_platform_and_fee_reach_every_draft_and_each_draft_holds_the_
 
 def test_every_call_is_kept_with_what_it_was_for() -> None:
     """四次调用（一次切分、三次抽取）都留着记录，并说明各是干什么的。
-    草稿来自第 1、2、3 次调用。切分发的是切分回复表，抽取发的是抽取回复表。
+    草稿来自第 2、3、4 次调用（`draft_calls` 从 0 数，是 1、2、3）。
+    切分发的是切分回复表，抽取发的是抽取回复表。
     """
     done, model = run(THREE, THREE_SPLIT, *THREE_TABLES)
 

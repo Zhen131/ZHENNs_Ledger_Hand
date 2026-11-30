@@ -79,7 +79,7 @@ def test_an_example_gives_one_segment_per_trade_when_it_reports_several(
     example: SplitExample,
 ) -> None:
     """例子说了两笔以上的买卖时，每笔拼出一段，段数和笔数一样。
-    不到两笔的例子，拼不出段，结果是空的。五个例子各查一次。
+    一笔的例子片段是空的，没有买卖的例子没有片段，这两个结果都是空的。五个例子各查一次。
     """
     trades = example.trades
     segments = segments_of(Passage(example.passage), trades)

@@ -91,7 +91,7 @@ def test_no_trade_is_said_and_is_still_a_success() -> None:
 def test_a_failure_is_said_and_ends_with_status_one(
     steps: tuple[object, ...], expected: str
 ) -> None:
-    """读不出时，脚本说明原因，退出码是 1，两组。
+    """抽取没成时，脚本说明原因，退出码是 1，两组。
     一组是模型连不上，一组是两次回复都不是 JSON。
     """
     status, shown, _ = run_script([PASSAGE], *steps)

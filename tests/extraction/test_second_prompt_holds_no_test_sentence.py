@@ -4,6 +4,7 @@
 提示词里要是有，模型就等于背了答案。
 这里拿调试集、最终集、写作集、语音集的每一句，再加四句冒烟测试的原话来查。
 整句和每一小段（至少 `SHORTEST_CLAUSE` 个字符）都查，比较前先做评分用的整理。
+语音集的小段还把数和币名换成记号再查，只改了数或币名的也找得出。
 最终集只报句子编号，不露句子的字。不向任何模型发东西。
 """
 
@@ -156,7 +157,7 @@ def test_the_check_finds_a_clause_planted_in_the_added_words() -> None:
 def test_the_marked_check_finds_a_clause_planted_with_other_numbers_and_another_coin() -> None:
     """换记号的查法也查得出来：数和币名都改了的小段，换成记号后和原来一样。
     例如「30USDT」「ADA」改成「45.5USDT」「SOL」。
-    币名只当单独的词算：「Unit price」里的「Unit」不换成记号。
+    币名只当单独的词算：「Unit」开头像币名 UNI，但「Unit price」不换成记号。
     """
     clause = "今天在OKX用30USDT补了一点ADA的仓位"
     changed = "今天在OKX用45.5USDT补了一点SOL的仓位"

@@ -199,7 +199,7 @@ def test_no_number_of_an_example_is_a_number_of_the_exam(version: PromptVersion)
 
 def test_the_twelve_and_the_twenty_are_the_numbers_written_above() -> None:
     """三个界线定在 12、20 和 3，被人改了这里就不过。
-    12 和 20 是对练习那一半量出来的，出处是旧注释，这里没有重核。
+    旧注释说 12 和 20 是对练习那一半量出来的，没能重核（这是猜的，要核。）
     """
     assert (SAME_IN_A_ROW, SAME_IN_A_ROW_NUMBERS_HIDDEN, FEWEST_SIGNIFICANT_DIGITS) == (12, 20, 3)
 

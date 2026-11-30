@@ -169,7 +169,7 @@ def test_a_number_ending_in_a_digit_then_one_and_a_word_it_begins_is_cut_before_
     text: str, expected: list[str]
 ) -> None:
     """阿拉伯数字后面紧跟「一」，而「一」又开头一个词时，在「一」前面切开。
-    以「一」开头的词，例如「一个」「一枚」「一股」「一共」，共十四组。
+    十四组，以「一」开头的词例如「一个」「一枚」「一颗」「一股」「一共」。
     例如「3000一个」认成 3000 和一，「65000一共6500」认成三个数。
     """
     assert numbers_in(text) == expected

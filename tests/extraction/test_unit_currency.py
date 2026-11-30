@@ -37,8 +37,8 @@ from ledger_hand.extraction.unit_currency import (
 )
 def test_words_the_program_knows_name_their_currency(word: str, identity: str) -> None:
     """程序认得的词，指的是对应的币，十三组。
-    例如「u」「刀」「美元」「$」都是 USDT，「比特币」「大饼」和全角、粗体写法的 BTC 都是 BTC。
-    「Bitcoin Cash」是 BCH，「以太经典」是 ETC。
+    例如「u」「刀」「美元」「$」和全角的「ＵＳＤＴ」都是 USDT。
+    「比特币」「大饼」和粗体的「𝐁𝐓𝐂」都是 BTC，「Bitcoin Cash」是 BCH，「以太经典」是 ETC。
     """
     assert identity_of(word, BUILT_IN_ASSETS) == identity
 

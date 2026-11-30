@@ -282,8 +282,9 @@ def test_a_number_then_so_much_a_piece_is_whole(passage: str, phrase: str) -> No
 def test_a_number_written_in_one_kind_of_writing_is_still_not_cut(
     passage: str, phrase: str
 ) -> None:
-    """同一种写法的数，从中间切开仍然答切开了数，十四组都是。
-    阿拉伯数字例如「94900」里取「9490」；中文数例如「九万四千九」里取「九万四」。
+    """一个数从中间切开，仍然答切开了数，十四组都是。
+    例如阿拉伯数字「94900」里取「9490」，中文数「九万四千九」里取「九万四」。
+    也有数字带中文位的，例如「3万5」里取「3万」，「5十个」里取「5」。
     """
     assert miss(passage, phrase) is PieceMiss.CUTS_A_NUMBER
 

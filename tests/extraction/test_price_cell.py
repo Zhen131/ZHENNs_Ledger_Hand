@@ -1,6 +1,6 @@
 """这个文件测「数字格子怎么读」，分两块。
 一块是成交价带「一个」「一股」的说法：「一个65000」读成 65000。
-另一块是有两种读法的说法：「30万一个」可能是 301000，也可能是 30 万一个。
+另一块是有两种读法的说法：「30万一个」可能是 301000，也可能是一个 30 万。
 先直接测 `read_amount`，再经 `extract` 用假模型测。
 它存在是为了防两种错：把有歧义的数读成其中一个值，把成交价里的「一个」读歪。
 """
@@ -85,8 +85,8 @@ def test_a_price_that_reads_two_ways_is_not_read_either_way(text: str, assets: A
 
 @pytest.mark.parametrize("text", ["一个", "一 个", "一个ETH", "一个65000一个"])
 def test_a_piece_with_no_price_beside_it_is_not_a_price(text: str) -> None:
-    """成交价里只有「一个」、旁边没有数时，不算数，四组。
-    例如「一个」「一 个」「一个ETH」「一个65000一个」。
+    """成交价里有「一个」，去掉它后剩下的读不出数时，不算数，四组。
+    例如「一个」「一 个」「一个ETH」，还有两头都带「一个」的「一个65000一个」。
     """
     assert read(text) == NotANumber()
 
