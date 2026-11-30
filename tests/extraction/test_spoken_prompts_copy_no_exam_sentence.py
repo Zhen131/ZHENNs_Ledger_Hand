@@ -1,34 +1,10 @@
-"""Gate: the versions for Chinese copy nothing from the exam said the owner's way.
-
-Each version for Chinese adds rules and examples to ``first-3``, written the
-way the owner speaks. They may follow how he says things; they may not copy
-a sentence of the exam, of the practice half or of the hidden half. What a
-version adds (the words of its rules, each new example's passage and its
-table) is checked against every sentence of the ten exam files, each as
-said and as tidied (``tidy_spoken``), and all through ``tidy_text``. Four
-things count as copying:
-
-1. Twelve characters in a row the same.
-2. Twenty characters in a row the same once every run of digits and number
-   words (with "点" and ".") is written as one "#".
-3. A number an example copies (a quantity, a price, a total or a fee, as
-   the core reads it), with at least three significant digits, equal to an
-   amount in a gold answer of the exam.
-4. A whole sentence, or a clause of one, in what the version adds.
-
-Twelve and twenty were measured on the practice half: between two of its
-sentences, phrases with no number in them run to about ten characters,
-and sentences made from one pattern with other numbers share twenty-five
-or more once the numbers are written as "#".
-
-A failure says only which example (or the rules), which half it ran into,
-which of the four, and how long: never a sentence, a piece of one or its
-number, so that nothing of the hidden half is shown to whoever writes the
-examples.
-
-The examples follow the rules every example follows: each field a piece of
-its passage, each number and time one the core reads, and each passage
-already as tidying writes it.
+"""这个文件测三个口语版提示词：它们新加的话，没有抄口语考试集的句子。
+每个版本在 `first-3` 上加规则和例子，照产品负责人说话的方式写。
+可以学他怎么说，不许抄考试集的句子，不管是练习那一半还是隐藏那一半。
+抄袭有四种：连着 12 个字相同；数换成「#」后连着 20 个字相同。
+例子里的数（至少 3 位有效数字）和标准答案里的数相同；整句或其中一小段原样出现。
+出问题时只说哪个例子、哪一半、哪一种、多长，不露句子的字，免得隐藏那一半被看到。
+另外查这些例子自己守规矩：每格是原话的一段，数和时间读得出，原话已经整理过。
 """
 
 from __future__ import annotations
@@ -68,16 +44,18 @@ FEWEST_SIGNIFICANT_DIGITS = 3
 _NUMBER_RUN = re.compile("[0-9零〇一二两三四五六七八九十百千万亿点.]+")
 _DIGITS = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 _NUMBER_FIELDS = (Field.QUANTITY, Field.PRICE, Field.TOTAL, Field.FEE)
-# The cells of a gold trade that hold an amount.
+# 标准答案里装着数的那几个格子。
 AMOUNTS = ("quantity", "price", "total", "fee")
 
 
 def _hidden_numbers(text: str) -> str:
+    """这个函数把 `text` 里每一串数字和数字词都换成「#」。"""
     return _NUMBER_RUN.sub("#", text)
 
 
 def _exam() -> dict[str, list[tuple[str, str]]]:
-    """Each half's sentences, as (said, tidied), and their zone's tidying applied."""
+    """这个函数列出考试集每一半的每个句子。
+    每句配两种写法：原话，和按它所在时区整理后的。"""
     halves: dict[str, list[tuple[str, str]]] = {"practice": [], "hidden": []}
     for half in halves:
         texts: list[tuple[str, str]] = []
@@ -93,6 +71,8 @@ def _exam() -> dict[str, list[tuple[str, str]]]:
 
 
 def _gold_numbers() -> dict[str, set[Decimal]]:
+    """这个函数列出考试集每一半标准答案里的数量、成交价、成交金额和手续费。
+    只留至少 3 位有效数字的。"""
     found: dict[str, set[Decimal]] = {"practice": set(), "hidden": set()}
     for half, numbers in found.items():
         for tier in RECORDING:
@@ -107,6 +87,7 @@ def _gold_numbers() -> dict[str, set[Decimal]]:
 
 
 def _decimals(text: str) -> set[Decimal]:
+    """这个函数从 `text` 里找出每个能读成数的片段。"""
     numbers: set[Decimal] = set()
     for match in _DIGITS.findall(text):
         try:
@@ -117,11 +98,12 @@ def _decimals(text: str) -> set[Decimal]:
 
 
 def _significant(number: Decimal) -> bool:
+    """这个函数回答：`number` 是不是至少有 3 位有效数字。"""
     return number != 0 and len(number.normalize().as_tuple().digits) >= FEWEST_SIGNIFICANT_DIGITS
 
 
 def _longest_shared(one: str, other: str) -> int:
-    """The length of the longest run of characters ``one`` and ``other`` both hold."""
+    """这个函数交回 `one` 和 `other` 里同时出现的最长一段连续字符的长度。"""
 
     def shares(length: int) -> bool:
         runs = {other[i : i + length] for i in range(len(other) - length + 1)}
@@ -138,7 +120,7 @@ def _longest_shared(one: str, other: str) -> int:
 
 
 def _added(version: PromptVersion) -> list[tuple[str, str]]:
-    """What ``version`` adds to ``first-3``, each with a label that shows none of it."""
+    """这个函数列出 `version` 比 `first-3` 多出来的话，每一段配一个不露内容的标签。"""
     base = FIRST_PROMPT_3.instructions
     rules = version.instructions.removeprefix(base)
     added = [("the rules", rules)] if rules else []
@@ -149,10 +131,12 @@ def _added(version: PromptVersion) -> list[tuple[str, str]]:
 
 
 def _new_examples(version: PromptVersion) -> tuple[Example, ...]:
+    """这个函数列出 `version` 的例子里，`first-3` 没有的那些。"""
     return tuple(one for one in version.examples if one not in FIRST_PROMPT_3.examples)
 
 
 def _example_numbers(example: Example) -> set[Decimal]:
+    """这个函数列出 `example` 各行里读得出的数量、成交价、成交金额和手续费。"""
     numbers: set[Decimal] = set()
     for row in example.rows:
         allowed = (*SHARE_UNITS, *(row[f] for f in (Field.COIN, Field.FEE_CURRENCY) if f in row))
@@ -169,6 +153,9 @@ EXAM = _exam()
 
 @pytest.mark.parametrize("version", VERSIONS, ids=lambda version: version.name)
 def test_nothing_a_version_adds_copies_a_sentence_of_the_exam(version: PromptVersion) -> None:
+    """每个版本新加的话，对考试集两半的每一句，都不构成抄袭，三个版本各查一次。
+    连着 12 个字相同、数换成 # 后连着 20 个字相同、整句或其中一小段原样出现，都算抄。
+    """
     copied: list[tuple[str, str, str, int]] = []
     for label, text in _added(version):
         mine = tidy_text(text)
@@ -196,6 +183,9 @@ def test_nothing_a_version_adds_copies_a_sentence_of_the_exam(version: PromptVer
 
 @pytest.mark.parametrize("version", VERSIONS, ids=lambda version: version.name)
 def test_no_number_of_an_example_is_a_number_of_the_exam(version: PromptVersion) -> None:
+    """每个版本新加的例子里，至少有 3 位有效数字的数，不等于考试集标准答案里的数。
+    两半都查，三个版本各查一次。
+    """
     exam = _gold_numbers()
     same = [
         (f"example {number}", half, "a number of the exam", 0)
@@ -208,10 +198,14 @@ def test_no_number_of_an_example_is_a_number_of_the_exam(version: PromptVersion)
 
 
 def test_the_twelve_and_the_twenty_are_the_numbers_written_above() -> None:
+    """三个界线定在 12、20 和 3，被人改了这里就不过。
+    12 和 20 是对练习那一半量出来的，出处是旧注释，这里没有重核。
+    """
     assert (SAME_IN_A_ROW, SAME_IN_A_ROW_NUMBERS_HIDDEN, FEWEST_SIGNIFICANT_DIGITS) == (12, 20, 3)
 
 
 def _examples() -> list[tuple[str, Example]]:
+    """这个函数列出三个版本各自新加的每个例子，配上「版本名加序号」的名字。"""
     return [
         (f"{version.name} example {number}", example)
         for version in VERSIONS
@@ -221,6 +215,7 @@ def _examples() -> list[tuple[str, Example]]:
 
 @pytest.mark.parametrize(("name", "example"), _examples(), ids=[n for n, _ in _examples()])
 def test_every_example_is_already_tidied(name: str, example: Example) -> None:
+    """每个新加的例子，它的原话已经是整理过的样子，再整理一遍不变。"""
     assert tidy_spoken(example.passage, ZONE).text == example.passage, name
 
 
@@ -228,6 +223,9 @@ def test_every_example_is_already_tidied(name: str, example: Example) -> None:
 def test_every_example_is_copied_from_its_passage_and_read_by_the_core(
     name: str, example: Example
 ) -> None:
+    """每个新加的例子，每个格子都是原话的一段。
+    数量、成交价、成交金额、手续费读得出数，时间也读得出。
+    """
     passage = Passage(example.passage)
     for row in example.rows:
         for field, text in row.items():
@@ -244,6 +242,9 @@ def test_every_example_is_copied_from_its_passage_and_read_by_the_core(
 
 
 def test_each_version_keeps_every_word_and_example_of_the_third_version() -> None:
+    """三个口语版都留着 `first-3` 的全部说明和例子，重问的话也和它一样。
+    新加的话只加在后面。
+    """
     for version in VERSIONS:
         assert version.instructions.startswith(FIRST_PROMPT_3.instructions)
         assert version.examples[: len(FIRST_PROMPT_3.examples)] == FIRST_PROMPT_3.examples

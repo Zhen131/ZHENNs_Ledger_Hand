@@ -1,20 +1,9 @@
-"""Tests of the second prompt version's own examples: they obey its rules and show the owner's way.
-
-The examples added after the first prompt's ten are held to the rules the
-first prompt's examples are held to (``test_prompt``): every field of every
-row is a piece of its passage, every side one of the three words, every
-number and time one the core reads, every reply read back as its rows with
-all eleven fields. Every coin is one the built-in table knows. They are
-written in the owner's way: buys only, no space at all, and a trade in each.
-
-Each way of writing they are there to show is checked by what can be seen:
-an amount with U that is the total and no quantity; a long opinion with a
-number in it that is not the price, before the trade and after it, without
-the mark that sets it apart; a quantity, a price and a fee right against the
-Chinese; the owner's words for a buy; and two trades sharing the time and
-the exchange, each with an opinion in its own part. Their prices,
-quantities and fees are none of the voice set's gold values for the same
-field. Nothing here sends anything to a model.
+"""这个文件测第二版提示词自带的例子：守规矩，也照产品负责人自己的说话方式写。
+它们要守第一版例子的规矩。
+每个格子都是原话的一段，数和时间都能读，回复读回来对得上。
+它们都是买，原话里一个空格也没有，每个例子都有一笔买卖。
+每种要演示的写法，都用看得见的特征查一遍。
+它存在是为了防例子写歪，或抄了语音集的标准答案。不向任何模型发东西。
 """
 
 from __future__ import annotations
@@ -40,31 +29,33 @@ from tests.extraction.scripted_runs import NOW, ZONE
 
 NUMBER_FIELDS = (Field.QUANTITY, Field.PRICE, Field.TOTAL, Field.FEE)
 EXAMPLE_ROWS = [(example, row) for example in OWNER_EXAMPLES for row in example.rows]
-# The marks that set an opinion apart from the facts of its trade.
+# 把看法和这笔买卖的其他部分分开的标点。
 APART = "，。；"
-# The fields whose numbers must be none of the voice set's gold numbers for the same field.
+# 数不许和语音集同一栏标准答案相同的那几栏。
 OWN_NUMBERS = (Field.QUANTITY, Field.PRICE, Field.FEE)
 CHINESE = re.compile(r"[一-鿿]")
 
 
 def rows() -> list[ExampleRow]:
+    """这个函数列出全部例子里的每一行。"""
     return [row for _, row in EXAMPLE_ROWS]
 
 
 def where(example: Example, row: ExampleRow, field: Field) -> int:
-    """Where the phrase of ``field`` begins in the passage."""
+    """这个函数交回 `field` 那一格的片段，在原话里的起点（从 0 数）。"""
     found = Passage(example.passage).find(row[field])
     assert isinstance(found, Piece)
     return found.start
 
 
-# --- the examples obey the rules ----------------------------------------------------
+# --- 例子守规矩 ----------------------------------------------------
 
 
 @pytest.mark.parametrize(("example", "row"), EXAMPLE_ROWS)
 def test_every_field_of_every_example_is_a_piece_of_its_passage(
     example: Example, row: ExampleRow
 ) -> None:
+    """每个例子的每一行里，每个要抄的格子都是它原话的一段，而且字一样。"""
     passage = Passage(example.passage)
 
     for field in COPIED_FIELDS:
@@ -78,6 +69,7 @@ def test_every_field_of_every_example_is_a_piece_of_its_passage(
 def test_every_side_is_one_of_the_three_words_and_every_trade_a_buy(
     example: Example, row: ExampleRow
 ) -> None:
+    """每一行的买卖方向都是回复表认的写法，而且都是买。"""
     assert row.get(Field.SIDE, "") in SIDE_WORDS
     assert row[Field.SIDE] == "buy"
 
@@ -86,6 +78,9 @@ def test_every_side_is_one_of_the_three_words_and_every_trade_a_buy(
 def test_every_number_and_time_of_every_example_is_one_the_core_reads(
     example: Example, row: ExampleRow
 ) -> None:
+    """每个例子里的数量、成交价、成交金额、手续费都读得出数，时间也读得出。
+    读数时，币名和手续费币种当作可以跟在数后面的单位词。
+    """
     allowed = tuple(row[field] for field in (Field.COIN, Field.FEE_CURRENCY) if row.get(field))
     for field in NUMBER_FIELDS:
         if row.get(field):
@@ -96,6 +91,7 @@ def test_every_number_and_time_of_every_example_is_one_the_core_reads(
 
 @pytest.mark.parametrize("example", OWNER_EXAMPLES)
 def test_every_example_reply_is_read_back_as_its_rows(example: Example) -> None:
+    """把例子写成回复，再读回来，得到的行和例子里的行一样。"""
     record = ReplyRecord(
         model="x",
         elapsed_seconds=0,
@@ -113,6 +109,7 @@ def test_every_example_reply_is_read_back_as_its_rows(example: Example) -> None:
 
 
 def test_the_example_replies_name_every_field_in_every_row() -> None:
+    """例子的回复里，每一行都按回复表的顺序，写满十一个栏名。"""
     for example in OWNER_EXAMPLES:
         for row in json.loads(example_reply(example))["trades"]:
             assert list(row) == [field.value for field in Field]
@@ -122,19 +119,24 @@ def test_the_example_replies_name_every_field_in_every_row() -> None:
 def test_every_coin_and_currency_is_one_the_built_in_table_knows(
     example: Example, row: ExampleRow
 ) -> None:
+    """每个例子里的币，内置的币表都认得。
+    成交价货币和手续费货币那两格都是空的：写在数旁边的货币，不再单独抄一遍。
+    """
     assert BUILT_IN_TABLE.find(row[Field.COIN]) is not None, row[Field.COIN]
     for field in (Field.PRICE_CURRENCY, Field.FEE_CURRENCY):
         assert not row.get(field), "a currency written next to its number is not copied again"
 
 
-# --- the owner's way of writing --------------------------------------------------------
+# --- 产品负责人自己的写法 --------------------------------------------------------
 
 
 def test_every_example_has_a_trade_and_none_is_an_empty_table() -> None:
+    """每个例子都至少有一笔买卖，没有空表的例子。"""
     assert all(example.rows for example in OWNER_EXAMPLES)
 
 
 def test_no_example_has_a_space_and_every_one_is_in_chinese_on_okx() -> None:
+    """每个例子的原话里没有空白，有汉字，每一行的平台都是 OKX。"""
     for example in OWNER_EXAMPLES:
         assert not re.search(r"\s", example.passage), example.passage
         assert CHINESE.search(example.passage)
@@ -142,6 +144,9 @@ def test_no_example_has_a_space_and_every_one_is_in_chinese_on_okx() -> None:
 
 
 def test_no_price_quantity_or_fee_is_a_number_of_the_voice_sets_gold_for_that_field() -> None:
+    """例子里的数量、成交价、手续费，都不等于语音集同一栏的标准答案。
+    不许把语音集的标准答案抄进例子。
+    """
     gold: dict[Field, set[Decimal]] = {field: set() for field in OWN_NUMBERS}
     for sentence in load_set(VOICE_SET, Split.VOICE):
         for trade in sentence.trades:
@@ -160,10 +165,13 @@ def test_no_price_quantity_or_fee_is_a_number_of_the_voice_sets_gold_for_that_fi
                 assert reading.value not in gold[field], (example.passage, field)
 
 
-# --- what the examples are there to show -------------------------------------------------
+# --- 例子要演示的写法 -------------------------------------------------
 
 
 def test_an_amount_with_u_is_the_total_with_no_quantity_after_bu_and_before_mai_le_dian() -> None:
+    """「补」后面和「买了点」前面，带 U 的数是成交金额，这时没有数量。
+    要有例子写「补了 N U」，有例子写「N U买了点」，还有例子写「再补」。
+    """
     shown = [
         example.passage
         for example, row in EXAMPLE_ROWS
@@ -178,7 +186,7 @@ def test_an_amount_with_u_is_the_total_with_no_quantity_after_bu_and_before_mai_
 
 
 def long_opinions() -> list[tuple[Example, ExampleRow]]:
-    """Rows whose opinion has several clauses and a number that is not the row's price."""
+    """这个函数列出看法较长的行：看法里有逗号，还有一个不是这一行成交价的数。"""
     found = []
     for example, row in EXAMPLE_ROWS:
         opinion = row.get(Field.OPINION, "")
@@ -189,6 +197,10 @@ def long_opinions() -> list[tuple[Example, ExampleRow]]:
 
 
 def test_a_long_opinion_with_another_number_is_said_before_one_trade_and_after_another() -> None:
+    """看法较长、里面有别的数时，要有例子说在成交价和时间前面，也要有例子说在后面。
+    说在前面的，看法后面紧跟逗号、句号或分号。
+    说在后面的，前面紧跟这类标点，并在原话末尾。
+    """
     before = after = 0
     for example, row in long_opinions():
         start = where(example, row, Field.OPINION)
@@ -207,12 +219,16 @@ def test_a_long_opinion_with_another_number_is_said_before_one_trade_and_after_a
 
 
 def test_no_opinion_holds_the_mark_that_sets_it_apart() -> None:
+    """每一行的看法都不是空的，开头和结尾都不带逗号、句号或分号。"""
     for _, row in EXAMPLE_ROWS:
         opinion = row.get(Field.OPINION, "")
         assert opinion and opinion[0] not in APART and opinion[-1] not in APART
 
 
 def test_quantity_price_and_fee_are_written_right_against_the_chinese() -> None:
+    """数量、成交价、手续费都要有紧贴汉字、中间没有空格的写法。
+    例如「成交0.5个」，「手续费2U」，「65000一个」。
+    """
     passages_rows = EXAMPLE_ROWS
 
     assert any(
@@ -233,6 +249,9 @@ def test_quantity_price_and_fee_are_written_right_against_the_chinese() -> None:
 
 @pytest.mark.parametrize("words", ["买到", "买了点", "补仓", "限价单"])
 def test_the_owners_words_for_a_buy_are_each_in_an_example_of_buys(words: str) -> None:
+    """产品负责人说「买」的几种说法，各有例子，四组：买到、买了点、补仓、限价单。
+    用到这个说法的例子，每一行都是买。
+    """
     showing = [example for example in OWNER_EXAMPLES if words in example.passage]
 
     assert showing
@@ -240,6 +259,7 @@ def test_the_owners_words_for_a_buy_are_each_in_an_example_of_buys(words: str) -
 
 
 def test_a_limit_order_filled_is_a_buy() -> None:
+    """要有一个例子是限价单触发后成交，这也算买。"""
     assert any(
         "限价单" in example.passage and "触发后成交" in example.passage
         for example in OWNER_EXAMPLES
@@ -247,6 +267,10 @@ def test_a_limit_order_filled_is_a_buy() -> None:
 
 
 def test_two_trades_share_the_time_and_exchange_and_each_has_an_opinion_in_its_own_part() -> None:
+    """两笔买卖的例子，时间和交易所只说一次，两笔共用。
+    第一笔的看法在它的成交价和手续费（取靠后的）之前，第二笔的看法在其后。
+    每个两笔的例子都如此，至少有一个。
+    """
     shown = 0
     for example in OWNER_EXAMPLES:
         if len(example.rows) != 2:

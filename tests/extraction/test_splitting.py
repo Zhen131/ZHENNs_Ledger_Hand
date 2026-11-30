@@ -1,7 +1,9 @@
-"""Tests of splitting a passage first and extracting each segment, with the scripted model.
-
-Every passage and reply below is invented. The scripted model plays the
-split's reply first and then one extraction reply per segment, in order.
+"""这个文件测「先切分、再逐段抽取」这条实验路，假模型照剧本回复。
+假模型先回切分的那一次，再按顺序，每段回一次抽取。
+它存在是为了防三种错。
+一是切出的段不是原话自己的字，二是切分出岔子时没有退回整段读。
+三是几段的草稿和提醒拼在一起以后对不上。
+原话和回复都是编的。
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ ONE_TABLE = table(
 
 
 def split_reply(*trades: tuple[str, ...]) -> str:
+    """这个函数把每笔买卖的片段，装成模型切分时会回的回复文字。"""
     return json.dumps({"trades": [{"pieces": list(t)} for t in trades]}, ensure_ascii=False)
 
 
@@ -65,6 +68,7 @@ THREE_SPLIT = split_reply(*((SHARED[0], own, SHARED[1]) for own in OWN))
 
 
 def shared_row(**cells: str) -> dict[str, str]:
+    """这个函数造一行共用了平台 Bybit、手续费 1 U、时间「今天」的回复行，其余格子由 `cells` 给。"""
     return row(platform="Bybit", fee="1 U", time="今天", **cells)
 
 
@@ -76,12 +80,16 @@ THREE_TABLES = (
 
 
 def run(passage: str, *steps: Step, **options: object) -> tuple[SplitExtraction, ScriptedModel]:
+    """这个函数让假模型按 `steps` 回复，对 `passage` 先切分再抽取，交回结果和用过的假模型。"""
     model = ScriptedModel(steps)
     settings: dict[str, object] = {"now": NOW, "zone": ZONE, **options}
     return split_then_extract(passage, model, **settings), model  # type: ignore[arg-type]
 
 
 def test_a_passage_of_three_trades_is_cut_into_three_segments_of_its_own_text() -> None:
+    """三笔买卖的原话切成三段，每段都是原话自己的字，走的是「分段读」。
+    发给三次抽取的消息，各是那一段的文字。
+    """
     done, model = run(THREE, THREE_SPLIT, *THREE_TABLES)
 
     assert done.route is Route.SEGMENTS
@@ -100,6 +108,9 @@ def test_a_passage_of_three_trades_is_cut_into_three_segments_of_its_own_text() 
 def test_the_shared_platform_and_fee_reach_every_draft_and_each_draft_holds_the_whole_passage() -> (
     None
 ):
+    """共用的平台 Bybit 和手续费 1，三份草稿都有。
+    每份草稿记的原话都是整段话。三份草稿的币是 ETH、SOL、BNB，没有提醒。
+    """
     done, _ = run(THREE, THREE_SPLIT, *THREE_TABLES)
 
     assert isinstance(done.extraction, Extracted)
@@ -114,6 +125,9 @@ def test_the_shared_platform_and_fee_reach_every_draft_and_each_draft_holds_the_
 
 
 def test_every_call_is_kept_with_what_it_was_for() -> None:
+    """四次调用（一次切分、三次抽取）都留着记录，并说明各是干什么的。
+    草稿来自第 1、2、3 次调用。切分发的是切分回复表，抽取发的是抽取回复表。
+    """
     done, model = run(THREE, THREE_SPLIT, *THREE_TABLES)
 
     assert isinstance(done.extraction, Extracted)
@@ -130,6 +144,7 @@ def test_every_call_is_kept_with_what_it_was_for() -> None:
 
 
 def test_the_split_is_asked_with_its_instructions_and_examples() -> None:
+    """切分那次的消息：系统消息是切分提示词的说明，中间是它的例子，最后是整段原话。"""
     _, model = run(THREE, THREE_SPLIT, *THREE_TABLES)
 
     messages = model.calls[0].messages
@@ -140,6 +155,10 @@ def test_the_split_is_asked_with_its_instructions_and_examples() -> None:
 
 
 def test_the_issues_count_the_drafts_of_all_segments_and_the_numbers_of_the_whole_passage() -> None:
+    """提醒里的草稿号是所有段合在一起数的，没用上的数按整段原话数。
+    第二段的币写成原话里没有的 SOLANA，提醒指向第 2 份草稿（`draft=1`）。
+    第二段没写总共、第三段没写成交价，所以 6,200 和 590 两个数没用上。
+    """
     no_price = table(shared_row(side="buy", coin="BNB", quantity="2 个 BNB"))
     wrong_coin = table(shared_row(side="sell", coin="SOLANA", quantity="40 个 SOL"))
 
@@ -155,6 +174,9 @@ def test_the_issues_count_the_drafts_of_all_segments_and_the_numbers_of_the_whol
 
 
 def test_a_phrase_that_runs_across_the_join_of_two_runs_is_left_empty_with_an_issue() -> None:
+    """片段跨过两小段之间的接缝（接缝是切分加的逗号）时，不是原话的一部分。
+    这一格留空，并提醒不在原话里。例子是平台写成「Bybit，又卖了」。
+    """
     across = "Bybit，又卖了"
     segment_table = table(
         row(side="sell", coin="SOL", quantity="40 个 SOL", total="6,200 U", platform=across)
@@ -173,6 +195,7 @@ def test_a_phrase_that_runs_across_the_join_of_two_runs_is_left_empty_with_an_is
 
 
 def test_a_row_two_segments_both_give_is_marked_as_given_twice() -> None:
+    """两段各给出同一行时，提醒「同一行给了两次」，指出第 2 份和第 1 份相同。"""
     same = THREE_TABLES[0]
 
     done, _ = run(THREE, THREE_SPLIT, same, same, THREE_TABLES[2])
@@ -185,6 +208,10 @@ def test_a_row_two_segments_both_give_is_marked_as_given_twice() -> None:
 def test_fewer_than_two_trades_send_the_whole_passage_once_as_without_splitting(
     listed: tuple[tuple[str, ...], ...],
 ) -> None:
+    """切分列出的买卖不到两笔时，整段话照普通抽取读一次，两种各一组。
+    一组是一笔都没列，一组是只列了一笔。
+    读出的草稿和提醒，和不切分直接抽取的一样，一共两次调用。
+    """
     done, model = run(ONE, split_reply(*listed), ONE_TABLE)
     alone = extract(ONE, ScriptedModel([ONE_TABLE]), now=NOW, zone=ZONE)
 
@@ -200,12 +227,16 @@ def test_fewer_than_two_trades_send_the_whole_passage_once_as_without_splitting(
 
 
 def _messages_of_extract(passage: str) -> tuple[Message, ...]:
+    """这个函数用普通抽取跑一遍 `passage`，交回它发给模型的消息。"""
     model = ScriptedModel([ONE_TABLE])
     extract(passage, model, now=NOW, zone=ZONE)
     return model.calls[0].messages
 
 
 def test_two_trades_whose_pieces_give_one_segment_go_whole() -> None:
+    """列了两笔，但片段只拼出一段时，也整段读，不算切分出了岔子。
+    拼出的那一段是「昨天在 OKX」。
+    """
     done, _ = run(ONE, split_reply(("昨天在 OKX",), ()), ONE_TABLE)
 
     assert done.route is Route.WHOLE
@@ -226,6 +257,10 @@ def test_two_trades_whose_pieces_give_one_segment_go_whole() -> None:
 def test_a_split_that_went_wrong_falls_back_to_the_whole_passage_and_says_why(
     split_steps: tuple[Step, ...], route: Route
 ) -> None:
+    """切分出岔子时，退回整段话读一次，并说明原因，四种各一组。
+    片段不在原话里；片段切开了一个数（「价格 3」取自 3,050）；
+    切分的回复两次都读不出；模型接口出错（超时）。草稿和提醒和直接抽取的一样。
+    """
     done, model = run(ONE, *split_steps, ONE_TABLE)
     alone = extract(ONE, ScriptedModel([ONE_TABLE]), now=NOW, zone=ZONE)
 
@@ -239,6 +274,9 @@ def test_a_split_that_went_wrong_falls_back_to_the_whole_passage_and_says_why(
 
 
 def test_an_unreadable_split_is_asked_again_with_what_was_wrong() -> None:
+    """切分的回复读不出时，再问一次，并告诉模型上次错在哪（不是 JSON）。
+    第二次回了空清单，于是整段读。头两次调用都是切分。
+    """
     done, model = run(ONE, "not json", split_reply(), ONE_TABLE)
 
     assert done.route is Route.WHOLE
@@ -248,6 +286,9 @@ def test_an_unreadable_split_is_asked_again_with_what_was_wrong() -> None:
 
 
 def test_a_segment_whose_reply_cannot_be_read_makes_the_passage_unreadable() -> None:
+    """第二段的抽取回复两次都读不出时，整段话算读不出，结果带着两个「不是 JSON」。
+    共四次调用，没有草稿。第三段没有再问。
+    """
     done, model = run(THREE, THREE_SPLIT, THREE_TABLES[0], "not json", "still not json")
 
     assert done.route is Route.SEGMENTS
@@ -261,6 +302,9 @@ def test_a_segment_whose_reply_cannot_be_read_makes_the_passage_unreadable() -> 
 
 
 def test_a_model_failure_on_a_segment_fails_the_passage_and_sends_no_more() -> None:
+    """第一段抽取时模型接口就出错了，整段话算失败，后面的段不再发。
+    只留下切分那一次的调用记录，模型一共被调用两次。
+    """
     failure = ModelError(ModelErrorKind.UNREACHABLE, "nothing answers")
 
     done, model = run(THREE, THREE_SPLIT, failure)
@@ -272,6 +316,9 @@ def test_a_model_failure_on_a_segment_fails_the_passage_and_sends_no_more() -> N
 
 
 def test_more_rows_than_one_reply_may_hold_go_the_one_list_way() -> None:
+    """各段的行合在一起，多过一次回复能装的行数时，改成整段读一次。
+    两段各 101 行，合起来超过 `MAX_ROWS`。原因是「合起来太长」，一共四次调用。
+    """
     half = MAX_ROWS // 2 + 1
     many = table(*[row(side="buy", coin="ETH", quantity="0.3 ETH")] * half)
 
@@ -286,6 +333,7 @@ def test_more_rows_than_one_reply_may_hold_go_the_one_list_way() -> None:
 
 
 def test_a_refused_passage_is_not_sent() -> None:
+    """原话只有空白时，不发给模型，结果是原话被拒，一次也没问。"""
     done, model = run("   ")
 
     assert done == SplitExtraction(
@@ -295,6 +343,9 @@ def test_a_refused_passage_is_not_sent() -> None:
 
 
 def test_the_callers_prompt_parameters_and_asking_again_reach_every_call() -> None:
+    """调用方给的模型参数，每一次调用都带上。
+    不许重问（`asks_again=0`）时，切分的回复读不出就不再问，直接整段读。
+    """
     parameters = ModelParameters(
         temperature=0.0, top_p=1.0, max_reply_tokens=64, context_tokens=512, timeout_seconds=5.0
     )
@@ -317,5 +368,9 @@ def test_the_callers_prompt_parameters_and_asking_again_reach_every_call() -> No
     ],
 )
 def test_a_mistake_of_the_calling_code_raises(options: dict[str, object], error: type) -> None:
+    """调用方参数不对时报错，四组。
+    时间没带时区、时区名不存在、重问次数是 9，都报 `ValueError`。
+    重问次数是 `True`，报 `TypeError`。
+    """
     with pytest.raises(error):
         run(ONE, **options)

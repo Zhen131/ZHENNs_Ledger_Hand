@@ -1,11 +1,7 @@
-"""Tests of the four prompt versions built on the first: each differs from it in one thing only.
-
-``zero_shot`` drops the examples; ``persona`` says a role before the
-instructions; ``price_total`` adds a rule after them; ``stepwise`` adds a
-paragraph after them and a field for the written analysis in its reply
-table. Everything else is the first prompt's, the very same text: the
-instructions, the examples, and the words for asking again. Every passage
-and reply here is invented; nothing is sent to a model.
+"""这个文件测在第一版提示词上做出的四个版本：零例子、角色、成交价和成交金额、分步。
+每个版本只比第一版多一样东西，别的都和第一版是同一份文字。
+它存在是为了防止改一个版本时，误动了第一版的说明、例子或重问的话。
+原话和回复都是编的，不向任何模型发东西。
 """
 
 from __future__ import annotations
@@ -28,21 +24,26 @@ PERSONA = persona.PERSONA_PROMPT
 PRICE_TOTAL = price_total.PRICE_TOTAL_PROMPT
 STEPWISE = stepwise.STEPWISE_PROMPT
 VERSIONS = (ZERO_SHOT, PERSONA, PRICE_TOTAL, STEPWISE)
-# Each version and the words it adds: before the first instructions, after them, or none.
+# 每个版本加的话：加在第一版说明前面，或后面，或不加。
 ADDED_BEFORE = {PERSONA.name: persona.ROLE}
 ADDED_AFTER = {PRICE_TOTAL.name: price_total.PRICE_TOTAL_RULE, STEPWISE.name: stepwise.THINK_FIRST}
 
 
 def flat(text: str) -> str:
+    """这个函数把文字里的空白和换行都压成一个空格。"""
     return " ".join(text.split())
 
 
 @pytest.mark.parametrize("version", VERSIONS, ids=lambda v: v.name)
 def test_the_words_for_asking_again_are_the_first_prompts(version: PromptVersion) -> None:
+    """四个版本重问用的话，都和第一版的一样。"""
     assert version.ask_again == FIRST_PROMPT.ask_again
 
 
 def test_the_names_are_the_file_names_and_differ_from_the_first() -> None:
+    """四个版本的名字依次是 `zero_shot`、`persona`、`price_total`、`stepwise`。
+    每个名字就是它所在文件的名字，每个文件都有说明文字。
+    """
     names = [version.name for version in VERSIONS]
 
     assert names == ["zero_shot", "persona", "price_total", "stepwise"]
@@ -52,12 +53,16 @@ def test_the_names_are_the_file_names_and_differ_from_the_first() -> None:
 
 
 def test_zero_shot_has_the_first_instructions_and_no_example() -> None:
+    """零例子版的说明和第一版一样，没有例子，回复表仍是 `REPLY_TABLE`。"""
     assert ZERO_SHOT.instructions == FIRST_PROMPT.instructions
     assert ZERO_SHOT.examples == ()
     assert ZERO_SHOT.reply_table is REPLY_TABLE
 
 
 def test_persona_is_a_role_said_before_the_first_instructions() -> None:
+    """角色版是在第一版说明前面加一段角色的话。
+    这段话以「You are a meticulous bookkeeper」开头，以空行结尾，例子和回复表不变。
+    """
     assert PERSONA.instructions == persona.ROLE + FIRST_PROMPT.instructions
     assert persona.ROLE.startswith("You are a meticulous bookkeeper")
     assert persona.ROLE.endswith("\n\n")
@@ -66,6 +71,10 @@ def test_persona_is_a_role_said_before_the_first_instructions() -> None:
 
 
 def test_price_total_is_one_rule_after_the_first_instructions() -> None:
+    """成交价和成交金额版是在第一版说明后面加第 6 条规则。
+    这条规则以「6. Price and total are two different fields.」开头。
+    里面有「一共」「总共」「花了」「total」「never into price」五处原话。
+    """
     assert PRICE_TOTAL.instructions == FIRST_PROMPT.instructions + price_total.PRICE_TOTAL_RULE
     rule = flat(price_total.PRICE_TOTAL_RULE)
     assert rule.startswith("6. Price and total are two different fields.")
@@ -76,6 +85,9 @@ def test_price_total_is_one_rule_after_the_first_instructions() -> None:
 
 
 def test_stepwise_is_one_paragraph_after_the_first_instructions() -> None:
+    """分步版是在第一版说明后面加一段话。
+    这段话要模型先一步一步想，把分析写进 `steps`。例子不变。
+    """
     assert STEPWISE.instructions == FIRST_PROMPT.instructions + stepwise.THINK_FIRST
     paragraph = flat(stepwise.THINK_FIRST)
     assert "think step by step" in paragraph
@@ -84,6 +96,9 @@ def test_stepwise_is_one_paragraph_after_the_first_instructions() -> None:
 
 
 def test_the_stepwise_table_is_the_reply_table_with_steps_before_the_rows() -> None:
+    """分步版的回复表是在买卖行前面多一个 `steps` 文字栏。
+    两个栏都必填，不许有别的栏，买卖行那一栏和 `REPLY_TABLE` 里的是同一份。
+    """
     table_ = STEPWISE.reply_table
     properties = table_["properties"]
     assert isinstance(properties, dict)
@@ -98,6 +113,9 @@ def test_the_stepwise_table_is_the_reply_table_with_steps_before_the_rows() -> N
 
 @pytest.mark.parametrize("version", VERSIONS, ids=lambda v: v.name)
 def test_nothing_but_the_declared_words_is_added(version: PromptVersion) -> None:
+    """四个版本的说明，都等于「前面加的话 + 第一版说明 + 后面加的话」，没有别的改动。
+    只有零例子版没有例子，另外三个有。
+    """
     before = ADDED_BEFORE.get(version.name, "")
     after = ADDED_AFTER.get(version.name, "")
 
@@ -106,6 +124,10 @@ def test_nothing_but_the_declared_words_is_added(version: PromptVersion) -> None
 
 
 def test_a_stepwise_reply_is_read_as_its_rows() -> None:
+    """分步版的回复多一个 `steps` 栏时，买卖行照常读。
+    读出的草稿和提醒，和不带 `steps` 的回复读出的一样。
+    发给模型的是分步版的回复表和分步版的说明。
+    """
     passage = "Bought 30 DOT at 6.2 today"
     rows = [row(side="buy", coin="DOT", quantity="30 DOT", price="6.2", time="today")]
     reply = json.dumps({"steps": "One trade. 30 is the quantity, 6.2 the price.", "trades": rows})

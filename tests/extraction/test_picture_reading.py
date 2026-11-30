@@ -1,11 +1,8 @@
-"""Tests of the step that reads a screenshot, with a scripted model and no real picture.
-
-The model is shown the picture on one user message, the version's ask,
-after the version's instructions as the system message; what it writes comes
-back as it is, with the record of the call and the version's name. A model
-failure comes back with its error, and a reply cut off at the longest reply
-comes back as not read, with its call. The picture bytes are only the first
-bytes of a PNG file, made up here; the replies are invented text.
+"""这个文件测「念截图」这一步：把截图交给看图模型，取回它念出的文字。
+模型是照剧本回答的假模型，图只是编的一小段 PNG 开头，不是真图。
+它存在是为了防四种错。
+发给模型的消息不对；念出的字被改动；
+被截断的回答当成念成功；模型出错时丢了错误。
 """
 
 from __future__ import annotations
@@ -39,6 +36,7 @@ READ = "Side: Buy\nPair: SOL/USDT\nFilled: 2 SOL\nPrice: 150 USDT\n"
 
 
 def record(finish: FinishReason) -> ReplyRecord:
+    """这个函数造一条编的调用记录，`finish` 是这次回答的结束原因。"""
     return ReplyRecord(
         model="invented-vl",
         elapsed_seconds=3.5,
@@ -49,6 +47,9 @@ def record(finish: FinishReason) -> ReplyRecord:
 
 
 def test_the_picture_goes_with_the_ask_after_the_instructions() -> None:
+    """念截图时发给模型两条消息：系统消息是提示词版本的说明，用户消息是它的请求。
+    图跟在这次调用上，没有指定回答格式，也没有额外参数。
+    """
     model = ScriptedModel([READ])
 
     read_picture(PICTURE, model)
@@ -64,6 +65,7 @@ def test_the_picture_goes_with_the_ask_after_the_instructions() -> None:
 
 
 def test_what_was_read_comes_back_as_written_with_its_call_and_version() -> None:
+    """模型回答正常结束时，念出的文字原样交回，附上调用记录和版本名 `read-1`。"""
     reply = ModelReply(text=READ, record=record(FinishReason.STOPPED))
 
     reading = read_picture(PICTURE, ScriptedModel([reply]))
@@ -73,12 +75,18 @@ def test_what_was_read_comes_back_as_written_with_its_call_and_version() -> None
 
 @pytest.mark.parametrize("finish", [FinishReason.STOPPED, FinishReason.NOT_REPORTED])
 def test_a_reply_not_marked_cut_off_is_a_reading(finish: FinishReason) -> None:
+    """回答的结束原因是「正常结束」或「没报告」时，都当成念成功。
+    两组：`STOPPED` 和 `NOT_REPORTED`。
+    """
     reply = ModelReply(text=READ, record=record(finish))
 
     assert isinstance(read_picture(PICTURE, ScriptedModel([reply])), PictureRead)
 
 
 def test_a_reply_cut_off_is_not_passed_on_and_keeps_its_call() -> None:
+    """回答撞到长度上限被截断时，不当成念成功，也不交出那半截文字。
+    交回的是没念出来，原因是「截断」，保留这次的调用记录。
+    """
     cut = ModelReply(text="Side: Buy\nPair: SO", record=record(FinishReason.LENGTH_LIMIT))
 
     reading = read_picture(PICTURE, ScriptedModel([cut]))
@@ -92,6 +100,9 @@ def test_a_reply_cut_off_is_not_passed_on_and_keeps_its_call() -> None:
     [ModelErrorKind.MALFORMED_REPLY, ModelErrorKind.SERVER_ERROR, ModelErrorKind.UNREACHABLE],
 )
 def test_a_model_failure_comes_back_with_its_error(kind: ModelErrorKind) -> None:
+    """模型接口出错时，交回没念出来，错误原样带着，没有调用记录。
+    三种错各一组：回答格式不对、服务端出错、连不上。
+    """
     error = ModelError(kind, "invented failure")
 
     reading = read_picture(PICTURE, ScriptedModel([error]))
@@ -104,6 +115,9 @@ def test_a_model_failure_comes_back_with_its_error(kind: ModelErrorKind) -> None
 
 
 def test_one_call_is_made_whatever_the_reply() -> None:
+    """只问模型一次：第一次回答就是出错，也不会再问第二次。
+    剧本有两步，用掉一步，还剩一步。
+    """
     model = ScriptedModel([ModelError(ModelErrorKind.MALFORMED_REPLY, "empty"), READ])
 
     read_picture(PICTURE, model)
@@ -112,6 +126,9 @@ def test_one_call_is_made_whatever_the_reply() -> None:
 
 
 def test_another_version_may_be_handed_in() -> None:
+    """传进另一个提示词版本时，用它的说明和请求，结果里写它的版本名。
+    这里的版本名是 `read-x`，请求是「Go on.」。
+    """
     other = PicturePromptVersion(name="read-x", instructions="Read it all.", ask="Go on.")
     model = ScriptedModel([READ])
 
@@ -123,6 +140,9 @@ def test_another_version_may_be_handed_in() -> None:
 
 
 def test_the_routed_model_reads_from_its_pictures_script() -> None:
+    """用「按调用种类分开的假模型」时，念截图取的是它为图片准备的那份剧本。
+    抽取那份剧本没有被动用。
+    """
     model = RoutedModel(pictures=[READ])
 
     reading = read_picture(PICTURE, model)
@@ -134,6 +154,9 @@ def test_the_routed_model_reads_from_its_pictures_script() -> None:
 
 @pytest.mark.parametrize("picture", [PICTURE.data, None, "picture"])
 def test_a_picture_must_be_a_picture(picture: object) -> None:
+    """传进来的图不是 `Picture` 时报 `TypeError`，也不会去问模型。
+    三组：图的字节、`None`、一个字符串。
+    """
     model = ScriptedModel([READ])
 
     with pytest.raises(TypeError):
@@ -143,5 +166,6 @@ def test_a_picture_must_be_a_picture(picture: object) -> None:
 
 
 def test_a_version_must_be_a_reading_prompt() -> None:
+    """传进来的版本是一个字符串、不是提示词版本时，报 `TypeError`。"""
     with pytest.raises(TypeError):
         read_picture(PICTURE, ScriptedModel([READ]), version="read-1")  # type: ignore[arg-type]
