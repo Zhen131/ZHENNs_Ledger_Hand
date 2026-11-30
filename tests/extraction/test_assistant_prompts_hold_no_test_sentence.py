@@ -1,14 +1,7 @@
-"""The prompt versions only the assistant uses hold no test sentence either.
-
-The same check as for the judging prompt the record page uses
-(``test_new_prompts_hold_no_test_sentence``), run on what each version
-added for the assistant says that the version it was made from does not
-(the old words were checked when they were written), its examples'
-passages and replies among them: neither the whole of any of the 50 test
-sentences, nor any clause of one, is in it; nor any sentence, or clause,
-of the share set the new versions were measured on.
-The share examples obey the rules every example obeys: each field a piece
-of its passage, each number and time one the core reads.
+"""这个文件测只有助手在用的提示词新版本里，没有测试用的句子。
+查的是每个新版本比它所依据的旧版本多出来的话，包括例子的原话和回复。
+50 条测试句子的整句和小句，股票集的句子和小句，都不能出现在这些话里。
+还查股票例子本身：每个字段抄自原话，数和时间都是核心读得出的。
 """
 
 from __future__ import annotations
@@ -38,7 +31,7 @@ from tests.flows.scripted_flow import NOW, ZONE
 
 
 def whole(prompt: PromptVersion) -> str:
-    """Every word a version says: instructions, asking again, the examples and their replies."""
+    """这个函数把一份提示词说的全部话拼成一段：指令、再问一遍的话、例子的原话和回复。"""
     return "\n".join(
         [
             prompt.instructions,
@@ -49,7 +42,7 @@ def whole(prompt: PromptVersion) -> str:
     )
 
 
-# Each new version, and the version it was made from; only what it adds is checked.
+# 每个新版本，和它所依据的旧版本；只查新版本多出来的话。
 PROMPTS = {
     SCREEN_PROMPT_2.name: (whole(SCREEN_PROMPT_2), whole(SCREEN_PROMPT)),
     FIRST_PROMPT_2.name: (whole(FIRST_PROMPT_2), whole(FIRST_PROMPT)),
@@ -63,6 +56,9 @@ SHARE_SENTENCES = [sentence.text for sentence in load_stock_set().sentences]
 
 @pytest.mark.parametrize("name", sorted(PROMPTS))
 def test_no_sentence_nor_any_of_its_clauses_is_in_what_the_new_version_adds(name: str) -> None:
+    """对六个新版本，各查它比旧版本多出来的话。
+    里面没有 50 条测试句子的整句，也没有其中的小句。
+    """
     new, old = (tidy_text(text) for text in PROMPTS[name])
     found = [
         (sentence.id, piece)
@@ -76,6 +72,9 @@ def test_no_sentence_nor_any_of_its_clauses_is_in_what_the_new_version_adds(name
 
 @pytest.mark.parametrize("name", sorted(PROMPTS))
 def test_no_sentence_of_the_share_set_is_in_what_the_new_version_adds(name: str) -> None:
+    """对六个新版本，各查它比旧版本多出来的话。
+    里面没有股票集的整句，也没有其中的小句。
+    """
     new, old = (tidy_text(text) for text in PROMPTS[name])
     found = [
         piece
@@ -88,6 +87,9 @@ def test_no_sentence_of_the_share_set_is_in_what_the_new_version_adds(name: str)
 
 
 def test_the_new_versions_are_named_apart_and_keep_the_first_one_s_examples() -> None:
+    """`screen-2` 没有例子；`first-2` 和 `first-3` 的例子，都是第一版的例子后面接各自的股票例子。
+    名字依次是 `screen-2`、`first-2`、`first-3`。
+    """
     assert SCREEN_PROMPT_2.examples == ()
     assert (SCREEN_PROMPT_2.name, FIRST_PROMPT_2.name) == ("screen-2", "first-2")
     assert FIRST_PROMPT_2.examples[: len(FIRST_PROMPT.examples)] == FIRST_PROMPT.examples
@@ -99,6 +101,9 @@ def test_the_new_versions_are_named_apart_and_keep_the_first_one_s_examples() ->
 
 @pytest.mark.parametrize("example", (*SHARE_EXAMPLES, *SHARE_EXAMPLES_3))
 def test_every_share_example_is_copied_from_its_passage_and_read_by_the_core(example) -> None:  # type: ignore[no-untyped-def]
+    """对每个股票例子：除买卖方向外，每个非空字段都是原话里的一段，原样抄出。
+    数量、成交价、成交金额、手续费都读得成数，时间也读得成时刻。
+    """
     passage = Passage(example.passage)
     for row in example.rows:
         for field, text in row.items():

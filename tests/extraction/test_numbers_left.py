@@ -1,9 +1,8 @@
-"""Tests of the numbers left over: which numbers of a passage no trade used.
-
-Each test plays one reply of the model with the scripted model and reads the
-one issue that lists the numbers no trade used. The passages are invented,
-or taken from the practice half of the spoken sets and the walk-throughs;
-every reply is written by hand, as the model copied it there.
+"""这个文件测「没有用上的数」：话里写了、却没有哪一笔买卖用上的数。
+每条测试用假模型回一次话，读出那条「有数没用上」的问题里列的数。
+它存在是为了防两种错。
+一是该提醒的漏了（可能漏掉一笔买卖），二是把「一共」的「一」也当成数，多提醒。
+话是编的，或取自语音集的练习那一半，以及走查（walk-through）用的话。回复都是手写的。
 """
 
 from __future__ import annotations
@@ -19,14 +18,14 @@ from tests.extraction.scripted_runs import row, run, table
 
 _EURO = table_of(DEMO_EURO_ASSETS)
 assert _EURO is not None
-# The demo ledger's asset table with a euro: shares, "股" a counter, and moneys.
+# 带欧元的示范账本资产表：有股票，「股」算量词，也有各种钱。
 EURO: AssetTable = _EURO
 
 
 def left(
     passage: str, *rows: dict[str, str], assets: AssetTable = BUILT_IN_ASSETS
 ) -> tuple[str, ...]:
-    """The numbers of ``passage`` no trade used, when the model hands back ``rows``."""
+    """这个函数让模型回 `rows`，交回话里没有哪笔买卖用上的数。"""
     result, _ = run(passage, table(*rows), assets=assets)
     assert isinstance(result, Extracted)
     found = [issue.numbers for issue in result.issues if issue.kind is IssueKind.NUMBERS_LEFT_OVER]
@@ -34,7 +33,7 @@ def left(
     return tuple(found[0]) if found else ()
 
 
-# --- a quantity, price or total that is not read uses none of its numbers ----
+# --- 读不出的数量、成交价或成交金额，里面的数都不算用上 ------------------
 
 
 @pytest.mark.parametrize(
@@ -48,11 +47,15 @@ def left(
 def test_the_numbers_of_an_unread_quantity_price_or_total_are_left_over(
     passage: str, cells: dict[str, str], expected: tuple[str, ...]
 ) -> None:
+    """数量、成交价或成交金额读不出时，里面的数不算用上，留在提醒里。
+    三种各一例：数量「1,5 个 ETH」留 1,5，成交价「65000左右」留 65000，成交金额「6000多」留 6000。
+    """
     coin = "ETH" if "ETH" in passage else "BTC"
     assert left(passage, row(side="buy", coin=coin, **cells)) == expected
 
 
 def test_a_total_said_in_two_moneys_and_not_read_leaves_both_amounts() -> None:
+    """成交金额写成「128欧元（约139美元）」读不出，128 和 139 两个数都留在提醒里。"""
     passage = "2026年9月20号15点30分在IBKR花了128欧元（约139美元）买了2股KO，价格69.5美元"
     cells = row(
         side="buy",
@@ -81,6 +84,9 @@ def test_a_total_said_in_two_moneys_and_not_read_leaves_both_amounts() -> None:
     ],
 )
 def test_the_numbers_of_an_unread_fee_still_count_as_used(said: str, fee: str) -> None:
+    """手续费抄成这 8 种写法，里面的数仍算用上，提醒是空的。
+    如「1块多」「零手续费」「手续费约1U」「千分之一」「0.1%」。
+    """
     passage = f"买了0.1个BTC，价格65000，{said}"
     cells = row(side="buy", coin="BTC", quantity="0.1个BTC", price="65000", fee=fee)
 
@@ -88,19 +94,19 @@ def test_the_numbers_of_an_unread_fee_still_count_as_used(said: str, fee: str) -
 
 
 def test_the_numbers_of_an_unread_time_still_count_as_used() -> None:
+    """时间抄成「大概 9 点多」，读不出，里面的 9 仍算用上，提醒是空的。"""
     passage = "大概 9 点多买了 0.5 个 ETH"
     cells = row(side="buy", coin="ETH", quantity="0.5 个 ETH", time="大概 9 点多")
 
     assert left(passage, cells) == ()
 
 
-# --- "一" that is no number said: "一共", and "a piece" beside a read price ---
+# --- 不算说过的数的「一」：「一共」，和紧挨成交价的「一个」 ---------------
 
 BUILT = BUILT_IN_ASSETS
 
-# Each case: a name, the passage, the cells of each row the model hands back,
-# the asset table, and the numbers left over. Better one reminder too many
-# than a number said and lost: every "一" that may be a number stays listed.
+# 每个例子：名字、原话、模型回的每一行的格子、资产表，和没用上的数。
+# 宁可多提醒一次，也不丢掉说过的数：每个可能是数的「一」都留在清单里。
 CASES = [
     (
         "W04",
@@ -930,10 +936,15 @@ def test_only_the_one_of_altogether_or_of_a_piece_beside_a_read_price_is_left_ou
     assets: AssetTable,
     expected: tuple[str, ...],
 ) -> None:
+    """没用上的数，照原话的写法留在提醒里。只有「一共」的「一」，和贴着读出的成交价的「一个」「一股」的「一」不算。
+    例：「……买了0.1个BTC，一个65000，一共花了6000 USDT，手续费1 USDT」每格都读出，提醒为空。
+    「买了一个BTC，价格65000」没抄数量，「一」留在提醒里。
+    """
     assert left(passage, *(row(**cells) for cells in rows), assets=assets) == expected
 
 
 def test_english_reminders_are_unchanged() -> None:
+    """英文话「Bought 0.1 BTC on Binance, 65000 USDT each, fee 1 USDT」，各格都读出，提醒是空的。"""
     passage = "Bought 0.1 BTC on Binance, 65000 USDT each, fee 1 USDT"
     cells = row(side="buy", coin="BTC", quantity="0.1 BTC", price="65000 USDT", fee="1 USDT")
 
@@ -941,6 +952,7 @@ def test_english_reminders_are_unchanged() -> None:
 
 
 def test_a_one_inside_a_copied_phrase_that_is_not_read_is_kept() -> None:
+    """成交价抄成「一个65000左右」，读不出，里面的「一」和 65000 都留在提醒里。"""
     passage = "买了0.1个BTC，一个65000左右"
     cells = row(side="buy", coin="BTC", quantity="0.1个BTC", price="一个65000左右")
 
@@ -948,19 +960,20 @@ def test_a_one_inside_a_copied_phrase_that_is_not_read_is_kept() -> None:
 
 
 def test_a_total_copied_with_altogether_and_not_read_keeps_its_one() -> None:
+    """成交金额抄成「一共6000 USDT」，读不出，里面的「一」和 6000 都留在提醒里。"""
     passage = "买了0.1个BTC，一共6000 USDT"
     cells = row(side="buy", coin="BTC", quantity="0.1个BTC", total="一共6000 USDT")
 
     assert left(passage, cells) == ("一", "6000")
 
 
-# --- a figure right before 一共 or 一股 -----------------------------------------------------------
+# --- 紧挨在「一共」或「一股」前面的数 ----------------------------------------
 
 
 def read(
     passage: str, cells: dict[str, str], assets: AssetTable = BUILT_IN_ASSETS
 ) -> tuple[str | None, str | None, tuple[str, ...], set[str]]:
-    """The price and total read, the numbers left over and the other issues' kinds and fields."""
+    """这个函数让模型回一行买入，交回成交价、成交金额、没用上的数，和别的问题的种类。"""
     result, _ = run(passage, table(row(side="buy", **cells)), assets=assets)
     assert isinstance(result, Extracted)
     (draft,) = result.drafts
@@ -1122,4 +1135,8 @@ def test_a_figure_right_before_a_one_that_begins_a_word_is_read_and_no_other_one
     assets: AssetTable,
     expected: tuple[str | None, str | None, tuple[str, ...], set[str]],
 ) -> None:
+    """数字后紧跟的「一」，若是「一共」「一股」「一个」这类词的开头，就和数分开。
+    例：「65000一共6500」读成成交价 65000、成交金额 6500。
+    「一直」「一下」「一手」的「一」留在数里：「65000一直没动」抄「65000」算切开了数，成交价留空。
+    """
     assert read(passage, cells, assets) == expected

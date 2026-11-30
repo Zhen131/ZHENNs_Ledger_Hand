@@ -1,1 +1,1 @@
-"""Tests of extraction, all against the scripted model: nothing here talks to a real model."""
+"""这个文件是抽取测试的文件夹标记。这一组测试全都用假模型，没有一条连真的模型。"""

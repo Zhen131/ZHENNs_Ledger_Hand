@@ -1,11 +1,8 @@
-"""The prompts for judging, reading an answer and wording a question hold no test sentence.
-
-The 50 test sentences measure how well the model reads passages it has not
-seen; a prompt that held one of them, or a clause of one, would teach the
-model the answer. Like the first prompt's examples, the three newer prompts
-are checked against both sets: the whole of every sentence, and every clause
-of it of ``SHORTEST_CLAUSE`` characters or more, compared after the same
-tidying the scoring uses. Nothing here sends anything to a model.
+"""这个文件测三份提示词（`screen-1`、`answer-1`、`bookkeeper-1`）里，没有测试用的句子。
+50 条测试句子用来量模型读没见过的话读得怎么样。
+提示词里若含了其中一句或小句，就等于教了答案。
+这里查整句，也查每个不短于 8 个字符的小句。比较前先按评分用的办法整理。
+这个文件不向任何模型发东西。
 """
 
 from __future__ import annotations
@@ -21,7 +18,7 @@ from ledger_hand.extraction.prompts.answer import ANSWER_PROMPT
 from ledger_hand.extraction.prompts.screen import SCREEN_PROMPT
 
 SENTENCES = load_set(DEBUG_SET, Split.DEBUG) + load_set(FINAL_SET, Split.FINAL)
-# Shorter pieces ("0.5 ETH", "昨天") are everyday words, not a sentence's own.
+# 比 8 个字符短的片段（「0.5 ETH」「昨天」）是日常用语，不算哪句自己的。
 SHORTEST_CLAUSE = 8
 _CLAUSE_ENDS = re.compile(r"[，,；;。.!！?？:：]")
 
@@ -35,6 +32,7 @@ PROMPTS = {
 
 
 def clauses(text: str) -> list[str]:
+    """这个函数把 `text` 按标点切成小句，整理后只留不短于 8 个字符的。"""
     return [
         piece
         for piece in (tidy_text(part) for part in _CLAUSE_ENDS.split(text))
@@ -43,11 +41,13 @@ def clauses(text: str) -> list[str]:
 
 
 def test_there_are_fifty_sentences_to_check_against() -> None:
+    """调试集和最终集合在一起，一共 50 条测试句子。"""
     assert len(SENTENCES) == 50
 
 
 @pytest.mark.parametrize("name", sorted(PROMPTS))
 def test_no_sentence_nor_any_of_its_clauses_is_in_the_prompt(name: str) -> None:
+    """三份提示词里，都不含这 50 条句子的整句，也不含其中不短于 8 个字符的小句。"""
     prompt = tidy_text(PROMPTS[name])
     found = [
         (sentence.id, piece)
@@ -60,6 +60,9 @@ def test_no_sentence_nor_any_of_its_clauses_is_in_the_prompt(name: str) -> None:
 
 
 def test_the_three_prompts_are_zero_shot_or_a_persona_without_examples() -> None:
+    """`screen-1` 没有例子；`bookkeeper-1` 的指令以「You are a meticulous bookkeeper」开头。
+    三份提示词的名字正是 `screen-1`、`answer-1`、`bookkeeper-1`。
+    """
     assert SCREEN_PROMPT.examples == ()
     assert BOOKKEEPER_PROMPT.instructions.startswith("You are a meticulous bookkeeper")
     assert {SCREEN_PROMPT.name, ANSWER_PROMPT.name, BOOKKEEPER_PROMPT.name} == {
@@ -70,6 +73,7 @@ def test_the_three_prompts_are_zero_shot_or_a_persona_without_examples() -> None
 
 
 def test_the_check_finds_a_clause_planted_in_a_prompt() -> None:
+    """把第一句测试句子的第一个小句塞进一段话里，检查能找到它。"""
     sentence = SENTENCES[0]
     planted = tidy_text("Some instructions. " + clauses(sentence.text)[0] + " More words.")
 

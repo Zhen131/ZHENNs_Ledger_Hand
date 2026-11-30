@@ -1,15 +1,7 @@
-"""Every number phrase the lookup lets through, held against the number reader, over many texts.
-
-For a phrase to be read as a number (a quantity, a price, a total, a fee),
-the lookup promises one thing: wherever it lets the phrase through, no
-longer stretch of the passage around it reads, to the number reader of the
-core, as a number of another value. These tests check that promise for every
-phrase of every text they build, out of a set of characters that has digits
-(also full-width ones), Chinese digits and places in several forms, points,
-commas, counters, other words, the multiplier letters and three kinds of gap.
-
-All texts of up to three characters are tried, and a fixed draw of longer
-ones. Larger runs of the same check are made by hand.
+"""这个文件把「查找放行的每个数片段」对着核心的读数，在很多短文本上整个查一遍。
+查找承诺：它放行一个片段，周围就没有更长的一段，被读成值不同的数。
+文本用一组字符拼出：阿拉伯数字（含全角）、中文数字和位、点、逗号、量词、k 和 w、三种空隙。
+长度不超过 3 个字符的文本每一种都试，更长的用固定种子抽 4,000 个。更大的范围由人手工跑。
 """
 
 from __future__ import annotations
@@ -39,23 +31,26 @@ SHORTEST_DRAWN, LONGEST_DRAWN, DRAWN = 4, 9, 4_000
 
 @cache
 def reading(text: str) -> object:
+    """这个函数读一段文字的数，并记住结果。"""
     return read_number(text)
 
 
 def every_text(longest: int) -> Iterator[str]:
+    """这个函数按字符表，列出长度 1 到 `longest` 的每一种组合。"""
     for length in range(1, longest + 1):
         for characters in itertools.product(CHARACTERS, repeat=length):
             yield "".join(characters)
 
 
 def drawn_texts(seed: int) -> Iterator[str]:
+    """这个函数用固定种子抽 4,000 个长度 4 到 9 的文本。"""
     draw = random.Random(seed)
     for _ in range(DRAWN):
         yield "".join(draw.choices(CHARACTERS, k=draw.randint(SHORTEST_DRAWN, LONGEST_DRAWN)))
 
 
 def broken_promises(texts: Iterable[str]) -> list[tuple[str, str, str]]:
-    """Every (text, phrase, wider stretch) where a phrase let through sits in a longer number."""
+    """这个函数列出违背承诺的情况：放行的片段被周围更长的一段读成值不同的数。"""
     broken: list[tuple[str, str, str]] = []
     for text in texts:
         passage = Passage(text)
@@ -76,8 +71,12 @@ def broken_promises(texts: Iterable[str]) -> list[tuple[str, str, str]]:
 
 
 def test_no_number_phrase_let_through_in_a_short_text_is_part_of_a_longer_number() -> None:
+    """长度不超过 3 个字符的文本，每一种都试。
+    放行的每个数片段，都不是更长的、值不同的数的一部分。
+    """
     assert broken_promises(every_text(3)) == []
 
 
 def test_no_number_phrase_let_through_in_a_longer_text_is_part_of_a_longer_number() -> None:
+    """用种子 67 抽的 4,000 个长度 4 到 9 的文本，也一样没有违背承诺。"""
     assert broken_promises(drawn_texts(seed=67)) == []
