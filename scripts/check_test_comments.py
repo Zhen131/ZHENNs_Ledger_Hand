@@ -219,13 +219,38 @@ def public_helper_nodes(tree: ast.Module) -> list[ast.AST]:
     return found
 
 
-def check_functions(report: Report, path: str, tree: ast.Module, *, is_helper: bool) -> None:
-    """查每个 test_ 函数的说明，帮手文件再查公开东西的说明。"""
+def comment_above(blocks: list[tuple[int, str]], node: ast.AST) -> str | None:
+    """这个函数找紧贴在一个函数正上方的那块注释；没有就返回 None。
+
+    函数带装饰器时，「正上方」指第一个装饰器的上一行。
+    """
+    lines = [d.lineno for d in getattr(node, "decorator_list", [])]
+    top = min([*lines, node.lineno])  # type: ignore[attr-defined]
+    for start, text in blocks:
+        if start + text.count("\n") == top - 1:
+            return text
+    return None
+
+
+def check_functions(
+    report: Report,
+    path: str,
+    tree: ast.Module,
+    blocks: list[tuple[int, str]],
+    *,
+    is_helper: bool,
+) -> None:
+    """查每个 test_ 函数的说明，帮手文件再查公开东西的说明。
+
+    测试的说明一般是函数里第一行的说明文字。
+    函数已经到 30 句上限时，说明文字会被算成第 31 句（ruff 的 PLR0915），
+    这时改写成函数正上方的注释，这里也认。
+    """
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(
             "test_"
         ):
-            doc = ast.get_docstring(node)
+            doc = ast.get_docstring(node) or comment_above(blocks, node)
             if not (doc and HAN.search(doc)):
                 report.add(path, node.lineno, "no-test-doc", node.name)
             elif len(doc.splitlines()) > MAX_TEST_DOC_LINES:
@@ -251,14 +276,15 @@ def check_file(report: Report, file: Path) -> None:
         report.add(path, exc.lineno or 1, "no-header", f"cannot parse: {exc.msg}")
         return
     check_header(report, path, tree)
-    check_functions(report, path, tree, is_helper=not file.name.startswith("test_"))
+    blocks = comment_blocks(source)
+    check_functions(report, path, tree, blocks, is_helper=not file.name.startswith("test_"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
             doc = ast.get_docstring(node)
             if doc:
                 first = node.body[0]
                 check_text(report, path, getattr(first, "lineno", 1), doc, is_doc=True)
-    for line, text in comment_blocks(source):
+    for line, text in blocks:
         check_text(report, path, line, text, is_doc=False)
 
 
