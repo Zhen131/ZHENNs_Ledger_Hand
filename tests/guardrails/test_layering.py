@@ -1,8 +1,9 @@
 """这个文件测「分层检查」自己：违规能不能都查出来，守规矩的代码会不会被冤枉。
 
-每条规则，各造一个临时的小包：一个故意违规（必须被报告），一个守规矩（必须通过）。
-下面期望的答案是手写的，不是从检查程序里的表抄来的。
-这样，有人只放松检查、不改这里的测试，测试就会变红。
+大多数规则各造临时的小包：故意违规的必须被报告，守规矩的必须通过。
+分层表、专属模块这些期望答案是手写的，不是从检查程序里的表抄来的。
+例外是 `core` 和 `ports.py` 的标准库清单，直接用检查程序里那两张。
+这样，有人只放松分层表、不改这里的测试，测试就会变红。
 """
 
 from __future__ import annotations
@@ -699,8 +700,8 @@ def test_every_floating_point_use_on_a_line_is_reported(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("source", EXACT_NUMBER_CODE)
 def test_core_calculating_with_exact_numbers_passes(tmp_path: Path, source: str) -> None:
-    """`core` 用精确的数算账（`Decimal("0.1")`、`Fraction(1, 3)`、整数、整除，
-    和只是写在字符串里的小数），9 种写法都不报问题。
+    """`core` 用精确的数算账，9 种写法都不报问题。例如 `Decimal("0.1")`、
+    `Fraction(1, 3)`、整数、整除、写在字符串里的小数、`bytes.fromhex`。
     """
     assert check(tmp_path, {"core/rules.py": source}) == []
 
@@ -838,8 +839,8 @@ def test_code_outside_the_package_is_free_to_import_it(tmp_path: Path, directory
 
 
 def test_package_using_every_allowed_edge_passes(tmp_path: Path) -> None:
-    """一个只用允许的引用的包，含 `core`、`ports`、`settings`、`extraction`、
-    `export`、`llm`、`storage`、`flows`、`ui` 各一份文件，不报问题。
+    """一个只用允许的引用的包，不报问题。`core` 里有 3 个文件，
+    `ports`、`settings`、`extraction`、`export`、`llm`、`storage`、`flows`、`ui` 各一个。
     """
     plug_imports = ("from .. import ports, settings", "from ..core import trade")
     files = {

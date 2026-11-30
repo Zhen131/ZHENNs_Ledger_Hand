@@ -122,8 +122,8 @@ def _fail(rule: str, broken: list[str]) -> None:
 
 
 def test_the_five_measures_write_and_print_only_through_run_file() -> None:
-    """能跑锁起来那一半的 5 个量分程序，自己不打开文件、不写、不打印，
-    也不导入日志模块（含 `importlib`）。这些事都只经过 `run_file`。
+    """能跑锁起来那一半的 5 个量分程序，连 `open`、`print`、`write_text` 这类名字都不提。
+    也不导入 `logging`、`importlib`，不用 `__import__`。这些事只交给 `run_file`。
     """
     broken = [
         f"{name} calls {call}"
