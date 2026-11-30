@@ -198,7 +198,7 @@ def test_the_asset_code_is_answered_once_and_the_trade_saved_counts_apart(
 ) -> None:
     """说「买入 1 股微软」，程序追问资产代码，量分程序只答一次 MSFT，之后判「存对了」。
 
-    这笔单独算进「答了代码才存对」的个数（`clean_after_code`）。公司名字表会先把「微软」匹配上，所以关掉它。
+    这笔单独算进 `clean_after_code`（答了代码才存对）。这条测试里名字表关着（11-27 起默认关）。
     """
     monkeypatch.setattr(conversation, "ASSISTANT_NAME_TABLE", False)
     text = f"{WHEN}买入1股微软，成交价400美元，总额400美元，手续费0"
@@ -472,7 +472,7 @@ def test_a_question_after_the_asset_code_is_left_unanswered(
 ) -> None:
     """程序先追问资产代码，量分程序答 MSFT；之后程序又追问，量分程序不再回答，共说了 2 次话。
 
-    判「追问对了」，并记下资产代码答过。公司名字表会先把「微软」匹配上，所以关掉它。
+    判「追问对了」，并记下资产代码答过。这条测试里名字表是关着的（2026-11-27 起默认就关）。
     """
     monkeypatch.setattr(conversation, "ASSISTANT_NAME_TABLE", False)
     text = f"{WHEN}买入1股微软，成交价400美元，总额400美元"
@@ -617,9 +617,9 @@ def test_a_sentence_not_enabled_answered_in_words_is_something_else(tmp_path: Pa
 def test_a_hidden_half_prints_its_counts_alone_and_is_logged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """量锁起来那一半，打印出来的只有个数：没有句子编号、没有原话、没有逐句的表。
+    """量锁起来那一半，打印文件名、合计表（带考题档、提示词版本等栏）、匹配错的笔数。
 
-    在锁起来那一半的记录里多出一行，写着成绩文件名，「存对了」的个数是 1。
+    没有句子编号、原话和逐句的表；锁起来那一半的记录多一行，写着文件名、「存对了」1 个。
     """
     spoken = one_set(tmp_path, SOL, [gold_trade()], half="hidden")
     set_file = tmp_path / "spoken-r70-hidden.json"

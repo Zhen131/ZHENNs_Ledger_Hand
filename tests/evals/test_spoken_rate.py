@@ -96,7 +96,7 @@ def test_a_gold_rate_that_is_not_worked_out_from_the_gold_figures_is_a_problem(
 def test_said_against_the_euro_book_the_rate_sent_is_the_gold_one(tmp_path: Path) -> None:
     """拿带欧元的账本去问，发出去的买卖计价币是 EUR、汇率是 1.0859375，判分不挑出汇率这一栏。
 
-    这一句判成干净（对了、没有错栏）。
+    这一句判「存对了」（每栏都对、没有错栏）。
     """
     spoken = euro_set(tmp_path)
     (sentence,) = spoken.sentences
@@ -147,7 +147,7 @@ def test_no_rate_sent_where_the_gold_holds_one_is_a_wrong_figure_with_no_mark(
 def test_a_rate_within_a_ten_thousandth_is_right_and_beyond_it_is_wrong(tmp_path: Path) -> None:
     """标准答案的汇率是 1.0859375，差距按占标准答案的比例算。
 
-    发出去 1.0860（约差万分之 0.6）判干净，发出去 1.0861（约差万分之 1.5）判错。
+    发出去 1.0860（约差万分之 0.6）判「存对了」，发出去 1.0861（约差万分之 1.5）判错。
     """
     spoken = euro_set(tmp_path)
 
@@ -165,7 +165,7 @@ def test_a_wrong_rate_with_its_own_mark_is_marked_not_silent(tmp_path: Path) -> 
 def test_a_trade_whose_gold_holds_no_rate_has_none_judged(tmp_path: Path) -> None:
     """标准答案没写汇率，这句也不用带欧元的账本，发出去的买卖也没带汇率。
 
-    汇率一栏不判，这一句判干净。
+    汇率一栏不判，这一句判「存对了」。
     """
     result = _judged(euro_set(tmp_path, None, book=False), None)
 

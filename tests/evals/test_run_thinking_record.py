@@ -28,7 +28,7 @@ from ledger_hand.ports import ModelPort
 from ledger_hand.settings import ENV_PREFIX, ModelSettings, Thinking
 from tests.fakes.scripted_model import ScriptedModel
 
-# 第一行没有 think 的一次旧成绩：用默认参数，没有发 think 这一项。
+# 第一行没有 think 的一次旧成绩：用的是当时的默认参数，没有发 think 这一项。
 EARLIER = runner.RESULTS_DIR / "run-20261013T093206Z-debug-first.jsonl"
 
 
