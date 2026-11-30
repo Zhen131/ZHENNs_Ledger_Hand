@@ -1,12 +1,7 @@
-"""The live check of naming a model this machine does not have. Run only by hand.
-
-Marked ``live_model``, so ordinary runs leave it out; ``scripts/check.sh
-live`` runs it against the model server the settings name. A run that
-names a model the server does not have must stop before it writes any
-results file, say that the model is not there, and exit with status 2, in
-both ways of reading a passage. The server's list of models is read before
-and after (``GET /api/tags``, which only reads) and must be the same: the
-check downloads, copies and deletes nothing.
+"""这个文件是真模型那一档的测试，测评测程序点名服务器上没有的模型时怎么收场。
+期望它在写出任何结果文件之前就停下，说那个模型不在，并以退出码 2 结束；两种读法都一样。
+服务器的模型清单（`GET /api/tags`，只读）前后各读一次，必须相同：这条测试不下载、不复制、不删除。
+它标了 `live_model`，平时被自动跳过；`scripts/check.sh live` 才会对设置里的服务器真的发请求。
 """
 
 from __future__ import annotations
@@ -23,11 +18,12 @@ from ledger_hand.settings import load_model_settings
 
 pytestmark = pytest.mark.live_model
 
-# A name no model server is expected to have; the check makes sure of it first.
+# 一个模型服务器上不该有的名字；测试先确认服务器真没有它。
 ABSENT = "no-such-model-for-the-check:0.1b"
 
 
 def model_list() -> object:
+    """这个函数读服务器的模型清单（`GET /api/tags`，只读），原样返回。"""
     settings = load_model_settings()
     answer = httpx.get(settings.base_url + MODELS_PATH, timeout=settings.timeout_seconds)
     answer.raise_for_status()
@@ -38,6 +34,9 @@ def model_list() -> object:
 def test_a_model_the_server_does_not_have_stops_the_run_before_any_file(
     method: str, tmp_path: Path
 ) -> None:
+    """先确认清单里没有那个模型，再用 `one_list`、`split_first` 两种读法各跑一次评测，只跑 d24。
+    期望退出码是 2，输出里有 `cannot start` 和 `does not have the model`，
+    结果文件夹里一个文件也没有，模型清单前后不变。"""
     before = model_list()
     names = {entry.get("name") for entry in before.get("models", [])}  # type: ignore[attr-defined]
     assert ABSENT not in names

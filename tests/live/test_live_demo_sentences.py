@@ -1,25 +1,8 @@
-"""The live check of the sentences for a demo: a real model, the fake ledger. Run only by hand.
-
-Marked ``live_model``, so ordinary runs leave it out. ``scripts/check.sh
-live`` runs it with the settings read from the environment. Each sentence of
-``tests/live/demo_sentences.json`` is said once, in a chat of its own, to the
-whole assistant, with a new fake ledger and the invented book's fixed moment
-as now, and what came of it is held to what the file says it must come to:
-
-- a trade recorded: the trades sent, every figure (``null`` for a cell sent
-  empty), the money, the time and the platform; where the file says so, the
-  rate, the cells sent empty and the mark on each cell;
-- money said where the quantity goes: nothing sent, and the reply says why;
-- a question: the tool of the last table, its header's time, asset and side,
-  how many rows it has and which trades or assets they are;
-- a change or a deletion: which trade, and for a change the part and its new
-  value.
-
-Each also checks whether a reminder line is in the reply. Only what the
-program did is checked, never the model's wording. Each prints what
-happened, so the run itself is the record. The README lists the same
-sentences under "Sentences for a demo"; a test that needs no model keeps
-the two the same (``tests/live/test_demo_sentences_readme.py``).
+"""这个文件是真模型那一档的测试，把 `demo_sentences.json` 里的每条演示句子各说一遍（现有 16 条）。
+每条在新聊天里对整个助手说，用带欧元、收牌的演示假账本，「现在」固定为虚构账本的 2026-11-24 23:55。
+期望结果和文件里这条的 `expect` 一致；只查程序做了什么，不查模型的措辞，每条都印出过程。
+它标了 `live_model`，平时被自动跳过，手动跑真模型那一档才会调本机模型。
+手册里列的是同样的句子，由 `test_demo_sentences_readme.py` 守着两边一致。
 """
 
 from __future__ import annotations
@@ -52,6 +35,7 @@ REMINDER = "Reminder:"
 
 
 def said_once(words: str) -> Said:
+    """这个函数在新聊天里，用真模型和带欧元、收牌的演示假账本，把 `words` 说一遍，并印出过程。"""
     settings = load_model_settings()
     said = say(
         AssistantChat(),
@@ -70,6 +54,9 @@ def said_once(words: str) -> Said:
 
 
 def check_recorded(said: Said, expect: dict[str, Any]) -> None:
+    """这个函数核对「记一笔买卖」这一类：送到账本的买卖和文件写的一致。
+    核对笔数；每笔核对买卖方向、资产、数量、成交价、成交金额、手续费、计价币、手续费币种、时间、平台。
+    文件写了 `cost_rate` 就核对汇率；写了 `marked` 就核对每笔空着的格和每格的标记。"""
     assert said.sent is not None, f"nothing was sent: {said.reply}"
     assert said.recorded is not None
     trades = said.recorded.trades
@@ -95,16 +82,19 @@ def check_recorded(said: Said, expect: dict[str, Any]) -> None:
 
 
 def amount(gold: str | None) -> Decimal | None:
-    """A figure of the file as a number; ``None`` for a cell sent empty."""
+    """这个函数把文件里的一个数字字符串变成数；文件里是 `None`（这格送出时是空的）就还是 `None`。"""
     return None if gold is None else Decimal(gold)
 
 
 def check_held_back(said: Said, expect: dict[str, Any]) -> None:
+    """这个函数核对「拦下」这一类：什么也没送到账本，回话里含文件里 `reply_holds` 写的那段话。"""
     assert said.sent is None, f"something was sent: {said.reply}"
     assert expect["reply_holds"] in said.reply, said.reply
 
 
 def check_asked(said: Said, expect: dict[str, Any]) -> None:
+    """这个函数核对「提问」这一类：最后一张表用的工具和表里的行数。
+    文件写了表头的时间、资产、买卖方向就核对表头；写了 `items` 就核对表里列的是哪些东西。"""
     assert said.turn is not None and said.turn.lookups, f"no table: {said.reply}"
     lookup = said.turn.lookups[-1]
     assert lookup.tool.value == expect["tool"]
@@ -119,7 +109,7 @@ def check_asked(said: Said, expect: dict[str, Any]) -> None:
 
 
 def table_items(lookup: Lookup) -> list[str]:
-    """Which things the table lists: trades by the ledger's number, else assets by code."""
+    """这个函数给出表里列的东西。有买卖就列账本编号；没有就列持仓的资产代码，再没有就列资产清单的代码。"""
     if lookup.trades:
         return [trade.id for trade in lookup.trades]
     if lookup.positions:
@@ -128,6 +118,8 @@ def table_items(lookup: Lookup) -> list[str]:
 
 
 def check_edited(said: Said, expect: dict[str, Any]) -> None:
+    """这个函数核对「改或删」这一类：送到账本的是改还是删、动的是哪一笔。
+    是改的话，再核对改的那一项，改后的值转成文字要和文件写的一致。"""
     sent = said.edit_sent
     assert sent is not None, f"no change or deletion was sent: {said.reply}"
     assert sent.kind.value == expect["edit"]
@@ -147,6 +139,8 @@ CHECKS = {
 
 @pytest.mark.parametrize("sentence", SENTENCES, ids=[s["id"] for s in SENTENCES])
 def test_a_sentence_for_a_demo_comes_to_what_the_file_says(sentence: dict[str, Any]) -> None:
+    """每条演示句子说一遍，结果按它的 `kind` 走四种核对之一（记账、拦下、提问、改或删）。
+    文件写了 `reminder_line` 时，还核对回话里有没有「Reminder:」那一行。"""
     said = said_once(sentence["said"])
 
     CHECKS[sentence["kind"]](said, sentence["expect"])

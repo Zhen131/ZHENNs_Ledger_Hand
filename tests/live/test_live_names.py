@@ -1,11 +1,7 @@
-"""The live check of a Chinese name matched by the program's table: a real model. Run only by hand.
-
-Marked ``live_model``, so ordinary runs leave it out. "微软的股票" is said
-once, in a chat of its own, to the whole assistant, with a new fake
-ledger holding the demo book and the invented book's moment as now; the
-table turned on (it is off by default), and no file of answers handed in.
-MSFT is sent, its asset cell marked as assumed, the reason saying it was
-taken from the program's table.
+"""这个文件是真模型那一档的测试，测程序自带的常见公司名表，能不能把「微软」认成 MSFT。
+这张表在助手里默认关着，这里打开了（`name_table=True`），也不递用户以前回答过的名字。
+它存在是为了确认：认出的资产送账本时，那一格标成程序推的，原因写明出自这张表。
+它标了 `live_model`，平时被自动跳过，手动跑真模型那一档才会调本机模型。
 """
 
 from __future__ import annotations
@@ -24,6 +20,9 @@ pytestmark = pytest.mark.live_model
 
 
 def test_a_name_of_the_table_is_sent_as_its_code_marked_as_taken_from_the_table() -> None:
+    """在 IBKR 说「2 股微软的股票，100 美元一股，手续费 1 美元」（2026 年 11 月 20 日 14:30）。
+    期望送到账本的买卖只有一笔，资产是 MSFT；资产那一格标成 `INFERRED`，
+    原因里写着来自常见公司名表。"""
     settings = load_model_settings()
     words = "2026年11月20号14:30在IBKR买了2股微软的股票，100美元一股，手续费1美元"
 

@@ -1,10 +1,7 @@
-"""The live check of the assistant: a real model, the fake ledger. Run only by hand.
-
-Marked ``live_model``, so ordinary runs leave it out. ``scripts/check.sh
-live`` runs it with the settings read from the environment. It asks what is
-held now and checks that the model's first step is to ask for the holdings,
-and that the turn ends with the model's own answer. It prints every step,
-so the run itself is the record.
+"""这个文件是真模型那一档的测试，测助手在假账本上回答「我现在手里有哪些币」。
+它存在是为了在真模型上确认：模型第一步先要持仓，最后自己用话答出来。
+它标了 `live_model`，平时被自动跳过，手动跑 `scripts/check.sh live` 才会真的调本机模型。
+它把每一步都印出来，所以跑一遍的输出本身就是记录。
 """
 
 from __future__ import annotations
@@ -28,6 +25,8 @@ SAID = "我现在手里有哪些币"
 
 
 def test_asked_what_is_held_the_model_first_asks_for_the_holdings_and_then_answers() -> None:
+    """用假账本问「我现在手里有哪些币」。期望这一轮没有失败；第一步里只有一次被收下的调用，
+    叫的是查持仓工具（`get_positions`）；这一轮最后由模型自己答完。"""
     model = connect_local_model(load_model_settings())
 
     result = take_turn(

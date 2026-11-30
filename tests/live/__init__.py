@@ -1,1 +1,1 @@
-"""The live check, which talks to a real model, and the small schema check it uses."""
+"""这个文件让 `tests/live` 成为一个包，里面放真模型和云端那两档的测试，以及它们用的小帮手。"""

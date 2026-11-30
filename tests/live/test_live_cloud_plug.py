@@ -1,23 +1,8 @@
-"""The live check of the cloud plug, against the local Ollama's OpenAI-style endpoint. By hand only.
-
-Marked ``live_model``, so ordinary runs leave it out and the network guard
-lets it through. ``scripts/check.sh live`` runs it. Ollama answers the same
-OpenAI-style chat endpoint the cloud plug speaks, under ``/v1`` of its own
-address, so the cloud plug's request (its path, its fields, the reply table
-in ``response_format``) can be tried against a real server without leaving
-this machine and without a real key. The address is the one the settings
-name with ``/v1`` after it: by default Ollama on this machine. When that
-address is not on this machine (127.0.0.1, localhost or ::1), say because a
-cloud address was left set in the shell, nothing is sent and the check is
-skipped, saying why: it must never carry its invented key to a cloud
-service. The key is an invented one, which Ollama does not check.
-
-It builds the plug the way the program does (the plug setting switched to
-cloud, through ``connect_model``), with no retries, so the server is asked
-exactly once. It hands the model the same invented question and small table
-as the live check of the local plug, and checks that the reply is valid JSON
-that follows the table. It prints what it sent and got, so the run itself is
-the record.
+"""这个文件是真模型那一档的测试，测云端插头（`Plug.CLOUD`）发出的请求，能不能被真服务器接住。
+它借本机 Ollama 的 OpenAI 式聊天接口（设置里的地址后面加 `/v1`）来试，不出本机，也不用真密钥。
+它存在是防云端插头的请求（路径、字段、`response_format` 里的回答表）和真服务器对不上。
+设置里的地址不在本机（127.0.0.1、localhost、::1）时，什么也不发就跳过，绝不把编的密钥带去云服务。
+它标了 `live_model`，平时被自动跳过；`scripts/check.sh live` 才会真的调本机模型。
 """
 
 from __future__ import annotations
@@ -37,13 +22,15 @@ from tests.live.small_table import QUESTION, SMALL_TABLE
 
 pytestmark = pytest.mark.live_model
 
-# Plainly invented: the local server takes any key, and none is ever real here.
+# 这把密钥一眼看得出是编的：本机服务器不查密钥，这里也从不用真的。
 INVENTED_KEY = "sk-invented-live-cloud-plug-not-a-real-key"
-# Where Ollama answers the OpenAI-style endpoints, under its own address.
+# Ollama 在自己的地址后面加这一段，提供 OpenAI 式的接口。
 OPENAI_STYLE_PATH = "/v1"
 
 
 def test_the_cloud_plug_gets_a_valid_reply_from_the_local_openai_style_endpoint() -> None:
+    """地址在本机时，云端插头不重试、只问一次虚构水果摊的问题（3 个苹果、2 个梨）。
+    期望回答是合法 JSON，且符合小表；地址不在本机就跳过。出 `ModelError` 或不是 JSON，测试失败。"""
     local = load_model_settings()
     if urlsplit(local.base_url).hostname not in LOOPBACK_HOSTS:
         pytest.skip(

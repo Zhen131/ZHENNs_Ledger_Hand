@@ -1,14 +1,7 @@
-"""The live check of the whole assistant: a real model, the fake ledger. Run only by hand.
-
-Marked ``live_model``, so ordinary runs leave it out. Two of the shortest
-things a person says, each in a chat of its own, through ``say``:
-
-- a trade told in full: a proposal reaches the fake ledger, and waits there;
-- a question about one day's trades: a table comes back, its header the day.
-
-Only what the program did is checked (what was sent, what the table was
-looked up with), never the model's wording. Each prints what happened, so
-the run itself is the record.
+"""这个文件是真模型那一档的测试，测整个助手（`say`）在假账本上怎么接两句最短的话。
+一句是说全了的买卖，期望提议送到假账本并在那里等确认；一句是问某一天的买卖，期望拿回一张表。
+只查程序做了什么（送去的是什么、查表用的日期），不查模型的措辞；每条都印出过程，跑一遍就是记录。
+它标了 `live_model`，平时被自动跳过，手动跑真模型那一档才会调本机模型。
 """
 
 from __future__ import annotations
@@ -35,6 +28,7 @@ ASKED = "10月6号那天我都做了什么交易"
 
 
 def said_once(words: str, ledger: FakeLedger) -> Said:
+    """这个函数在新聊天里，用真模型和给定的假账本把 `words` 说一遍，并印出过程。"""
     settings = load_model_settings()
     said = say(
         AssistantChat(),
@@ -53,6 +47,8 @@ def said_once(words: str, ledger: FakeLedger) -> Said:
 
 
 def test_a_trade_told_in_full_reaches_the_ledger_as_one_proposal_waiting() -> None:
+    """用美元不再标价的假账本，说「今早 9:40 在 Binance 以 94900 买了 0.02 个 BTC，手续费 2 USDT」。
+    期望有 1 笔买卖送到账本，成为一个等待确认（`PENDING`）的提议。"""
     ledger = usdt_only_ledger()
 
     said = said_once(TOLD, ledger)
@@ -63,6 +59,8 @@ def test_a_trade_told_in_full_reaches_the_ledger_as_one_proposal_waiting() -> No
 
 
 def test_a_question_about_one_day_comes_back_as_a_table_of_that_day() -> None:
+    """问「10月6号那天我都做了什么交易」，期望模型查过账本、拿回一张表。
+    表头的时间是 `Time: 2026-10-06`，表里正好是假账本里那天的两笔：`t-05` 和 `t-06`。"""
     said = said_once(ASKED, FakeLedger())
 
     assert said.turn is not None and said.turn.lookups, f"no table: {said.reply}"

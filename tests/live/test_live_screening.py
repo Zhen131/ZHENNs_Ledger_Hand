@@ -1,22 +1,10 @@
-"""The live check of judging a passage: the debug set through the real model.
-
-Marked ``live_model``, so ordinary runs leave it out; ``scripts/check.sh
-live`` runs it, with the settings read from the environment as the program
-reads them. It needs the model server running and the model there. Only the
-debug set is read; the final set is never sent to a model here.
-
-- The four debug sentences that report only what the ledger does not record
-  (leverage, one coin for another, an order not filled, a plan) go through
-  the start of recording, each with its own moment and zone. Each must be
-  stopped: nothing extracted, no question asked, at least one reason given.
-  The kind the model named is printed beside the kind the sentence was
-  written as; a different kind does not fail the check.
-- The other debug sentences are only judged, and where each would go is
-  printed (stopped, no trade, on to extraction). Nothing is checked about
-  where they go: these are numbers to read, not a bar to pass.
-
-If a model or a version of the model server stops these four from being
-stopped, that is a finding to report, not a test to loosen.
+"""这个文件是真模型那一档的测试，测记账前第一道判断：哪些话要拦下，不进抽取。
+只读调试集（`DEBUG_SET`），终局集在这里一次也不发给模型。
+- 有四句只说账本不记的事：杠杆、币换币、没成交的挂单、计划。各用自己的「现在」和时区，走记账的开头。
+  期望每句被拦下：没抽出买卖，没有追问，至少一条理由。模型说的类别和句子本来的类别不同，不算失败。
+- 其余的调试句只判断，印出各自往哪走；不查走向，这些是看的数字，不是通过线。
+哪个模型或服务器版本让这四句不再被拦下，那是要上报的发现，不是该放宽的测试。
+它标了 `live_model`，平时被自动跳过；`scripts/check.sh live` 才会调本机模型。
 """
 
 from __future__ import annotations
@@ -40,12 +28,16 @@ THE_REST = [s for s in DEBUG if s.group is not Group.NOT_TO_RECORD]
 
 
 def test_the_four_sentences_not_to_record_are_the_ones_expected() -> None:
+    """调试集里属于「不记账」的正好是 d27 到 d30 这四句，其余的有 26 句。
+    这一条不调模型，但整个文件都标了 `live_model`，所以平时也被跳过。"""
     assert [s.id for s in NOT_TO_RECORD] == ["d27", "d28", "d29", "d30"]
     assert len(THE_REST) == 26
 
 
 @pytest.mark.parametrize("sentence", NOT_TO_RECORD, ids=lambda s: s.id)
 def test_a_sentence_of_only_what_is_not_recorded_is_stopped(sentence: Sentence) -> None:
+    """d27 到 d30 各自走一遍记账的开头。期望停在「拦下」；没有追问，没有买卖；
+    模型只被调用过判断这一步；至少给出一条拦下的理由。模型连不上则失败。"""
     model = connect_local_model(load_model_settings())
 
     began = time.monotonic()
@@ -70,6 +62,8 @@ def test_a_sentence_of_only_what_is_not_recorded_is_stopped(sentence: Sentence) 
 
 @pytest.mark.parametrize("sentence", THE_REST, ids=lambda s: s.id)
 def test_the_other_sentences_are_judged_and_where_they_go_is_printed(sentence: Sentence) -> None:
+    """其余 26 句各自只判断一次，印出编号、标准答案里的买卖笔数、判断结果和各条报告。
+    不查往哪走；只有这一句没能判断出结果时才失败。"""
     model = connect_local_model(load_model_settings())
 
     began = time.monotonic()

@@ -1,17 +1,8 @@
-"""The live check of the settings page: an address nobody listens on, then back. Run only by hand.
-
-Marked ``live_model``, so ordinary runs leave it out; ``scripts/check.sh
-live`` runs it. The page is run headless with nothing put in its session,
-so it builds its parts with the wiring module, as when it is started for
-real, with the data folder in a temporary folder.
-
-On the settings page the model's address is changed to a port on this
-machine that nobody listens on, found by asking the system for a free one;
-the model server itself is never stopped. A passage typed then must be
-answered by the sentence that names that address. Back to the environment
-and the defaults, the same passage must come to its first question, or to
-every trade settled, from the real model. What was said is printed, so the
-run itself is the record.
+"""这个文件是真模型那一档的测试，测设置页：先把模型地址改成没人监听的，再改回来。
+页面用无界面方式跑，会话里什么也不放，所以部件照真启动那样接起来；数据目录指到临时文件夹。
+地址改成本机上一个没人监听的端口，是向系统要一个空闲的；模型服务器自己不会被停掉。
+这时发一句话，期望程序回的话点出这个地址；设置恢复后再发，期望走到第一个追问或全部记完。
+它标了 `live_model`，平时被自动跳过；`scripts/check.sh live` 才会跑，会调本机模型。
 """
 
 from __future__ import annotations
@@ -34,12 +25,12 @@ pytestmark = pytest.mark.live_model
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PASSAGE = "Bought 0.02 BTC at 94,900 yesterday"
-# Judging, extraction and wording a question, each with room to retry.
+# 判断、抽取、把追问写成话，每一步都留了重试的余地，所以页面每次运行最多等 600 秒。
 SECONDS_ALLOWED = 600
 
 
 def unused_port() -> int:
-    """A port on this machine that nobody listens on: one the system just handed out, let go."""
+    """这个函数给出本机上一个没人监听的端口：向系统要一个空闲的，立刻放掉。"""
     with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -50,6 +41,9 @@ def unused_port() -> int:
 def test_an_address_nobody_listens_on_is_named_and_going_back_works_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """设置页把地址改成没人监听的端口，再在记账页发「Bought 0.02 BTC at 94,900 yesterday」。
+    期望程序回的话以「The model gave no usable reply while judging」开头并点出这个地址。
+    恢复设置后，地址回到设置读出的那个；再发同一句，期望走到第一个追问或全部记完。"""
     monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(tmp_path / "data"))
     data_in_repo_before = (REPO_ROOT / "data").exists()
     page = AppTest.from_file(str(APP_FILE), default_timeout=SECONDS_ALLOWED).run()

@@ -1,15 +1,8 @@
-"""The live check: one real call to the model the settings name. Run only by hand.
-
-Marked ``live_model``, so ordinary runs leave it out and the network guard
-lets it through. ``scripts/check.sh live`` runs it, with the settings read
-from the environment as the program reads them. It needs the model server
-running and the model there; when the server cannot be reached it fails and
-says "unreachable".
-
-It asks the server who it is (its version and the model's fingerprint), then
-hands the model an invented question with a small table and checks that the
-reply is valid JSON that follows the table. It prints what it sent and got,
-and how long the call took, so the run itself is the record.
+"""这个文件是真模型那一档的测试，对设置里点名的模型真的调一次。只在手动跑时才跑。
+它标了 `live_model`，平时被自动跳过；`scripts/check.sh live` 才会跑，需要模型服务器开着、模型在。
+它先问服务器它是谁（版本和这个模型的指纹）。
+再递一个虚构问题和一张小表，看回答是不是照着表写的 JSON。
+它印出发出去的和拿到的，还有花了多久，所以跑一遍的输出本身就是记录。
 """
 
 from __future__ import annotations
@@ -30,16 +23,18 @@ pytestmark = pytest.mark.live_model
 
 
 def or_fail[T](call: Callable[[], T]) -> T:
-    """The call's result; a model failure fails the check with its kind and message."""
+    """这个函数给出 `call` 的结果；调用出 `ModelError` 就让测试失败，信息里带着那条错误。"""
     try:
         return call()
     except ModelError as error:
         message = f"the live check could not talk to the model: {error}"
-    # Failed outside the handler, so the report shows one message, not a chain of two.
+    # 放在 except 外面再失败，报告里就只有一条信息，不会连出两层错误。
     pytest.fail(message, pytrace=False)
 
 
 def test_the_server_says_who_it_is() -> None:
+    """向设置里的模型服务器问它是谁。期望服务器的版本和这个模型的指纹都不是空的。
+    连不上服务器时，测试失败。"""
     settings = load_model_settings()
 
     identity = or_fail(lambda: ask_identity(settings))
@@ -53,6 +48,8 @@ def test_the_server_says_who_it_is() -> None:
 
 
 def test_the_model_replies_in_valid_json_that_follows_the_small_table() -> None:
+    """递上虚构水果摊的问题（3 个苹果、2 个梨）和小表。期望回答是合法 JSON，且符合小表。
+    连不上模型，或回答不是 JSON，测试失败。"""
     settings = load_model_settings()
     model = connect_local_model(settings)
 

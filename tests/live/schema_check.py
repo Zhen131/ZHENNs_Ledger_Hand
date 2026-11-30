@@ -1,14 +1,9 @@
-"""A small check of a JSON value against a small JSON schema, for the live check.
+"""这个文件是真模型那一档用的小检查：看一段 JSON 合不合一张小表（JSON schema）。
 
-It understands only the keywords the live check's table uses: ``type``
-(object, string, integer, number, boolean, array), ``properties``,
-``required``, ``additionalProperties: false`` and ``enum``. A schema using
-any other keyword is refused, so the check can never pass by quietly
-skipping a rule it does not know.
-
-It is not a general JSON Schema validator and is not part of the program.
-
-Names defined here: ``problems_with``.
+它只认五个关键字：`type`（object、string、integer、number、boolean、array）、`properties`、
+`required`、`additionalProperties: false` 和 `enum`。
+表里出现别的关键字就报错拒绝，免得检查悄悄略过不认识的规矩，让模型白白通过。
+它不是通用的检查程序，也不属于产品本身。
 """
 
 from __future__ import annotations
@@ -27,7 +22,7 @@ _TYPES: dict[str, tuple[type, ...]] = {
 
 
 def problems_with(value: object, schema: Mapping[str, object], where: str = "$") -> list[str]:
-    """Every way ``value`` breaks ``schema``; an empty list when it follows it."""
+    """这个函数列出 `value` 违反 `schema` 的每一处，每处一句话；都合规就返回空列表。"""
     unknown = set(schema) - _KNOWN_KEYWORDS
     if unknown:
         raise ValueError(f"{where}: the schema uses keywords this check does not know: {unknown}")

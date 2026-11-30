@@ -1,21 +1,9 @@
-"""The live check of a missing model, said for each plug. By hand only.
-
-Marked ``live_model``, so ordinary runs leave it out and the network guard
-lets it through; ``scripts/check.sh live`` runs it. A model name the server
-does not have (made sure of first, from its list of models) is asked for
-twice: through the local plug, at the address the settings name, and through
-the cloud plug, at Ollama's OpenAI-style endpoint under ``/v1`` of the same
-address, with an invented key that Ollama does not check. Each plug's answer
-is printed with its kind, status code and the start of what the server said,
-and so is the sentence the interface would show: through the local plug it
-names ``ollama pull``; through the cloud plug, when the kind is a missing
-model, it never mentions Ollama.
-
-When the address is not on this machine (127.0.0.1, localhost or ::1),
-nothing is sent and the check is skipped, saying why: it must never carry its
-invented key to a cloud service. No retries, so each plug asks once. The
-server's list of models is read before and after (``GET /api/tags``, which
-only reads) and must be the same: the check downloads and deletes nothing.
+"""这个文件是真模型那一档的测试，测点名服务器上没有的模型时，两种插头各怎么说。
+先从模型清单确认没有那个名字。再用本机插头（设置里的地址）和云端插头各问一次，都不重试。
+云端插头用同一地址加 `/v1`，密钥是编的。每边都印出错误的种类、状态码、服务器原话的开头，
+和界面会说的那句话。只读模型清单（`GET /api/tags`），前后要一样，不下载、不删除。
+地址不在本机时跳过，绝不把编的密钥发去云服务。
+它标了 `live_model`，平时被自动跳过；`scripts/check.sh live` 才会调本机模型。
 """
 
 from __future__ import annotations
@@ -35,21 +23,24 @@ from tests.live.small_table import QUESTION
 
 pytestmark = pytest.mark.live_model
 
-# A name no model server is expected to have; the check makes sure of it first.
+# 一个模型服务器上不该有的名字；测试先确认服务器真没有它。
 ABSENT = "no-such-model-for-the-check:0.1b"
-# Plainly invented: the local server takes any key, and none is ever real here.
+# 这把密钥一眼看得出是编的：本机服务器不查密钥，这里也从不用真的。
 INVENTED_KEY = "sk-invented-live-missing-model-not-a-real-key"
-# Where Ollama answers the OpenAI-style endpoints, under its own address.
+# Ollama 在自己的地址后面加这一段，提供 OpenAI 式的接口。
 OPENAI_STYLE_PATH = "/v1"
 
 
 def model_names(settings: ModelSettings) -> list[str]:
+    """这个函数读服务器的模型清单（`GET /api/tags`，只读），给出排好序的模型名。"""
     answer = httpx.get(settings.base_url + MODELS_PATH, timeout=settings.timeout_seconds)
     answer.raise_for_status()
     return sorted(str(entry.get("name")) for entry in answer.json().get("models", []))
 
 
 def asked_for_the_absent_model(settings: ModelSettings) -> ModelError:
+    """这个函数按 `settings` 问一次没有的模型，印出错误的详情并返回它。
+    服务器要是答了，就让测试失败。"""
     try:
         reply = connect_model(settings).chat(QUESTION)
     except ModelError as error:
@@ -62,6 +53,8 @@ def asked_for_the_absent_model(settings: ModelSettings) -> ModelError:
 
 
 def test_a_missing_model_is_said_for_the_plug_that_asked_for_it() -> None:
+    """本机插头和云端插头各问一次没有的模型。期望两边都报 `MODEL_NOT_FOUND`，模型清单前后不变。
+    本机那句话里有 `ollama pull` 加模型名；云端那句话里没有「ollama」。地址不在本机就跳过。"""
     local = load_model_settings()
     if urlsplit(local.base_url).hostname not in LOOPBACK_HOSTS:
         pytest.skip(
