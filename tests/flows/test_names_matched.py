@@ -204,7 +204,7 @@ def test_both_codes_in_the_ledger_are_asked_about_and_the_answer_is_kept(
 
 def test_neither_code_in_the_ledger_is_told_by_both_and_nothing_is_sent() -> None:
     """账本里 GOOGL 和 GOOG 两个代码都没有（只有 KO）时，一笔也不送。
-    记录里这笔因「名字对不到账本里的资产」被退回，回话里两个代码都点名。
+    这笔被留下没送，原因记作「名字对不到账本里的资产」；回话里两个代码都点名。
     """
     (said,), _ = talk("谷歌", ledger=ledger_with(stock("KO", "Coca-Cola")))
 

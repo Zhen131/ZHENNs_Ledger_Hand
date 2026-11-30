@@ -229,8 +229,8 @@ def test_exactly_ten_in_a_hundred_is_not_marked_either_way_round() -> None:
 
 # 6
 def test_no_row_falls_back_to_the_last_trade_and_says_the_ledger_has_none() -> None:
-    """账本里没有任何汇率时，结论应该是「没有合适的」，改拿上一笔用欧元付的买卖对照。
-    参照的是 `t-aapl-eur`；回话里说账本到 2026-11-20 没有欧元对美元的汇率，
+    """账本里没有汇率时，结论是「没有合适的」，改拿用欧元付、带汇率的美元定价买卖对照。
+    参照的是其中最近的 `t-aapl-eur`；回话说账本到 2026-11-20 没有欧元对美元的汇率，
     并说这笔接近 2026-11-03 那笔欧元买卖的 1.0859。
     """
     said = said_to(with_rates())
@@ -366,8 +366,8 @@ def test_a_money_that_is_not_cash_in_the_list_is_never_asked_about() -> None:
 
 
 def test_a_money_missing_from_the_list_or_shared_by_two_assets_is_never_asked_about() -> None:
-    """资产表里没有 USD 时，直接问 EUR 对 USD 在 2026-11-20 的汇率。
-    结论应该是「没有合适的」，也不应该向账本要汇率。
+    """资产表里没有 USD 时，用查汇率的函数 `looked_up` 查 EUR 对 USD 在 2026-11-20 的汇率。
+    结论应该是「没有合适的」，这个函数也不应该向账本要汇率。
     """
     ledger = with_rates(rate(EUR, USD, "1.30", "2026-11-20"))
     held = {asset.code: asset for asset in books.JIA_ASSETS if asset.code != "USD"}
@@ -409,7 +409,7 @@ def test_a_trade_with_no_day_is_compared_as_of_today_and_says_so() -> None:
 
 # 14
 def test_a_ledger_rate_older_than_the_last_trade_is_not_used() -> None:
-    """上一笔欧元买卖在 2026-11-19，账本汇率 1.5 是 2025-10-16 的，比它还早。
+    """参照的 AAPL 欧元买卖在 2026-11-19，账本汇率 1.5 是 2025-10-16 的，比它还早。
     结论应该是「比上一笔买卖还旧」，不用它；改拿那笔买卖参照，不标可疑。
     """
     yesterday = books.bought("AAPL", "EUR", (2026, 11, 19, 16, 0), "200", rate="1.0859")
@@ -425,7 +425,7 @@ def test_a_ledger_rate_older_than_the_last_trade_is_not_used() -> None:
 
 
 def test_a_ledger_rate_of_the_same_day_as_the_last_trade_is_used() -> None:
-    """账本汇率 1.5 和上一笔欧元买卖（2026-11-19）是同一天时，应该用它来对照。
+    """账本汇率 1.5 和参照的 AAPL 欧元买卖（2026-11-19）是同一天时，应该用它来对照。
     结论是「已对照」，并且算远。
     """
     same_day = books.bought("AAPL", "EUR", (2026, 11, 19, 16, 0), "200", rate="1.0859")

@@ -1114,9 +1114,8 @@ def test_the_trades_counted_as_they_were_cut_all_with_no_fee_are_each_0(
 def test_trades_counted_otherwise_or_with_a_fee_said_fill_in_nothing(
     words: str, cells: list[dict[str, str]]
 ) -> None:
-    """说的笔数和切出的笔数对不上（两笔却说「三笔都」）时，不应该替任何一笔填手续费。
+    """说的笔数和切出的笔数对不上（两笔却说「三笔都」）时，进度里不应该记下「没有手续费」。
     说「一笔都」「前两笔都」、说成问句、有一笔手续费已说成 0.5 USDT，或后面有转账的，也一样。
-    进度里没有记下「没有手续费」。
     """
     said, _ = said_with(words, cells)
 

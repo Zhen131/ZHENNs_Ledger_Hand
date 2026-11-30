@@ -361,9 +361,9 @@ def test_e10_a_sell_for_euros_is_sent_with_its_rate() -> None:
 
 
 def test_e11_a_coin_bought_for_euros_with_no_earlier_such_trade_says_it_was_not_compared() -> None:
-    """花 95 欧元买 0.001 个 BTC，成交价 98000 USDT，账本里没有更早的欧元买卖。
-    应该按欧元送出：成交价 95000，成交金额 95，汇率 1.0315789474。
-    回话说汇率没有拿来和什么对照，也说不含换汇费。
+    """花 95 欧元买 0.001 个 BTC，成交价 98000 USDT；账本里没有用欧元付的 USDT 定价资产的买卖。
+    AAPL 那笔欧元买卖用美元定价，不算。应该按欧元送出：成交价 95000，成交金额 95。
+    汇率 1.0315789474；回话说汇率没有拿来和什么对照，也说不含换汇费。
     """
     said = one(
         "今天上午10点花了95欧元买了0.001个BTC，价格98000 USDT，手续费0",
@@ -429,7 +429,7 @@ def test_e13_a_share_price_said_ten_times_too_low_marks_the_rate_suspicious_once
 
 def test_e13b_a_total_said_ten_times_too_low_marks_the_rate_far_from_the_last_one() -> None:
     """成交金额说成 12.8 欧元，比该有的低了十倍，汇率算出来是 10.859375。
-    汇率标可疑，理由里有 10.859375 和上一笔的汇率 1.0859，没有提市场价。
+    汇率标可疑，理由里有 10.859375 和参照的 AAPL 那笔欧元买卖的汇率 1.0859，没有提市场价。
     """
     said = one(
         "今天15:30花了12.8欧元买了2股KO，一股69.5美元，手续费0",
