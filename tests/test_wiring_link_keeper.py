@@ -106,7 +106,9 @@ def test_a_first_ledger_refused_names_the_variable_and_the_two_values() -> None:
 def test_the_parts_start_with_the_demo_and_say_why_when_the_setting_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """变量写成 `real` 被拒时，零件里先用的是演示账本，并带着被拒的说明，说明里有 `real`。"""
+    """变量写成 `real` 被拒时，接线读出的先用账本是演示账本。
+    同时带回被拒的说明，说明里有 `'real'`。
+    """
     monkeypatch.setenv(ASSISTANT_LEDGER_VARIABLE, "real")
 
     first, refused = _first_ledger()

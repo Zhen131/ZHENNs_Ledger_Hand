@@ -49,7 +49,7 @@ def test_each_plug_is_read_by_its_name(text: str, plug: Plug) -> None:
 )
 def test_a_plug_misspelt_is_refused_by_name_when_the_settings_are_read(text: str) -> None:
     """插头写成 `Cloud`、`LOCAL`、`remote`、`openai`、`ollama`、`cloud,local`、`1` 都被拒绝。
-    抛 `SettingsError`，文字以插头变量名开头，里面列出可选的插头。
+    抛 `SettingsError`，文字以插头变量名开头，里面有 `local or cloud`。
     """
     with pytest.raises(SettingsError) as refused:
         load_model_settings({Variable.PLUG.value: text})
@@ -72,8 +72,7 @@ def test_a_cloud_plug_that_does_not_fit_its_address_or_key_is_still_read(
     environ: dict[str, str],
 ) -> None:
     """插头设成 `cloud`，读设置时都不报错，插头读成云端。
-    三组地址和密钥各不相同：地址是本机默认地址；
-    地址是不在本机的 http 地址；地址是 https 地址但没有密钥。
+    三组都没设密钥，地址分别是：本机默认地址、不在本机的 http 地址、https 地址。
     """
     loaded = load_model_settings(environ)
 
