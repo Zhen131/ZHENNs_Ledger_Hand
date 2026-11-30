@@ -1,1 +1,4 @@
-"""Tests of the interface, run headless against fake models: nothing here talks to a real model."""
+"""这个文件是界面测试这个文件夹的标志，本身没有内容。
+
+这个文件夹里的测试在程序里假装打开页面，用的都是假模型，不连真的模型。
+"""

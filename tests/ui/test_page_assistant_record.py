@@ -1,23 +1,11 @@
-"""Tests of the assistant's record as the pages show it, with the data folder in a temporary folder.
+"""这个文件测助手记录在页面上的样子，数据文件夹放在临时文件夹里。
 
-- Three things said on the Assistant page make three entries, each read
-  back; a screenshot's entry holds none of the picture's bytes.
-- A folder that cannot be written: the proposal is still sent, and a
-  warning under the reply says it was not kept.
-- Parts without a data folder: nothing is written, and the page says there
-  is no record this time.
-- A record of a newer version, or with a line that cannot be read: not one
-  byte changes, the thing said is still done and the page says it was not
-  kept, and the Settings page says the record cannot be read and why.
-- A last line cut off half-way: the Settings page counts the whole lines,
-  and the next thing said leaves a whole file.
-- The Settings page shows where the file is, that it is plain text with the
-  words said, and how many entries; clearing takes two presses, and a file
-  that cannot be read can be cleared too.
-- A refused step limit greys the Assistant page's screenshot out too, and
-  the vision model is not asked.
-
-Every sentence and picture is invented.
+助手记录是你对助手说过的话存下来的文件。说三句话就多三条，截图那条不含图片的内容。
+文件夹写不了、没有数据文件夹或记录读不了时，提议照样发出。
+页面说这次没存进记录。
+最后一行写到一半被截断时，Settings 页只数完整的行。
+Settings 页显示文件在哪、有几条，清除要按两次。
+步数上限的设置被拒时，截图上传框也灰掉。用到的话和图片都是编的。
 """
 
 from __future__ import annotations
@@ -91,10 +79,12 @@ FIRST_UPLOAD = "assistant_screenshot_upload_0"
 
 
 def answered(text: str) -> ToolReply:
+    """这个函数造一条假模型的回复：直接回一句 `text`，不调用任何工具。"""
     return ToolReply(text=text, calls=(), record=scripted_record())
 
 
 def one_buy_model(*more: ToolReply) -> RoutedModel:
+    """这个函数造一个假模型：把 `ONE_BUY` 读成一笔 BTC 买入，之后还可以多回几句 `more`。"""
     return RoutedModel(
         tools=[RECORD, *more],
         screen=[screened(("spot_trade", "买了0.02 BTC"))],
@@ -110,7 +100,7 @@ def open_with_data(
     vision_model: ModelPort | None = None,
     steps_refused: str | None = None,
 ) -> AppTest:
-    """The app run once with the demo ledger and the data folder ``data``, on the Assistant page."""
+    """这个函数用演示账本和数据文件夹 `data` 把程序跑一遍，停在 Assistant 页。"""
     settings = ModelSettings()
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = Parts(
@@ -132,31 +122,40 @@ def open_with_data(
 
 
 def record_of(data: Path) -> Path:
+    """这个函数给出数据文件夹 `data` 里助手记录文件的路径。"""
     return DataPlaces(data).assistant_record
 
 
 def entries(data: Path) -> list[dict[str, object]]:
+    """这个函数把助手记录文件读成一条条记录，读不了就让测试失败。"""
     read = read_record(record_of(data))
     assert isinstance(read, RecordRead)
     return [dict(entry) for entry in read.entries]
 
 
 def panel_texts(page: AppTest) -> list[str]:
+    """这个函数读出 Settings 页助手记录那一块里的每段普通文字。"""
     return [str(text.value) for text in page.container(key=RECORD_KEY).text]
 
 
 def pending(ledger: FakeLedger) -> bool:
+    """这个函数查 `proposal-1` 是不是还在账本里等你确认。"""
     return ledger.proposal_status("proposal-1").status is ProposalStatus.PENDING
 
 
 def warnings_under(page: AppTest, number: int) -> list[str]:
+    """这个函数读出第 `number` 轮回答下面助手记录区里的每条警告。"""
     return [str(w.value) for w in page.container(key=record_key(number)).warning]
 
 
-# --- the Assistant page adds to the record ----------------------------------------------
+# --- Assistant 页往记录里添一条 ----------------------------------------------
 
 
 def test_three_things_said_make_three_entries_each_read_back(tmp_path: Path) -> None:
+    """在 Assistant 页说三句话，记录文件里就有三行，读回来每条的话、版本、时间都对。
+
+    第 1 条带着发出的买入提议 `proposal-1`，三轮回答下面都没有警告。
+    """
     data = tmp_path / "data"
     model = one_buy_model(answered("Invented answer one."), answered("Invented answer two."))
     page = open_with_data(model, data)
@@ -179,6 +178,10 @@ def test_three_things_said_make_three_entries_each_read_back(tmp_path: Path) -> 
 
 
 def test_a_screenshots_entry_holds_none_of_the_pictures_bytes(tmp_path: Path) -> None:
+    """传一张截图、点 Continue 后，记录里有一条，标明来自截图，话是念出来的字，还有用的模型。
+
+    记录文件里没有图片的内容，也没有图片的文件名「order.png」。
+    """
     data = tmp_path / "data"
     model = RoutedModel(
         screen=[screened(("spot_trade", "今天15:30在IBKR买了2股MSFT"))],
@@ -207,10 +210,11 @@ def test_a_screenshots_entry_holds_none_of_the_pictures_bytes(tmp_path: Path) ->
 
 @pytest.fixture
 def locked(tmp_path: Path) -> Iterator[Path]:
+    """这个夹具造一个只读的文件夹，用完把它改回能写，好让临时文件夹能清掉。"""
     folder = tmp_path / "locked"
     folder.mkdir()
     folder.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    refuse_writing_on_windows(folder)  # Windows ignores the write bit on a folder
+    refuse_writing_on_windows(folder)  # Windows 不看文件夹上的写权限位，所以要另外设
     yield folder
     allow_writing_on_windows(folder)
     folder.chmod(stat.S_IRWXU)
@@ -222,6 +226,10 @@ def locked(tmp_path: Path) -> Iterator[Path]:
 def test_a_folder_that_cannot_be_written_still_sends_and_the_page_says_it_was_not_kept(
     locked: Path,
 ) -> None:
+    """数据文件夹写不了时，提议照样发出。回答下面一条警告说没存进助手记录，没有红字。
+    警告以「This was done, but it was not kept」开头，提到「cannot be written」。
+    文件夹里没有任何文件。
+    """
     ledger = usdt_only_ledger()
     page = open_with_data(one_buy_model(), locked, ledger=ledger)
 
@@ -239,6 +247,10 @@ def test_a_folder_that_cannot_be_written_still_sends_and_the_page_says_it_was_no
 def test_without_a_data_folder_nothing_is_written_and_the_page_says_no_record(
     tmp_path: Path,
 ) -> None:
+    """没有数据文件夹时，什么都不写，提议照样发出，回答下面的小字说「这次没有记录」。
+
+    记录区里没有警告。
+    """
     ledger = usdt_only_ledger()
     page = open_assistant(one_buy_model(), ledger=ledger)
 
@@ -249,7 +261,7 @@ def test_without_a_data_folder_nothing_is_written_and_the_page_says_no_record(
     assert list(page.container(key=record_key(1)).warning) == []
 
 
-# --- a record this program cannot read -----------------------------------------------------
+# --- 本程序读不了的记录 -----------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -272,6 +284,10 @@ def test_without_a_data_folder_nothing_is_written_and_the_page_says_no_record(
 def test_a_record_that_cannot_be_read_is_left_as_it_is_and_both_pages_say_so(
     tmp_path: Path, held: str, reason: str
 ) -> None:
+    """记录文件是新版本写的，或中间有一行不是记录，本程序一个字节也不改它。
+
+    说的话照样办（提议发出）；Assistant 页警告没存进记录并说原因，Settings 页说读不了和同一个原因。
+    """
     data = tmp_path / "data"
     data.mkdir()
     record_of(data).write_text(held, encoding="utf-8")
@@ -292,6 +308,10 @@ def test_a_record_that_cannot_be_read_is_left_as_it_is_and_both_pages_say_so(
 def test_a_last_line_cut_half_way_is_passed_over_and_the_file_is_whole_after(
     tmp_path: Path,
 ) -> None:
+    """最后一行写到一半被截断时，Settings 页只数完整的行（1 条），再说一句话，记录文件又完整了。
+
+    之前那条完整的记录还在，新说的话接在它后面，回答下面没有警告。
+    """
     data = tmp_path / "data"
     data.mkdir()
     whole = json.dumps({"format_version": 1, "said": "invented"}) + "\n"
@@ -307,12 +327,16 @@ def test_a_last_line_cut_half_way_is_passed_over_and_the_file_is_whole_after(
     assert record_of(data).read_text(encoding="utf-8").startswith(whole)
 
 
-# --- the Settings page shows and clears it -------------------------------------------------
+# --- Settings 页显示和清除记录 -------------------------------------------------
 
 
 def test_the_settings_page_says_where_the_record_is_what_it_holds_and_how_many(
     tmp_path: Path,
 ) -> None:
+    """说过两句话后，Settings 页写出记录文件的路径和「Entries: 2 entries」。
+
+    小字说它是没加密的纯文本，存着你说过的原话；这一块里没有红字。
+    """
     data = tmp_path / "data"
     page = open_with_data(one_buy_model(answered("Invented answer.")), data)
     page = say_on_page(say_on_page(page, ONE_BUY), "我现在持有什么")
@@ -330,6 +354,10 @@ def test_the_settings_page_says_where_the_record_is_what_it_holds_and_how_many(
 
 
 def test_clearing_takes_two_presses_and_then_there_is_no_file(tmp_path: Path) -> None:
+    """点「Clear the assistant's record」先问一句，文件还在；再点「Yes, delete the record」才删。
+    删掉后写「Cleared: the record file was deleted.」和「Entries: none yet」。
+    清除按钮灰掉。
+    """
     data = tmp_path / "data"
     page = to_settings(say_on_page(open_with_data(one_buy_model(), data), ONE_BUY))
 
@@ -347,6 +375,7 @@ def test_clearing_takes_two_presses_and_then_there_is_no_file(tmp_path: Path) ->
 
 
 def test_keep_it_asks_no_more_and_deletes_nothing(tmp_path: Path) -> None:
+    """点了清除再点「Keep it」，文件还在，不再追问，这一块里只剩清除按钮，而且能点。"""
     data = tmp_path / "data"
     page = to_settings(say_on_page(open_with_data(one_buy_model(), data), ONE_BUY))
 
@@ -361,6 +390,10 @@ def test_keep_it_asks_no_more_and_deletes_nothing(tmp_path: Path) -> None:
 def test_a_record_that_cannot_be_read_can_be_cleared_and_the_question_says_it_is_gone(
     tmp_path: Path,
 ) -> None:
+    """记录是新版本写的、本程序读不了时，也能清除；追问里说读不了这个文件，删了就没了。
+
+    确认之后文件被删掉。
+    """
     data = tmp_path / "data"
     data.mkdir()
     newer = json.dumps({"format_version": RECORD_VERSION + 1}) + "\n"
@@ -380,18 +413,23 @@ def test_a_record_that_cannot_be_read_can_be_cleared_and_the_question_says_it_is
 def test_without_a_data_folder_the_settings_page_says_there_is_no_record_and_has_no_clear(
     tmp_path: Path,
 ) -> None:
+    """没有数据文件夹时，Settings 页的这一块说「keeps no record」，没有任何按钮。"""
     page = to_settings(open_with_data(RoutedModel(), None))
 
     assert any("keeps no record" in t for t in panel_texts(page))
     assert [b.key for b in page.container(key=RECORD_KEY).button] == []
 
 
-# --- a refused step limit greys the screenshot out too ---------------------------------------
+# --- 步数上限被拒时截图上传框也灰掉 ---------------------------------------
 
 
 def test_with_a_refused_step_limit_no_screenshot_can_be_given_and_the_vision_model_is_not_asked(
     tmp_path: Path,
 ) -> None:
+    """步数上限被拒时，Assistant 页唯一的上传框是灰的，往里放文件会报「disabled」。
+
+    识图模型一次也没被调用，没有出现文本框，数据文件夹也没建出来。
+    """
     vision = RoutedModel(pictures=["invented text read"])
     page = open_with_data(
         RoutedModel(), tmp_path / "data", vision_model=vision, steps_refused="invented refusal"

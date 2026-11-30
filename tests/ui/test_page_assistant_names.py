@@ -1,10 +1,9 @@
-"""Tests of the Assistant page handing the two switches of matching names, and the file of answers.
+"""这个文件测 Assistant 页怎么处理资产名字匹配的两个开关，和存你回答的那个文件。
 
-The page runs headless with the demo ledger and a scripted model. An
-answer to "which asset" is kept in the data folder's file of answers, for
-the kind of ledger the page reaches; with answers not remembered, or no
-data folder, no file is handed in; a refused switch stops the Assistant
-page alone. Every sentence is invented; the data folder is temporary.
+页面用演示账本和假模型。你回答了「是哪个资产」，答案按页面连的账本种类存进数据文件夹的文件。
+设成不记答案、或者没有数据文件夹时，不交文件。
+某个开关被拒时，只有 Assistant 页停下。
+用到的话都是编的，数据文件夹是临时的。
 """
 
 from __future__ import annotations
@@ -41,6 +40,7 @@ from tests.ui.test_page_assistant_settings import ScriptedBuilds
 
 
 def parts(data: Path | None, kind: LedgerKind, *, remember_names: bool = True) -> Parts:
+    """这个函数造一套零件：数据文件夹是 `data`（可以没有），连的账本种类是 `kind`，演示账本。"""
     settings = ModelSettings()
     return Parts(
         model=RoutedModel(),
@@ -58,6 +58,10 @@ def parts(data: Path | None, kind: LedgerKind, *, remember_names: bool = True) -
 
 
 def test_the_file_is_handed_in_for_the_kind_of_ledger_the_parts_reach(tmp_path: Path) -> None:
+    """存答案的文件是数据文件夹里的「asset-names.json」，按零件连的账本种类（演示或账本页）交出去。
+
+    设成不记答案，或者没有数据文件夹，就不交文件。
+    """
     place = DataPlaces(tmp_path).asset_names
 
     assert place == tmp_path / "asset-names.json"
@@ -68,6 +72,10 @@ def test_the_file_is_handed_in_for_the_kind_of_ledger_the_parts_reach(tmp_path: 
 
 
 def test_an_answer_on_the_page_is_kept_in_the_data_folder(tmp_path: Path) -> None:
+    """说了「小可」，程序问是哪个资产，你回答「KO」，答案存进数据文件夹的 asset-names.json。
+
+    文件里「demo」下有一条小可对 KO、日期 2026-11-24，「page」下是空的。
+    """
     words = said_as("小可")
     model = RoutedModel(
         tools=[RECORD],
@@ -93,6 +101,10 @@ def test_an_answer_on_the_page_is_kept_in_the_data_folder(tmp_path: Path) -> Non
 def test_a_refused_switch_stops_the_assistant_page_alone(
     bare_machine: Path, monkeypatch: pytest.MonkeyPatch, variable: str
 ) -> None:
+    """名字匹配的两个开关，任一个设成「yes」都被拒，页面打开时没有红字。
+
+    Assistant 页顶上警告助手启动不了并指出是哪个开关，聊天框灰着，模型没被调用。
+    """
     monkeypatch.setenv(variable, "yes")
     model = RoutedModel()
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
@@ -112,6 +124,10 @@ def test_a_refused_switch_stops_the_assistant_page_alone(
 def test_the_settings_page_shows_both_switches_and_the_file(
     bare_machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Settings 页上有一块列出名字匹配的两个开关（一个 off、一个 on）和存答案文件的路径。
+
+    块里的小字是 `NAMES_WORDS`，其中说到删掉这个文件就忘掉所有答案。
+    """
     monkeypatch.setenv(NAME_TABLE_VARIABLE, "off")
     page = to_settings(open_built(Builds(RoutedModel())))
 

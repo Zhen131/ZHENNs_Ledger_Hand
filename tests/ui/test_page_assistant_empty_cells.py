@@ -1,11 +1,9 @@
-"""Tests of a card sent with cells left empty, as the Assistant page draws it.
+"""这个文件测 Assistant 页怎么画一张有空格子的卡片。
 
-The page runs headless with the demo ledger taking cards, as the real
-ledger does now, and a scripted model. A cell left empty reads ``none``,
-the card says which cells to fill in on the ledger's page, and three
-figures that do not agree show three suspicious cells, the total as said.
-Nothing on the card can change the trade. Every sentence and figure is
-invented.
+页面用收卡片的演示账本（现在真账本也是这样收的）和假模型。
+空着的格子显示「none」，卡片说要去账本页填哪些格子。
+三个对不上的数显示三个可疑格子，总额按你说的写。
+卡片上没有能改这笔买卖的输入框和按钮。用到的话和数字都是编的。
 """
 
 from __future__ import annotations
@@ -41,6 +39,10 @@ SOL_200_ROW = row(
 
 
 def test_a_fee_not_said_shows_none_and_what_to_fill_in() -> None:
+    """买 0.1 个 ETH、成交价 2600 USDT、没说手续费，卡片上 Fee 一行是「Fee: none」。
+
+    卡片最后一行说要填手续费和手续费的币种，回复里也说；卡片上没有输入框、按钮，页面无异常。
+    """
     page = said_on_page(NO_FEE, NO_FEE_ROW, demo_ledger().taking_cards())
 
     assert texts_of(page, cell_key(1, 1, "Fee")) == ["Fee: none"]
@@ -55,6 +57,10 @@ def test_a_fee_not_said_shows_none_and_what_to_fill_in() -> None:
 
 
 def test_the_table_of_what_was_sent_says_the_card_waits_to_be_filled_in() -> None:
+    """同一笔买入，发出的表里「In the ledger」那一格以「waiting (proposal-1); fill in」开头。
+
+    后面接着空着的格子「the fee and the fee's money」。
+    """
     page = said_on_page(NO_FEE, NO_FEE_ROW, demo_ledger().taking_cards())
 
     (table,) = [one for one in page.dataframe if IN_THE_LEDGER in one.value.columns]
@@ -63,6 +69,10 @@ def test_the_table_of_what_was_sent_says_the_card_waits_to_be_filled_in() -> Non
 
 
 def test_three_figures_that_disagree_show_three_suspicious_cells_and_the_total_said() -> None:
+    """说花 200 USDT 买 0.094326 个 SOL、均价 212.03，三个数对不上。
+
+    数量、价、总额三个格子都带可疑标记；总额写你说的 200 USDT，并说程序不判断哪个错。
+    """
     page = said_on_page(SOL_200, SOL_200_ROW, demo_ledger().taking_cards())
 
     for label in ("Quantity", "Price", "Total"):

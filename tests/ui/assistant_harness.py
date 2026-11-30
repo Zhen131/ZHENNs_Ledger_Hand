@@ -1,16 +1,10 @@
-"""Shared pieces of the assistant page's tests: the page run headless with the demo ledger.
+"""这个文件是 Assistant 页测试共用的帮手：假装打开页面，账本用假账本。
 
-``open_assistant`` runs the real entry (``src/ledger_hand/ui/app.py``) once,
-with parts the test makes, then switches to the Assistant page. The model
-is a ``RoutedModel``, the ledger a ``FakeLedger`` (the demo ledger), the
-book a ``CountingBook`` that counts every call made to it, the clock the
-invented book's fixed moment and its zone. Nothing reaches the network.
-
-Controls are found by their keys only.
-
-Names defined here: ``CountingBook``, ``open_assistant``, ``to_assistant``,
-``say_on_page``, ``replies``, ``rows_of``, ``texts_of``, ``card_text``,
-``captions`` and ``errors``.
+`open_assistant` 用测试造的零件把入口 `src/ledger_hand/ui/app.py` 跑一遍，再切到 Assistant 页。
+零件里的模型一般是 `RoutedModel`，账本是 `FakeLedger`。
+小账（手自己存买卖的文件）是会数调用次数的 `CountingBook`。
+时钟和时区用编出来的那本账本的固定时刻和时区。控件只靠键找。
+同一个文件里还有几个从页面上读文字、表格行、说明和红字的小函数。
 """
 
 from __future__ import annotations
@@ -36,34 +30,39 @@ from ledger_hand.wiring import Parts
 from tests.fakes.memory_store import MemoryStore
 from tests.ui.app_harness import APP_FILE
 
-# The page's own constant; not imported, since importing the page draws it.
+# 这是页面自己的常量，不能从页面里导入，因为一导入页面就会画出来。
 INPUT_KEY = "assistant_chat_input"
 
 
 class CountingBook:
-    """The book in memory, counting every call made to it, by name."""
+    """这个类是放在内存里的小账，每被调用一次就按方法名记一笔。"""
 
     def __init__(self) -> None:
         self.inner = MemoryStore()
         self.calls: list[str] = []
 
     def save(self, passage: PassageSave) -> Any:
+        """这个方法记下一次调用，再交给内存里的小账存。"""
         self.calls.append("save")
         return self.inner.save(passage)
 
     def earlier_saves(self, fingerprint: str) -> tuple[EarlierSave, ...]:
+        """这个方法记下一次调用，再问内存里的小账以前存过没有。"""
         self.calls.append("earlier_saves")
         return self.inner.earlier_saves(fingerprint)
 
     def trades(self, listing: Listing) -> Any:
+        """这个方法记下一次调用，再向内存里的小账要买卖。"""
         self.calls.append("trades")
         return self.inner.trades(listing)
 
     def mark_exported(self, mark: ExportMark) -> None:
+        """这个方法记下一次调用，再让内存里的小账标上已导出。"""
         self.calls.append("mark_exported")
         self.inner.mark_exported(mark)
 
     def confirmed_coins(self) -> Any:
+        """这个方法记下一次调用，再问内存里的小账确认过哪些币。"""
         self.calls.append("confirmed_coins")
         return self.inner.confirmed_coins()
 
@@ -79,7 +78,7 @@ def open_assistant(
     check: VisionModelCheck | None = None,
     steps: int = 6,
 ) -> AppTest:
-    """The app run once with the parts the test makes, then the Assistant page."""
+    """这个函数用测试造的零件把程序跑一遍，再切到 Assistant 页，交回这个页面。"""
     chosen = ModelSettings() if settings is None else settings
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = Parts(
@@ -101,34 +100,37 @@ def open_assistant(
 
 
 def to_assistant(page: AppTest) -> AppTest:
+    """这个函数把已经打开的页面切到 Assistant 页。"""
     return page.switch_page("assistant_page.py").run()
 
 
 def say_on_page(page: AppTest, text: str) -> AppTest:
-    """Type ``text`` into the assistant's chat input and send it."""
+    """这个函数在 Assistant 页的聊天框里输入 `text` 并发送。"""
     return page.chat_input(key=INPUT_KEY).set_value(text).run()
 
 
 def texts_of(page: AppTest, key: str) -> list[str]:
-    """Every plain text drawn in the container under ``key``, in order."""
+    """这个函数读出键为 `key` 的那块区域里画出的每段普通文字，按画的顺序。"""
     return [str(text.value) for text in page.container(key=key).text]
 
 
 def captions(page: AppTest, key: str) -> list[str]:
+    """这个函数读出键为 `key` 的那块区域里的每条小字说明，按画的顺序。"""
     return [str(caption.value) for caption in page.container(key=key).caption]
 
 
 def errors(page: AppTest, key: str) -> list[str]:
+    """这个函数读出键为 `key` 的那块区域里的每条红色报错，按画的顺序。"""
     return [str(error.value) for error in page.container(key=key).error]
 
 
 def replies(page: AppTest, number: int) -> list[str]:
-    """The plain texts of exchange ``number``'s reply: the reply itself first."""
+    """这个函数读出第 `number` 轮问答里回话的每段普通文字，回话本身排第一。"""
     return texts_of(page, exchange_key(number))
 
 
 def rows_of(page: AppTest, key: str) -> list[dict[str, str]]:
-    """The rows of the one table in the container under ``key``, as shown."""
+    """这个函数读出键为 `key` 的那块区域里那张表的每一行，格子都转成文字。"""
     frame = page.container(key=key).dataframe[0].value
     return [
         {str(name): str(value) for name, value in row.items()}
@@ -137,4 +139,5 @@ def rows_of(page: AppTest, key: str) -> list[dict[str, str]]:
 
 
 def card_text(page: AppTest, proposal: str) -> Sequence[str]:
+    """这个函数读出提议 `proposal` 的那张卡片里的每段普通文字。"""
     return texts_of(page, card_key(proposal))

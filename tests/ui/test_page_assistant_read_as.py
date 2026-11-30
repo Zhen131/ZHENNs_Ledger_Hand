@@ -1,9 +1,7 @@
-"""Tests of the line under the person's words on the Assistant page: what they were read as.
+"""这个文件测 Assistant 页上你说的话下面那一行：程序把它读成了什么。
 
-The line is shown only when tidying changed the words, in the same bubble
-as the words, never in the reply's container. The page runs headless with
-a scripted model and the demo ledger. Every sentence, reply and trade is
-invented.
+只有整理改动了你的话，才显示这一行。它在你那句话的气泡里，不在回答的区域里。
+页面用假模型和演示账本。用到的话、回复和买卖都是编的。
 """
 
 from __future__ import annotations
@@ -25,6 +23,7 @@ PLAIN = "今天上午9:40在币安买了0.02 BTC，价格94900，手续费2 USDT
 
 
 def _model(time: str, price: str) -> RoutedModel:
+    # 造一个假模型：读出 0.02 BTC 的买入，时间和成交价由参数给。
     return RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", "买了0.02 BTC"))],
@@ -45,6 +44,10 @@ def _model(time: str, price: str) -> RoutedModel:
 
 
 def test_words_tidied_show_what_they_were_read_as_beside_them() -> None:
+    """说了带中文数字的话，页面在那句话旁边多一行，写整理后读成的话。
+
+    这一行不在回答区里；你原来那句话仍原样显示。
+    """
     page = open_assistant(_model("今天上午9点40分", "94900"), ledger=usdt_only_ledger())
 
     page = say_on_page(page, SAID)
@@ -55,6 +58,7 @@ def test_words_tidied_show_what_they_were_read_as_beside_them() -> None:
 
 
 def test_words_not_changed_show_no_such_line() -> None:
+    """说的话不用整理时，页面上没有这样的一行。"""
     page = open_assistant(_model("今天上午9:40", "94900"), ledger=usdt_only_ledger())
 
     page = say_on_page(page, PLAIN)

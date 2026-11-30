@@ -1,28 +1,11 @@
-"""Shared pieces of the interface tests of Export, the settings page, failures and reminders.
+"""这个文件是 Export、Settings 页、失败提示和提醒这几块界面测试共用的帮手。
 
-Two ways to open the real page headless, both with a fixed clock and zone:
-
-- ``open_with`` puts in parts the test makes itself, with the settings and
-  the data folder it names (so Export has a folder to write into);
-- ``open_built`` puts in a ``Builds``, a way of building the parts that runs
-  the real wiring module (the environment is the test's) and then puts in a
-  ``PlugLikeModel``: a scripted model that, like a plug built from those
-  settings, uses the settings' parameters for a call that hands in none,
-  and records the parameters of every call. So a change on the settings
-  page can be seen to reach the model.
-
-And ways to look at what the page shows: the settings page's table, a note
-(what was said after Export or on the settings page), the warning beside
-Export, and every piece of text the page drew, to look for a key in.
-
-Controls are found by their keys only, never by their place on the page.
-Every control on the settings page takes effect as soon as it is moved, so
-``set_setting`` changes a setting and ``apply`` only hands the page back.
-
-Names defined here: ``PlugLikeModel``, ``Builds``, ``open_with``,
-``open_built``, ``to_settings``, ``to_record``, ``control``, ``set_setting``,
-``apply``, ``reset``, ``settings_rows``, ``note``, ``warning``,
-``every_text`` and ``unescaped``.
+它给两种假装打开页面的办法，时钟和时区都固定。
+`open_with` 放进测试自己造的零件，可以指定设置和数据文件夹，让 Export 有地方写文件。
+`open_built` 放进一个 `Builds`，让页面走真的建零件流程，再换成 `PlugLikeModel`。
+这样能看到 Settings 页上的改动传到了模型。
+另有几个读页面的小函数，读 Settings 页的表、提示、Export 旁边的警告和页面上的全部文字。
+控件只靠键找。Settings 页的控件一动就生效，所以 `set_setting` 改设置，`apply` 只是把页面原样交回。
 """
 
 from __future__ import annotations
@@ -51,7 +34,10 @@ from tests.ui.app_harness import APP_FILE, NOW, ZONE
 
 
 class PlugLikeModel:
-    """A routed scripted model behind the defaults a plug built from ``settings`` would use."""
+    """这个类是照剧本回答的假模型。
+
+    调用没给参数时，它用 `settings` 对应插头的默认参数，并记下每次调用用的参数。
+    """
 
     def __init__(self, settings: ModelSettings, routed: RoutedModel) -> None:
         self.settings = settings
@@ -65,18 +51,18 @@ class PlugLikeModel:
         reply_schema: JsonSchema | None = None,
         parameters: ModelParameters | None = None,
     ) -> ModelReply:
+        """这个方法记下这次调用用的参数，再照剧本回一句；没给参数时用设置对应的默认参数。"""
         chosen = parameters_from(self.settings) if parameters is None else parameters
         self.used.append(chosen)
         return self.routed.chat(messages, reply_schema=reply_schema, parameters=parameters)
 
 
 class Builds:
-    """Builds the parts as the page asks: the real wiring module, then a plug-like model.
+    """这个类是页面要零件时用的建造办法：先走真的建零件流程，再把模型换成 `PlugLikeModel`。
 
-    Every set of parts built is kept (``built``), with its model; all of them
-    play from the one script, ``routed``. ``book``, when given, replaces the
-    book the wiring module names. ``deepseek_key`` is a key pasted on the
-    settings page, handed to the wiring module as the page hands it.
+    建出过的每一套零件都存在 `built` 里，它们的模型都照同一份剧本 `routed` 回答。
+    给了 `book` 就换掉建零件流程原本给的账本。
+    `deepseek_key` 是在 Settings 页上贴的密钥，照页面的做法交给建零件流程。
     """
 
     def __init__(self, routed: RoutedModel, *, book: StoragePort | None = None) -> None:
@@ -101,6 +87,7 @@ class Builds:
 
     @property
     def models(self) -> list[PlugLikeModel]:
+        """这个属性交回建出过的零件里的 `PlugLikeModel`，按建的先后。"""
         return [parts.model for parts in self.built if isinstance(parts.model, PlugLikeModel)]
 
 
@@ -112,7 +99,10 @@ def open_with(
     settings: ModelSettings | None = None,
     clock: Callable[[], datetime] = lambda: NOW,
 ) -> AppTest:
-    """The page, run once, with parts the test makes: the data folder ``data``, never made here."""
+    """这个函数造出一个打开过的页面：用测试造的零件，停在 Record 页。
+
+    数据文件夹是 `data`，这里不建它。
+    """
     chosen = ModelSettings() if settings is None else settings
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = Parts(
@@ -129,26 +119,28 @@ def open_with(
 
 
 def open_built(builds: Builds) -> AppTest:
-    """The page, run once, building its parts with ``builds``."""
+    """这个函数造出一个打开过的页面：页面自己用 `builds` 建零件，停在 Record 页。"""
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[BUILDER_KEY] = builds
     return page.run().switch_page("record_page.py").run()
 
 
 def to_settings(page: AppTest) -> AppTest:
+    """这个函数把页面切到 Settings 页。"""
     return page.switch_page("settings_page.py").run()
 
 
 def to_record(page: AppTest) -> AppTest:
+    """这个函数把页面切到 Record 页。"""
     return page.switch_page("record_page.py").run()
 
 
-# The kinds of control the settings page draws, as the test runner names them.
+# Settings 页上会画的控件种类，用测试运行器给它们起的名字。
 _KINDS = ("segmented_control", "selectbox", "slider", "select_slider", "text_input")
 
 
 def control(page: AppTest, variable: Variable) -> Any:
-    """The control the settings page draws for ``variable``, of whatever kind it is."""
+    """这个函数找出 Settings 页上为 `variable` 画的那个控件，不管它是哪种。"""
     for kind in _KINDS:
         try:
             return getattr(page, kind)(key=input_key(variable))
@@ -158,10 +150,10 @@ def control(page: AppTest, variable: Variable) -> Any:
 
 
 def set_setting(page: AppTest, variable: Variable, text: str) -> AppTest:
-    """Set the control for ``variable`` to what ``text`` says; the change takes effect at once.
+    """这个函数把 `variable` 的控件设成 `text` 说的值，改动马上生效。
 
-    The service and thinking buttons take the choice named; a slider or a row of
-    steps takes the number; a list takes a name in it; the address box takes the text.
+    服务和思考的点选按钮取名字对得上的那一项，滑块和一排档位取数字。
+    下拉框取列表里的名字，地址输入框取这段文字。
     """
     found = control(page, variable)
     kind = type(found).__name__
@@ -177,16 +169,17 @@ def set_setting(page: AppTest, variable: Variable, text: str) -> AppTest:
 
 
 def apply(page: AppTest) -> AppTest:
-    """The page as it is: every change already took effect when it was made."""
+    """这个函数把页面原样交回，因为每次改动在改的时候就已经生效了。"""
     return page
 
 
 def reset(page: AppTest) -> AppTest:
+    """这个函数点一下 Settings 页上的重置按钮，交回重跑后的页面。"""
     return page.button(key=RESET_KEY).click().run()
 
 
 def settings_rows(page: AppTest) -> list[dict[str, str]]:
-    """The rows of the settings page's table, as shown."""
+    """这个函数读出 Settings 页那张表的每一行，每个格子都转成文字。"""
     frame = page.container(key=TABLE_KEY).table[0].value
     return [
         {str(name): str(value) for name, value in row.items()}
@@ -195,7 +188,10 @@ def settings_rows(page: AppTest) -> list[dict[str, str]]:
 
 
 def note(page: AppTest, key: str = RESULT_KEY) -> tuple[str, str] | None:
-    """The note shown under ``key``: its tone (success, info, error) and its words as written."""
+    """这个函数读出键为 `key` 的那块区域里的提示：语气和写出来的话。
+
+    语气是 success、info、error 之一；没有这块区域就交回 `None`。
+    """
     try:
         holder = page.container(key=key)
     except KeyError:
@@ -217,18 +213,18 @@ def _elements(node: object) -> list[object]:
 
 
 def unescaped(markdown: str) -> str:
-    """The words a note's Markdown shows: escapes dropped, hard line breaks back to lines."""
+    """这个函数把一条提示的 Markdown 还原成页面上读到的话：去掉转义的反斜杠，硬换行变回换行。"""
     return re.sub(r"\\(.)", r"\1", markdown).replace("  \n", "\n")
 
 
 def warning(page: AppTest) -> str:
-    """The words always shown beside Export."""
+    """这个函数读出 Export 旁边一直显示的那段警告。"""
     (shown,) = page.container(key=WARNING_KEY).markdown
     return str(shown.value)
 
 
 def every_text(page: AppTest) -> str:
-    """Every piece of text the page drew, in the main area and the sidebar, with tables' cells."""
+    """这个函数读出页面画出的全部文字，包括主区域和侧边栏，也包括表格里的格子。"""
     pieces: list[str] = []
     for node in [*_elements(page.main), *_elements(page.sidebar)]:
         proto = getattr(node, "proto", None)

@@ -1,9 +1,10 @@
-"""Tests of the Assistant page: the chat, the tables, the answer buttons, the cards, New chat.
+"""这个文件测 Assistant 页的主要用法：聊天、表格、回答按钮、提议卡片、New chat 按钮。
 
-The page runs headless with a scripted model and the demo ledger
-(``FakeLedger``, the invented book), "now" the invented book's fixed moment.
-What the page shows is read off the flows' results; nothing reaches the
-network. Every sentence, reply and trade is invented.
+页面用假模型和演示账本（`FakeLedger`，编出来的账本），「现在」是那本账的固定时刻。
+测的是页面上读得到的东西：记一笔买卖、问账本、改一笔、New chat。
+还测账本不是演示账本时页面的样子。
+它存在是为了防止页面把这些流程的结果画错。
+用到的话、回复和买卖都是编的。
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ LEDGER_LINE_KEY = "assistant_ledger_line"
 
 
 def calls(name: str, **arguments: object) -> ToolReply:
+    """这个函数造一条假模型的回复：只调用名为 `name` 的那个工具。"""
     return ToolReply(
         text="", calls=(ToolCall(name=name, arguments=dict(arguments)),), record=scripted_record()
     )
@@ -71,6 +73,7 @@ SHARES_ROW = row(
 
 
 def one_buy_model() -> RoutedModel:
+    """这个函数造一个假模型：把 `ONE_BUY` 那句话读成一笔 BTC 买入并发给账本。"""
     return RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", "买了0.02 BTC"))],
@@ -79,6 +82,7 @@ def one_buy_model() -> RoutedModel:
 
 
 def pending(ledger: FakeLedger) -> list[str]:
+    """这个函数列出账本里还在等你确认的提议，从 `proposal-1` 往后查，到查不到为止。"""
     found = []
     for number in range(1, 10):
         try:
@@ -90,10 +94,14 @@ def pending(ledger: FakeLedger) -> list[str]:
     return found
 
 
-# --- the pages -----------------------------------------------------------------
+# --- 页面 -----------------------------------------------------------------
 
 
 def test_three_pages_and_the_record_page_is_still_the_one_opened_first() -> None:
+    """三个页面的聊天框各不相同。
+
+    Record 页的键是 `chat_input`，Settings 页没有聊天框，Assistant 页用它自己的键。
+    """
     from streamlit.testing.v1 import AppTest
 
     page = (
@@ -112,6 +120,10 @@ def test_three_pages_and_the_record_page_is_still_the_one_opened_first() -> None
 
 
 def test_the_page_always_says_which_ledger_it_reaches() -> None:
+    """Assistant 页总有一行说连的是哪本账本。
+
+    连演示账本时，这行里有「demo ledger」和「not your real ledger」。
+    """
     page = open_assistant(RoutedModel(), ledger=FakeLedger())
 
     (line,) = captions(page, LEDGER_LINE_KEY)
@@ -119,10 +131,13 @@ def test_the_page_always_says_which_ledger_it_reaches() -> None:
     assert "not your real ledger" in line
 
 
-# --- recording ----------------------------------------------------------------
+# --- 记一笔买卖 ----------------------------------------------------------------
 
 
 def test_a_complete_trade_shows_the_table_the_sent_line_and_a_pending_card() -> None:
+    """说一笔买 0.02 BTC、成交价 94900、手续费 2 USDT 的买入，页面画出提议表和发出那一行。
+    表里成交金额是 1,898 USDT，卡片写在等你确认，账本里多一个等你确认的提议。
+    """
     ledger = usdt_only_ledger()
     page = open_assistant(one_buy_model(), ledger=ledger)
 
@@ -148,6 +163,7 @@ def test_a_complete_trade_shows_the_table_the_sent_line_and_a_pending_card() -> 
 
 
 def test_a_demo_save_makes_the_card_saved_and_the_trade_is_in_the_demo_ledger() -> None:
+    """点卡片上的演示保存后，卡片写「Status: saved」，演示账本里多一笔买卖，那两个按钮消失。"""
     ledger = usdt_only_ledger()
     page = say_on_page(open_assistant(one_buy_model(), ledger=ledger), ONE_BUY)
     (proposal,) = pending(ledger)
@@ -161,6 +177,7 @@ def test_a_demo_save_makes_the_card_saved_and_the_trade_is_in_the_demo_ledger() 
 
 
 def test_refresh_asks_again_and_a_reject_shows_rejected() -> None:
+    """账本里把提议拒绝后，点页面上的「Refresh」，卡片改写成「Status: rejected」。"""
     ledger = usdt_only_ledger()
     page = say_on_page(open_assistant(one_buy_model(), ledger=ledger), ONE_BUY)
     (proposal,) = pending(ledger)
@@ -172,6 +189,10 @@ def test_refresh_asks_again_and_a_reject_shows_rejected() -> None:
 
 
 def test_a_missing_fee_is_asked_answered_and_sent() -> None:
+    """说的买入没有手续费时，程序追问「[Trade 1 of 1: fee]」，这时还没发给账本。
+
+    你再回「手续费 0.1 USDT」后，提议才发出，表里手续费是 0.1 USDT。
+    """
     ledger = usdt_only_ledger()
     model = RoutedModel(
         tools=[RECORD],
@@ -193,6 +214,10 @@ def test_a_missing_fee_is_asked_answered_and_sent() -> None:
 
 
 def test_a_share_bought_with_dollars_shows_dollars_in_the_table() -> None:
+    """说 2 股 MSFT、410 美元一股、手续费 1 美元，表里的钱都用美元。
+
+    表里成交价是 410 USD，成交金额是 820 USD，手续费是 1 USD。
+    """
     ledger = FakeLedger()
     model = RoutedModel(
         tools=[RECORD],
@@ -211,10 +236,14 @@ def test_a_share_bought_with_dollars_shows_dollars_in_the_table() -> None:
     )
 
 
-# --- asking -----------------------------------------------------------------------
+# --- 问账本 -----------------------------------------------------------------------
 
 
 def test_a_question_about_the_ledger_shows_the_header_and_the_table() -> None:
+    """问「10月6号我买了什么」，页面画一个说明查了什么的表头，再画 2 行买卖的表。
+    表头以「Time: 2026-10-06」「Asset: all assets」「Side: buys and sells」开头。
+    这一轮不发给账本，页面写「Sent to the ledger: nothing」。
+    """
     model = RoutedModel(tools=[calls("list_trades", period="10月6号"), "10月6号有这些交易。"])
 
     page = say_on_page(open_assistant(model, ledger=FakeLedger()), "10月6号我买了什么")
@@ -232,6 +261,10 @@ def test_a_question_about_the_ledger_shows_the_header_and_the_table() -> None:
 
 
 def test_how_it_was_done_names_the_tool_its_arguments_and_the_steps() -> None:
+    """问同一句话后，「怎么做的」那一块写出用了哪个工具、参数是什么、走了几步。
+
+    例如「Tool: list_trades」带参数 `period`，「Steps of the model: 2 of at most 6」。
+    """
     model = RoutedModel(tools=[calls("list_trades", period="10月6号"), "10月6号有这些交易。"])
 
     page = say_on_page(open_assistant(model, ledger=FakeLedger()), "10月6号我买了什么")
@@ -246,10 +279,14 @@ def test_how_it_was_done_names_the_tool_its_arguments_and_the_steps() -> None:
     assert "Taken over by the program: no" in lines
 
 
-# --- changing: two trades match, the second picked by its button ----------------------
+# --- 改一笔：两笔都符合，点第二个按钮选第二笔 ----------------------
 
 
 def test_two_trades_listed_the_second_button_pressed_and_the_change_sent() -> None:
+    """要把 10 月 6 号那笔的手续费改成 0.000009，有 2 笔符合，页面先列出两笔，还没发给账本。
+
+    点第二个按钮后，改动才发出：改的是 t-06，只有 Fee 一行打上改动标记，改后是 0.000009 USDT。
+    """
     ledger = FakeLedger()
     model = RoutedModel(
         tools=[calls("propose_trade_update", period="10月6号", field="fee", new_value="0.000009")]
@@ -270,6 +307,7 @@ def test_two_trades_listed_the_second_button_pressed_and_the_change_sent() -> No
 
 
 def test_the_answer_buttons_are_gone_once_answered() -> None:
+    """点过选哪一笔的按钮之后，页面上不再有选择按钮。"""
     ledger = FakeLedger()
     model = RoutedModel(
         tools=[calls("propose_trade_update", period="10月6号", field="fee", new_value="0.000009")]
@@ -281,10 +319,14 @@ def test_the_answer_buttons_are_gone_once_answered() -> None:
     assert [b.key for b in page.button if b.key.startswith("assistant_choice_")] == []
 
 
-# --- New chat, and a ledger that is not the demo ledger ---------------------------------
+# --- New chat，以及账本不是演示账本的时候 ---------------------------------
 
 
 def test_new_chat_forgets_the_chat_and_its_cards_but_not_the_ledger() -> None:
+    """点「New chat」后，聊天记录清空，页面写「None yet in this chat.」。
+
+    已经发给账本的那个提议还在账本里等着，没有被撤掉。
+    """
     ledger = usdt_only_ledger()
     page = say_on_page(open_assistant(one_buy_model(), ledger=ledger), ONE_BUY)
     (proposal,) = pending(ledger)
@@ -297,6 +339,10 @@ def test_new_chat_forgets_the_chat_and_its_cards_but_not_the_ledger() -> None:
 
 
 def test_with_a_ledger_not_the_demo_one_no_demo_button_is_drawn() -> None:
+    """账本不是演示账本时，卡片写在等你去账本自己的页面确认。
+
+    页面上没有演示按钮，也没有「Demo only」说明。
+    """
     ledger = usdt_only_ledger()
     page = say_on_page(open_assistant(one_buy_model(), ledger=ledger, kind=None), ONE_BUY)
     (proposal,) = pending(ledger)
@@ -309,6 +355,10 @@ def test_with_a_ledger_not_the_demo_one_no_demo_button_is_drawn() -> None:
 
 
 def test_with_no_ledger_the_page_says_so_and_the_input_is_grey() -> None:
+    """没有连账本时，页面写「Ledger: none connected」，聊天框灰着不能输入。
+
+    提示区有一条警告「No ledger is connected」，没有红色报错。
+    """
     page = open_assistant(RoutedModel())
 
     assert captions(page, LEDGER_LINE_KEY) == ["Ledger: none connected"]
@@ -324,6 +374,7 @@ TWO_BUYS = (
 
 
 def two_buys_model() -> RoutedModel:
+    """这个函数造一个假模型：把 `TWO_BUYS` 读成两笔买入，0.02 BTC 和 0.5 ETH。"""
     return RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", "买了0.02 BTC"))],
@@ -351,6 +402,10 @@ def two_buys_model() -> RoutedModel:
 
 
 def test_two_trades_sent_at_once_are_one_card_each_with_its_own_status_and_buttons() -> None:
+    """一句话记两笔买入（0.02 BTC 和 0.5 ETH），发出两个提议，共用一张卡片。
+
+    卡片里两笔各写各的状态；保存第二笔后，第二笔变「saved」，第一笔仍在等，只剩第一笔的保存按钮。
+    """
     ledger = usdt_only_ledger()
     page = say_on_page(open_assistant(two_buys_model(), ledger=ledger), TWO_BUYS)
 

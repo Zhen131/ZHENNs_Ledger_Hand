@@ -1,11 +1,10 @@
-"""Tests of the assistant page reaching the ledger page: the block at the top, the cards, the token.
+"""这个文件测 Assistant 页怎么连上账本自己的页面：页面顶上那一块、提议卡片、令牌。
 
-The page runs headless. The assistant link is a stand-in (``FakeLink``)
-kept by a real ``LinkKeeper``, put where the page finds a test's own
-keeper; the ledger behind it is the demo book (``FakeLedger``) wrapped to
-count every question about a proposal. Nothing reaches the network or
-Node.js. The token is one fixed invented string, looked for afterwards in
-everything the page drew, kept or wrote.
+助手链接用假的 `FakeLink`，由真的 `LinkKeeper` 看管，放在页面找得到的地方。
+链接后面的账本是演示账本（`FakeLedger`），外面包了一层，数每次问提议到哪一步。
+令牌是一个固定的编出来的字符串。
+测完去查页面画过、存过、写过的东西里有没有它。
+它存在是为了防止令牌漏到页面、聊天、记录文件或模型那里。
 """
 
 from __future__ import annotations
@@ -71,13 +70,13 @@ from tests.ui.assistant_harness import (
 )
 from tests.ui.test_page_assistant import ONE_BUY, TWO_BUYS, one_buy_model, two_buys_model
 
-# An invented token, the same in every test, so that it can be looked for.
+# 一个编出来的令牌，每条测试都一样，这样才能去找它有没有漏出来。
 TOKEN = "InventedPageTestToken_0123456789abcdefXYZ"
 LEDGER_LINE_KEY = "assistant_ledger_line"
 
 
 class FakeLink:
-    """Stands in for the ledger's assistant link: started or not, and what the page did."""
+    """这个类假装是账本的助手链接：起没起来，以及账本页现在是什么状态。"""
 
     def __init__(self, failure: LinkFailure | None = None) -> None:
         self.failure = failure
@@ -87,25 +86,30 @@ class FakeLink:
         self.page_port = 3068
 
     def start(self) -> None:
+        """这个方法假装启动链接：有预设的失败就抛出，否则变成已启动。"""
         if self.failure is not None:
             raise LedgerLinkError(self.failure, "seen while starting")
         self.alive = True
 
     def running(self) -> bool:
+        """这个方法说链接进程还活着没有。"""
         return self.alive
 
     def page_state(self) -> PageState:
+        """这个方法说账本页现在连没连上。"""
         return self.page
 
     def close(self) -> None:
+        """这个方法假装关掉链接。"""
         self.alive = False
 
     def token_to_show(self) -> str:
+        """这个方法交出那个固定的编出来的令牌。"""
         return TOKEN
 
 
 class CountingLedger:
-    """The demo ledger, counting every question about where a proposal stands."""
+    """这个类是演示账本，外面包一层，数每次问提议到哪一步，也可以改写回答。"""
 
     def __init__(self, inner: FakeLedger) -> None:
         self.inner = inner
@@ -113,17 +117,19 @@ class CountingLedger:
         self.answer: Callable[[str], ProposalState] | None = None
 
     def proposal_status(self, proposal_id: str) -> ProposalState:
+        """这个方法记下被问的提议，再照预设的回答或演示账本的真回答说它到哪一步。"""
         self.asked.append(proposal_id)
         if self.answer is not None:
             return self.answer(proposal_id)
         return self.inner.proposal_status(proposal_id)
 
     def __getattr__(self, name: str) -> Any:
+        # 其他方法一律交给里面的演示账本。
         return getattr(self.inner, name)
 
 
 class Fixture:
-    """One keeper over one stand-in link, with the counting ledger as its plug."""
+    """这个类是一个 `LinkKeeper` 配一条假链接，插的是那本会数数的账本。"""
 
     def __init__(self, failure: LinkFailure | None = None) -> None:
         self.links: list[FakeLink] = []
@@ -140,6 +146,7 @@ class Fixture:
 
     @property
     def link(self) -> FakeLink:
+        """这个属性是最近一次建出来的假链接。"""
         return self.links[-1]
 
 
@@ -151,7 +158,10 @@ def open_page(
     places: DataPlaces | None = None,
     vision: ModelPort | None = None,
 ) -> AppTest:
-    """The app run once with a demo ledger, this keeper and ``first`` as the first ledger."""
+    """这个函数用演示账本和这个看管者把程序跑一遍，再切到 Assistant 页。
+
+    一开始选的账本是 `first`。
+    """
     settings = ModelSettings()
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = Parts(
@@ -174,17 +184,19 @@ def open_page(
 
 
 def started(model: ModelPort, fixture: Fixture, **given: Any) -> AppTest:
+    """这个函数打开页面后点一下 Start，交回链接已启动的页面。"""
     page = open_page(model, fixture, **given)
     return page.button(key=START_KEY).click().run()
 
 
 def state_line(page: AppTest) -> str:
+    """这个函数读出页面上说链接状态的那一行。"""
     (line,) = texts_of(page, STATE_KEY)
     return line
 
 
 def everything_drawn(page: AppTest) -> str:
-    """Every text, caption, box, code block and input value the page holds now, and its state."""
+    """这个函数把页面上现有的各种文字、框和输入值，连同会话里存的东西，拼成一段文字。"""
     found: list[str] = []
     for kind in (
         "text",
@@ -212,21 +224,25 @@ def everything_drawn(page: AppTest) -> str:
 
 
 def kept_state(page: AppTest) -> str:
-    """Everything kept in the tab's session, written out."""
+    """这个函数把这个标签页会话里存着的所有东西写成文字。"""
     kept = page.session_state.to_dict()
     return "\n".join(f"{key}={value!r}" for key, value in kept.items())
 
 
 @pytest.fixture(autouse=True)
 def _no_ledger_folder(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No test here reaches the shared keeper the wiring would build."""
+    """这个夹具去掉账本文件夹的环境变量。
+
+    这样这里的测试碰不到建零件时会建的那个共用看管者。
+    """
     monkeypatch.delenv(LEDGER_DIRECTORY_VARIABLE, raising=False)
 
 
-# --- the choice -----------------------------------------------------------------
+# --- 选哪本账本 -----------------------------------------------------------------
 
 
 def test_the_demo_ledger_is_reached_first_and_the_ledger_page_block_is_not_drawn() -> None:
+    """一开始选演示账本时，选项停在演示账本，账本行写「demo ledger」，没有 Start、Stop 按钮。"""
     page = open_page(RoutedModel(), Fixture(), first=AssistantLedger.DEMO)
 
     assert page.radio(key=CHOICE_KEY).value is AssistantLedger.DEMO
@@ -235,6 +251,10 @@ def test_the_demo_ledger_is_reached_first_and_the_ledger_page_block_is_not_drawn
 
 
 def test_switching_clears_the_chat_and_the_page_line_cannot_be_taken_for_the_demo() -> None:
+    """从演示账本切到账本页，聊天被清掉，只剩一条以「Switched to your ledger page.」开头的说明。
+
+    账本行变成信息框，写「your ledger page」和「your real ledger」，不再是演示账本的小字。
+    """
     fixture = Fixture()
     page = open_page(one_buy_model(), fixture, first=AssistantLedger.DEMO)
     page = say_on_page(page, ONE_BUY)
@@ -251,6 +271,7 @@ def test_switching_clears_the_chat_and_the_page_line_cannot_be_taken_for_the_dem
 
 
 def test_the_choice_lasts_while_another_page_is_shown() -> None:
+    """选了账本页，切到 Record 页再回 Assistant 页，选项还在账本页，聊天里仍是那一条说明。"""
     from tests.ui.page_harness import to_record
 
     page = open_page(RoutedModel(), Fixture(), first=AssistantLedger.DEMO)
@@ -263,6 +284,7 @@ def test_the_choice_lasts_while_another_page_is_shown() -> None:
 
 
 def test_without_the_ledgers_folder_the_block_says_what_to_set_and_nothing_is_sent() -> None:
+    """没有设账本文件夹时，顶上那块给出警告，说要设哪个环境变量；聊天框灰着，页面无异常。"""
     page = open_page(RoutedModel(), NoLink(LinkNotSet.NO_FOLDER))
 
     (warning,) = page.container(key=PANEL_KEY).warning
@@ -271,10 +293,11 @@ def test_without_the_ledgers_folder_the_block_says_what_to_set_and_nothing_is_se
     assert page.exception == []
 
 
-# --- starting, the five states, stopping -------------------------------------------
+# --- 启动、几种状态、停止 -------------------------------------------
 
 
 def test_before_start_the_block_says_not_started_and_shows_no_port() -> None:
+    """还没点 Start 时，状态行是「未启动」那句；Start 可点、Stop 灰着，页面上没有「Port:」。"""
     page = open_page(RoutedModel(), Fixture())
 
     assert state_line(page) == f"Assistant link: {STATE_WORDS[LinkState.NOT_STARTED]}"
@@ -284,6 +307,10 @@ def test_before_start_the_block_says_not_started_and_shows_no_port() -> None:
 
 
 def test_after_start_waiting_the_block_shows_the_port_and_the_three_steps() -> None:
+    """链接已启动、账本页还没连上时，状态行是等待那句。页面显示接口 47668 和三步。
+
+    第一步里有账本页地址「http://127.0.0.1:3068」，也提到「Connect assistant」按钮。
+    """
     fixture = Fixture()
     fixture_page = open_page(RoutedModel(), fixture)
     fixture.keeper.start()
@@ -311,6 +338,10 @@ def test_after_start_waiting_the_block_shows_the_port_and_the_three_steps() -> N
 def test_each_state_of_a_started_link_is_said(
     page_state: PageState, killed: str, state: LinkState
 ) -> None:
+    """已启动的链接有 4 种情形：账本页没连上、连上、断开，以及链接进程自己没了。
+
+    状态行依次说等待、已连上、已断开、链接自己停了，页面无异常。
+    """
     fixture = Fixture()
     page = started(RoutedModel(), fixture)
     fixture.link.page = page_state
@@ -323,6 +354,10 @@ def test_each_state_of_a_started_link_is_said(
 
 
 def test_a_stop_in_one_tab_is_seen_in_another_and_a_new_start_makes_a_new_link() -> None:
+    """一个标签页点 Stop，另一个标签页重画后也显示「已停止」，那句话里说每个标签页都停。
+
+    另一个标签页再点 Start，就新建出第二条链接。
+    """
     fixture = Fixture()
     one = started(RoutedModel(), fixture)
     other = open_page(RoutedModel(), fixture)
@@ -341,6 +376,10 @@ def test_a_stop_in_one_tab_is_seen_in_another_and_a_new_start_makes_a_new_link()
 def test_every_failed_start_is_said_in_a_plain_sentence_with_no_traceback(
     failure: LinkFailure,
 ) -> None:
+    """链接启动失败的每一种原因，顶上那块都给一条警告，以这种原因的那句话开头。
+
+    页面没有异常，状态行仍是「未启动」。
+    """
     page = started(RoutedModel(), Fixture(failure))
 
     (warning,) = page.container(key=PANEL_KEY).warning
@@ -350,6 +389,7 @@ def test_every_failed_start_is_said_in_a_plain_sentence_with_no_traceback(
 
 
 def test_a_ledger_folder_without_its_packages_says_to_run_npm_install() -> None:
+    """账本文件夹缺依赖包时，警告里说要在账本的文件夹里运行 npm install。"""
     page = started(RoutedModel(), Fixture(LinkFailure.PACKAGES_MISSING))
 
     (warning,) = page.container(key=PANEL_KEY).warning
@@ -357,6 +397,10 @@ def test_a_ledger_folder_without_its_packages_says_to_run_npm_install() -> None:
 
 
 def test_a_link_killed_in_the_middle_is_said_and_typing_asks_no_model() -> None:
+    """链接中途没了，再发话时，状态行说链接自己停了，聊天里多一条红字，以同样的话结尾。
+
+    没有去问模型（模型的工具步骤还剩 1 步），页面无异常。
+    """
     fixture = Fixture()
     model = one_buy_model()
     page = started(model, fixture)
@@ -371,13 +415,17 @@ def test_a_link_killed_in_the_middle_is_said_and_typing_asks_no_model() -> None:
     assert page.exception == []
 
 
-# --- not connected: no model is asked -------------------------------------------
+# --- 账本页没连上：不去问模型 -------------------------------------------
 
 
 @pytest.mark.parametrize("page_state", [PageState.NOT_CONNECTED, PageState.DISCONNECTED])
 def test_typing_while_the_page_is_not_connected_asks_no_model_and_says_how(
     page_state: PageState,
 ) -> None:
+    """账本页没连上或已断开时发话，不问模型，也不问账本，聊天里多一条红字。
+
+    红字以「Your ledger page is not connected yet」开头，并写出要填的接口 47668。
+    """
     fixture = Fixture()
     model = one_buy_model()
     page = started(model, fixture)
@@ -394,6 +442,7 @@ def test_typing_while_the_page_is_not_connected_asks_no_model_and_says_how(
 
 
 def test_typing_before_start_says_to_press_start() -> None:
+    """还没点 Start 就发话，聊天里多一条红字，说先点页面顶上的 Start；模型没被问。"""
     model = one_buy_model()
     page = say_on_page(open_page(model, Fixture()), ONE_BUY)
 
@@ -403,6 +452,7 @@ def test_typing_before_start_says_to_press_start() -> None:
 
 
 def test_the_screenshot_area_is_greyed_out_while_the_page_is_not_connected() -> None:
+    """账本页连着时，截图上传框都能用；变成没连上后，所有上传框都灰掉。"""
     fixture = Fixture()
     page = started(RoutedModel(), fixture, vision=RoutedModel())
     assert not any(box.proto.disabled for box in page.file_uploader)
@@ -415,10 +465,13 @@ def test_the_screenshot_area_is_greyed_out_while_the_page_is_not_connected() -> 
     assert all(box.proto.disabled for box in uploads)
 
 
-# --- the token ------------------------------------------------------------------
+# --- 令牌 ------------------------------------------------------------------
 
 
 def test_the_token_is_drawn_nowhere_until_show_token_and_nowhere_after_hide() -> None:
+    """点「Show token」之前，页面上哪里都没有令牌；点了以后令牌显示在一个代码块里。
+    令牌不进会话存的东西；点「Hide token」后，页面上又找不到它。
+    """
     fixture = Fixture()
     page = started(RoutedModel(), fixture)
     fixture.link.page = PageState.NOT_CONNECTED
@@ -434,6 +487,10 @@ def test_the_token_is_drawn_nowhere_until_show_token_and_nowhere_after_hide() ->
 
 
 def test_the_token_reaches_no_chat_no_record_and_no_model(tmp_path: Path) -> None:
+    """显示过令牌后再记一笔买卖，令牌和接口号都不在助手记录文件里，也不在聊天里。
+
+    交给模型的所有调用里也没有令牌；记录文件里写着「"ledger": "page"」。
+    """
     fixture = Fixture()
     model = one_buy_model()
     page = started(model, fixture, places=DataPlaces(tmp_path))
@@ -453,10 +510,11 @@ def test_the_token_reaches_no_chat_no_record_and_no_model(tmp_path: Path) -> Non
     assert TOKEN not in repr(handed)
 
 
-# --- the cards ------------------------------------------------------------------
+# --- 提议卡片 ------------------------------------------------------------------
 
 
 def sent_once(fixture: Fixture) -> tuple[AppTest, str]:
+    """这个函数在账本页连着时发一笔买入，交回页面和账本里等着的那个提议的编号。"""
     page = say_on_page(started(one_buy_model(), fixture), ONE_BUY)
     (proposal,) = [
         f"proposal-{n}" for n in range(1, 10) if _pending(fixture.ledger.inner, f"proposal-{n}")
@@ -465,6 +523,7 @@ def sent_once(fixture: Fixture) -> tuple[AppTest, str]:
 
 
 def _pending(ledger: FakeLedger, proposal: str) -> bool:
+    # 查提议是不是还在等；账本说不认识它就算不在。
     try:
         return ledger.proposal_status(proposal).status is ProposalStatus.PENDING
     except LedgerError:
@@ -472,6 +531,9 @@ def _pending(ledger: FakeLedger, proposal: str) -> bool:
 
 
 def test_a_card_says_it_was_sent_to_the_page_and_drawing_again_asks_nothing() -> None:
+    """发出后重画 10 次，一次也没问账本，卡片写「Status: sent, waiting for you to press Save」。
+    括号里是「not checked yet」。页面上没有「Refresh」，也没有演示的保存和拒绝按钮。
+    """
     fixture = Fixture()
     page, proposal = sent_once(fixture)
 
@@ -491,6 +553,7 @@ def test_a_card_says_it_was_sent_to_the_page_and_drawing_again_asks_nothing() ->
 
 
 def check(page: AppTest, proposal: str) -> AppTest:
+    """这个函数点一下 `proposal` 那张卡片上的「Check with the ledger」。"""
     return page.button(key=check_key(proposal)).click().run()
 
 
@@ -541,6 +604,10 @@ def _fails(kind: LedgerErrorKind, code: str, message: str) -> Callable[[str], Pr
 def test_check_with_the_ledger_asks_once_keeps_and_says_each_of_the_seven_results(
     answer: Callable[[str], ProposalState], said: str
 ) -> None:
+    """点「Check with the ledger」后只问账本一次，再重画两次也不重问，卡片写出这次查到的结果。
+
+    共 8 组：等待中、已保存、已拒绝、两种作废、没连上、结果不明、超时。
+    """
     fixture = Fixture()
     page, proposal = sent_once(fixture)
     fixture.ledger.answer = answer
@@ -553,6 +620,7 @@ def test_check_with_the_ledger_asks_once_keeps_and_says_each_of_the_seven_result
 
 
 def test_a_card_of_two_trades_asks_both_on_one_check() -> None:
+    """一句话记了两笔买入、共用一张卡片，点一次「Check with the ledger」，两个提议都被问到。"""
     fixture = Fixture()
     page = say_on_page(started(two_buys_model(), fixture), TWO_BUYS)
     waiting = [
@@ -565,10 +633,14 @@ def test_a_card_of_two_trades_asks_both_on_one_check() -> None:
     assert fixture.ledger.asked == waiting
 
 
-# --- the table of a proposal partly taken (68B3, addition 1) ---------------------
+# --- 提议只被收下一部分时的表 ---------------------
 
 
 def test_the_table_marks_which_trade_waits_and_which_was_not_taken() -> None:
+    """一句话说了买 0.02 BTC 和卖 5 ETH 两笔，只发出第一笔，表里多一列「In the ledger」。
+    第一笔写「waiting for you to confirm (proposal-1)」。
+    第二笔写「not taken: With this, a sell」开头的原因。
+    """
     model = RoutedModel(tools=[RECORD], screen=[SPOT], extraction=[PARTLY_ROWS])
 
     page = say_on_page(open_page(model, Fixture(), first=AssistantLedger.DEMO), PARTLY)
@@ -580,6 +652,7 @@ def test_the_table_marks_which_trade_waits_and_which_was_not_taken() -> None:
 
 
 def test_a_proposal_taken_whole_keeps_the_table_as_it_was() -> None:
+    """一笔买入被账本整笔收下时，提议表和以前一样，没有「In the ledger」那一列。"""
     page = say_on_page(open_page(one_buy_model(), Fixture(), first=AssistantLedger.DEMO), ONE_BUY)
 
     (row,) = rows_of(page, table_key(1, "proposed"))

@@ -1,10 +1,10 @@
-"""Tests of the Assistant page with a ledger that has a tool for cash balances.
+"""这个文件测 Assistant 页连着一本能查现金余额的账本时的样子。
 
-Asked about cash, the page lays out the ledger's balances under the
-program's words, one row a money as the ledger gave them; under a table
-of holdings it says how to see them; told of money moved, it shows the
-program's words and sends nothing. Drawing again never asks the ledger.
-The page runs headless with a scripted model; every figure is invented.
+问现金时，页面在程序的话下面列出账本给的余额，每种钱一行。
+持仓表下面写一行，说怎么看现金。
+你说钱转进转出了，页面说程序自己的话，什么都不发给账本。
+页面重画几次，也不会再去问账本。
+页面用假模型，数字都是编的。
 """
 
 from __future__ import annotations
@@ -30,10 +30,15 @@ from tests.ui.assistant_harness import (
 
 
 def calls(name: str) -> ToolReply:
+    """这个函数造一条假模型的回复：调用名为 `name` 的工具，不带参数。"""
     return ToolReply(text="", calls=(ToolCall(name=name, arguments={}),), record=scripted_record())
 
 
 def with_cash() -> FakeLedger:
+    """这个函数造一本带现金的演示账本：USDT 1200.5、USD -30、EUR 250。
+
+    资产里另外加上人民币和欧元。
+    """
     return FakeLedger(
         assets=(*INVENTED_ASSETS, YUAN, EURO),
         cash={"USDT": Decimal("1200.5"), "USD": Decimal("-30"), "EUR": Decimal("250")},
@@ -41,6 +46,10 @@ def with_cash() -> FakeLedger:
 
 
 def test_the_balances_are_laid_out_one_row_a_money_as_the_ledger_gave_them() -> None:
+    """问「我还有多少USDT」，页面列出账本给的余额，每种钱一行，共 4 行。
+
+    USDT 1,200.5、USD -30、CNY 0、EUR 250，说明截止日期是 2026-11-24。
+    """
     model = RoutedModel()
 
     page = say_on_page(open_assistant(model, ledger=with_cash()), "我还有多少USDT")
@@ -59,6 +68,10 @@ def test_the_balances_are_laid_out_one_row_a_money_as_the_ledger_gave_them() -> 
 
 
 def test_k11_under_holdings_the_line_says_how_to_see_cash_and_drawing_again_asks_nothing() -> None:
+    """问持仓后，表下面写 `NO_CASH_ASKABLE`（说怎么看现金），不写 `NO_CASH`。
+
+    页面再重画两次，也不再去问账本，账本只被问过一次现金余额。
+    """
     model = RoutedModel(tools=[calls("get_positions"), "这是你的持仓。"])
     ledger = with_cash()
     page = say_on_page(open_assistant(model, ledger=ledger), "我现在持有哪些币")
@@ -74,6 +87,10 @@ def test_k11_under_holdings_the_line_says_how_to_see_cash_and_drawing_again_asks
 
 
 def test_money_moved_said_shows_the_programs_words_and_sends_nothing() -> None:
+    """说「我今天入金了500 USDT」，页面说程序不记录入金，什么都没发给账本。
+
+    回答是固定的那句话，没有表，也没发提议。
+    """
     model = RoutedModel()
     ledger = with_cash()
 

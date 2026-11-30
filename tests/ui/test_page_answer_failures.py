@@ -1,10 +1,10 @@
-"""Tests of the page when the model fails while reading an answer: its words, then the question.
+"""这个文件测 Record 页上，模型读回答时出错，页面先说什么、再问什么。
 
-The same question is asked again, after one plain sentence for the kind of
-failure, looked up as every model failure is (``failure_words``), never with
-the kind's code. With a cloud plug, a missing model is said the cloud way.
-Every passage and reply below is invented; the model is scripted and nothing
-reaches the network.
+程序问了一个问题，人答了，模型来读这个答案却出错了。
+这时页面先用一句话说这种失败，再把同一个问题问一遍。
+这句话和别处的模型失败查同一张表，不显示失败种类的代码。
+用云端插头时，找不到模型按云端的说法说。
+用到的话和回答都是编的，模型是假模型。
 """
 
 from __future__ import annotations
@@ -39,12 +39,13 @@ ROWS = table(
     row(side="sell", coin="SOL", quantity="2 个", price="150"),
 )
 SPOT = screened(("spot_trade", "买了 0.5 ETH"))
-# An answer the rules cannot read, so the model is asked to copy the price.
+# 一个按规则读不懂的回答，所以要请模型来读出成交价。
 FOR_THE_MODEL = "价格是 3420 刀"
 LABEL = "[Trade 1 of 2: price]"
 
 
 def after_failing(kind: ModelErrorKind, settings: ModelSettings, tmp_path: Path) -> AppTest:
+    """这个函数造出模型读回答时以 `kind` 失败后的页面：先发那段话，再发规则读不懂的回答。"""
     model = RoutedModel(screen=[SPOT], extraction=[ROWS], answers=[ModelError(kind, "invented")])
     page = send(open_with(model, MemoryStore(), tmp_path / "data", settings=settings), PASSAGE)
     return send(page, FOR_THE_MODEL)
@@ -54,6 +55,10 @@ def after_failing(kind: ModelErrorKind, settings: ModelSettings, tmp_path: Path)
 def test_each_kind_is_said_in_its_own_words_and_the_question_is_asked_again(
     kind: ModelErrorKind, tmp_path: Path
 ) -> None:
+    """模型读回答时出每一种错，页面都没有异常，程序最后一句话先说这种失败再重问。
+
+    话以「The model could not be asked to read that answer.」开头，不显示种类的代码。
+    """
     page = after_failing(kind, LOCAL, tmp_path)
 
     assert not page.exception
@@ -66,6 +71,7 @@ def test_each_kind_is_said_in_its_own_words_and_the_question_is_asked_again(
 
 
 def test_the_sentences_differ_from_kind_to_kind(tmp_path: Path) -> None:
+    """模型每一种失败后，程序说的最后一句话彼此都不一样。"""
     sentences = [
         program_said(after_failing(kind, LOCAL, tmp_path / kind.value))[-1]
         for kind in ModelErrorKind
@@ -75,6 +81,10 @@ def test_the_sentences_differ_from_kind_to_kind(tmp_path: Path) -> None:
 
 
 def test_a_missing_model_with_the_cloud_plug_is_said_the_cloud_way(tmp_path: Path) -> None:
+    """用云端插头、模型读回答时找不到模型，页面按云端的说法说。
+
+    话里写出地址，不提 Ollama，并再问一遍。
+    """
     page = after_failing(ModelErrorKind.MODEL_NOT_FOUND, CLOUD, tmp_path)
 
     assert not page.exception
@@ -86,6 +96,10 @@ def test_a_missing_model_with_the_cloud_plug_is_said_the_cloud_way(tmp_path: Pat
 
 
 def test_an_answer_not_understood_is_said_as_before(tmp_path: Path) -> None:
+    """人回的答案只有空格，页面说没收到答案，并再问一遍。
+
+    话以「That answer could not be used: no answer was received.」开头。
+    """
     model = RoutedModel(screen=[SPOT], extraction=[ROWS])
     page = send(open_with(model, MemoryStore(), tmp_path / "data", settings=LOCAL), PASSAGE)
 
