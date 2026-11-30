@@ -1,30 +1,11 @@
-"""Gate: a hidden half is read and written only through the one place that keeps a run.
+"""这个文件是守卫：锁起来的那一半考题，只能通过 `evals/run_file.py` 这一处保存成绩。
 
-Since 2026-11-28 a hidden half keeps its totals alone (``evals/run_file.py``).
-That holds only while every measure goes through that one place, so this
-gate reads the source of ``evals/*.py`` and checks four rules:
-
-1. the five measures that can run a hidden half (``KEEPERS``) never open,
-   write or print anything themselves, nor so much as name a function that
-   writes (``Path.write_text`` kept under another name is caught too),
-   nor log (no ``logging``, and no import made at run time with
-   ``__import__`` or ``importlib``, which could bring it in unseen):
-   ``run_file`` does;
-2. a measure (a module with ``main``) that reaches a reader of a set that
-   can be a hidden half is one of the five, however it reaches it: by
-   name (``from evals.spoken_set import load_spoken_set``), or through its
-   module (``import evals.spoken_set as ss`` and ``ss.load_spoken_set``);
-3. a measure that takes a set file on the command line (``--set`` with no
-   fixed choices) asks ``run_file`` before reading it: one of the five
-   asks ``is_locked``, any other ``refuses_locked``;
-4. no code in ``evals/`` but ``run_file`` holds "-hidden" or "-locked" in
-   a string, so no measure names a hidden set's path of its own.
-
-What it cannot see: scripts outside ``evals/`` (``scripts/``, drafts under
-``data/``); a path pieced together from parts at run time; a measure that
-reads a set some other way and takes no ``--set``; and the results files
-of the measures not among the five, which they still write themselves
-(none of them can read a hidden set: rule 3 refuses one).
+2026-11-28 起，锁起来的那一半只保存合计，逐句成绩不写进文件，也不打印。
+每个量分程序都经过 `run_file`，这条才成立。所以守卫读 `evals/*.py` 的源码，查四条规矩。
+能跑锁起来那一半的 5 个程序，自己不打开文件、不写、不打印、不记日志；
+碰得到这类考题读取函数的程序，是这 5 个之一；
+从命令行收考题文件的程序，读之前先问 `run_file`；
+除 `run_file` 外，没人在字符串里写出锁起来的文件名。
 """
 
 from __future__ import annotations
@@ -37,28 +18,30 @@ import pytest
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 KEEPERS = frozenset({"spoken_run", "ask_run", "edit_run", "name_run", "name_table_run"})
-# The readers of the sets that can be a hidden half.
+# 读取「可能是锁起来那一半」的考题集的函数。
 READERS = frozenset({"load_spoken_set", "load_ask_set", "load_edit_set", "load_name_set"})
-# The modules those readers live in.
+# 这些读取函数所在的模块。
 SET_MODULES = frozenset({"spoken_set", "ask_set", "edit_set", "name_set"})
-# What a measure may not call, or name, to write or print on its own.
+# 量分程序不许自己调用、也不许提到的东西：它们会自己写文件或打印。
 WRITERS = frozenset({"open", "write_text", "write_bytes", "write", "writelines", "dump"})
 PRINTERS = frozenset({"print", "open", "__import__"})
-# Modules a measure may not import: a log may reach the screen or a file unseen.
+# 量分程序不许导入的模块：日志可能悄悄写到屏幕或文件里。
 LOGGERS = frozenset({"logging", "importlib"})
 
 
 def _modules() -> Iterator[tuple[str, ast.Module]]:
+    """依次给出 `evals/*.py` 里每个模块的名字和语法树。"""
     for path in sorted(EVALS.glob("*.py")):
         yield path.stem, ast.parse(path.read_text(encoding="utf-8"))
 
 
 def _has_main(tree: ast.Module) -> bool:
+    """模块顶层有没有叫 `main` 的函数。"""
     return any(isinstance(node, ast.FunctionDef) and node.name == "main" for node in tree.body)
 
 
 def _called(tree: ast.Module) -> set[str]:
-    """The names of everything called in ``tree``: a plain name, or an attribute's last part."""
+    """返回 `tree` 里调用过的所有名字：普通名字，或属性的最后一段。"""
     names = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -70,8 +53,10 @@ def _called(tree: ast.Module) -> set[str]:
 
 
 def _writes(tree: ast.Module) -> set[str]:
-    """Every writer ``tree`` names: an attribute among ``WRITERS``, a name among ``PRINTERS``,
-    or a module among ``LOGGERS`` imported."""
+    """返回 `tree` 里提到的写入或打印手段。
+
+    包括 `WRITERS` 里的属性、`PRINTERS` 里的名字，和导入的 `LOGGERS` 里的模块。
+    """
     names = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in WRITERS:
@@ -86,7 +71,7 @@ def _writes(tree: ast.Module) -> set[str]:
 
 
 def _reaches_a_reader(tree: ast.Module) -> bool:
-    """Whether ``tree`` reaches a reader of a set that can be hidden, by name or by its module."""
+    """`tree` 有没有碰到读取「可能锁起来」的考题集的函数：按名字，或经它所在的模块。"""
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             module = (node.module or "").removeprefix("evals.")
@@ -106,7 +91,7 @@ def _reaches_a_reader(tree: ast.Module) -> bool:
 
 
 def _takes_a_set_file(tree: ast.Module) -> bool:
-    """Whether the module adds a ``--set`` argument with no fixed choices: a path."""
+    """模块有没有加一个没有固定可选项的 `--set` 参数，也就是让人给一个文件路径。"""
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.Call)
@@ -120,7 +105,7 @@ def _takes_a_set_file(tree: ast.Module) -> bool:
 
 
 def _docstrings(tree: ast.Module) -> set[int]:
-    """The ids of the docstring nodes of the module, its classes and its functions."""
+    """返回模块、类、函数的说明文字节点的 id。"""
     found = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
@@ -131,11 +116,15 @@ def _docstrings(tree: ast.Module) -> set[int]:
 
 
 def _fail(rule: str, broken: list[str]) -> None:
+    """有违反的，就让测试失败，信息是规矩加上排好序的违反清单。"""
     if broken:
         pytest.fail(f"{rule}: {', '.join(sorted(broken))}", pytrace=False)
 
 
 def test_the_five_measures_write_and_print_only_through_run_file() -> None:
+    """能跑锁起来那一半的 5 个量分程序，自己不打开文件、不写、不打印，
+    也不导入日志模块（含 `importlib`）。这些事都只经过 `run_file`。
+    """
     broken = [
         f"{name} calls {call}"
         for name, tree in _modules()
@@ -146,6 +135,7 @@ def test_the_five_measures_write_and_print_only_through_run_file() -> None:
 
 
 def test_a_measure_reading_a_set_that_can_be_hidden_is_one_of_the_five() -> None:
+    """有 `main` 的量分程序，只要碰得到这类考题读取函数，就必须是这 5 个之一。"""
     broken = [
         name
         for name, tree in _modules()
@@ -155,6 +145,9 @@ def test_a_measure_reading_a_set_that_can_be_hidden_is_one_of_the_five() -> None
 
 
 def test_a_measure_taking_a_set_file_asks_run_file_first() -> None:
+    """从命令行收考题文件（`--set`，没有固定选项）的量分程序，要先问 `run_file`：
+    这 5 个调 `is_locked`，别的调 `refuses_locked`。
+    """
     broken = []
     for name, tree in _modules():
         if not (_has_main(tree) and _takes_a_set_file(tree)):
@@ -166,6 +159,9 @@ def test_a_measure_taking_a_set_file_asks_run_file_first() -> None:
 
 
 def test_no_code_but_run_file_names_a_hidden_sets_path() -> None:
+    """除 `run_file` 外，`evals/` 里没有代码在字符串里写 "-hidden" 或 "-locked"。
+    说明文字不算。
+    """
     broken = []
     for name, tree in _modules():
         if name == "run_file":

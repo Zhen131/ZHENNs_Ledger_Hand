@@ -1,11 +1,9 @@
-"""Gate: the interface's boundaries in the real package, checked a second way.
+"""这个文件是守卫：真包里界面（`ui/`）的边界，用第二种办法查。
 
-The layering check already enforces the imports through its table. Here
-they are checked again straight from the source, without the table, so that
-a change to the table alone cannot quietly open them: only ``ui/`` imports
-Streamlit; ``ui/`` imports nothing third-party but Streamlit itself (not
-what Streamlit brings along, such as pandas or numpy); and what lasts
-between reruns, ``session_state``, is named nowhere but in ``ui/``.
+分层检查已经通过表管着这些引用。这里不用表，直接查源码，所以只改表就放不开它们。
+只有 `ui/` 导入 Streamlit；`ui/` 除 Streamlit 外不导入别的第三方库，
+Streamlit 顺带装上的 `pandas`、`numpy` 也不行；
+Streamlit 重新运行页面后还留着的状态 `session_state`，只有 `ui/` 里提到它。
 """
 
 from __future__ import annotations
@@ -18,6 +16,7 @@ PACKAGE_DIR = Path(__file__).resolve().parents[2] / "src" / "ledger_hand"
 
 
 def imported(path: Path) -> set[str]:
+    """返回 `path` 导入的所有模块名；遇到相对引用就让测试失败。"""
     found: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -29,14 +28,17 @@ def imported(path: Path) -> set[str]:
 
 
 def relative(path: Path) -> str:
+    """返回 `path` 相对包根的路径，用 `/` 分隔。"""
     return path.relative_to(PACKAGE_DIR).as_posix()
 
 
 def package_files() -> list[Path]:
+    """返回真包里所有 .py 文件，排好序。"""
     return sorted(PACKAGE_DIR.rglob("*.py"))
 
 
 def names_session_state(path: Path) -> bool:
+    """`path` 里有没有提到 `session_state`：当属性、当名字，或当导入的名字。"""
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Attribute) and node.attr == "session_state":
             return True
@@ -48,6 +50,7 @@ def names_session_state(path: Path) -> bool:
 
 
 def test_only_the_interface_imports_streamlit() -> None:
+    """导入 Streamlit 的文件至少有一个，而且全都在 `ui/` 里。"""
     importers = [
         relative(path)
         for path in package_files()
@@ -59,6 +62,7 @@ def test_only_the_interface_imports_streamlit() -> None:
 
 
 def test_the_interface_imports_nothing_third_party_but_streamlit() -> None:
+    """`ui/` 每个文件导入的，不是标准库，就是 `ledger_hand`，或 `streamlit`。"""
     files = sorted((PACKAGE_DIR / "ui").rglob("*.py"))
     assert files, "ui is expected to exist"
     for path in files:
@@ -69,6 +73,7 @@ def test_the_interface_imports_nothing_third_party_but_streamlit() -> None:
 
 
 def test_what_lasts_between_reruns_is_named_only_in_the_interface() -> None:
+    """提到 `session_state` 的文件至少有一个，而且全都在 `ui/` 里。"""
     namers = [relative(path) for path in package_files() if names_session_state(path)]
 
     assert namers, "the interface is expected to keep its state"

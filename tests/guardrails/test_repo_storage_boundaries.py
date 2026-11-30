@@ -1,11 +1,8 @@
-"""Gate: the storage's boundaries in the real package, checked a second way.
+"""这个文件是守卫：真包里存储那一层（`storage/`，把买卖存进小账）的边界，用第二种办法查。
 
-The layering check already enforces these through its table. Here they are
-checked again straight from the source, without the table, so that a change
-to the table alone cannot quietly open them: only ``storage/`` imports
-sqlite3, ``storage/`` imports nothing of the package but the core, the ports
-file, the settings and itself, and the ports file still imports only the
-standard library and the core.
+分层检查已经通过表管着这些边界。这里不用表，直接查源码，所以只改表就放不开它们。
+只有 `storage/` 导入 `sqlite3`；`storage/` 引用本包时，只许引用 `core`、`ports`、`settings`
+和它自己；`ports.py` 导入的本包内容，仍然只来自 `core`。
 """
 
 from __future__ import annotations
@@ -19,6 +16,7 @@ STORAGE_MAY_IMPORT = {"core", "ports", "settings", "storage"}
 
 
 def imported(path: Path) -> set[str]:
+    """返回 `path` 导入的所有模块名；遇到相对引用就让测试失败。"""
     found: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -30,10 +28,12 @@ def imported(path: Path) -> set[str]:
 
 
 def relative(path: Path) -> str:
+    """返回 `path` 相对包根的路径，用 `/` 分隔。"""
     return path.relative_to(PACKAGE_DIR).as_posix()
 
 
 def test_only_the_storage_plug_imports_sqlite3() -> None:
+    """导入 `sqlite3` 的文件至少有一个，而且全都在 `storage/` 里。"""
     importers = [
         relative(path)
         for path in sorted(PACKAGE_DIR.rglob("*.py"))
@@ -45,6 +45,9 @@ def test_only_the_storage_plug_imports_sqlite3() -> None:
 
 
 def test_the_storage_plug_imports_only_the_core_the_ports_the_settings_and_itself() -> None:
+    """`storage/` 每个文件导入的，不是标准库，
+    就是本包的 `core`、`ports`、`settings`、`storage`。
+    """
     files = sorted((PACKAGE_DIR / "storage").rglob("*.py"))
     assert files, "storage is expected to exist"
     for path in files:
@@ -57,6 +60,9 @@ def test_the_storage_plug_imports_only_the_core_the_ports_the_settings_and_itsel
 
 
 def test_the_ports_file_names_the_storage_shapes_from_the_core_only() -> None:
+    """`ports.py` 导入本包的内容，只来自 `core`。
+    其余只能是 `__future__`、`enum`、`collections.abc`、`dataclasses`、`typing` 这 5 个标准库模块。
+    """
     for module in imported(PACKAGE_DIR / "ports.py"):
         top, _, rest = module.partition(".")
         if top == "ledger_hand":

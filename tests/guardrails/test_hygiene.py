@@ -1,7 +1,8 @@
-"""Tests of the hygiene scan itself, run against made-up text and throw-away repositories.
+"""这个文件测「仓库卫生扫描」`hygiene.py` 自己：不许出现的文字，能不能都抓到。
 
-This file is scanned like any other, so every forbidden text below is glued
-together at run time and never appears whole in the source.
+正常的内容，会不会被冤枉。它用编造的文字和临时造的小仓库来测。
+这个文件本身也会被扫描，所以下面每一段不许出现的文字，都是运行时才拼起来的。
+源码里从不整段出现。
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from tests.guardrails.hygiene import (
 
 
 def glue(*pieces: str) -> str:
-    """Join pieces at run time so the whole text is never written in this file."""
+    """运行时才把几段拼起来，这样整段文字从不写在这个文件里。"""
     return "".join(pieces)
 
 
@@ -61,8 +62,8 @@ PRIVATE_LOG_IDS = [
     f"branch {glue('W20', '-68-evals')}",
 ]
 
-# The same identifiers with an underscore, or text in another script, right
-# beside them: a word-boundary test sees no boundary there.
+# 同样的编号，紧挨着下划线或别种文字的字：
+# 词界检查在那里看不出分界。
 GLUED_PRIVATE_LOG_IDS = [
     f"{LOG_FILE_STEM}_hand",
     f"file_{LOG_FILE_STEM}",
@@ -121,30 +122,39 @@ CLEAN_LINES = [
 
 
 def kinds(findings: list[Finding]) -> set[Kind]:
+    """返回这些命中涉及的类别。"""
     return {finding.kind for finding in findings}
 
 
-# --- each kind of forbidden text is caught ----------------------------------
+# --- 每一类不许出现的文字都能抓到 ---
 
 
 @pytest.mark.parametrize("line", LOCAL_PATHS)
 def test_local_absolute_path_is_reported(line: str) -> None:
+    """6 种带本机用户主目录的写法（macOS、Linux、Windows，Windows 的还试了小写），
+    都只报 `LOCAL_PATH` 这一类。
+    """
     assert kinds(scan_text(Path("notes.md"), line)) == {Kind.LOCAL_PATH}
 
 
 @pytest.mark.parametrize("line", PRIVATE_LOG_IDS)
 def test_private_log_identifier_is_reported(line: str) -> None:
+    """9 种私人工作日志的编号（文件名编号、周文件夹名、分支名，也试了小写），
+    都只报 `PRIVATE_LOG_ID` 这一类。
+    """
     assert kinds(scan_text(Path("notes.md"), line)) == {Kind.PRIVATE_LOG_ID}
 
 
 @pytest.mark.parametrize("line", GLUED_PRIVATE_LOG_IDS)
 def test_private_log_identifier_glued_to_its_neighbour_is_reported(line: str) -> None:
+    """12 种编号紧挨着下划线，或紧挨着中文字的写法，各只报一条，类别是 `PRIVATE_LOG_ID`。"""
     (finding,) = scan_text(Path("notes.md"), line)
 
     assert finding.kind is Kind.PRIVATE_LOG_ID
 
 
 def test_private_log_identifier_glued_inside_a_file_name_is_reported() -> None:
+    """文件名里的编号紧挨着下划线，正文干净，只报一条，行号是 0（命中在文件名里）。"""
     (finding,) = scan_text(Path("docs", f"{LOG_FILE_STEM}_hand.md"), "nothing wrong in here")
 
     assert (finding.line, finding.kind) == (0, Kind.PRIVATE_LOG_ID)
@@ -162,38 +172,52 @@ def test_private_log_identifier_glued_inside_a_file_name_is_reported() -> None:
     ],
 )
 def test_text_that_only_resembles_a_glued_identifier_is_not_reported(line: str) -> None:
+    """6 种只是长得像、其实不是编号的文字，不报。
+    例如编号前面紧挨着英文字母，或后面紧挨着数字，或只是带周号的文件名。
+    """
     assert scan_text(Path("notes.md"), line) == []
 
 
 @pytest.mark.parametrize("line", TOOL_ATTRIBUTIONS)
 def test_assistant_name_or_trailer_is_reported(line: str) -> None:
+    """11 种 AI 助手或厂商的名字、署名尾注（大小写、网址、邮箱里的都试了），
+    都只报 `TOOL_ATTRIBUTION` 这一类。
+    """
     assert kinds(scan_text(Path("notes.md"), line)) == {Kind.TOOL_ATTRIBUTION}
 
 
 @pytest.mark.parametrize("word", [ASSISTANT, VENDOR, CO_AUTHOR, FOOTER])
 def test_each_attribution_text_is_reported_on_its_own(word: str) -> None:
+    """4 种署名文字各自夹在一句话中间，只报一条，类别是 `TOOL_ATTRIBUTION`，
+    命中的文字就是它自己。
+    """
     (finding,) = scan_text(Path("notes.md"), f"before {word} after")
 
     assert finding.kind is Kind.TOOL_ATTRIBUTION
     assert finding.text == word
 
 
-# --- ordinary content is left alone -----------------------------------------
+# --- 正常内容不去动它 ---
 
 
 @pytest.mark.parametrize("line", CLEAN_LINES)
 def test_ordinary_line_is_not_reported(line: str) -> None:
+    """24 句正常的话（含文件路径、日期、版本号、中文句子），不报。"""
     assert scan_text(Path("README.md"), line) == []
 
 
 def test_ordinary_file_is_not_reported() -> None:
+    """把上面 24 句正常的话合成一个文件扫，不报。"""
     assert scan_text(Path("docs/setup.md"), "\n".join(CLEAN_LINES)) == []
 
 
-# --- where a finding points -------------------------------------------------
+# --- 命中要指出位置 ---
 
 
 def test_finding_names_the_file_the_line_and_the_text() -> None:
+    """第 3 行有本机路径：只报一条，记下文件、行号和类别。
+    转成文字时，以 `src/settings.py:3: ` 开头，后面带类别说明。
+    """
     text = f"first line\nsecond line\nroot = {MAC_HOME}/ledger\n"
 
     (finding,) = scan_text(Path("src/settings.py"), text)
@@ -205,6 +229,7 @@ def test_finding_names_the_file_the_line_and_the_text() -> None:
 
 
 def test_every_offending_line_is_reported() -> None:
+    """4 行里第 1、3、4 行不合规，各报一条，行号和类别都对得上；第 2 行正常，不报。"""
     text = f"{ASSISTANT}\nfine\n{LOG_FILE_STEM}\n{MAC_HOME}/x\n"
 
     found = [(finding.line, finding.kind) for finding in scan_text(Path("notes.md"), text)]
@@ -213,6 +238,9 @@ def test_every_offending_line_is_reported() -> None:
 
 
 def test_forbidden_text_in_a_file_name_is_reported() -> None:
+    """文件名里带私人工作日志编号，正文干净：只报一条，行号是 0，
+    转成文字时带「(file name)」。
+    """
     (finding,) = scan_text(Path("docs", f"{LOG_FILE_STEM}-plan.md"), "nothing wrong in here")
 
     assert finding.line == 0
@@ -220,17 +248,18 @@ def test_forbidden_text_in_a_file_name_is_reported() -> None:
     assert "(file name)" in str(finding)
 
 
-# --- which files of a repository are scanned --------------------------------
+# --- 仓库里哪些文件会被扫 ---
 
 
 def git(repo: Path, *arguments: str) -> None:
-    """Run git in ``repo`` without reading the developer's own git settings."""
+    """在 `repo` 里跑 git 命令，不读开发者自己电脑上的 git 设置。"""
     environment = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
     subprocess.run(["git", "-C", str(repo), *arguments], check=True, env=environment)
 
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
+    """造一个临时 Git 仓库：忽略 `data/`，已暂存一份干净的 `README.md`。"""
     git(tmp_path, "init", "--quiet")
     (tmp_path / ".gitignore").write_text("data/\n", encoding="utf-8")
     (tmp_path / "README.md").write_text("A clean file.\n", encoding="utf-8")
@@ -239,10 +268,12 @@ def repo(tmp_path: Path) -> Path:
 
 
 def test_clean_repository_has_no_findings(repo: Path) -> None:
+    """只有 `.gitignore` 和一份干净 `README.md` 的仓库，扫出来是空的。"""
     assert scan_repository(repo) == []
 
 
 def test_tracked_file_is_scanned(repo: Path) -> None:
+    """已暂存的文件，第 2 行有 AI 助手的名字：报一条，文件、行号、类别都对得上。"""
     (repo / "notes.md").write_text(f"one\n{ASSISTANT} wrote this\n", encoding="utf-8")
     git(repo, "add", "notes.md")
 
@@ -256,6 +287,7 @@ def test_tracked_file_is_scanned(repo: Path) -> None:
 
 
 def test_tracked_file_in_a_subdirectory_is_scanned(repo: Path) -> None:
+    """已暂存的子文件夹里的文件有本机路径：报一条，路径是 `docs/setup.md`，类别是 `LOCAL_PATH`。"""
     (repo / "docs").mkdir()
     (repo / "docs" / "setup.md").write_text(f"cd {MAC_HOME}/ledger\n", encoding="utf-8")
     git(repo, "add", "docs/setup.md")
@@ -267,12 +299,14 @@ def test_tracked_file_in_a_subdirectory_is_scanned(repo: Path) -> None:
 
 
 def test_new_file_git_would_add_is_scanned(repo: Path) -> None:
+    """还没暂存、也没被忽略的新文件有私人工作日志编号，也要扫到，类别是 `PRIVATE_LOG_ID`。"""
     (repo / "draft.md").write_text(f"{LOG_FILE_STEM}\n", encoding="utf-8")
 
     assert kinds(scan_repository(repo)) == {Kind.PRIVATE_LOG_ID}
 
 
 def test_ignored_file_is_not_scanned(repo: Path) -> None:
+    """被 `.gitignore` 忽略的文件，哪怕里面有本机路径，也不在要扫的清单里，扫出来是空的。"""
     (repo / "data").mkdir()
     (repo / "data" / "cache.txt").write_text(f"{MAC_HOME}/ledger\n", encoding="utf-8")
 
@@ -281,6 +315,7 @@ def test_ignored_file_is_not_scanned(repo: Path) -> None:
 
 
 def test_tracked_file_with_a_forbidden_name_is_reported(repo: Path) -> None:
+    """已暂存的文件，名字带私人工作日志编号、正文干净：报一条，行号是 0。"""
     name = f"{LOG_FILE_STEM}-plan.md"
     (repo / name).write_text("nothing wrong in here\n", encoding="utf-8")
     git(repo, "add", name)
@@ -291,6 +326,7 @@ def test_tracked_file_with_a_forbidden_name_is_reported(repo: Path) -> None:
 
 
 def test_file_that_is_not_text_is_skipped_without_failing(repo: Path) -> None:
+    """已暂存的二进制文件在要扫的清单里，但读不成文字，所以跳过，不出错，扫出来是空的。"""
     (repo / "picture.bin").write_bytes(b"\xff\xfe\x00\x01 not text")
     git(repo, "add", "picture.bin")
 
@@ -299,11 +335,13 @@ def test_file_that_is_not_text_is_skipped_without_failing(repo: Path) -> None:
 
 
 def test_tracked_file_deleted_from_disk_does_not_break_the_scan(repo: Path) -> None:
+    """Git 还管着、但磁盘上已经删掉的文件，不会让扫描出错，扫出来是空的。"""
     (repo / "README.md").unlink()
 
     assert scan_repository(repo) == []
 
 
 def test_directory_outside_git_is_refused(tmp_path: Path) -> None:
+    """给的文件夹不在 Git 仓库里，应当抛出 `NotAGitCheckoutError`。"""
     with pytest.raises(NotAGitCheckoutError):
         scan_repository(tmp_path)

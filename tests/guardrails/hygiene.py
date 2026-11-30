@@ -1,13 +1,11 @@
-"""Hygiene scan: text that must never be committed to this repository.
+"""这个文件是「仓库里不许出现的文字」的扫描程序，真仓库和它自己的测试都用它。
 
-Looks through the files Git tracks, and the new files Git would pick up, for
-machine-specific absolute paths, private work-log identifiers, and assistant
-names or authorship trailers. Both file names and file contents are scanned.
-It reports what it finds and changes nothing.
+它扫 Git 已经管着的文件，和 Git 会新加进来的文件，文件名和文件内容都扫。
+找三类文字：这台电脑上的绝对路径、私人工作日志的编号、AI 助手的名字和署名尾注。
+它只报告找到了什么，不改任何文件。
 
-Each pattern is spelled so that its own source text does not match it (a
-one-character class is enough), so this file needs no exemption from its own
-scan, and neither does any other file.
+每条规则的写法，都让规则自己的源码不会被它命中。
+所以这个文件不用豁免，别的文件也不用。
 """
 
 from __future__ import annotations
@@ -20,7 +18,7 @@ from pathlib import Path
 
 
 class Kind(enum.Enum):
-    """What sort of text was found."""
+    """找到的是哪一类文字。"""
 
     LOCAL_PATH = "machine-specific absolute path"
     PRIVATE_LOG_ID = "private work-log identifier"
@@ -29,7 +27,7 @@ class Kind(enum.Enum):
 
 @dataclass(frozen=True)
 class Finding:
-    """One hit; ``line`` is 0 when the hit is in the file's name."""
+    """一处命中；`line` 是 0 时，表示命中在文件名里。"""
 
     path: Path
     line: int
@@ -37,44 +35,44 @@ class Finding:
     text: str
 
     def __str__(self) -> str:
-        # as_posix(): the same text as str() on macOS and Linux, and "/" on Windows too.
+        # 用 `as_posix()`：macOS 和 Linux 上文字不变，Windows 上也用 `/` 分隔。
         shown = self.path.as_posix()
         where = f"{shown}:{self.line}" if self.line else f"{shown} (file name)"
         return f"{where}: {self.kind.value}: {self.text!r}"
 
 
 class NotAGitCheckoutError(RuntimeError):
-    """There is no Git checkout here, so there is no list of files to scan."""
+    """这里不是 Git 仓库，拿不到要扫的文件清单。"""
 
 
-# A word character that is neither an ASCII letter nor an ASCII digit: an
-# underscore, or a letter of another script. \b sees no boundary beside one,
-# so an identifier glued to such a character needs patterns of its own.
+# 「粘连字符」：既不是英文字母也不是数字的单词字符，
+# 也就是下划线，或别种文字里的字。
+# `\b` 在它旁边看不出词界，所以紧贴它的编号要另写规则。
 _GLUE = r"[^\WA-Za-z0-9]"
 
 
 def _glued(shape: str) -> str:
-    """``shape`` with a glue character directly before it or directly after it."""
+    """把 `shape` 改成「前面或后面紧贴一个粘连字符」的写法。"""
     return rf"(?:(?<={_GLUE}){shape}(?![A-Za-z0-9])|(?<!\w){shape}(?={_GLUE}))"
 
 
 _PATTERNS: tuple[tuple[Kind, re.Pattern[str]], ...] = (
-    # Home directories on macOS, Linux and Windows.
+    # macOS、Linux 和 Windows 上的用户主目录。
     (Kind.LOCAL_PATH, re.compile(r"/Users[/]")),
     (Kind.LOCAL_PATH, re.compile(r"(?<![\w.])/home[/]")),
     (Kind.LOCAL_PATH, re.compile(r"[A-Z]:\\Users[\\]", re.IGNORECASE)),
-    # Work-log file stems, week folders and branch names.
+    # 工作日志的文件名编号、周文件夹名和分支名。
     (Kind.PRIVATE_LOG_ID, re.compile(r"\b\d{2,3}[A-Z]?(?:-[A-Z])?_W\d{1,2}\b", re.IGNORECASE)),
     (Kind.PRIVATE_LOG_ID, re.compile(r"\bweek\d{1,2}_\d{6}\b", re.IGNORECASE)),
     (Kind.PRIVATE_LOG_ID, re.compile(r"\bw\d{2}-\d{2}-[a-z]", re.IGNORECASE)),
-    # The same three shapes glued to an underscore or to text in another script.
+    # 上面三种写法紧贴下划线，或紧贴别种文字时的版本。
     (
         Kind.PRIVATE_LOG_ID,
         re.compile(_glued(r"\d{2,3}[A-Z]?(?:-[A-Z])?_W\d{1,2}"), re.IGNORECASE),
     ),
     (Kind.PRIVATE_LOG_ID, re.compile(_glued(r"week\d{1,2}_\d{6}"), re.IGNORECASE)),
     (Kind.PRIVATE_LOG_ID, re.compile(rf"(?<={_GLUE})w\d{{2}}-\d{{2}}-[a-z]", re.IGNORECASE)),
-    # Assistant and vendor names, and the trailers such tools append.
+    # AI 助手和厂商的名字，以及这类工具附加的署名尾注。
     (Kind.TOOL_ATTRIBUTION, re.compile(r"Cl[a]ude", re.IGNORECASE)),
     (Kind.TOOL_ATTRIBUTION, re.compile(r"Anthr[o]pic", re.IGNORECASE)),
     (Kind.TOOL_ATTRIBUTION, re.compile(r"Co-Auth[o]red-By", re.IGNORECASE)),
@@ -83,7 +81,7 @@ _PATTERNS: tuple[tuple[Kind, re.Pattern[str]], ...] = (
 
 
 def scan_text(path: Path, text: str) -> list[Finding]:
-    """Findings in one file: its name (reported as line 0) and each line of its text."""
+    """扫一个文件，返回命中清单：文件名按第 0 行算，正文一行一行扫。"""
     numbered = [(0, path.as_posix()), *enumerate(text.splitlines(), start=1)]
     findings: list[Finding] = []
     for number, line in numbered:
@@ -95,7 +93,7 @@ def scan_text(path: Path, text: str) -> list[Finding]:
 
 
 def scan_repository(repo_root: Path) -> list[Finding]:
-    """Findings in every file Git tracks or would add under ``repo_root``."""
+    """扫 `repo_root` 下 Git 管着的和会新加的每个文件，返回命中清单。"""
     findings: list[Finding] = []
     for relative in listed_files(repo_root):
         findings.extend(scan_text(relative, _text_of(repo_root / relative)))
@@ -103,10 +101,10 @@ def scan_repository(repo_root: Path) -> list[Finding]:
 
 
 def listed_files(repo_root: Path) -> list[Path]:
-    """Paths, relative to ``repo_root``, that Git tracks or would add.
+    """Git 管着的和会新加的文件，路径相对 `repo_root`。
 
-    Ignored files are left out; new files that are not ignored are included,
-    so a problem is caught before the file is committed rather than after.
+    被忽略的文件不算；没被忽略的新文件算，这样问题在提交前就能抓到。
+    不是 Git 仓库时抛出 `NotAGitCheckoutError`。
     """
     command = ["git", "-C", str(repo_root), "ls-files", "-z"]
     command += ["--cached", "--others", "--exclude-standard"]
@@ -121,7 +119,7 @@ def listed_files(repo_root: Path) -> list[Path]:
 
 
 def _text_of(path: Path) -> str:
-    """The file's text; empty when the file is gone from disk or is not text."""
+    """读出文件的文字；文件已不在磁盘上或不是文字时，返回空串。"""
     try:
         return path.read_text(encoding="utf-8")
     except (FileNotFoundError, IsADirectoryError, UnicodeDecodeError):

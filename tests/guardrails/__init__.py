@@ -1,4 +1,4 @@
-"""Repository guardrails: the layering check, the hygiene scan, and their tests.
+"""这个文件标明 `tests/guardrails` 是一个包，里面放整个仓库的守卫和它们自己的测试。
 
-These judge the repository itself rather than any feature of the product.
+这些守卫查的是仓库本身守不守规矩，不测产品里的某个功能。
 """

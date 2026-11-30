@@ -1,19 +1,11 @@
-"""Layering check: who may import whom inside the package.
+"""这个文件是「分层检查」：包里哪一层能引用哪一层，由它来查。
 
-Given the directory of a package, reads every Python file in it and reports
-each import the layering table below does not allow. For ``core/`` it also
-reports reads of the clock or of the machine's time zone, and builtins that
-reach outside the program.
-In ``core/`` it reports floating-point numbers as well.
-For ``extraction/``, ``asking/``, ``flows/``, ``ledger/`` and ``assistant/``
-it reports reads of the clock
-and of the machine's time zone too, including those through the ``time``
-module, which they may import for other uses.
-Everywhere but ``settings.py`` it reports reads of environment variables.
-
-It only reads source text; it never imports or runs the package under check,
-and it judges nothing outside the directory it is given. Parts of the package
-that do not exist yet are simply not visited.
+给它一个包的文件夹，它读里面每个 Python 文件，报告下面分层表不允许的每一处引用。
+对 `core/` 还查：读时钟、读本机时区、调会碰到程序外面的内置函数、用浮点数。
+对 `extraction/`、`asking/`、`flows/`、`ledger/`、`assistant/`，也查读时钟和读本机时区。
+这几层可以为别的用途导入 `time` 模块，所以也查通过它读的。
+除了 `settings.py`，哪里都查读环境变量。
+它只读源码文字，不导入也不运行被查的包，也不评判给它的文件夹以外的东西。
 """
 
 from __future__ import annotations
@@ -27,7 +19,7 @@ from pathlib import Path
 
 
 class Area(enum.Enum):
-    """A part of the package; the value is its directory or module name."""
+    """包的一层；值是它的文件夹名或模块名。"""
 
     ROOT = "__init__"
     CORE = "core"
@@ -46,7 +38,7 @@ class Area(enum.Enum):
 
 
 class Reason(enum.Enum):
-    """Why a line was reported."""
+    """一行为什么被报告。"""
 
     UNPARSEABLE_FILE = "file cannot be parsed"
     UNKNOWN_AREA = "not in the layering table"
@@ -65,7 +57,7 @@ class Reason(enum.Enum):
 
 @dataclass(frozen=True)
 class Violation:
-    """One reported line; ``path`` starts at the package directory."""
+    """一处被报告的违规；`path` 从包的文件夹名开始。"""
 
     path: Path
     line: int
@@ -73,13 +65,13 @@ class Violation:
     detail: str
 
     def __str__(self) -> str:
-        # as_posix(): the same text as str() on macOS and Linux, and "/" on Windows too.
+        # 用 `as_posix()`：macOS 和 Linux 上文字不变，Windows 上也用 `/` 分隔。
         return f"{self.path.as_posix()}:{self.line}: {self.reason.value}: {self.detail}"
 
 
 @dataclass(frozen=True)
 class AreaRule:
-    """What one area may import, besides itself."""
+    """一层除了自己，还能引用哪些层、哪些标准库模块。"""
 
     areas: frozenset[Area]
     stdlib: frozenset[str]
@@ -87,8 +79,8 @@ class AreaRule:
 
 ANY_STDLIB = frozenset(sys.stdlib_module_names)
 
-# Modules that only compute and never touch the outside world. Files, network,
-# databases, processes, randomness and the clock never belong here.
+# 只做计算、从不碰外面世界的标准库模块。
+# 文件、网络、数据库、进程、随机数和时钟，都不该出现在这里。
 CORE_STDLIB = frozenset(
     {
         "__future__",
@@ -112,15 +104,14 @@ CORE_STDLIB = frozenset(
     }
 )
 
-# The ports file only declares shapes: annotations and plain data types.
+# `ports.py` 只声明形状：类型标注和纯数据类型。
 PORTS_STDLIB = frozenset({"__future__", "abc", "collections", "dataclasses", "enum", "typing"})
 
 _EVERY_AREA = frozenset(Area)
 _CORE_AND_PORTS = frozenset({Area.CORE, Area.PORTS})
 _PLUG_IMPORTS = frozenset({Area.CORE, Area.PORTS, Area.SETTINGS})
-# Written out one by one, so that a new area is not open to the flows until
-# it is added here. The wiring module reads the clock and the machine's zone
-# and imports the flows; the flows never import it back.
+# 一个个写出来，所以新加一层之后，要先在这里加上，`flows/` 才能引用它。
+# `wiring.py` 读时钟和本机时区，并引用 `flows/`；`flows/` 从不反过来引用它。
 _FLOWS_IMPORTS = frozenset(
     {
         Area.ROOT,
@@ -156,8 +147,8 @@ LAYERING_TABLE: dict[Area, AreaRule] = {
     Area.ROOT: AreaRule(areas=frozenset(), stdlib=ANY_STDLIB),
 }
 
-# Modules only the named areas may import, whatever their other rules say.
-# An empty set means no part of the package may import the module.
+# 这些模块只许写明的几层引用，不管那一层的其他规则怎么写。
+# 集合为空，表示包里哪一层都不许引用它。
 RESERVED_MODULES: dict[str, frozenset[Area]] = {
     "streamlit": frozenset({Area.UI}),
     "httpx": frozenset({Area.LLM}),
@@ -165,7 +156,7 @@ RESERVED_MODULES: dict[str, frozenset[Area]] = {
     "tzlocal": frozenset({Area.WIRING}),
 }
 
-# Top-level directories that may import the package but never the reverse.
+# 这些顶层文件夹可以引用包，包永远不许反过来引用它们。
 REPO_SIDE_DIRECTORIES = frozenset({"scripts", "evals", "tests"})
 
 _AREA_BY_NAME = {area.value: area for area in Area}
@@ -175,22 +166,20 @@ _OUTSIDE_WORLD_BUILTINS = frozenset(
     {"open", "input", "print", "breakpoint", "eval", "exec", "compile"}
 )
 _DYNAMIC_IMPORTERS = frozenset({"__import__", "import_module"})
-# The two ways of building a zone from its name: the cached constructor and the uncached one.
+# 按名字造时区的两种办法：带缓存的构造函数，和不带缓存的 `no_cache`。
 _ZONE_CONSTRUCTORS = frozenset({"ZoneInfo", "no_cache"})
 _FLOAT_MAKERS = frozenset({"float", "complex", "__float__", "__complex__", "from_float"})
-# Settings are read in one place: only that area may touch the environment.
+# 设置只在一个地方读：只有 `settings` 这一层能碰环境变量。
 ENVIRONMENT_AREAS = frozenset({Area.SETTINGS})
-# Areas that are handed the current moment and the zone and never read them
-# from the machine.
+# 这几层由外面把当前时刻和时区递进来，自己从不去读本机。
 CLOCK_FREE_AREAS = frozenset(
     {Area.CORE, Area.EXTRACTION, Area.ASKING, Area.FLOWS, Area.LEDGER, Area.ASSISTANT}
 )
-# The clock-free areas that may import the time module for other uses, and
-# so are checked for its reads of the clock and the zone. The core may not
-# import the module at all, which is reported as such.
+# 不读时钟的几层里，除 `core` 外，可以为别的用途导入 `time` 模块。
+# 所以要查它们有没有通过这个模块读时钟和时区。
+# `core` 根本不许导入这个模块，那一条按导入违规来报。
 TIME_MODULE_AREAS = CLOCK_FREE_AREAS - {Area.CORE}
-# What the time module offers that reads the clock, and what reads the
-# machine's time zone.
+# `time` 模块里读时钟的那些名字；再下面一组，是读本机时区的那些名字。
 _TIME_MODULE_CLOCK = frozenset(
     {
         "time",
@@ -212,10 +201,10 @@ _TIME_MODULE_CLOCK = frozenset(
 _TIME_MODULE_ZONE = frozenset(
     {"localtime", "ctime", "mktime", "strftime", "tzname", "timezone", "altzone", "daylight"}
 )
-# How Python code reaches environment variables: the mapping, its bytes twin,
-# and the functions that read, set or remove one variable.
+# Python 代码碰环境变量的几种办法：映射、它的字节版本，
+# 以及读、设、删一个变量的函数。
 _ENVIRONMENT_NAMES = frozenset({"environ", "environb", "getenv", "getenvb", "putenv", "unsetenv"})
-# The modules that offer them: ``os`` and the platform modules behind it.
+# 提供它们的模块：`os`，和它背后的平台模块。
 _ENVIRONMENT_MODULES = frozenset({"os", "posix", "nt"})
 
 _Found = tuple[int, Reason, str]
@@ -237,12 +226,15 @@ class _SourceFile:
 
     @property
     def context(self) -> tuple[str, ...]:
-        """The package that this file's relative imports are resolved against."""
+        """这个文件里的相对引用，是按哪个包的位置来解析的。"""
         return (self.package_name, *self.relative.parts[:-1])
 
 
 def check_package(package_dir: Path) -> list[Violation]:
-    """Return every layering violation found under ``package_dir``."""
+    """这个函数返回 `package_dir` 下找到的每一处分层违规，按文件和行号排好。
+
+    给的文件夹里没有 `__init__.py`，说明不是包，抛出 `ValueError`。
+    """
     if not (package_dir / "__init__.py").is_file():
         raise ValueError(f"not a package directory: {package_dir}")
     violations: list[Violation] = []
@@ -292,9 +284,9 @@ def _import_findings(file: _SourceFile, tree: ast.AST) -> Iterator[_Found]:
 
 
 def _from_import_targets(file: _SourceFile, node: ast.ImportFrom) -> list[tuple[str, ...]]:
-    """Resolve ``from X import a, b`` to absolute dotted paths.
+    """把 `from X import a, b` 解析成绝对的点号路径。
 
-    An empty tuple stands for a relative import that climbs out of the package.
+    空元组表示一条爬到了包外面去的相对引用。
     """
     module = tuple(node.module.split(".")) if node.module else ()
     if node.level:
@@ -304,8 +296,8 @@ def _from_import_targets(file: _SourceFile, node: ast.ImportFrom) -> list[tuple[
         module = (*file.context[: len(file.context) - climbed], *module)
     if module != (file.package_name,):
         return [module]
-    # ``from package import name``: the name is either a part of the package
-    # or something defined in the package's own ``__init__``.
+    # `from 包 import 名字`：这个名字，要么是包的一块，
+    # 要么是包自己的 `__init__` 里定义的东西。
     return [
         (*module, alias.name) if _is_part_of_package(file, alias.name) else module
         for alias in node.names
@@ -361,8 +353,8 @@ def _dynamic_import_findings(tree: ast.AST) -> Iterator[_Found]:
 
 
 def _environment_findings(tree: ast.AST) -> Iterator[_Found]:
-    """``os.environ``, ``os.getenv()`` and the like in any spelling: as an
-    attribute of anything, imported by name, or fetched with ``getattr``."""
+    """`os.environ`、`os.getenv()` 这类，写法不同也查：
+    当作任何东西的属性、按名字导入、或用 `getattr` 取。"""
     for node in ast.walk(tree):
         name = _environment_name(node)
         if name is not None:
@@ -385,8 +377,8 @@ def _environment_name(node: ast.AST) -> str | None:
 
 
 def _clock_findings(tree: ast.AST) -> Iterator[_Found]:
-    """Calls to ``.now()``, ``.utcnow()``, ``.today()`` on anything, and any
-    mention of those methods on the datetime classes even when not called."""
+    """对任何东西调 `.now()`、`.utcnow()`、`.today()` 都报；
+    在 `datetime`、`date` 上只提到、没调用，也报。"""
     called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Attribute) or node.attr not in _CLOCK_METHODS:
@@ -406,7 +398,7 @@ def _local_zone_findings(tree: ast.AST) -> Iterator[_Found]:
 
 
 def _local_zone_detail(call: ast.Call) -> str | None:
-    """Why ``call`` reaches the machine's time zone; ``None`` when it does not."""
+    """说明 `call` 为什么碰到了本机时区；没碰到就返回 `None`。"""
     name = _called_name(call)
     if name == "astimezone" and _zone_argument(call, position=0) is None:
         return "astimezone() without a zone uses the machine's zone"
@@ -422,10 +414,9 @@ def _local_zone_detail(call: ast.Call) -> str | None:
 
 
 def _time_module_findings(tree: ast.AST) -> Iterator[_Found]:
-    """What reads the clock or the machine's zone through the ``time`` module.
+    """通过 `time` 模块读时钟或本机时区的有哪些。
 
-    Its functions used by name after ``from time import ...``, or as an
-    attribute of the module under any name it was imported as.
+    查 `from time import ...` 里导入的名字，和以任何别名导入的 `time` 模块的属性。
     """
     module_names = {
         alias.asname or alias.name
@@ -470,11 +461,10 @@ def _outside_world_findings(tree: ast.AST) -> Iterator[_Found]:
 
 
 def _float_findings(tree: ast.AST) -> Iterator[_Found]:
-    """Floating-point constants, and calls that turn something into such a number.
+    """查浮点数常量，和把别的东西变成浮点数的调用。
 
-    Amounts are exact decimals built from text. What this cannot see has to be
-    caught by reading the code: a division of two whole numbers with ``/``,
-    for one, gives a floating-point number without any of these signs.
+    金额要用文字造出来的精确小数。这里看不到的，只能靠读代码：
+    例如用 `/` 除两个整数，不带这些记号也会得到浮点数。
     """
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, float | complex):
@@ -502,7 +492,7 @@ def _called_name(call: ast.Call) -> str | None:
 
 
 def _last_name(node: ast.expr) -> str | None:
-    """The final name in ``a.b.c`` or ``c``; ``None`` for anything else."""
+    """`a.b.c` 或 `c` 里最后一个名字；别的写法返回 `None`。"""
     if isinstance(node, ast.Attribute):
         return node.attr
     if isinstance(node, ast.Name):
@@ -511,7 +501,7 @@ def _last_name(node: ast.expr) -> str | None:
 
 
 def _zone_argument(call: ast.Call, *, position: int) -> ast.expr | None:
-    """The time-zone argument of a call, or ``None`` when it is missing or ``None``."""
+    """调用里的时区参数；没给，或给的就是 `None`，返回 `None`。"""
     zone: ast.expr | None = None
     if len(call.args) > position:
         zone = call.args[position]
@@ -524,6 +514,6 @@ def _zone_argument(call: ast.Call, *, position: int) -> ast.expr | None:
 
 
 def _zone_key_is(call: ast.Call, text: str) -> bool:
-    """Whether the zone's name, given first or by the keyword ``key``, is ``text``."""
+    """时区的名字是不是 `text`；名字可以放第一个参数，也可以用关键字 `key` 给。"""
     given = [*call.args[:1], *(keyword.value for keyword in call.keywords if keyword.arg == "key")]
     return any(isinstance(key, ast.Constant) and key.value == text for key in given)

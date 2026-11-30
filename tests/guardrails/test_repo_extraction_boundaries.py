@@ -1,11 +1,8 @@
-"""Gate: extraction's boundaries in the real package, checked a second way.
+"""这个文件是守卫：真包里 `extraction/`（把一段话变成买卖草稿）的边界，用第二种办法查。
 
-The layering check already enforces these through its table. Here they are
-checked again straight from the source of ``extraction/``, without the
-table, so that a change to the table alone cannot quietly open them:
-extraction imports only the standard library, the core and the ports file;
-it does not import the time module at all; it calls no method that reads
-the clock or the machine's zone; and it names no environment variable.
+分层检查已经通过它的表管着这些边界。这里不用表，直接查源码，所以只改表就放不开它们。
+查四件事：只导入标准库、`core` 和 `ports`；完全不导入 `time` 模块；
+不调读时钟或本机时区的方法；不碰环境变量。
 """
 
 from __future__ import annotations
@@ -21,12 +18,14 @@ ENVIRONMENT_NAMES = {"environ", "environb", "getenv", "getenvb", "putenv", "unse
 
 
 def extraction_files() -> list[Path]:
+    """返回 `extraction/` 里所有 .py 文件；这个文件夹不存在就让测试失败。"""
     files = sorted(EXTRACTION_DIR.rglob("*.py"))
     assert files, "extraction is expected to exist"
     return files
 
 
 def imported_modules(path: Path) -> set[str]:
+    """返回 `path` 导入的所有模块名；遇到相对引用就让测试失败。"""
     found: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -38,6 +37,9 @@ def imported_modules(path: Path) -> set[str]:
 
 
 def test_extraction_imports_only_the_standard_library_the_core_and_the_ports() -> None:
+    """`extraction/` 每个文件导入的，不是标准库（但不含 `time`），
+    就是本包的 `core`、`ports`、`extraction`。
+    """
     for path in extraction_files():
         for module in imported_modules(path):
             top, _, rest = module.partition(".")
@@ -49,6 +51,9 @@ def test_extraction_imports_only_the_standard_library_the_core_and_the_ports() -
 
 
 def test_extraction_calls_nothing_that_reads_the_clock_or_the_machines_zone() -> None:
+    """`extraction/` 里没有调 `now`、`utcnow`、`today`、`timestamp`、`fromtimestamp`、`from_file`。
+    每次调 `astimezone` 都带了参数，也没有 "localtime" 这个字符串。
+    """
     for path in extraction_files():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
@@ -61,6 +66,7 @@ def test_extraction_calls_nothing_that_reads_the_clock_or_the_machines_zone() ->
 
 
 def test_extraction_names_no_environment_variable() -> None:
+    """`extraction/` 的每个文件，都没有 `environ`、`getenv` 这类环境变量的名字。"""
     for path in extraction_files():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Attribute):
