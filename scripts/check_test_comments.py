@@ -288,18 +288,24 @@ def check_file(report: Report, file: Path) -> None:
         check_text(report, path, line, text, is_doc=False)
 
 
-def main(argv: list[str]) -> int:
-    """跑检查，打印问题和汇总行。"""
-    if not argv:
-        print(__doc__)
-        return 2
+def check_paths(args: list[str]) -> tuple[Report, list[Path]]:
+    """检查参数指到的所有 .py 文件，返回问题清单和被查的文件列表。"""
     report = Report()
-    files = collect_paths(argv)
+    files = collect_paths(args)
     for file in files:
         if not file.is_file():
             report.add(str(file), 1, "no-header", "file not found")
             continue
         check_file(report, file)
+    return report, files
+
+
+def main(argv: list[str]) -> int:
+    """跑检查，打印问题和汇总行。"""
+    if not argv:
+        print(__doc__)
+        return 2
+    report, files = check_paths(argv)
     for path, line, kind, message in sorted(report.items, key=lambda i: (i[0], i[1], i[2])):
         print(f"{path}:{line} {kind} {message}")
     counts = report.counts()
