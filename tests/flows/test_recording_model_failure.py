@@ -1,10 +1,7 @@
-"""Tests of the kind of the model's failure kept on a question asked again.
-
-When an answer cannot be read because the model could not be asked to read
-it, the same question is asked again, with the reason in words as before
-and, beside it, the kind of the model's failure, for the interface to say in
-its own words. Any other reason to ask again, a new question, or none at all
-leaves that kind empty. Every passage and reply below is invented.
+"""这个文件测追问重问时，记下的模型出错种类。
+回答读不了，是因为叫不动模型去读时，同一个追问会重问，原因照旧用话写出来。
+旁边另外记着模型出错的种类，让界面用自己的话说。
+因为别的原因重问，或者换成新的追问、或者读成功时，这个种类是空的。话和回复都是编的。
 """
 
 from __future__ import annotations
@@ -24,7 +21,7 @@ TWO_ROWS = table(
     row(side="sell", coin="SOL", quantity="2 个", price="150"),
 )
 SPOT = screened(("spot_trade", "买了 0.5 ETH"))
-# An answer the rules cannot read, so the model is asked to copy the price.
+# 这个回答程序自己的规则读不了，所以要请模型抄出成交价。
 FOR_THE_MODEL = "价格是 3420 刀"
 
 
@@ -32,6 +29,10 @@ FOR_THE_MODEL = "价格是 3420 刀"
 def test_the_kind_is_kept_then_emptied_by_any_other_reason_and_by_the_next_question(
     kind: ModelErrorKind,
 ) -> None:
+    """模型每一种出错，都试一遍：先回答「价格是 3420 刀」，再回答空格，再回答「3420」。
+    第一次，同一个追问重问，记下出错种类，原因写着模型读失败。
+    第二次，重问时种类是空的，原因是没收到回答；第三次，换成新的追问，种类和原因都是空的。
+    """
     model = RoutedModel(
         screen=[SPOT], extraction=[TWO_ROWS], answers=[ModelError(kind, "invented")]
     )
@@ -57,6 +58,7 @@ def test_the_kind_is_kept_then_emptied_by_any_other_reason_and_by_the_next_quest
 
 
 def test_a_reply_about_the_answer_that_cannot_be_used_keeps_no_kind() -> None:
+    """模型抄出的「3,000」不在回答里时，重问的原因是挑出的字不在回答里，出错种类是空的。"""
     model = RoutedModel(screen=[SPOT], extraction=[TWO_ROWS], answers=[copied("3,000")])
 
     after = answer(begin(TWO_TRADES, model), FOR_THE_MODEL, model)
@@ -67,6 +69,7 @@ def test_a_reply_about_the_answer_that_cannot_be_used_keeps_no_kind() -> None:
 
 
 def test_a_failure_then_a_good_answer_moves_on_with_no_kind() -> None:
+    """第一次模型超时，重问时记着超时；第二次模型抄对了，就换成新的追问，出错种类是空的。"""
     model = RoutedModel(
         screen=[SPOT],
         extraction=[TWO_ROWS],

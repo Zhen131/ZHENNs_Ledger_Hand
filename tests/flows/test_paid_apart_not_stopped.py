@@ -1,11 +1,8 @@
-"""Sentences of euros paid for a share or a coin are never stopped before the model.
-
-The readings that come before the model (money moved recorded by hand,
-questions about cash) must let every one of them through, with no closing
-line about money moved: "换汇费" and "FX fee" are a fee, never an exchange
-of moneys. Five sentences said the owner's way (the exam's practice half)
-and ten written for this test; each is said to the whole assistant against
-the demo ledger with a euro, with a model that only answers in words.
+"""这个文件测用欧元付钱买股票或币的话，助手不会在交给模型之前就拦下。
+15 句话里，5 句是用户平时的说法，10 句是为这个文件另写的。
+每句都对带欧元的演示账本说，模型只会用文字回答。
+它存在是为了防把「换汇费」「FX fee」当成换汇，被当成手记的钱的动向拦下。
+句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -48,6 +45,9 @@ SENTENCES = [
 def test_a_sentence_of_euros_paid_goes_to_the_model_with_nothing_about_money_moved(
     sentence: str,
 ) -> None:
+    """这 15 句话各说一遍，都应该走到模型那条路，没有被当成手记的钱的动向。
+    回话里也没有「请自己在账本里记那一部分」那句话。
+    """
     said = say(
         AssistantChat(),
         sentence,

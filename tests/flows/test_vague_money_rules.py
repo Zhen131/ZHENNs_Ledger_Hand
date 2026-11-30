@@ -1,14 +1,9 @@
-"""Tests that walk the rule for vague words for money through its combinations.
-
-Beside the table of examples (``test_conversation_vague_money``): every
-vague word with nothing to go by is asked about; every mix of a money
-said outright, a vague word, the asset's last money in the ledger and a
-money answered sends only a money the user said, the trade named, the
-ledger's last trade gave or the user answered, and asks first when an
-answer names another money; the ledger is asked once for an asset; the
-Record page's table never guesses; which units count as naming a money
-outright; how the last money is found; a guess and its trade go
-together. Every number is invented.
+"""这个文件把「含糊的钱词」那条规矩的各种组合都走一遍，补在示例表（`test_conversation_vague_money`）旁边。
+没有依据时，每个含糊词都要追问。
+明说的钱、含糊的词、账本里这个资产上一次用的钱、回答的钱，混合出各种情况。
+各种混合下，送出的钱只会是用户说的、买卖里点名的、账本上一笔给的或用户回答的。
+回答的钱不同时先问；一个资产只问一次账本；记账页的表从不假定。
+还测哪些单位算明说钱、上一次的钱怎么找、假定和它的来源要一起出现。数都是编的。
 """
 
 from __future__ import annotations
@@ -39,7 +34,7 @@ from tests.flows.vague_money_books import JIA_ASSETS, JIA_TRADES, asset, bought,
 _BUDAPEST = ZoneInfo(INVENTED_ZONE)
 
 
-# --- with nothing to go by, every vague word is asked about ---------------------------------
+# --- 没有依据时，每个含糊词都要追问 ----------------------------------------
 
 
 @pytest.mark.parametrize("word", VAGUE_MONEY_WORDS)
@@ -47,6 +42,10 @@ _BUDAPEST = ZoneInfo(INVENTED_ZONE)
 def test_every_vague_word_with_no_last_trade_is_asked_about_and_nothing_is_sent(
     word: str, another: str | None
 ) -> None:
+    """买 2 个 DOT，成交价写成含糊的词（每个词都试）：DOT 没有买卖可依据，助手追问计价的钱。
+    前面另加一笔明说了钱的 ETH（没加、USDT、美元三种）也一样，追问 DOT 那一笔，什么都不送。
+    账本的买卖清单只查了 1 次。
+    """
     ledger = jia()
     dot = {
         "side": "buy",
@@ -71,7 +70,7 @@ def test_every_vague_word_with_no_last_trade_is_asked_about_and_nothing_is_sent(
     assert ledger.calls.count("list_trades") == 1
 
 
-# --- every mix: only a money said, named, guessed or answered is sent --------------------
+# --- 各种混合：送出的钱只会是说过的、点名的、假定的或回答的 ---------------
 
 
 PRICE_WORDS = {
@@ -88,6 +87,7 @@ LAST = ("USDT", "USD", None)
 
 
 def _ledger_with_eth_last(money: str | None) -> FakeLedger:
+    """这个函数造 `jia` 的账，去掉 ETH 的买卖；`money` 不是空时，再加一笔 ETH 用它付的买卖。"""
     trades = tuple(pair for pair in JIA_TRADES if pair[1].asset != "ETH")
     if money is not None:
         trades = (*trades, ("t-eth", bought("ETH", money, (2026, 8, 3, 10, 0))))
@@ -95,7 +95,9 @@ def _ledger_with_eth_last(money: str | None) -> FakeLedger:
 
 
 def _expected(price: str | None, fee: str | None, last: str | None) -> tuple[str, str] | None:
-    """The moneys the rule gives the trade, or ``None`` when it asks; worked out apart."""
+    """这个函数不看程序，自己按规矩算一遍。
+    成交价的钱和手续费的钱应是什么，要追问就返回空。
+    """
     named = {money for money in (price, fee) if money not in (None, "zero")}
     follow = next(iter(named)) if len(named) == 1 else None
     quote = price or follow or last
@@ -113,6 +115,10 @@ def _expected(price: str | None, fee: str | None, last: str | None) -> tuple[str
 def test_every_mix_sends_only_a_money_said_named_or_guessed(
     price_words: str, fee_words: str, last: str | None
 ) -> None:
+    """买 0.5 个 ETH：成交价、手续费各用几种说法，再配上账本里 ETH 上一次用的钱，每种组合都试。
+    凑得出两种钱时，送出的就是按规矩算出的那两种钱；凑不出就追问，什么都不送。
+    送出的买卖带假定标记，当且仅当回话里写了「这是假定」，来源是账本上一笔用的钱。
+    """
     ledger = _ledger_with_eth_last(last)
     passage = f"今天上午10点买了0.5个ETH，价格{price_words}，手续费{fee_words}"
 
@@ -159,6 +165,10 @@ GUESS_WORDS = "This is a guess"
 def test_an_answer_s_money_never_quietly_replaces_the_trade_s(
     trade_money: str, answered: str, then: str
 ) -> None:
+    """买 0.0125 个 ETH，用 `trade_money` 付，没说成交价，助手追问成交价；用户答 `answered`。
+    回答的钱和原来的钱不冲突时，直接填成交价 2400，钱不变。
+    回答的钱和原来的钱不同时，不悄悄换，再问计价的钱，并写明「现在你说的」和原来不同。
+    """
     ledger = jia()
     passage = f"今天上午10点用{trade_money}买了0.0125个ETH，手续费0"
     cells = {
@@ -185,6 +195,9 @@ def test_an_answer_s_money_never_quietly_replaces_the_trade_s(
 
 
 def test_a_fee_answered_in_another_money_is_asked_about() -> None:
+    """买卖的手续费原本用 USDT，用户回答手续费「1美元」时，助手再问手续费用的是哪种币。
+    问话里写明原来用 USDT，现在你说的是「1 美元」。
+    """
     passage = "今天上午10点买了0.5个ETH，价格2400 USDT，手续费"
     cells = ETH_BUY | {"price": "2400 USDT", "fee_currency": "USDT"}
 
@@ -195,10 +208,11 @@ def test_a_fee_answered_in_another_money_is_asked_about() -> None:
     assert "Before, its fee was taken in USDT; now you said 1 美元." in second.reply
 
 
-# --- the ledger is asked once for an asset ----------------------------------------------------
+# --- 一个资产只问一次账本 --------------------------------------------------
 
 
 def test_two_trades_of_one_asset_ask_the_ledger_once() -> None:
+    """一段话里有两笔 ETH，成交价都写「刀」：两笔都按账本上一笔记成 USDT，买卖清单只查 1 次。"""
     ledger = jia()
     passage = (
         "今天上午9点买了0.5个ETH，价格2400刀，手续费0；上午10点买了0.5个ETH，价格2500刀，手续费0"
@@ -215,11 +229,14 @@ def test_two_trades_of_one_asset_ask_the_ledger_once() -> None:
     assert ledger.calls.count("list_trades") == 1
 
 
-# --- the Record page's table never guesses ----------------------------------------------------
+# --- 记账页的表从不假定 ----------------------------------------------------
 
 
 @pytest.mark.parametrize("price", ["2400刀", "2400美金", "$2400", "2400 USDT", "2400美元", "2400"])
 def test_the_record_page_s_table_never_marks_a_guess(price: str) -> None:
+    """记账页用的表，成交价写成 6 种说法，有含糊的、明说的、没说钱的。
+    记下的买卖都没有假定标记，进度里也没有记下「上一次的钱」。
+    """
     from tests.fakes.routed_model import RoutedModel
 
     passage = f"今天上午10点买了0.5个ETH，价格{price}，手续费0"
@@ -237,10 +254,11 @@ def test_the_record_page_s_table_never_marks_a_guess(price: str) -> None:
     assert progress.last_moneys == ()
 
 
-# --- which units name a money outright --------------------------------------------------------
+# --- 哪些单位算明说了钱 ----------------------------------------------------
 
 
 def _row_quote(cells: dict[str, str]) -> str | None:
+    """这个函数把 `cells` 这一行读成一笔买卖草稿，返回草稿里成交价的钱写的是什么词。"""
     table_ = table_of(JIA_ASSETS)
     assert table_ is not None
     passage = Passage("，".join(cells.values()))
@@ -267,6 +285,9 @@ def _row_quote(cells: dict[str, str]) -> str | None:
 def test_a_fee_named_outright_is_followed_and_a_vague_or_coin_fee_is_not(
     fee: str, quote: str
 ) -> None:
+    """成交价写「2400刀」，手续费明说了钱（USDT、U、USD、美元）时，成交价的钱跟着手续费的词。
+    手续费写「1美金」「1刀」，或手续费是币（0.0002 个 ETH）时，成交价的钱仍是「刀」。
+    """
     assert _row_quote({"coin": "ETH", "price": "2400刀", "fee": fee}) == quote
 
 
@@ -286,13 +307,17 @@ def test_a_fee_named_outright_is_followed_and_a_vague_or_coin_fee_is_not(
 def test_a_price_names_a_money_outright_only_in_a_word_that_names_one(
     price: str, quote: str
 ) -> None:
-    # A word naming one money is followed by the total's "美金"; a vague one
-    # stays, the price's first, to be guessed.
+    """成交金额写「30美金」（含糊的词）时，成交价的钱取成交价自己写的单位。
+    八种单位都试：USDT、U、USD、美元、美金、刀、$、bucks，结果都是成交价自己的那个词。
+    """
     assert _row_quote({"coin": "ETH", "total": "30美金", "price": price}) == quote
 
 
 @pytest.mark.parametrize("cell", ["USDT", "美元"])
 def test_the_two_currency_cells_never_count_as_named_outright(cell: str) -> None:
+    """成交价写「2400刀」，另有价格币种一格或手续费币种一格写 USDT 或美元时，这两格不算明说。
+    成交价的钱仍是「刀」。
+    """
     quote = _row_quote({"coin": "ETH", "price": "2400刀", "price_currency": cell})
     fee_cell = _row_quote({"coin": "ETH", "price": "2400刀", "fee_currency": cell})
 
@@ -300,16 +325,22 @@ def test_the_two_currency_cells_never_count_as_named_outright(cell: str) -> None
     assert fee_cell == "刀"
 
 
-# --- how the last money is found --------------------------------------------------------------
+# --- 上一次的钱怎么找 ------------------------------------------------------
 
 
 def _found(trades: tuple[tuple[str, object], ...], code: str = "ETH") -> LastMoney:
+    """这个函数用 `trades` 造账本，在「现在」那一刻查 `code` 这个资产上一次用的钱。
+    返回查到的结果。
+    """
     assets = (*JIA_ASSETS, asset("SOL", AssetKind.CRYPTO))
     ledger = FakeLedger(assets=assets, trades=trades)  # type: ignore[arg-type]
     return last_money_of(ledger, INVENTED_NOW)(code)
 
 
 def test_the_latest_day_s_money_is_found_with_its_latest_trade() -> None:
+    """ETH 有三笔：8 月 1 日用 USD，8 月 2 日 9 点和 18 点都用 USDT。
+    上一次的钱是 USDT，来源是最晚的那一笔（编号 `c`，8 月 2 日 18 点）。
+    """
     last = _found(
         (
             ("a", bought("ETH", "USD", (2026, 8, 1, 10, 0))),
@@ -327,6 +358,7 @@ def test_the_latest_day_s_money_is_found_with_its_latest_trade() -> None:
 
 
 def test_two_moneys_on_the_latest_day_find_nothing_whichever_came_first() -> None:
+    """最晚的一天里同一时刻有 USDT 和 USD 两笔：不管哪个排前面，都找不到，原因是用了两种钱。"""
     for first, second in (("USDT", "USD"), ("USD", "USDT")):
         last = _found(
             (
@@ -338,6 +370,7 @@ def test_two_moneys_on_the_latest_day_find_nothing_whichever_came_first() -> Non
 
 
 def test_a_trade_after_now_does_not_count() -> None:
+    """比「现在」还晚一天的那笔 ETH（用 USD）不算，上一次的钱是更早那笔的 USDT。"""
     later = INVENTED_NOW + timedelta(days=1)
     when = (later.year, later.month, later.day, 10, 0)
     last = _found(
@@ -351,14 +384,17 @@ def test_a_trade_after_now_does_not_count() -> None:
 
 
 def test_no_trade_finds_nothing() -> None:
+    """账本里 ETH 没有任何买卖时，找不到，原因是没有买卖。"""
     assert _found(()) == LastMoney(miss=LastMoneyMiss.NO_TRADE)
 
 
 def test_an_asset_the_ledger_does_not_know_finds_nothing() -> None:
+    """账本不认识的资产（`XYZ`）找不到，原因是账本答不了。"""
     assert _found((), code="XYZ") == LastMoney(miss=LastMoneyMiss.LEDGER_FAILED)
 
 
 def test_a_last_money_is_found_or_missed_never_both() -> None:
+    """「上一次的钱」的结果，要么找到了、要么没找到，两样都没有或两样都有，都会报错。"""
     source = InferredFrom(trade_id="a", occurred=INVENTED_NOW, money="USDT", asset="ETH")
     with pytest.raises(ValueError):
         LastMoney()
@@ -366,10 +402,13 @@ def test_a_last_money_is_found_or_missed_never_both() -> None:
         LastMoney(found=source, miss=LastMoneyMiss.NO_TRADE)
 
 
-# --- a guess and its trade go together --------------------------------------------------------
+# --- 假定和它的来源要一起出现 ----------------------------------------------
 
 
 def test_a_guess_and_the_trade_it_came_from_go_together() -> None:
+    """买卖草稿或买卖记录里，假定的标记和它的来源（账本里的哪一笔）要同时有。
+    只有标记没有来源，或只有来源没有标记，都会报错；两样都有才行。
+    """
     source = InferredFrom(trade_id="a", occurred=INVENTED_NOW, money="USDT", asset="ETH")
 
     with pytest.raises(ValueError):
@@ -397,4 +436,5 @@ def test_a_guess_and_the_trade_it_came_from_go_together() -> None:
 
 
 def test_the_built_in_table_has_no_vague_word() -> None:
+    """程序自带的资产表里，含糊的词没有一个被读成「含糊」这一种。"""
     assert all(BUILT_IN_ASSETS.money(word).reading.name != "VAGUE" for word in VAGUE_MONEY_WORDS)

@@ -1,9 +1,7 @@
-"""Tests of recording from a screenshot, with fake models standing in for every call.
-
-The text read off the picture and the note are joined into one passage,
-which goes the way a typed passage goes; the reading's call and prompt come
-first in the passage's state. Every passage, reply and picture byte here
-is invented.
+"""这个文件测从截图记账：先读图，再记，模型全是假的。
+从图里读出的文字和用户写的备注接成一段话，之后和打字输入的话走同一条路。
+进度里，读图那一次调用和提示词排在最前面。
+它存在是为了防读图的结果丢了备注，或读图这一步没记进进度。话、回复和图的字节都是编的。
 """
 
 from __future__ import annotations
@@ -66,23 +64,27 @@ READ_REPLY = ModelReply(text=READ, record=READING_RECORD)
 
 
 def vision(*steps: object) -> RoutedModel:
+    """这个函数造一个假的读图模型，按 `steps` 的顺序给出回复或错误。"""
     return RoutedModel(pictures=steps)  # type: ignore[arg-type]
 
 
 def extraction() -> RoutedModel:
+    """这个函数造一个假模型，把读出的话判断成现货买卖，读出买 0.5 ETH 这一笔。"""
     return RoutedModel(screen=[SPOT], extraction=[ROWS])
 
 
 def reading() -> PictureRead:
+    """这个函数用假读图模型读那张假图，返回读出的结果。"""
     result = read_screenshot(PICTURE, vision(READ_REPLY))
     assert isinstance(result, PictureRead)
     return result
 
 
-# --- joining the text read and the note ---------------------------------------------
+# --- 把读出的文字和备注接起来 ----------------------------------------------
 
 
 def test_the_text_read_comes_first_then_the_note_each_as_it_was() -> None:
+    """接起来的话是读出的文字在前、备注在后，各自去掉前后空白，中间隔一个空行。"""
     joined = joined_passage(READ, NOTE)
 
     assert joined == JOINED
@@ -94,23 +96,31 @@ def test_the_text_read_comes_first_then_the_note_each_as_it_was() -> None:
 
 @pytest.mark.parametrize("note", ["", "  ", "\n\t"])
 def test_a_blank_note_leaves_the_text_read_alone(note: str) -> None:
+    """备注是空的、只有空格、或只有换行和制表符时，接出来的话就是读出的文字。"""
     assert joined_passage(READ, note) == READ.strip()
 
 
 def test_a_blank_text_leaves_the_note_alone() -> None:
+    """读出的文字只有空白时，接出来的话就是备注。"""
     assert joined_passage("  \n", NOTE) == NOTE.strip()
 
 
 @pytest.mark.parametrize(("text", "note"), [(None, ""), ("read", None), (b"read", "")])
 def test_both_parts_are_text(text: object, note: object) -> None:
+    """读出的文字或备注，只要有一个不是文字（空值或字节），接起来就报类型错误。
+    三组各有一处不是文字：文字为空值、备注为空值、文字是字节。
+    """
     with pytest.raises(TypeError):
         joined_passage(text, note)  # type: ignore[arg-type]
 
 
-# --- reading -------------------------------------------------------------------------
+# --- 读截图 ----------------------------------------------------------------
 
 
 def test_reading_is_the_extraction_step_with_read_1() -> None:
+    """读截图返回读出的文字、这次调用的记录和提示词版本「read-1」。
+    送给模型的图就是那张假图。
+    """
     model = vision(READ_REPLY)
 
     result = read_screenshot(PICTURE, model)
@@ -120,14 +130,16 @@ def test_reading_is_the_extraction_step_with_read_1() -> None:
 
 
 def test_the_step_of_reading_is_said_as_the_others_are() -> None:
+    """读截图这一步和别的步骤一样有名字「reading the screenshot」，在所有步骤里排第一。"""
     assert Step.READING.value == "reading the screenshot"
     assert list(Step)[0] is Step.READING
 
 
-# --- starting from a reading -------------------------------------------------------------
+# --- 从读出的文字开始记 ----------------------------------------------------
 
 
 def test_the_model_that_extracts_is_given_the_joined_passage() -> None:
+    """判断和读买卖两步的模型，收到的最后一条消息都是接好的那段话。"""
     model = extraction()
 
     progress = start_from_reading(reading(), model, now=NOW, zone=ZONE, note=NOTE)
@@ -138,6 +150,9 @@ def test_the_model_that_extracts_is_given_the_joined_passage() -> None:
 
 
 def test_each_draft_holds_the_joined_passage_and_the_note_fills_what_the_screen_left_out() -> None:
+    """记下的那一笔原话是接好的那段话。
+    备注补上了截图里没有的手续费 0.2 USDT 和平台 OKX，这一笔记下，进入复核。
+    """
     progress = start_from_reading(reading(), extraction(), now=NOW, zone=ZONE, note=NOTE)
 
     (trade,) = progress.trades
@@ -150,6 +165,7 @@ def test_each_draft_holds_the_joined_passage_and_the_note_fills_what_the_screen_
 
 
 def test_the_reading_comes_first_among_the_calls_and_the_prompts() -> None:
+    """进度里的调用和提示词，都是读图排第一，后面依次是判断、读买卖。"""
     progress = start_from_reading(reading(), extraction(), now=NOW, zone=ZONE, note=NOTE)
 
     assert progress.calls[0] == Call(Step.READING, READING_RECORD)
@@ -167,6 +183,9 @@ def test_the_reading_comes_first_among_the_calls_and_the_prompts() -> None:
 
 
 def test_starting_from_a_reading_is_starting_the_joined_passage_with_the_reading_first() -> None:
+    """从读图结果开始记，和直接打字输入那段接好的话相比，只多了排在最前的读图。
+    除了读图，后面的调用、提示词、记下的买卖和原话都一样。
+    """
     from_reading = start_from_reading(reading(), extraction(), now=NOW, zone=ZONE, note=NOTE)
     typed = start(JOINED, extraction(), now=NOW, zone=ZONE)
 
@@ -177,6 +196,9 @@ def test_starting_from_a_reading_is_starting_the_joined_passage_with_the_reading
 
 
 def test_a_text_the_person_changed_is_used_and_the_reading_still_comes_first() -> None:
+    """用户把读出的文字里的 0.5 ETH 改成 0.6 ETH 时，用改过的文字接上备注。
+    进度里读图仍排在最前面。
+    """
     changed = READ.replace("0.5 ETH", "0.6 ETH")
     model = RoutedModel(
         screen=[SPOT], extraction=[table(row(side="buy", coin="ETH", quantity="0.6 ETH"))]
@@ -190,6 +212,7 @@ def test_a_text_the_person_changed_is_used_and_the_reading_still_comes_first() -
 
 
 def test_the_book_is_read_as_for_a_typed_passage() -> None:
+    """从读图结果开始记，给了账本时，账本也被查那两样：以前存过没有、确认过哪些币。"""
     book = MemoryStore()
 
     start_from_reading(reading(), extraction(), now=NOW, zone=ZONE, note=NOTE, book=book)
@@ -198,6 +221,9 @@ def test_the_book_is_read_as_for_a_typed_passage() -> None:
 
 
 def test_a_reading_that_was_not_made_is_refused() -> None:
+    """读图没成功（超时）的结果拿来开始记账，会报错，说没读成；传一段普通文字则报类型错误。
+    两次判断的模型都没被叫。
+    """
     not_read = PictureNotRead(ModelError(ModelErrorKind.TIMED_OUT, "slow"), (), (), "read-1")
     model = extraction()
 

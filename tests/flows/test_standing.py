@@ -1,8 +1,7 @@
-"""Tests of where a proposal stands, and of the demo ledger's save and reject.
-
-The status is asked of the ledger each time; a ledger that cannot say is
-said as such. Save and reject work on the demo ledger alone: with any other
-ledger nothing is done. Every trade is invented.
+"""这个文件测一份提议现在是什么状态，以及演示账本上的存下和拒绝。
+状态每次都向账本去问；账本答不出时，就如实说答不出。
+存下和拒绝只对演示账本有用，换成别的账本什么都不做。
+它存在是为了防状态说错，或把真账本当演示账本改了。买卖都是编的。
 """
 
 from __future__ import annotations
@@ -44,12 +43,13 @@ BUY = TradeFacts(
 
 
 class NotTheDemo:
-    """A ledger that is not the demo ledger: it only answers where a proposal stands."""
+    """这个类是一个不是演示账本的假账本，只会回答一份提议现在是什么状态。"""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
 
     def proposal_status(self, proposal_id: str) -> ProposalState:
+        """这个方法记下被问的提议编号，总说这份提议在等确认。"""
         self.calls.append(proposal_id)
         return ProposalState(proposal_id=proposal_id, status=ProposalStatus.PENDING)
 
@@ -60,6 +60,9 @@ def proposed(ledger: FakeLedger) -> str:
 
 
 def test_the_two_kinds_name_the_demo_ledger_as_invented_and_the_page_as_real() -> None:
+    """账本分两种，演示和页面。演示的说明里写着是演示、不是你的真账本。
+    页面的说明里写着是你的账本页面、你的真账本。
+    """
     assert [kind.name for kind in LedgerKind] == ["DEMO", "PAGE"]
     assert "demo" in LedgerKind.DEMO.value
     assert "not your real ledger" in LedgerKind.DEMO.value
@@ -68,6 +71,7 @@ def test_the_two_kinds_name_the_demo_ledger_as_invented_and_the_page_as_real() -
 
 
 def test_a_pending_proposal_is_said_pending_then_saved_after_a_demo_save() -> None:
+    """新提议的状态是在等确认；在演示账本上存下以后，状态变成已存下，账本里多了 1 笔买卖。"""
     ledger = FakeLedger()
     proposal = proposed(ledger)
     before = len(ledger.list_trades(TradeFilter()).trades)
@@ -81,6 +85,7 @@ def test_a_pending_proposal_is_said_pending_then_saved_after_a_demo_save() -> No
 
 
 def test_a_demo_reject_leaves_the_book_as_it_was() -> None:
+    """在演示账本上拒绝一份提议，状态变成已拒绝，账本里的买卖和原来一样。"""
     ledger = FakeLedger()
     proposal = proposed(ledger)
     before = ledger.list_trades(TradeFilter()).trades
@@ -91,6 +96,7 @@ def test_a_demo_reject_leaves_the_book_as_it_was() -> None:
 
 
 def test_an_unknown_proposal_is_said_as_the_ledgers_failure_not_as_a_status() -> None:
+    """问一份账本里没有的提议，得到的不是状态，而是账本说「找不到」的错误。"""
     now = standing(FakeLedger(), "proposal-9")
 
     assert now.status is None
@@ -98,6 +104,7 @@ def test_an_unknown_proposal_is_said_as_the_ledgers_failure_not_as_a_status() ->
 
 
 def test_a_ledger_that_fails_is_said_as_failing() -> None:
+    """账本连不上时，得到的没有状态，只有账本给的那个错误。"""
     failure = LedgerError(LedgerErrorKind.UNREACHABLE, "unreachable", "Invented: no answer.")
 
     now = standing(FakeLedger(failure=failure), "proposal-1")
@@ -106,6 +113,7 @@ def test_a_ledger_that_fails_is_said_as_failing() -> None:
 
 
 def test_saving_what_is_no_longer_pending_is_the_ledgers_refusal() -> None:
+    """提议已经被拒绝，再存下就失败，错误码是 `proposal_not_pending`，是账本不收。"""
     ledger = FakeLedger()
     proposal = proposed(ledger)
     demo_reject(ledger, proposal)
@@ -117,6 +125,7 @@ def test_saving_what_is_no_longer_pending_is_the_ledgers_refusal() -> None:
 
 
 def test_with_any_other_ledger_save_and_reject_do_nothing() -> None:
+    """对不是演示账本的假账本，存下和拒绝都说不是演示账本，账本一次都没被问过。"""
     other = NotTheDemo()
 
     assert demo_save(other, "proposal-1").outcome is DemoOutcome.NOT_DEMO  # type: ignore[arg-type]

@@ -1,8 +1,7 @@
-"""Tests of recording a passage, with fake models standing in for every call.
-
-One trade at a time, one field at a time; each answer is put back and the
-trade checked again; the passage ends with records, skipped trades and
-trades that cannot be recorded. Every passage and reply below is invented.
+"""这个文件测记一段话的整个过程：判断、读出买卖、追问、回答、去掉、放弃、收场。
+一次问一笔买卖的一格；每个回答填回去后，那一笔会重新检查。
+收场时分成记下的、跳过的、记不了的买卖。模型全是假的。
+它存在是为了防追问、回答、去掉、放弃或失败时进度变错。话和回复都是编的。
 """
 
 from __future__ import annotations
@@ -50,13 +49,17 @@ COMPLETE_ROWS = table(
 
 
 def two_trades() -> RoutedModel:
+    """这个函数造一个假模型，把那句话读成买 0.5 ETH、卖 2 SOL 两笔，都缺几格。"""
     return RoutedModel(screen=[SPOT], extraction=[TWO_ROWS])
 
 
-# --- two trades, each missing a few fields ----------------------------------
+# --- 两笔买卖，各缺几格 ----------------------------------------------------
 
 
 def test_one_trade_at_a_time_one_field_at_a_time_until_both_are_records() -> None:
+    """四个回答依次补上缺的格子：第 1 笔缺成交价、手续费，第 2 笔缺手续费、时间。
+    追问的顺序和标签都对，最后两笔都记下，第 1 笔的成交金额是算出来的。
+    """
     model = two_trades()
     seen = walk(begin(TWO_TRADES, model), model, "3420", "none", "0.2 USDT", "昨天下午 4 点")
 
@@ -84,6 +87,9 @@ def test_one_trade_at_a_time_one_field_at_a_time_until_both_are_records() -> Non
 
 
 def test_each_answer_is_put_back_and_the_trade_checked_again() -> None:
+    """回答成交价 3420 后，第 1 笔填上成交价，重新检查，还缺手续费，所以接着问手续费。
+    回答之前的那份进度没有被改，成交价仍是空的。
+    """
     model = two_trades()
     first = begin(TWO_TRADES, model)
 
@@ -97,6 +103,7 @@ def test_each_answer_is_put_back_and_the_trade_checked_again() -> None:
 
 
 def test_the_progress_never_changes_and_each_step_gives_a_new_one() -> None:
+    """进度对象不能被改，直接改阶段会报错；每回答一次，给出的是一份新的进度。"""
     model = two_trades()
     first = begin(TWO_TRADES, model)
 
@@ -106,6 +113,9 @@ def test_the_progress_never_changes_and_each_step_gives_a_new_one() -> None:
 
 
 def test_the_question_is_put_together_and_labelled_by_the_program() -> None:
+    """模型写了追问的话时，程序在前面加上「[Trade 1 of 2: price]」这样的标签。
+    这个追问标明是模型写的，附注的最后一条以「Say 'skip'」开头。
+    """
     model = RoutedModel(
         screen=[SPOT], extraction=[TWO_ROWS], questions=[worded("What did one ETH cost?")]
     )
@@ -118,10 +128,13 @@ def test_the_question_is_put_together_and_labelled_by_the_program() -> None:
     assert question.notes[-1].startswith("Say 'skip'")
 
 
-# --- a trade already complete can still be kept out -------------------------
+# --- 已经记全的买卖也能去掉 ------------------------------------------------
 
 
 def test_complete_trades_ask_nothing_and_one_can_be_removed() -> None:
+    """两笔都记全时不追问，也没有调用写追问的模型，直接进入复核，能去掉、能放弃。
+    去掉第 2 笔后只剩 ETH，第 2 笔是跳过；存完（`finish`）以后也还是只有 ETH。
+    """
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     settled = begin(COMPLETE_TWO, model)
     assert settled.stage is Stage.REVIEWING
@@ -138,6 +151,7 @@ def test_complete_trades_ask_nothing_and_one_can_be_removed() -> None:
 
 @pytest.mark.parametrize("said", ["remove 2", "去掉第 2 笔"])
 def test_removing_is_said_in_words_too(said: str) -> None:
+    """用话说去掉第 2 笔，「remove 2」或「去掉第 2 笔」，再说「done」：只剩 ETH，阶段是完成。"""
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
 
     (_, removed, done) = walk(begin(COMPLETE_TWO, model), model, said, "done")
@@ -148,6 +162,9 @@ def test_removing_is_said_in_words_too(said: str) -> None:
 
 @pytest.mark.parametrize("dropping", ["cancel", "放弃整段"])
 def test_dropping_the_whole_passage_keeps_nothing(dropping: str) -> None:
+    """在复核时说「cancel」或「放弃整段」，整段话被放弃，一笔都不留。
+    进度已结束，也不能再去掉或放弃。
+    """
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
 
     dropped = answer(begin(COMPLETE_TWO, model), dropping, model)
@@ -158,6 +175,9 @@ def test_dropping_the_whole_passage_keeps_nothing(dropping: str) -> None:
 
 
 def test_dropping_works_while_asking_too() -> None:
+    """正在追问时也能放弃：调用 `cancel` 后没有留下买卖。
+    回答「取消整段」，阶段变成已放弃。
+    """
     model = two_trades()
     asking = begin(TWO_TRADES, model)
 
@@ -166,6 +186,9 @@ def test_dropping_works_while_asking_too() -> None:
 
 
 def test_a_number_that_is_no_record_is_said_and_nothing_changes() -> None:
+    """复核时说「remove 3」（只有 2 笔）或「what now」，记下的买卖不变，进度留一句说明。
+    已经去掉的第 1 笔再去掉一次，说明是「没有第 1 笔记下的买卖」。
+    """
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     settled = begin(COMPLETE_TWO, model)
 
@@ -178,6 +201,9 @@ def test_a_number_that_is_no_record_is_said_and_nothing_changes() -> None:
 
 
 def test_steps_that_do_not_fit_the_stage_are_mistakes_of_the_caller() -> None:
+    """阶段不对时调用会报错：追问中去掉或存完，说要等都定下来再做。
+    已经存完的话再回答，说没有在问什么；再放弃，说现在不能放弃。
+    """
     model = two_trades()
     asking = begin(TWO_TRADES, model)
 
@@ -192,10 +218,11 @@ def test_steps_that_do_not_fit_the_stage_are_mistakes_of_the_caller() -> None:
         cancel(done)
 
 
-# --- skipping, and answers that cannot be used ------------------------------
+# --- 跳过，和用不了的回答 --------------------------------------------------
 
 
 def test_skip_leaves_the_trade_out_and_moves_on() -> None:
+    """回答「skip」时，正在问的第 1 笔被跳过，接着问第 2 笔。"""
     model = two_trades()
 
     (_, after) = walk(begin(TWO_TRADES, model), model, "skip")
@@ -206,6 +233,9 @@ def test_skip_leaves_the_trade_out_and_moves_on() -> None:
 
 
 def test_an_empty_answer_asks_the_same_question_again_and_no_model() -> None:
+    """回答只有空格时，原来的追问再问一遍，写明没收到回答。
+    进度里没有多出模型调用，读回答的模型也没被叫。
+    """
     model = two_trades()
     first = begin(TWO_TRADES, model)
     calls_before = len(first.calls)
@@ -221,6 +251,9 @@ def test_an_empty_answer_asks_the_same_question_again_and_no_model() -> None:
 
 
 def test_an_answer_the_rules_cannot_read_is_copied_by_the_model() -> None:
+    """回答「价格是 3420 刀」，程序自己的规则读不了，交给模型抄出「3420 刀」。
+    成交价读成 3420，币种那一格是「刀」，进度里记着用过读回答的提示词。
+    """
     model = RoutedModel(screen=[SPOT], extraction=[TWO_ROWS], answers=[copied("3420 刀")])
 
     after = answer(begin(TWO_TRADES, model), "价格是 3420 刀", model)
@@ -231,6 +264,9 @@ def test_an_answer_the_rules_cannot_read_is_copied_by_the_model() -> None:
 
 
 def test_a_piece_not_in_the_answer_asks_again_with_the_reason() -> None:
+    """模型抄出的「3,000」不在回答「价格是 3420 刀」里时，不采用，再问成交价。
+    再问时写明原因是模型挑出的字不在回答里，成交价仍是空的。
+    """
     model = RoutedModel(screen=[SPOT], extraction=[TWO_ROWS], answers=[copied("3,000")])
 
     after = answer(begin(TWO_TRADES, model), "价格是 3420 刀", model)
@@ -241,7 +277,7 @@ def test_a_piece_not_in_the_answer_asks_again_with_the_reason() -> None:
     assert after.trades[0].draft.price is None
 
 
-# --- the total copied into the price ----------------------------------------
+# --- 成交金额被抄进成交价 --------------------------------------------------
 
 TOTAL_AS_PRICE = "买了 0.02 BTC，一共 1898，手续费 0，昨天"
 TOTAL_AS_PRICE_ROW = table(
@@ -259,6 +295,10 @@ TOTAL_AS_PRICE_ROW = table(
 
 @pytest.mark.parametrize("said", ["价格是 94900", "价格原话没说", "price not said"])
 def test_one_right_answer_about_which_amount_is_wrong_settles_it(said: str) -> None:
+    """数量 0.02、成交价 1898、成交金额 1898 对不上，助手问是哪一个数不对。
+    回答「价格是 94900」「价格原话没说」「price not said」，都定成成交价 94900。
+    记下的是数量 0.02、成交价 94900、成交金额 1898。
+    """
     model = RoutedModel(screen=[SPOT], extraction=[TOTAL_AS_PRICE_ROW])
     first = begin(TOTAL_AS_PRICE, model)
     assert first.question is not None
@@ -276,12 +316,15 @@ def test_one_right_answer_about_which_amount_is_wrong_settles_it(said: str) -> N
     )
 
 
-# --- priced in a coin -------------------------------------------------------
+# --- 用币来定价 ------------------------------------------------------------
 
 IN_A_COIN = "昨天买了 2 个 ETH，0.0062 BTC 一个，手续费 0"
 
 
 def test_a_price_in_another_coin_said_with_a_piece_is_read_and_cannot_be_recorded() -> None:
+    """话里说一个 ETH 值 0.0062 BTC，成交价不是用 USDT 定的，这一笔记不了。
+    不追问，这一笔的原因是定价用了 USDT 以外的东西。
+    """
     extraction = table(
         row(side="buy", coin="ETH", quantity="2 个", price="0.0062 BTC 一个", fee="0", time="昨天")
     )
@@ -295,6 +338,9 @@ def test_a_price_in_another_coin_said_with_a_piece_is_read_and_cannot_be_recorde
 
 
 def test_a_price_answered_in_another_coin_cannot_be_recorded() -> None:
+    """同样那句话已经记不了，再回答「0.0062 BTC」，阶段仍是复核。
+    这一笔还是记不了，原因还是定价用了 USDT 以外的东西。
+    """
     extraction = table(
         row(side="buy", coin="ETH", quantity="2 个", price="0.0062 BTC 一个", fee="0", time="昨天")
     )
@@ -307,12 +353,15 @@ def test_a_price_answered_in_another_coin_cannot_be_recorded() -> None:
     assert after.trades[0].reason is Violation.UNSUPPORTED_QUOTE
 
 
-# --- the coin to confirm ----------------------------------------------------
+# --- 要确认的币 ------------------------------------------------------------
 
 NEW_COIN = "昨天买了 100 PIKA，价格 0.5，手续费 0；又买了 50 PIKA，价格 0.6，手续费 0"
 
 
 def test_a_coin_confirmed_once_is_known_for_the_rest_of_the_run() -> None:
+    """PIKA 是没见过的币，助手先问是不是币；回答「yes」后，两笔 PIKA 都记下，不再问。
+    回答之后的设置里有 PIKA，回答之前的那份设置里没有。
+    """
     extraction = table(
         row(side="buy", coin="PIKA", quantity="100 PIKA", price="0.5", fee="0", time="昨天"),
         row(side="buy", coin="PIKA", quantity="50 PIKA", price="0.6", fee="0", time="昨天"),
@@ -332,6 +381,7 @@ def test_a_coin_confirmed_once_is_known_for_the_rest_of_the_run() -> None:
 
 
 def test_a_coin_denied_is_asked_for_again() -> None:
+    """对「PIKA 是不是币」回答「no」后，助手改问这一笔的币到底是哪一个。"""
     extraction = table(
         row(side="buy", coin="PIKA", quantity="100", price="0.5", fee="0", time="昨天")
     )
@@ -343,10 +393,14 @@ def test_a_coin_denied_is_asked_for_again() -> None:
     assert after.question.asked == AskCell(Cell.COIN, Missing.COIN)
 
 
-# --- a time the clocks showed twice -----------------------------------------
+# --- 钟上出现两次的时刻 ----------------------------------------------------
 
 
 def test_a_time_shown_twice_lists_both_and_takes_the_choice() -> None:
+    """买卖没写时间，用户回答「2:30」，「现在」是 10 月 25 日中午。
+    这天 2:30 在布达佩斯出现了两次。
+    助手列出编号 1、2 两个候选让用户选；回答「2」后，买卖的时间取第二个候选。
+    """
     late_october = NOW.replace(month=10, day=25, hour=12)
     extraction = table(row(side="buy", coin="ETH", quantity="1", price="2400", fee="0"))
     model = RoutedModel(screen=[SPOT], extraction=[extraction])
@@ -362,7 +416,7 @@ def test_a_time_shown_twice_lists_both_and_takes_the_choice() -> None:
     assert record.occurred == twice.question.candidates[1]
 
 
-# --- judging the passage first ----------------------------------------------
+# --- 先判断这段话 ----------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -372,6 +426,9 @@ def test_a_time_shown_twice_lists_both_and_takes_the_choice() -> None:
 def test_a_passage_of_only_what_is_not_recorded_is_stopped_without_extraction(
     kind: str, evidence: str
 ) -> None:
+    """话里只有杠杆做多，或只有打算周末再买，都是账本不记的东西，助手停下，不去读买卖。
+    阶段是已停下，没有追问，没有记下买卖，进度已结束。
+    """
     passage = f"昨天{evidence} ETH"
     model = RoutedModel(screen=[screened((kind, evidence))])
 
@@ -386,6 +443,7 @@ def test_a_passage_of_only_what_is_not_recorded_is_stopped_without_extraction(
 
 
 def test_a_passage_with_nothing_in_it_has_no_trade_and_no_extraction() -> None:
+    """话里什么都没有（「行情好无聊」）时，判断的结果是没有买卖，不去读买卖。"""
     model = RoutedModel(screen=[screened()])
 
     nothing = begin("行情好无聊", model)
@@ -395,6 +453,9 @@ def test_a_passage_with_nothing_in_it_has_no_trade_and_no_extraction() -> None:
 
 
 def test_a_trade_beside_a_plan_goes_on_with_the_plan_set_aside() -> None:
+    """话里既有买 1 ETH，又有打算明天再买时，读买卖只调用 1 次。
+    打算明天买的那句被放在一边，记下的只有 ETH 那笔。
+    """
     passage = "刚才买了 1 ETH，价格 2400，手续费 0；打算明天再买 1 个"
     extraction = table(
         row(side="buy", coin="ETH", quantity="1 ETH", price="2400", fee="0", time="刚才")
@@ -412,6 +473,7 @@ def test_a_trade_beside_a_plan_goes_on_with_the_plan_set_aside() -> None:
 
 
 def test_extraction_with_no_trade_ends_with_no_trade() -> None:
+    """判断为有买卖，但读出来的买卖是空的时，阶段是没有买卖。"""
     model = RoutedModel(screen=[SPOT], extraction=['{"trades": []}'])
 
     assert begin("买了点东西", model).stage is Stage.NO_TRADE
@@ -419,6 +481,9 @@ def test_extraction_with_no_trade_ends_with_no_trade() -> None:
 
 @pytest.mark.parametrize("step", [Step.SCREENING, Step.EXTRACTION])
 def test_a_model_failure_while_judging_or_extracting_keeps_nothing(step: Step) -> None:
+    """判断那一步，或读买卖那一步，模型连不上时，阶段是失败，一笔都不留。
+    失败里记着出错的是哪一步和那个错误。
+    """
     error = ModelError(ModelErrorKind.UNREACHABLE, "invented")
     if step is Step.SCREENING:
         model = RoutedModel(screen=[error])
@@ -435,6 +500,9 @@ def test_a_model_failure_while_judging_or_extracting_keeps_nothing(step: Step) -
 
 
 def test_replies_that_stay_unreadable_keep_nothing() -> None:
+    """判断那一步模型回了两次，都不是合格的 JSON，阶段是失败。
+    失败里记着两条同样的问题：回复不是合格的 JSON。
+    """
     model = RoutedModel(screen=["not json", "still not"])
 
     failed = begin(TWO_TRADES, model)
@@ -448,6 +516,7 @@ def test_replies_that_stay_unreadable_keep_nothing() -> None:
     ("passage", "problem"), [("", PassageProblem.EMPTY), ("   ", PassageProblem.EMPTY)]
 )
 def test_an_empty_passage_is_never_sent(passage: str, problem: PassageProblem) -> None:
+    """话是空的，或只有空格时，被拒绝，原因是空，判断的模型一次都没叫。"""
     model = RoutedModel()
 
     refused = begin(passage, model)
@@ -457,10 +526,13 @@ def test_an_empty_passage_is_never_sent(passage: str, problem: PassageProblem) -
     assert model.screen.calls == []
 
 
-# --- a trade that cannot be recorded ----------------------------------------
+# --- 记不了的买卖 ----------------------------------------------------------
 
 
 def test_a_trade_that_cannot_be_recorded_is_set_aside_without_a_question() -> None:
+    """话里的第 1 笔是用 USDT 买 USDT，这一笔记不了，原因是币本身是 USDT，不追问。
+    第 2 笔买 1 ETH 照常记下，阶段进入复核。
+    """
     passage = "昨天用 USDT 买了 100 USDT，价格 1，手续费 0；还买了 1 ETH，价格 2400，手续费 0"
     extraction = table(
         row(side="buy", coin="USDT", quantity="100 USDT", price="1", fee="0", time="昨天"),
@@ -476,10 +548,11 @@ def test_a_trade_that_cannot_be_recorded_is_set_aside_without_a_question() -> No
     assert [record.coin for record in progress.records] == ["ETH"]
 
 
-# --- what the progress records ----------------------------------------------
+# --- 进度记下的东西 --------------------------------------------------------
 
 
 def test_the_prompts_used_and_every_call_are_recorded() -> None:
+    """进度里记着判断、读买卖、写追问各用了哪份提示词，也记着这三次调用的先后。"""
     model = RoutedModel(screen=[SPOT], extraction=[TWO_ROWS], questions=[worded("Price?")])
 
     progress = begin(TWO_TRADES, model)
@@ -497,6 +570,9 @@ def test_the_prompts_used_and_every_call_are_recorded() -> None:
 
 
 def test_questions_are_worded_with_their_own_parameters() -> None:
+    """设置里写追问的温度是 0.9、超时 30 秒时，写追问那一步就用这组参数。
+    判断和读买卖两步不带这组参数，设置也和默认的不同。
+    """
     settings = ModelSettings(question_temperature=0.9, timeout_seconds=30.0)
     tuning = tuning_from(settings)
     model = two_trades()
@@ -518,6 +594,7 @@ def test_questions_are_worded_with_their_own_parameters() -> None:
 
 
 def test_a_failure_to_word_a_question_uses_the_program_s_sentence_and_the_same_label() -> None:
+    """模型写追问超时了，追问改用程序自己写的话，标签和问的格子不变。"""
     model = RoutedModel(
         screen=[SPOT],
         extraction=[TWO_ROWS],
@@ -533,6 +610,7 @@ def test_a_failure_to_word_a_question_uses_the_program_s_sentence_and_the_same_l
 
 
 def test_now_and_zone_are_checked() -> None:
+    """「现在」没带时区偏移，或时区名不存在（`Mars/Olympus`）时，开始记账会报错。"""
     with pytest.raises(ValueError, match="offset"):
         start(TWO_TRADES, RoutedModel(), now=NOW.replace(tzinfo=None), zone=ZONE)
     with pytest.raises(ValueError, match="zone"):

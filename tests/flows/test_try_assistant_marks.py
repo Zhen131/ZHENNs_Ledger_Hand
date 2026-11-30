@@ -1,10 +1,7 @@
-"""Tests of ``scripts/try_assistant.py``'s two lines under each trade sent: its marks, its price.
-
-"marks: ..." lists every mark of the trade, cell by cell, with its reason,
-or says "marks: none"; "price check: ..." says what came of comparing the
-price with the ledger's market price. Both follow the money line, and
-nothing the script printed before changes. A scripted model and the demo
-ledger stand in; every sentence and figure is invented.
+"""这个文件测手动试助手的脚本 `scripts/try_assistant.py` 在每笔送出的买卖下面多打印的两行。
+一行是「marks」：这笔买卖的每个标记，一格一格列出并写明理由，没有标记就写「marks: none」。
+另一行是「price check」：成交价和账本里的市场价比了以后的结果。
+这两行跟在金额那一行后面，脚本以前打印的内容不变。假模型和演示账本代替真的；句子和数都是编的。
 """
 
 from __future__ import annotations
@@ -21,6 +18,9 @@ from tests.flows.test_marks_examples import RECORD, ROW_1_CELLS, ROW_1_WORDS
 
 
 def run(words: str, cells: dict[str, str], ledger: FakeLedger, gap: str = "5") -> list[str]:
+    """这个函数说一句 `words`，假模型照 `cells` 抄成一笔，市场价差距的界限是 `gap`。
+    返回脚本打印的每一行；状态码不是 0 就报错。
+    """
     model = RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", cells["coin"]))],
@@ -35,12 +35,15 @@ def run(words: str, cells: dict[str, str], ledger: FakeLedger, gap: str = "5") -
 
 
 def under_the_trade(lines: list[str]) -> list[str]:
-    """The two lines after the money line of the one trade sent."""
+    """这个函数取出那一笔送出的买卖的金额那一行后面的两行。"""
     at = next(index for index, line in enumerate(lines) if line.startswith("    money:"))
     return lines[at + 1 : at + 3]
 
 
 def test_the_fourth_sentence_prints_the_price_suspicious_and_the_total_worked_out() -> None:
+    """买 0.01 个 BTC、花 950U 时：成交价标可疑，写明离账本里 BTC 的市场价 64880 USDT 太远。
+    成交金额标算出来的。价格检查一行说离市场价远，比它低约 68 倍。
+    """
     marks, price = under_the_trade(run(ROW_1_WORDS, ROW_1_CELLS, demo_ledger()))
 
     assert marks.startswith(
@@ -53,6 +56,9 @@ def test_the_fourth_sentence_prints_the_price_suspicious_and_the_total_worked_ou
 
 
 def test_a_trade_with_no_mark_and_no_market_price_says_so() -> None:
+    """买 100 个 ADA、成交价 5 USDT、成交金额 500 时，没有标记。
+    账本里也没有 ADA 的市场价，两行各说明。
+    """
     cells = {
         "side": "buy",
         "coin": "ADA",
@@ -71,6 +77,7 @@ def test_a_trade_with_no_mark_and_no_market_price_says_so() -> None:
 
 
 def test_a_market_price_in_another_money_prints_not_compared() -> None:
+    """ETH 的市场价是用 USD 记的，这笔买卖用 USDT，价格检查一行说没比，因为两种钱不当成一种。"""
     ledger = FakeLedger(
         assets=DEMO_ASSETS, trades=DEMO_TRADES, prices={("ETH", "USD"): Decimal("2700")}
     )

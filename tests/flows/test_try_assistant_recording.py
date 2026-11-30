@@ -1,10 +1,7 @@
-"""Tests of ``scripts/try_assistant.py`` when the assistant records a trade.
-
-Each thing said prints which way it went and one line saying what reached
-the ledger; a trade sent is printed as the proposal holds it; the next
-thing said answers a question waiting; ``--save`` and ``--reject`` act on
-the proposals still pending and show the book before and after. A scripted
-model and the fake ledger stand in; every sentence is invented.
+"""这个文件测助手记买卖时，手动试助手的脚本 `scripts/try_assistant.py` 打印什么。
+每说一句，脚本打印这句走了哪条路，和一行说明有什么到了账本；送出的买卖照提议里的样子打印。
+下一句话回答正在等的追问。`--save` 和 `--reject` 处理还在等的提议，并打印账本前后的样子。
+假模型和假账本代替真的，句子都是编的。
 """
 
 from __future__ import annotations
@@ -29,6 +26,7 @@ RECORD = ToolReply(
 
 
 def recording_model(*tools: object, answers: tuple[str, ...] = ()) -> RoutedModel:
+    """这个函数造一个假模型，把那句话读成买 0.02 BTC、成交价 94900，没说手续费。"""
     return RoutedModel(
         tools=[RECORD, *tools],  # type: ignore[list-item]
         screen=[screened(("spot_trade", "买了0.02 BTC"))],
@@ -49,12 +47,16 @@ def recording_model(*tools: object, answers: tuple[str, ...] = ()) -> RoutedMode
 
 
 def run(arguments: list[str], model: RoutedModel, ledger: FakeLedger) -> tuple[int, str]:
+    """这个函数用 `arguments`、假模型和 `ledger` 跑一遍脚本，返回状态码和打印的全部文字。"""
     out = io.StringIO()
     status = try_assistant.main(arguments, out=out, model=model, ledger=ledger, max_steps=6)
     return status, out.getvalue()
 
 
 def test_a_question_then_its_answer_sends_one_trade_and_save_adds_it() -> None:
+    """带 `--save`，先说没有手续费的买卖，助手追问手续费，再回答「手续费 0.1 USDT」。
+    第一句没有送东西进账本，第二句送出 1 笔提议，存下后账本从 11 笔变成 12 笔。
+    """
     ledger = usdt_only_ledger()
 
     status, printed = run(
@@ -81,6 +83,7 @@ def test_a_question_then_its_answer_sends_one_trade_and_save_adds_it() -> None:
 
 
 def test_reject_leaves_the_book_as_it_was() -> None:
+    """带 `--reject`，同样的两句话：提议从等待变成已拒绝，账本仍是 11 笔，没有新增。"""
     ledger = usdt_only_ledger()
 
     status, printed = run(
@@ -96,6 +99,9 @@ def test_reject_leaves_the_book_as_it_was() -> None:
 
 
 def test_a_question_left_waiting_ends_well_and_sends_nothing() -> None:
+    """只说一句没有手续费的买卖，追问还在等：状态码 0，收场是「asking」，没有送东西进账本。
+    脚本还打印这段话到现在为止叫了 2 次模型。
+    """
     status, printed = run([NO_FEE], recording_model(), FakeLedger())
 
     assert status == 0
@@ -107,6 +113,7 @@ def test_a_question_left_waiting_ends_well_and_sends_nothing() -> None:
 
 
 def test_a_takeover_that_finds_no_trade_gives_status_1() -> None:
+    """模型两次用了不对的工具，程序接手，一看话里没有买卖：状态码 1，收场写着没有买卖。"""
     wrong = ToolReply(
         text="", calls=(ToolCall(name="place_order", arguments={}),), record=scripted_record()
     )
@@ -123,6 +130,9 @@ def test_a_takeover_that_finds_no_trade_gives_status_1() -> None:
     "options", [["--save", "--reject"], ["--clock", "--clock"], ["--save", "--save"]]
 )
 def test_an_option_twice_or_both_actions_stop_the_script(options: list[str]) -> None:
+    """`--save` 和 `--reject` 一起给，或 `--clock`、`--save` 各给两次。
+    脚本都说每个选项只给一次，状态码 2。
+    """
     out = io.StringIO()
 
     assert try_assistant.main([*options, "你好"], out=out) == 2
@@ -130,6 +140,7 @@ def test_an_option_twice_or_both_actions_stop_the_script(options: list[str]) -> 
 
 
 def test_a_small_figure_is_written_out_in_full() -> None:
+    """打印买卖那一行时，很小的手续费 0.0000004 BTC 照原样写全，成交价 61258.60 末尾的 0 也留着。"""
     from datetime import UTC, datetime
     from decimal import Decimal
 
@@ -161,6 +172,9 @@ def test_a_small_figure_is_written_out_in_full() -> None:
 
 
 def test_a_takeover_that_finds_an_open_order_says_why_and_gives_status_0() -> None:
+    """模型两次用了不对的工具，程序接手，一看话里是挂单（限价单）。
+    状态码 0，没有送东西进账本，收场写着程序接手后是停下。
+    """
     wrong = ToolReply(
         text="", calls=(ToolCall(name="place_order", arguments={}),), record=scripted_record()
     )

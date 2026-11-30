@@ -1,7 +1,6 @@
-"""Tests of the try-out script on a trade paid in another money: its rate, its question.
-
-The script runs with a scripted model and the demo ledger with a euro; no
-model is called. Every sentence and figure is invented.
+"""这个文件测手动试助手的脚本在一笔用另一种钱付的买卖上打印什么：汇率，和追问。
+脚本用带欧元的演示账本跑，没有调用模型去读真话。
+它存在是为了防汇率及其来源打印错，或者该追问的成交价没追问。句子和数都是编的。
 """
 
 from __future__ import annotations
@@ -16,6 +15,7 @@ from tests.flows.test_paid_apart_examples import E1, E1_ROW, E16, E16_ROW, RECOR
 
 
 def run(*sentences: str, cells: dict[str, str]) -> str:
+    """这个函数把 `sentences` 各说一遍，假模型照 `cells` 抄成一笔，返回脚本打印的全部文字。"""
     model = RoutedModel(
         tools=[RECORD], screen=[screened(("spot_trade", "KO"))], extraction=[table(row(**cells))]
     )
@@ -31,6 +31,9 @@ def run(*sentences: str, cells: dict[str, str]) -> str:
 
 
 def test_the_rate_is_printed_under_the_trade_with_what_it_came_from() -> None:
+    """用 128 欧元买 2 股 KO，一股 69.5 美元：脚本打印成交价 64、汇率 1.0859375 和它的来源。
+    来源写着是用户说的一股 69.5 USD；账本里没有可比的买卖，回话说不含换汇费。
+    """
     printed = run(E1, cells=E1_ROW)
 
     assert "at 64 EUR, total 128 EUR, fee 0.19 EUR" in printed
@@ -42,6 +45,7 @@ def test_the_rate_is_printed_under_the_trade_with_what_it_came_from() -> None:
 
 
 def test_the_question_of_the_price_in_dollars_is_named() -> None:
+    """用户没说一股值多少美元时，脚本打印追问的是美元价，追问的话是「一股值多少美元」。"""
     printed = run(E16, cells=E16_ROW)
 
     assert "asked about: price-in-USD" in printed

@@ -1,11 +1,8 @@
-"""Tests of ``scripts/try_assistant.py``, with a scripted model and the fake ledger.
-
-``--help`` alone prints the description. With nothing to say, or with the
-cloud plug set, the script stops with status 2 before any model is asked.
-A turn prints the fixed "now" first, then each step: the tool, its
-arguments, what was handed back or why it was a wrong step; then the last
-words and the ending. Several sentences make one chat. The status is 0
-when every turn was answered, 1 when one was not.
+"""这个文件测手动试助手的脚本 `scripts/try_assistant.py`，用照剧本说话的假模型和假账本。
+只给 `--help` 时，脚本打印说明。没有话可说，或者设了云端插头时，脚本在叫模型之前就以状态码 2 停下。
+一轮对话先打印固定的「现在」，再逐步打印。
+每一步有用的工具、参数、账本交回什么或为什么是错步；最后是助手的话和收场。
+几句话算同一段聊天。每一轮都有回答，状态码是 0；有一轮没有回答，状态码是 1。
 """
 
 from __future__ import annotations
@@ -23,18 +20,21 @@ from tests.flows.scripted_flow import screened
 
 
 def asks(name: str, **arguments: object) -> ToolReply:
+    """这个函数造假模型的一次回复：没有文字，只调用名为 `name` 的工具，参数是 `arguments`。"""
     return ToolReply(
         text="", calls=(ToolCall(name=name, arguments=arguments),), record=scripted_record()
     )
 
 
 def run(arguments: list[str], model: ScriptedModel) -> tuple[int, str, ScriptedModel]:
+    """这个函数用 `arguments` 和假账本跑一遍脚本，返回状态码、打印的全部文字和那个假模型。"""
     out = io.StringIO()
     status = try_assistant.main(arguments, out=out, model=model, ledger=FakeLedger(), max_steps=6)
     return status, out.getvalue(), model
 
 
 def test_help_alone_prints_the_description() -> None:
+    """只给 `--help` 时，脚本打印说明，状态码 0。"""
     out = io.StringIO()
 
     assert try_assistant.main(["--help"], out=out) == 0
@@ -42,6 +42,7 @@ def test_help_alone_prints_the_description() -> None:
 
 
 def test_nothing_to_say_stops_the_script() -> None:
+    """一句话都没给时，脚本说没有话可说，状态码 2。"""
     out = io.StringIO()
 
     assert try_assistant.main([], out=out) == 2
@@ -51,6 +52,7 @@ def test_nothing_to_say_stops_the_script() -> None:
 def test_a_cloud_plug_without_its_address_stops_the_script_before_any_model_is_asked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """插头设成云端却没给地址时，脚本点名要设的那个地址变量，状态码 2，没有叫模型。"""
     monkeypatch.setenv(Variable.PLUG.value, "cloud")
     out = io.StringIO()
 
@@ -59,6 +61,9 @@ def test_a_cloud_plug_without_its_address_stops_the_script_before_any_model_is_a
 
 
 def test_a_turn_prints_the_fixed_now_each_step_and_the_ending() -> None:
+    """问「我现在手里有哪些币」：先打印固定的「现在」和用户的话。
+    再打印查持仓这一步和账本交回的内容；最后两行是助手的话和收场「answered」，状态码 0。
+    """
     status, printed, _ = run(
         ["我现在手里有哪些币"], ScriptedModel([asks("get_positions"), "You hold four assets."])
     )
@@ -76,6 +81,7 @@ def test_a_turn_prints_the_fixed_now_each_step_and_the_ending() -> None:
 
 
 def test_arguments_dropped_unread_are_named() -> None:
+    """模型给了数量和成交价这两个没被读的参数时，脚本打印「dropped, unread」点出它们，不算错步。"""
     status, printed, _ = run(
         ["Bought 0.02 BTC at 94900"],
         ScriptedModel(
@@ -92,6 +98,7 @@ def test_arguments_dropped_unread_are_named() -> None:
 
 
 def test_a_wrong_step_is_printed_with_why() -> None:
+    """模型查账本时写了用户没说过的日期「2023-10-06」，脚本把这一步打印成错步，写明是没照抄。"""
     status, printed, _ = run(
         ["我上个月买了多少比特币"],
         ScriptedModel([asks("list_trades", period="2023-10-06"), "Sorry."]),
@@ -102,6 +109,9 @@ def test_a_wrong_step_is_printed_with_why() -> None:
 
 
 def test_several_sentences_make_one_chat_and_a_failure_gives_status_1() -> None:
+    """说两句话是同一段聊天：第二句时，模型收到的聊天里带着第一句和它的回答。
+    第二句模型连不上，脚本打印失败原因，收场「model_failed」，状态码 1。
+    """
     model = ScriptedModel(
         ["Hello.", ModelError(ModelErrorKind.UNREACHABLE, "the server is not running")]
     )

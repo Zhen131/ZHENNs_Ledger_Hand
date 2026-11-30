@@ -1,19 +1,10 @@
-"""The ledgers the tests of vague words for money are run against, each made here.
-
-Every asset, trade and number is invented. The tests do not rest on the
-invented book or the demo book, so either may change without touching
-them. The codes follow the demo book: DOT (a coin) and PEP (a share)
-have no trade at all.
-
-- ``jia``: USDT and USD price trades; ETH was last bought for USDT, MSFT
-  for USD, ADA for USDT; BTC for USD on one day and for USDT the next;
-  no euro.
-- ``yi``: ``jia`` with a euro that prices trades, and KO last bought for
-  euros.
-- ``bing``: ``jia`` with USD no longer pricing trades.
-- ``ding``: ``jia``, but asking for trades always fails.
-- ``wu``: ``jia`` with SOL bought for USDT and for USD on the same day.
-- ``ji``: ``jia`` without USD, and without the trades that used it.
+"""这个文件造「含糊的钱词」那组测试用的几本假账，资产、买卖和数都是编的。
+测试不靠编出来的账和演示账本，那两本改了也不受影响。DOT（币）、PEP（股票）完全没有买卖。
+- `jia`：USDT、USD 能定价；ETH、ADA 上次用 USDT 买，MSFT 用 USD 买，没有欧元。
+  BTC 第一天用 USD 买，第二天用 USDT 买。
+- `yi`：`jia` 加能定价的欧元，KO 上次用欧元买。`bing`：`jia` 里 USD 不再能定价。
+- `ding`：每次要买卖清单都失败。`wu`：`jia` 加 SOL，同一天先用 USDT、再用 USD 买。
+- `ji`：`jia` 去掉 USD 和用过 USD 的买卖。
 """
 
 from __future__ import annotations
@@ -40,11 +31,14 @@ _BUDAPEST = ZoneInfo(INVENTED_ZONE)
 
 
 def asset(code: str, kind: AssetKind, pricing: Pricing = Pricing.CANNOT_PRICE) -> Asset:
+    """这个函数造一个叫 `code` 的资产，种类是 `kind`；默认不能拿来给买卖定价。"""
     return Asset(id=f"asset-{code.lower()}", code=code, name=code, kind=kind, pricing=pricing)
 
 
 def bought(asset_code: str, quote: str, when: tuple[int, int, int, int, int]) -> TradeFacts:
-    """A buy of one unit of ``asset_code`` at 10 ``quote``, no fee, at ``when``."""
+    """这个函数造一笔买入：在 `when` 那一刻，用 `quote` 这种钱按 10 买 1 个 `asset_code`。
+    没有手续费。
+    """
     return TradeFacts(
         occurred=datetime(*when, tzinfo=_BUDAPEST),
         side=Side.BUY,
@@ -87,16 +81,19 @@ JIA_TRADES = (
 
 
 def jia() -> FakeLedger:
+    """这个函数造上面说的 `jia` 那本账。"""
     return FakeLedger(assets=JIA_ASSETS, trades=JIA_TRADES)
 
 
 def yi() -> FakeLedger:
+    """这个函数造上面说的 `yi` 那本账。"""
     assets = (*JIA_ASSETS, EUR, asset("KO", AssetKind.STOCK))
     trades = (*JIA_TRADES, ("t-ko", bought("KO", "EUR", (2026, 8, 6, 16, 0))))
     return FakeLedger(assets=assets, trades=trades)
 
 
 def bing() -> FakeLedger:
+    """这个函数造上面说的 `bing` 那本账。"""
     assets = tuple(
         dataclasses.replace(one, pricing=Pricing.CANNOT_PRICE) if one.code == "USD" else one
         for one in JIA_ASSETS
@@ -105,18 +102,21 @@ def bing() -> FakeLedger:
 
 
 class FailingTrades(FakeLedger):
-    """The ``jia`` ledger, whose list of trades can never be had."""
+    """这个类是 `jia` 那本账，但它的买卖清单永远要不到。"""
 
     def list_trades(self, trade_filter: TradeFilter) -> TradeList:
+        """这个方法记下被问了一次买卖清单，然后抛出账本连不上的错误。"""
         self.calls.append("list_trades")
         raise LedgerError(LedgerErrorKind.UNREACHABLE, "unreachable", "No ledger answered.")
 
 
 def ding() -> FakeLedger:
+    """这个函数造上面说的 `ding` 那本账。"""
     return FailingTrades(assets=JIA_ASSETS, trades=JIA_TRADES)
 
 
 def wu() -> FakeLedger:
+    """这个函数造上面说的 `wu` 那本账。"""
     assets = (*JIA_ASSETS, asset("SOL", AssetKind.CRYPTO))
     trades = (
         *JIA_TRADES,
@@ -127,6 +127,7 @@ def wu() -> FakeLedger:
 
 
 def ji() -> FakeLedger:
+    """这个函数造上面说的 `ji` 那本账。"""
     assets = tuple(one for one in JIA_ASSETS if one.code != "USD")
     trades = tuple(pair for pair in JIA_TRADES if pair[1].quote != "USD")
     return FakeLedger(assets=assets, trades=trades)

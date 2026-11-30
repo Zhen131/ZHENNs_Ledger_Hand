@@ -1,11 +1,8 @@
-"""Tests of a figure the program worked out, written without the zeros at its end.
-
-Three amounts that do not agree are sent as said and each doubted with
-quantity × price; the reply says the same figures. The product is the
-program's, so "6500.0" is written "6500"; the figures the user said keep
-the zeros they were said with ("0.10", "6000.00"). The third amount that
-does not fit the ledger is the program's too. A scripted model stands in;
-every sentence and figure is invented.
+"""这个文件测程序自己算出来的数，写出来时不带末尾的零。
+数量、成交价、成交金额三个数对不上时，照用户说的送出。
+三个格子都标可疑，理由写着数量乘成交价。回话里写的数和理由里的一样。乘积是程序算的，所以「6500.0」写成「6500」。
+用户自己说的数保留当时的写法，比如「0.10」「6000.00」。账本放不下的第三个数也是程序算的。
+假模型代替真模型，句子和数都是编的。
 """
 
 from __future__ import annotations
@@ -31,6 +28,9 @@ NOT_GUESSED = (
 
 
 def btc(quantity: str, total: str) -> dict[str, str]:
+    """这个函数造假模型读出的一行：买 `quantity` 个 BTC，成交价 65000。
+    成交金额是 `total`，手续费 1 USDT。
+    """
     return {
         "side": "buy",
         "coin": "BTC",
@@ -43,11 +43,15 @@ def btc(quantity: str, total: str) -> dict[str, str]:
 
 
 def disagree_line(reply: str) -> str:
+    """这个函数从回话里取出说「数量乘成交价是……」的那一行，只能有一行。"""
     (line,) = [one for one in reply.splitlines() if "quantity × price is" in one]
     return line
 
 
 def test_b1_the_walkthroughs_product_is_6500_in_the_reply_the_reasons_and_what_is_sent() -> None:
+    """买 0.1 个 BTC，一个 65000，一共 6000 USDT：数量乘成交价是 6500，和 6000 对不上。
+    回话、三个格子的可疑理由、示例文件里的理由都写「6500」，写给账本的那张卡里没有「6500.0」。
+    """
     said = one(
         "2026年11月20号11点在Binance买了0.1个BTC，一个65000，一共花了6000 USDT，手续费1 USDT",
         btc("0.1个BTC", "6000 USDT"),
@@ -72,6 +76,9 @@ def test_b1_the_walkthroughs_product_is_6500_in_the_reply_the_reasons_and_what_i
 
 
 def test_b2_figures_said_with_zeros_keep_them_and_the_product_drops_its_own() -> None:
+    """用户说 0.10 个、一共 6000.00 USDT 时，回话和理由里保留「0.10」「6000.00」。
+    程序算的乘积还是写「6500」，不带末尾的零。
+    """
     said = one(
         "2026年11月20号11点在Binance买了0.10个BTC，一个65000，一共花了6000.00 USDT，手续费1 USDT",
         btc("0.10个BTC", "6000.00 USDT"),
@@ -108,12 +115,18 @@ def test_b2_figures_said_with_zeros_keep_them_and_the_product_drops_its_own() ->
 def test_b3_disagree_figures_keep_what_was_said_and_drop_the_products_ending_zeros(
     quantity: str, price: str, total: str, money: str | None, figures: tuple[str, ...]
 ) -> None:
+    """六组数量、成交价、成交金额：用户说的数保留原来的写法，乘积去掉末尾的零。
+    有钱时，钱写在成交价、成交金额和乘积后面；没说钱就不写。
+    """
     found = disagree_figures(Decimal(quantity), Decimal(price), Decimal(total), money)
 
     assert (found.quantity, found.price, found.total, found.product) == figures
 
 
 def test_b4_a_third_amount_that_does_not_fit_is_written_without_its_ending_zeros() -> None:
+    """数量和成交价都是 12345678901234567890.10、没说成交金额时，算出的成交金额账本放不下。
+    理由里写的乘积去掉末尾的零，不写成带「0100」的样子，也不用指数写法。
+    """
     big = Decimal("12345678901234567890.10")
     card_made = made(draft(quantity=big, price=big, total=None))
 
@@ -127,6 +140,9 @@ def test_b4_a_third_amount_that_does_not_fit_is_written_without_its_ending_zeros
 
 
 def test_b5_a_product_with_no_ending_zeros_is_as_before() -> None:
+    """买 0.094326 个 SOL，均价 212.03，一共 200 USDT：乘积 19.99994178 本来就没有末尾的零。
+    理由和以前一样，类型是三个数对不上。
+    """
     said = one("今天上午8:25花了200 USDT买入了0.094326个SOL，均价212.03 USDT，手续费0", SOL_200)
 
     _, marked = card(said)
@@ -139,6 +155,9 @@ def test_b5_a_product_with_no_ending_zeros_is_as_before() -> None:
 
 
 def test_b6_a_money_said_as_a_word_is_the_word_in_the_reason_and_the_code_in_the_reply() -> None:
+    """买 2 股 MSFT，一股 410 美元，一共 800 美元：乘积是 820。
+    格子理由里写用户说的「美元」，回话里写钱的代码 USD。
+    """
     said = one(
         "2026年11月20号11点在IBKR买了2股MSFT，一股410美元，一共800美元，手续费1美元",
         {
@@ -160,10 +179,13 @@ def test_b6_a_money_said_as_a_word_is_the_word_in_the_reason_and_the_code_in_the
     )
 
 
-# --- big figures: written in full, never an exponent, never a failure -----------------
+# --- 很大的数：写全，不用指数写法，也不出错 --------------------------------
 
 
 def big_btc(quantity: str, price: str, total: str) -> dict[str, str]:
+    """这个函数造假模型读出的一行：买 `quantity` 个 BTC，成交价 `price`。
+    成交金额是 `total`，手续费 1 USDT。
+    """
     return {
         "side": "buy",
         "coin": "BTC",
@@ -176,6 +198,9 @@ def big_btc(quantity: str, price: str, total: str) -> dict[str, str]:
 
 
 def test_a_product_of_29_digits_that_disagrees_is_sent_doubted_and_written_in_full() -> None:
+    """数量和成交价都是 10 的 14 次方，乘积是 29 位数，和说的成交金额 5 对不上。
+    照样送出并标可疑，乘积在理由和回话里写全，没有指数写法。
+    """
     q = "100000000000000"
     said = one(
         f"2026年11月20号11点在Binance买了{q}个BTC，一个{q}，一共5 USDT，手续费1 USDT",
@@ -193,6 +218,9 @@ def test_a_product_of_29_digits_that_disagrees_is_sent_doubted_and_written_in_fu
 
 
 def test_a_third_amount_of_41_digits_is_sent_doubted_and_written_in_full() -> None:
+    """数量和成交价都是 10 的 20 次方、没说成交金额，算出的第三个数有 41 位，账本放不下。
+    照样送出，成交金额留空并标可疑，理由里把那个数写全。
+    """
     q = "100000000000000000000"
     said = one(
         f"2026年11月20号11点在Binance买了{q}个BTC，一个{q} USDT，手续费1 USDT",
@@ -222,6 +250,9 @@ def test_a_third_amount_of_41_digits_is_sent_doubted_and_written_in_full() -> No
 def test_big_products_are_written_in_full_with_no_ending_zeros(
     quantity: str, price: str, product: str
 ) -> None:
+    """五组很大的数量和成交价：乘积都写全，带「USDT」，不用指数写法。
+    整数里的零照写，小数末尾多余的零不写。
+    """
     found = disagree_figures(Decimal(quantity), Decimal(price), Decimal("5"), "USDT")
 
     assert found.product == f"{product} USDT"
