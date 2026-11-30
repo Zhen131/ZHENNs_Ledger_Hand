@@ -1,11 +1,9 @@
-"""Pieces for the tests of the deepseek plug: settings, and answers shaped as DeepSeek's.
+"""这个文件是 DeepSeek 插头测试用的帮手：配好的设置，和 DeepSeek 格式的回答。
 
-Everything here is invented. The key is made up, and the requests never
-leave the process: the plug is always handed a fake transport. The bodies
-follow the shape DeepSeek's chat endpoint answered with on 2026-11-27.
-
-Names defined here: ``KEY``, ``GENERAL_KEY``, ``deepseek_settings``,
-``tool_completion``, ``sent_body``.
+这里的东西全是编的，密钥是假密钥。请求不会离开本进程，
+因为插头拿到的永远是假传输层。回答的格式照 DeepSeek 聊天接口
+在 2026-11-27 的回答来写。
+本文件定义：`KEY`、`GENERAL_KEY`、`deepseek_settings`、`tool_completion`、`sent_body`。
 """
 
 from __future__ import annotations
@@ -23,7 +21,7 @@ GENERAL_KEY = "sk-invented-general-0123456789abcdef"
 
 
 def deepseek_settings(**changed: object) -> ModelSettings:
-    """The effective settings of the deepseek plug with the invented key; no retries, no wait."""
+    """造出 DeepSeek 插头实际生效的设置，带假密钥，不重试、不等待，`changed` 里的项会覆盖。"""
     read = ModelSettings(
         plug=Plug.DEEPSEEK, deepseek_key=Secret(KEY), retries=0, retry_wait_seconds=0.0
     )
@@ -31,7 +29,7 @@ def deepseek_settings(**changed: object) -> ModelSettings:
 
 
 def tool_completion(*calls: tuple[str, str], content: object = "") -> dict[str, object]:
-    """An answer that calls the tools named, each with its arguments as JSON text."""
+    """造出一份要求调用工具的回答：每个工具有名字，参数写成 JSON 文字。"""
     body = completion(content, finish="tool_calls", model="deepseek-v4-pro")
     message = body["choices"][0]["message"]  # type: ignore[index]
     message["tool_calls"] = [
@@ -47,6 +45,7 @@ def tool_completion(*calls: tuple[str, str], content: object = "") -> dict[str, 
 
 
 def sent_body(request: httpx.Request) -> dict[str, object]:
+    """把请求里发出去的内容读回来，当成一个字典。"""
     loaded = json.loads(request.content.decode("utf-8"))
     assert isinstance(loaded, dict)
     return loaded

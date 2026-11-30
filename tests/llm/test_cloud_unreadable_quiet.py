@@ -1,11 +1,10 @@
-"""Tests of a reply the cloud plugs cannot read: what the service wrote stays out of the error.
+"""这个文件测云端回了读不懂的内容时，服务端写的话不会漏进报错信息。
 
-A service answers with status 200 and a body the program cannot read. With
-the cloud or the deepseek plug, the error says what kind of failure it was
-and its status, but nothing of what the service wrote: not in its text, not
-in what the try-out script prints. The same class handed the local plug's
-settings keeps the beginning of the reply, as the local plug always has.
-Every value is invented; nothing leaves the process.
+服务端回状态码 200，内容却读不懂。用云端或 DeepSeek 插头时，
+报错只说是哪一种失败、状态码是多少，不带服务端写的任何字。
+报错文字里没有，试用脚本打印出来的也没有。
+同一个类换成本机插头的设置，仍然留着回话的开头，和本机插头一贯的做法一样。
+它存在是为了防止云端回的内容被打印出来，甚至带出不该露的东西。值都是编的。
 """
 
 from __future__ import annotations
@@ -40,19 +39,24 @@ CLOUD_PLUGS: dict[str, ModelSettings] = {
 
 
 def unreadable(request: httpx.Request) -> httpx.Response:
+    """造出一份状态码 200 但读不懂的回答，里面夹着一个标记字符串。"""
     return httpx.Response(200, text=f"<html>{MARKER} this is not the answer</html>")
 
 
 def model(settings: ModelSettings) -> CloudModel:
+    """造出用 `settings` 的云端插头，它收到的永远是读不懂的回答。"""
     return CloudModel(settings, transport=mock_transport(unreadable))
 
 
 def every_text_of(error: ModelError) -> str:
+    """把错误能显示出来的几种文字拼成一串，方便查标记在不在里面。"""
     return " ".join((str(error), repr(error), error.message, error.snippet or ""))
 
 
 @pytest.mark.parametrize("plug", list(CLOUD_PLUGS))
 def test_a_chat_reply_not_read_leaves_nothing_of_it_in_the_error(plug: str) -> None:
+    """普通问答读不懂回答时，报 `MALFORMED_REPLY`，状态码 200，不留回话开头。
+    标记字符串在错误的任何文字里都找不到。云端和 DeepSeek 两个插头各试一次。"""
     with pytest.raises(ModelError) as caught:
         model(CLOUD_PLUGS[plug]).chat(HELLO)
 
@@ -64,6 +68,8 @@ def test_a_chat_reply_not_read_leaves_nothing_of_it_in_the_error(plug: str) -> N
 
 @pytest.mark.parametrize("plug", list(CLOUD_PLUGS))
 def test_a_tool_reply_not_read_leaves_nothing_of_it_in_the_error(plug: str) -> None:
+    """交工具的调用读不懂回答时，同样报 `MALFORMED_REPLY`，不留回话开头。
+    标记字符串在错误的任何文字里都找不到。云端和 DeepSeek 两个插头各试一次。"""
     with pytest.raises(ModelError) as caught:
         model(CLOUD_PLUGS[plug]).chat_with_tools(HELLO, [TOOL])
 
@@ -74,6 +80,8 @@ def test_a_tool_reply_not_read_leaves_nothing_of_it_in_the_error(plug: str) -> N
 
 @pytest.mark.parametrize("plug", list(CLOUD_PLUGS))
 def test_the_try_out_script_prints_nothing_of_it(plug: str) -> None:
+    """试用脚本遇到读不懂的回答，退出状态是 1，打印出「failure: ModelError」。
+    打印的内容里没有标记字符串。云端和 DeepSeek 两个插头各试一次。"""
     out = io.StringIO()
 
     status = try_assistant.main(
@@ -91,6 +99,8 @@ def test_the_try_out_script_prints_nothing_of_it(plug: str) -> None:
 
 
 def test_the_same_class_with_the_local_plug_still_keeps_the_beginning() -> None:
+    """同一个类用本机插头的设置（没改 `plug` 的那份）时，报错里仍留着回话开头。
+    能找到标记字符串。这是本机插头一贯的做法，没有被改掉。"""
     with pytest.raises(ModelError) as caught:
         model(CLOUD_SETTINGS).chat(HELLO)
 

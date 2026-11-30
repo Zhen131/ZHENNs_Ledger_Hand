@@ -1,21 +1,11 @@
-"""The requests the default settings send to the local model, captured for the baseline test.
+"""这个文件是基线测试用的帮手：把默认设置发给本机模型的请求原样记下来。
 
-With no model setting at all, the program talks to the local Ollama. This
-module sends the three kinds of call the program makes through it (an
-extraction call with its reply table, an assistant call that hands the
-model tools after earlier calls, one of them left without results, and a
-call that shows the vision model a picture), each through the real wiring of
-the plug, and captures every request as it would leave the machine: its
-method, its address, its headers and its body. The moment and the zone are
-fixed, because the assistant's system prompt holds the current time. The
-fake server answers each request with 400, which is never tried again, so
-each call sends exactly one request.
-
-``tests/llm/golden/local-requests.json`` holds what this module captured on
-the code before the cloud services were added; the baseline test compares
-against it. ``capture`` is also what wrote that file.
-
-Names defined here: ``GOLDEN``, ``NOW``, ``ZONE``, ``capture``.
+一个模型设置都不填时，程序找的是本机的 Ollama。
+这里把程序会发的三类调用各发一遍，每个请求记下方式、地址、请求头和内容。
+三类是带回答表的抽取、前面有调用没拿到结果的助手、给识图模型看图。
+时刻和时区写死。假服务一律回 400，所以每次调用只发出一个请求。
+`golden/local-requests.json` 是加云端服务前在旧代码上记的，基线测试拿它来比。
+定义：`GOLDEN`、`NOW`、`ZONE`、`capture`。
 """
 
 from __future__ import annotations
@@ -51,7 +41,7 @@ _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
 
 
 def _history() -> list[Message | ToolCallTurn | ToolResult]:
-    """Earlier steps: a call with its result, then two calls left without results."""
+    """造出前面几步：一次调用连同它的结果，再有两次调用没拿到结果。"""
     return [
         Message(Role.USER, "我现在持有哪些币？"),
         ToolCallTurn(text="", calls=(ToolCall(name="get_positions", arguments={}),)),
@@ -73,7 +63,7 @@ def _history() -> list[Message | ToolCallTurn | ToolResult]:
 
 
 def capture() -> dict[str, object]:
-    """Every request the three calls send, and the settings page's line on the plug."""
+    """记下三次调用发出的每个请求，再加上设置页里说明当前插头的那一行。"""
     seen: list[dict[str, object]] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -92,9 +82,10 @@ def capture() -> dict[str, object]:
     model = connect_model(settings, transport=transport, sleep=lambda _: None)
     extract("昨天买了 0.5 个 BTC，单价 60000 美元", model, now=NOW, zone=ZONE)
     items = [system_message(DEFAULT_PROMPT, NOW, ZONE), *_history()]
+    # 被 400 拒绝是预料中的事，这里只要请求本身。
     try:
         model.chat_with_tools(items, tool_specs())
-    except ModelError as error:  # the refusal is expected; only the request counts
+    except ModelError as error:
         assert error.status == 400
     vision = connect_vision_model(settings, transport=transport, sleep=lambda _: None)
     try:

@@ -1,9 +1,9 @@
-"""Tests of the cloud plug handing the model tools: the OpenAI way, with ids made on this side.
+"""这个文件测云端插头把工具交给模型时怎么发、怎么读：走 OpenAI 的做法。
 
-A call is given the id ``call_<turn>_<call>``; each result carries the id of
-its call; a call left without a result is not sent, and nothing is written
-in its place; the arguments go as JSON text with Chinese as it is. What
-comes back is read into the program's own calls. Every value is invented.
+调用编号由手这边编，写成 `call_<第几轮>_<第几个>`，都从 0 数。每个结果带上它那次调用的编号。
+没拿到结果的调用不发，也不在原处补东西。参数发成 JSON 文字，中文原样不转义。
+回来的回答被读成程序自己的工具调用。
+它存在是为了防止编号对错号、请求被云端拒收，或者读坏参数。值都是编的。
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ ASKED = Message(Role.USER, "我上个月买了哪些 BTC？")
 
 
 def messages_of(items: list[ChatItem]) -> list[dict[str, object]]:
+    """把 `items` 写成发给云端的消息列表，不真发请求。"""
     body = tool_body("invented-model", items, TOOLS, PARAMETERS)
     messages = body["messages"]
     assert isinstance(messages, list)
@@ -48,13 +49,17 @@ def messages_of(items: list[ChatItem]) -> list[dict[str, object]]:
 
 
 def call(name: str, **arguments: object) -> ToolCall:
+    """造出一次工具调用，名字是 `name`，参数是 `arguments`。"""
     return ToolCall(name=name, arguments=arguments)
 
 
-# --- S8: two calls read, their results sent back with matching ids -----------------
+# --- 读出两次调用，再把结果按对应的编号送回去 --------------------------------------
 
 
 def test_two_calls_come_back_and_their_results_go_back_under_this_sides_ids() -> None:
+    """模型一次回两个工具调用，手把两个结果送回去。
+    送回去的调用编号是 `call_0_0` 和 `call_0_1`，两个结果带同样的编号。
+    参数是 JSON 文字，中文原样不转义；服务端自己给的调用编号一个也不发回去。"""
     server = FakeServer(
         [
             json_response(
@@ -95,6 +100,8 @@ def test_two_calls_come_back_and_their_results_go_back_under_this_sides_ids() ->
 
 
 def test_the_tools_are_sent_the_openai_way_with_thinking_off() -> None:
+    """用 DeepSeek 的设置发工具时，每个工具写成 OpenAI 的 `function` 样子，
+    请求里 `thinking` 是关掉的，也没有 `tool_choice` 和 `parallel_tool_calls`。"""
     server = FakeServer([json_response(200, tool_completion(content="ok"))])
 
     CloudModel(deepseek_settings(), transport=server.transport).chat_with_tools([ASKED], TOOLS)
@@ -112,10 +119,12 @@ def test_the_tools_are_sent_the_openai_way_with_thinking_off() -> None:
     assert "tool_choice" not in body and "parallel_tool_calls" not in body
 
 
-# --- S9: calls left without results ----------------------------------------------------
+# --- 没拿到结果的调用 ---------------------------------------------------------------
 
 
 def test_a_turn_left_wholly_without_results_is_not_sent() -> None:
+    """模型的一轮调用完全没拿到结果，也没带文字时，整轮不发。
+    发出去的只剩前后两句用户的话。"""
     items: list[ChatItem] = [
         ASKED,
         ToolCallTurn(text="", calls=(call("list_trades", period="上个月"),)),
@@ -129,6 +138,8 @@ def test_a_turn_left_wholly_without_results_is_not_sent() -> None:
 
 
 def test_only_the_calls_with_results_are_sent_and_nothing_is_written_for_the_rest() -> None:
+    """一轮三个调用只有 `list_trades` 拿到结果时，只发这一个调用和它的结果。
+    另两个调用不发，也不补任何东西；后一轮 `get_positions` 的调用编号是 `call_1_0`。"""
     items: list[ChatItem] = [
         ASKED,
         ToolCallTurn(
@@ -164,6 +175,8 @@ def test_only_the_calls_with_results_are_sent_and_nothing_is_written_for_the_res
 
 
 def test_a_turn_without_results_keeps_its_words_and_the_ids_after_it_do_not_move() -> None:
+    """一轮调用没拿到结果但带着文字「稍等。」时，只发这句话。
+    后面一轮里第二个调用的编号仍是 `call_1_1`，不因为前一轮被丢掉而变。"""
     items: list[ChatItem] = [
         ASKED,
         ToolCallTurn(text="稍等。", calls=(call("list_trades"),)),
@@ -179,12 +192,15 @@ def test_a_turn_without_results_keeps_its_words_and_the_ids_after_it_do_not_move
 
 
 def test_a_result_that_answers_no_call_is_not_sent() -> None:
+    """一个结果对不上任何调用时，不发，发出去的只有那句用户的话。"""
     items: list[ChatItem] = [ASKED, ToolResult(name="list_trades", content="[]")]
 
     assert messages_of(items) == [{"role": "user", "content": "我上个月买了哪些 BTC？"}]
 
 
 def test_two_calls_of_one_name_are_matched_in_order() -> None:
+    """同一个名字（`list_trades`）连调两次，两个结果按先后对上：
+    第一个结果对 `call_0_0`，第二个对 `call_0_1`。"""
     items: list[ChatItem] = [
         ASKED,
         ToolCallTurn(
@@ -201,7 +217,7 @@ def test_two_calls_of_one_name_are_matched_in_order() -> None:
     assert [m["content"] for m in sent[2:]] == ["btc", "eth"]
 
 
-# --- S10: arguments that are not an object ------------------------------------------
+# --- 参数不是一个对象的情况 ---------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -209,6 +225,8 @@ def test_two_calls_of_one_name_are_matched_in_order() -> None:
     [("", {}), ("   ", {}), ('{"asset": "比特币"}', {"asset": "比特币"})],
 )
 def test_arguments_read_as_an_object_or_as_none(arguments: str, read: dict[str, object]) -> None:
+    """模型回的参数是空串或只有空格时，读成空参数 `{}`。
+    是 `{"asset": "比特币"}` 这样的 JSON 对象时，原样读出。"""
     server = FakeServer([json_response(200, tool_completion(("list_trades", arguments)))])
 
     reply = CloudModel(deepseek_settings(), transport=server.transport).chat_with_tools(
@@ -220,6 +238,8 @@ def test_arguments_read_as_an_object_or_as_none(arguments: str, read: dict[str, 
 
 @pytest.mark.parametrize("arguments", ["not json", "[1, 2]", '"text"', "{"])
 def test_arguments_that_are_not_an_object_are_a_malformed_reply(arguments: str) -> None:
+    """模型回的参数不是 JSON 对象时，报 `MALFORMED_REPLY`。
+    例如「not json」、列表 `[1, 2]`、一句带引号的文字，或没写完的 `{`。"""
     server = FakeServer([json_response(200, tool_completion(("list_trades", arguments)))])
 
     with pytest.raises(ModelError) as caught:
@@ -229,6 +249,7 @@ def test_arguments_that_are_not_an_object_are_a_malformed_reply(arguments: str) 
 
 
 def test_no_call_and_no_words_is_a_malformed_reply() -> None:
+    """模型既没有工具调用，文字又只有空格时，报 `MALFORMED_REPLY`。"""
     server = FakeServer([json_response(200, tool_completion(content="  "))])
 
     with pytest.raises(ModelError) as caught:
@@ -238,6 +259,8 @@ def test_no_call_and_no_words_is_a_malformed_reply() -> None:
 
 
 def test_a_null_text_beside_calls_is_no_text_and_reasoning_is_not_kept() -> None:
+    """带着工具调用的回答，文字是 `null` 时，回复文字是空串，调用照常读出。
+    回答里的思考内容不留；记录里有服务端给的标识和模型名 `deepseek-v4-pro`。"""
     body = tool_completion(("get_positions", "{}"), content=None)
     body["choices"][0]["message"]["reasoning_content"] = "invented thinking"  # type: ignore[index]
     body["system_fingerprint"] = "fp_invented_0001"

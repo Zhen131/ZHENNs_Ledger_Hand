@@ -1,1 +1,4 @@
-"""Tests of the model plugs, all against a fake transport: nothing here touches the network."""
+"""这个文件夹放手调用模型的测试：本机 Ollama 和云端服务的插头。
+
+测试里的服务全是假的，没有一条会连真的网络。
+"""
