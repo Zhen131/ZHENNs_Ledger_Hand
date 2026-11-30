@@ -206,9 +206,9 @@ def page_with(failure: str, data: Path) -> AppTest:
 def test_no_page_and_no_record_shows_it(
     failure: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """八种失败里的每一种，用户在记录页发「Bought 0.02 BTC at 94,900 yesterday, fee 1 USDT」，
-    在助手页问「我现在持有哪些币？」，再回设置页。三页的文字、助手的记录文件、打印的内容里
-    都没有密钥，页面没有抛异常。记录页和助手页都说「Nothing was sent to the local model instead.」。
+    """八种失败的每一种，记录页发一句买卖，助手页问「我现在持有哪些币？」，再回设置页。
+    三页的文字、助手的记录文件、打印的内容里都没有密钥，最后的设置页没抛异常。
+    记录页和助手页都说「Nothing was sent to the local model instead.」。
     """
     data = tmp_path / "data"
     page = send(page_with(failure, data), "Bought 0.02 BTC at 94,900 yesterday, fee 1 USDT")

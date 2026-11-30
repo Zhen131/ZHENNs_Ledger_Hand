@@ -1,7 +1,8 @@
 """这个文件测 DeepSeek 插头的设置：一个开关、自己的一把密钥、固定的地址。
-只有 `LEDGER_HAND_MODEL_PLUG` 能切到 DeepSeek。地址和模型名留着默认值时，由程序填上。
+光设 DeepSeek 的密钥不会切过去，要插头设成 `deepseek`。地址和模型名留着默认值时，由程序填上。
 换了别的地址，在造插头时被拒绝，错误点名地址变量。
-密钥只从 `DEEPSEEK_API_KEY` 读，两把密钥都不能在设置页上改。这里的值都是编的。
+读设置时 DeepSeek 密钥从 `DEEPSEEK_API_KEY` 读；改设置的 `apply_changes` 两把密钥都不收。
+把密钥贴进设置页密码框的那条路不在这里测。这里的值都是编的。
 它存在是防 DeepSeek 的密钥或地址配错，把别的服务的密钥发到 DeepSeek，或把它发到别处。
 """
 
@@ -138,13 +139,13 @@ def test_without_its_key_it_is_refused_naming_its_key_even_with_the_general_one(
     assert GENERAL not in str(caught.value)
 
 
-# --- 两把密钥都不能在设置页上改 ------------------------------------------
+# --- 两把密钥都不能当作一项设置用 `apply_changes` 改 ----------------------
 
 
 @pytest.mark.parametrize("variable", [Variable.DEEPSEEK_KEY, Variable.KEY])
 def test_neither_key_can_be_changed_on_the_page(variable: Variable) -> None:
     """想通过 `apply_changes` 改 DeepSeek 密钥或通用密钥，都抛 `SettingsError`。
-    文字以该变量名开头，说密钥只能在环境里设，里面没有密钥，原来的设置不变。
+    文字以「变量名: the key is set in the environment」开头，里面没有密钥，原来的设置不变。
     """
     read = load_model_settings({})
 
