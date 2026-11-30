@@ -181,7 +181,7 @@ def test_a_coin_is_still_asked_about_as_a_coin() -> None:
 
 def test_a_share_whose_fee_is_missing_is_asked_about_without_coin() -> None:
     """用户说今天 15:30 在 IBKR 买了 2 股 MSFT、410 美元一股，没说手续费。
-    应该追问手续费，开头是「[Trade 1 of 1: fee]」，句子里没有 coin 和「币」。
+    应该追问手续费，开头是「[Trade 1 of 1: fee]」，回复里没有 coin 和「币」。
     """
     reply = asked(talk(SHARE_NO_FEE, [SHARE_NO_FEE_ROW]))
 
@@ -201,7 +201,7 @@ def test_a_coin_whose_quantity_is_missing_may_still_be_called_a_coin() -> None:
 
 def test_an_asset_not_recognised_is_asked_about_as_an_asset_with_the_ledger_named() -> None:
     """用户说买了 2 股「宝洁」，150 美元一股，账本里没有这个名字。
-    应该问是哪个资产，并提醒先去账本添加，句子里没有 coin 和「币」。
+    应该问是哪个资产，并提醒先去账本添加，回复里没有 coin 和「币」。
     """
     reply = asked(talk(UNKNOWN, [UNKNOWN_ROW]))
 

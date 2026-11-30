@@ -91,7 +91,7 @@ def rows(said: Said) -> list[tuple[str, Decimal]]:
 
 
 def assert_balances_said(said: Said, kind: CashAsk) -> None:
-    """这个函数检查程序说的余额话：模型没被问，话里没有数字。"""
+    """这个函数检查程序说的余额话：模型没被问，回复第一行除了日期 2026-11-24 没有数字。"""
     assert said.route is Route.CASH
     assert said.cash is kind
     assert said.turn is None and said.recorded is None

@@ -295,7 +295,7 @@ def test_the_word_coin_is_dropped_and_every_asset_is_looked_up() -> None:
 
 def test_an_asset_the_ledger_lacks_asks_nothing_and_is_named() -> None:
     """用户问「10月我买了多少DOGE」，账本里没有 DOGE。
-    程序不去查买卖，直接回答账本没有叫 DOGE 的资产，什么都没查。
+    程序直接回答：账本没有叫 DOGE 的资产，所以什么都没查。账本没被叫去查买卖。
     """
     ledger = FakeLedger()
 
@@ -664,7 +664,7 @@ def test_other_wrong_steps_are_handed_back_as_before() -> None:
 
 def test_a_bare_year_the_model_copied_is_not_read() -> None:
     """用户问「Which ETH did I buy at 2446?」，模型把 2446 当时间抄来。
-    单独一个年份读不了，程序回答说读不了 '2446'，账本没有被查。
+    单独一个年份读不了，程序回答说读不了 '2446'，账本没被叫去查买卖。
     """
     ledger = FakeLedger()
 

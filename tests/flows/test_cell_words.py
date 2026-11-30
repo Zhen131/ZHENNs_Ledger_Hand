@@ -51,7 +51,7 @@ def test_a_name_not_on_the_list_is_said_as_it_is() -> None:
 
 
 def test_two_cells_are_joined_by_and_and_more_by_commas_then_and() -> None:
-    """两个格用 and 连。三个以上前面用逗号，最后一个前面用 and。没有格时是空串。"""
+    """两个格用 and 连。四个格时前面用逗号，最后一个前面用 and。没有格时是空串。"""
     assert cell_names(("fee", "feeAssetId")) == "the fee and the fee's money"
     assert cell_names(("price", "totalValue")) == "the price and the total"
     assert (
