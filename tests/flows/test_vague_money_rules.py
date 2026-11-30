@@ -43,7 +43,7 @@ def test_every_vague_word_with_no_last_trade_is_asked_about_and_nothing_is_sent(
     word: str, another: str | None
 ) -> None:
     """买 2 个 DOT，成交价写成含糊的词（每个词都试）：DOT 没有买卖可依据，助手追问计价的钱。
-    前面另加一笔明说了钱的 ETH（没加、USDT、美元三种）也一样，追问 DOT 那一笔，什么都不送。
+    前面另加一笔明说了钱的 ETH（没加、USDT、美元三种）也一样，在追问计价的钱，什么都不送。
     账本的买卖清单只查了 1 次。
     """
     ledger = jia()
