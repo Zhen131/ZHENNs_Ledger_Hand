@@ -1,7 +1,7 @@
 """这个文件测「资产表认不出一个名字时，让模型从账本清单里挑资产」。
 测什么时候才交给模型，交给它什么，以及程序对模型回复的每一道核对。
 它存在是为了防挑错。
-例如模型挑的代码不在清单里，或原话比资产名多出别的字，也被收下。
+例如模型挑的代码不在清单里，或原话比模型抄出的字多出别的字，也被收下。
 用假模型代替每次调用。名字和清单都是编的，或来自示范账本。
 """
 
@@ -103,7 +103,7 @@ def test_the_list_holds_the_assets_traded_with_their_names_and_kinds_and_no_mone
 
 
 def test_the_model_is_handed_the_words_and_the_list_at_temperature_given_and_nothing_else() -> None:
-    """问「微软的股票」时，模型只收到指令、例子和这一条：「Words: 微软的股票」加上清单。
+    """问「微软的股票」时，发给模型的第一条是指令，最后一条是「Words: 微软的股票」加清单。
     清单里有 `MSFT | Microsoft | stock`，没有 `USD`。要求的回复格式是 `PICK_TABLE`。
     模型回「微软」和 `MSFT`，挑中 `MSFT`，用的提示词版本是 `asset-pick-1`。
     """
@@ -183,8 +183,8 @@ def test_a_code_not_of_the_list_money_among_them_is_not_taken(code: str) -> None
 
 @pytest.mark.parametrize("said", ["苹果", "", "微软公司"])
 def test_words_not_in_the_cell_are_not_taken(said: str) -> None:
-    """原话「微软」，模型抄出的字是「苹果」、空串、「微软公司」。
-    它们都不是原话里连着的一段，三种都不收。
+    """原话「微软」，模型抄出的字是「苹果」、空串、「微软公司」，三种都不收。
+    「苹果」「微软公司」不是原话里连着的一段；空串是什么也没抄。
     """
     assert picked("微软", reply(said, "MSFT")) == (None, PickMiss.SAID_NOT_IN_WORDS)
 
@@ -202,7 +202,7 @@ def test_words_not_in_the_cell_are_not_taken(said: str) -> None:
     ],
 )
 def test_words_left_over_that_are_not_filler_are_not_taken(word: str, said: str, code: str) -> None:
-    """原话比模型挑出的资产名多出了不是陪衬词的字，就不收。共 7 组。
+    """原话比模型抄出的字多出了不是陪衬词的字，就不收。共 7 组。
     例如「以太坊经典」抄成「以太坊」，剩「经典」；「微博」抄成「微」，剩「博」。
     """
     assert picked(word, reply(said, code)) == (None, PickMiss.WORDS_LEFT_OVER)
@@ -280,7 +280,7 @@ def test_anything_else_left_is_not_filler(rest: str) -> None:
 
 
 def test_the_invented_book_lists_four_assets_to_pick_from() -> None:
-    """编出来的示范账本，清单里按顺序有 `BTC`、`ETH`、`ADA`、`MSFT` 四个资产。"""
+    """编出来的账本（`INVENTED_ASSETS`），清单里按顺序有 `BTC`、`ETH`、`ADA`、`MSFT`。"""
     table = table_of(INVENTED_ASSETS)
     assert table is not None
 

@@ -304,7 +304,8 @@ def test_a_limit_order_filled_is_a_buy() -> None:
 
 def test_two_trades_share_the_time_and_exchange_and_each_has_an_opinion_in_its_own_part() -> None:
     """有两笔买卖的例子里，两笔的时间和平台相同，而且在原话里各只写一次。
-    两笔的观点不同：第一笔的观点在自己的成交价和手续费之前，第二笔的在它们之后。至少有一个这样的例子。
+    两笔的观点不同。第一笔成交价、手续费中靠后的那个位置，第一笔的观点在它之前。
+    第二笔的观点在它之后。至少有一个这样的例子。
     """
     shown = 0
     for example in ADDED_EXAMPLES:
@@ -360,7 +361,7 @@ def test_a_price_in_chinese_numbers_is_copied_as_written_and_read_by_the_core() 
 
 def test_an_english_passage_has_a_quantity_bare_or_with_an_english_coin_name() -> None:
     """英文例子里，至少有一个数量是单写的数，或「数加空格加英文币名」，没有「个」。
-    其中至少有一个是单写的数。
+    币名要是内置币表认得的。其中至少有一个是单写的数。
     """
     shown = []
     for example in english_examples():

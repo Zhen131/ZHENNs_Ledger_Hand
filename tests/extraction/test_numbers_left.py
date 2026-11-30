@@ -85,7 +85,7 @@ def test_a_total_said_in_two_moneys_and_not_read_leaves_both_amounts() -> None:
 )
 def test_the_numbers_of_an_unread_fee_still_count_as_used(said: str, fee: str) -> None:
     """手续费抄成这 8 种写法，里面的数仍算用上，提醒是空的。
-    如「1块多」「零手续费」「手续费约1U」「千分之一」「0.1%」。
+    如「1块多」「零手续费」「约1U」「千分之一」「0.1%」。
     """
     passage = f"买了0.1个BTC，价格65000，{said}"
     cells = row(side="buy", coin="BTC", quantity="0.1个BTC", price="65000", fee=fee)
@@ -936,9 +936,9 @@ def test_only_the_one_of_altogether_or_of_a_piece_beside_a_read_price_is_left_ou
     assets: AssetTable,
     expected: tuple[str, ...],
 ) -> None:
-    """没用上的数，照原话的写法留在提醒里。只有「一共」的「一」，和贴着读出的成交价的「一个」「一股」的「一」不算。
-    例：「……买了0.1个BTC，一个65000，一共花了6000 USDT，手续费1 USDT」每格都读出，提醒为空。
-    「买了一个BTC，价格65000」没抄数量，「一」留在提醒里。
+    """没用上的数照原话留在提醒里。不算的「一」只有「一共」的，和紧挨成交价的「一个」「一股」的。
+    后一种要这笔的数量和成交价都读出：「买了0.1个BTC，一个65000」的「一」不算。
+    「买了一些BTC，65000一个」没抄数量，两个「一」都留下；「再买一个65000」的「一」也留下。
     """
     assert left(passage, *(row(**cells) for cells in rows), assets=assets) == expected
 
@@ -1135,8 +1135,8 @@ def test_a_figure_right_before_a_one_that_begins_a_word_is_read_and_no_other_one
     assets: AssetTable,
     expected: tuple[str | None, str | None, tuple[str, ...], set[str]],
 ) -> None:
-    """数字后紧跟的「一」，若是「一共」「一股」「一个」这类词的开头，就和数分开。
-    例：「65000一共6500」读成成交价 65000、成交金额 6500。
-    「一直」「一下」「一手」的「一」留在数里：「65000一直没动」抄「65000」算切开了数，成交价留空。
+    """阿拉伯数字后紧跟「一共」「一股」「一个」时「一」和数分开，「65000一共6500」读成两个数。
+    「一直」「一下」「一手」的「一」留在数里，「65000一直没动」抄「65000」算切开，成交价留空。
+    数以中文数字或「万」结尾时「一」不分开：「30万一共30万」的「30万一」读成 301000。
     """
     assert read(passage, cells, assets) == expected

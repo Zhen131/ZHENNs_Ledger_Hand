@@ -637,8 +637,9 @@ def test_an_empty_passage_is_not_sent(passage: str) -> None:
     ],
 )
 def test_a_passage_longer_than_the_ledger_keeps_is_not_sent(passage: str) -> None:
-    """话比账本存原话的上限（16,384）多一个，不送给模型，原因是太长，没有调用。
-    四种：中文字符、英文字母、表情（账本数法每个算两个），和五百万个字母。
+    """话超过账本存原话的上限（16,384），不送给模型，原因是太长，没有调用。
+    四种：16,385 个「买」，16,385 个字母，8,193 个表情（账本数法每个算两个）。
+    还有五百万个字母。
     """
     result, model = run(passage)
 
@@ -784,7 +785,9 @@ def test_contradicting_fields_go_into_the_draft_as_they_are() -> None:
     "now", [datetime(2026, 10, 5, 22, 0), "2026-10-05T22:00:00+02:00", date(2026, 10, 5)]
 )
 def test_a_current_moment_without_an_offset_is_a_mistake_of_the_caller(now: object) -> None:
-    """当前时刻不带偏移（没有时区的时刻、文字、日期），是调用方写错，抛 `ValueError`。"""
+    """当前时刻不是带偏移的时刻，是调用方写错，抛 `ValueError`。
+    三种：没有时区的时刻、一段文字（即使写了 +02:00）、只有日期。
+    """
     with pytest.raises(ValueError, match="current moment"):
         run(ONE_TRADE, now=now)
 

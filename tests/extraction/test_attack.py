@@ -197,7 +197,7 @@ def test_a_passage_of_odd_characters_with_odd_pieces_copied_out_of_it(character:
     ids=["trades", "one-digit-run", "many-numbers", "chinese-ones", "emoji", "zero-width", "gaps"],
 )
 def test_the_longest_passages_with_the_most_rows_end_quickly(passage: str) -> None:
-    """七种长到上限（16,384 个字符）的话，模型回 200 行，每行抄话里的头尾片段。
+    """七种长到上限（16,384 个字符）的话，模型回 200 行，每行抄话里开头、结尾或中间的片段。
     七种是重复的买卖句、全是 1、「1 」重复、全是「一」、表情、零宽空格、换行。
     结果是四种之一，不超过 5 秒。
     """
@@ -405,7 +405,8 @@ def test_every_row_empty_gives_no_drafts_and_one_issue_each() -> None:
 
 
 def test_many_long_phrases_that_each_cut_thousands_of_numbers_end_quickly() -> None:
-    """话是 5461 个「12 」连写。模型回 70 行，每行每格抄一长串「12 」再加一个「1」。
+    """话是 5461 个「12 」连写。模型回 70 行。
+    每行除买卖方向外，每格抄一长串「12 」再加一个「1」。
     这个「1」落在原话的一个「12」中间。结果不出现「不在原话里」的问题，不超过 5 秒。
     """
     passage = "12 " * 5461
