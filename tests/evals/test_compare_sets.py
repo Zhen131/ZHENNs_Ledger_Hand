@@ -419,9 +419,8 @@ def test_the_writings_set_is_shown_beside_and_judged_by_none() -> None:
     ],
 )
 def test_runs_the_rule_does_not_take_are_refused(runs: object, said: str) -> None:
-    """规则不收的成绩组合，报 `ValueError` 并说出原因。六种情况各不同。
-
-    只有调试集；只有语音集；候选版不止一个；两个集的模型不同；候选版提示词内容不同；有两份 `first`。
+    """规则不收的成绩组合，报 `ValueError` 并说出原因。六种情况：只有调试集；只有语音集。
+    候选版不止一个；有两份 `first`；语音集那份候选版换了模型，或换了提示词内容。
     """
     assert callable(runs)
     with pytest.raises(ValueError, match=said):

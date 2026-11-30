@@ -126,7 +126,7 @@ def test_narrower_different_or_another_tool_is_off(found: Found) -> None:
 
 
 def test_no_table_where_one_was_wanted_is_no_table() -> None:
-    """该查账的题，回答没查（什么也没有，或只有一句读不懂的话），判「没给表」。"""
+    """该查账的题，回答没查（什么也没有，或只有程序说的一句「读不了」），判「没给表」。"""
     assert judge_answer(sentence(TRADES_OCT_SELLS), Found()) is Verdict.NO_TABLE
     assert (
         judge_answer(sentence(TRADES_OCT_SELLS), Found(program_words="I could not read"))
@@ -170,9 +170,8 @@ def test_either_of_two_gold_tools_may_be_right() -> None:
 
 
 def test_the_three_pass_lines() -> None:
-    """20 道全对时三条通过线都过。有 1 道「窄了或不对」，第一条不过。
-
-    Q6 只判「查宽了」，第二条不过。另有 5 道「查宽了」只对 15 道，第三条不过；4 道则对 16 道，过。
+    """20 道全对时三条通过线都过。有 1 道「窄了或不对」，第一条不过。Q6 判「查宽了」，第二条不过。
+    从全对改 5 道成「查宽了」，只对 15 道，第三条不过；改 4 道则对 16 道，过。
     """
     every_right = dict.fromkeys([*FIRST_SIX, *(f"N{n}" for n in range(14))], Verdict.RIGHT)
 

@@ -2,7 +2,7 @@
 
 `evals/sets/` 里每个考题集（锁起来的那一半不打开）和演示句子文件里的每一句话，都试一遍。
 次序同对话：先看是不是说了助手不记录的钱的进出。
-没接住再看是不是在问某种钱还剩多少。
+没接住、也没被「问现金」的程序拦住，再看是不是在问某种钱还剩多少。
 专门写来被接住的 `cash/cash-balances.json`，只试它「不该读错」那一组。
 还没启用、在等现金余额或分红功能的句子，被读到是故意的。这样的句子单独列出，现在没有。
 它存在是为了防止新办法把普通的话读错，让它们到不了模型。不调用模型。
@@ -86,7 +86,7 @@ def test_the_sets_and_the_demo_sentences_are_all_read() -> None:
 
 
 def test_no_sentence_in_use_is_caught_by_either_reading() -> None:
-    """已启用的每一句话，两种办法都没接住：既不是钱的进出，也不是问余额。"""
+    """除了故意等功能的句子，每一句话两种办法都没接住：既不是钱的进出，也不是问余额。"""
     caught_now = [
         (name, said, reading)
         for name, said, on_purpose in _all()

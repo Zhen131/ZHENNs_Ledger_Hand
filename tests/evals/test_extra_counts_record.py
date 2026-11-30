@@ -1,6 +1,6 @@
 """这个文件测成绩记录 `evals/RESULTS.md`：除最早的两份基准成绩外，每份成绩都写着三项计数的表。
 
-基准的两份成绩比这三项计数还早，它们在记录里的那一节永远不改。
+基准的两份成绩比这三项计数还早，所以不查它们的那一节。
 以后每份成绩的那一节，都必须原样写着由它的成绩文件算出的表。
 它存在是为了防止记录里的三项计数过时或被手改。不调用真模型。
 """
@@ -47,7 +47,7 @@ def test_the_record_shows_the_three_counts_the_results_file_gives(path: Path) ->
 
 def test_a_section_is_found_by_the_file_it_names() -> None:
     """按成绩文件名找记录的节。不存在的成绩文件找不到任何节。
-    基准那份找得到，找到的每一节标题都以「2026-10-05: baseline」开头。
+    第二份基准成绩找得到，找到的每一节标题都以「2026-10-05: baseline」开头。
     """
     baseline = sections_naming(RESULTS_DIR / BEFORE_THE_COUNTS[1])
 

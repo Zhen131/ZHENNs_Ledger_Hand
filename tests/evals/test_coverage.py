@@ -114,7 +114,7 @@ def test_a_label_the_sentence_does_not_bear_out_is_caught(
 ) -> None:
     """给句子标了一种写法标签，但句子并不具备这种写法时，检查返回「不成立」。
 
-    九种标签各配一句话，每句的标准答案都不支持这个标签。
+    九种标签各配一句话，句子和它的标准答案里都没有这种写法。
     """
     assert not feature_holds(sentence(text, {"side": "buy", **cells}), feature)
 

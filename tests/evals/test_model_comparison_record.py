@@ -137,7 +137,10 @@ def test_the_record_shows_the_first_model_against_its_earlier_run(chosen: str) -
 
 
 def test_the_record_shows_each_parameter_comparison_beside_the_run_it_changes() -> None:
-    """换参数的比较，每组两行的表原样写在记录里，紧挨着它所改的那份成绩。"""
+    """换参数的每组比较是一张两行的表，原样写在记录里。
+
+    一行是第二个模型的调试集成绩，一行是换了参数的那份。
+    """
     base = RUNS["debug"][1]
 
     for name, _ in PARAMETER_RUNS:

@@ -18,7 +18,7 @@ from ledger_hand.ledger.demo_book import DEMO_ASSETS, DEMO_TRADES, demo_ledger
 REPO = Path(__file__).resolve().parents[2]
 SETS = sorted((REPO / "evals" / "sets" / "spoken").glob("spoken-r*.json"))
 # 两本账本源文件的指纹。编出来的账本取自加考试账本之前。
-# 演示账本取自加了五个市场价之后（2026-11-25），资产和买卖没变。
+# 演示账本取自加了五个市场价之后（2026-11-25 定），资产和买卖没变。
 # 两个指纹 2026-11-29 重取过：那天两个文件的注释改成了中文，别的没动。
 BOOK_FILES = {
     "src/ledger_hand/ledger/demo_book.py": (
@@ -65,7 +65,7 @@ def test_each_trade_added_uses_the_money_the_demo_book_prices_its_asset_in() -> 
 
 
 def test_the_ledger_takes_every_trade_added() -> None:
-    """考试账本里，加进来的每一笔买卖都能被账本接受，得到每一项检查的提案编号。"""
+    """把加进来的每一笔买卖再交给考试账本一次，每一项检查都拿到提议编号。"""
     ledger = exam_ledger()
     for key, facts in EXAM_ADDED:
         result = ledger.propose_add((facts,), "a copy, to see the book holds it")
@@ -74,7 +74,7 @@ def test_the_ledger_takes_every_trade_added() -> None:
 
 def test_every_recording_sentence_guesses_the_same_money_as_against_the_demo_book() -> None:
     """六份记账考题集的每一笔标准答案，按这种资产最近一笔买卖推出「模糊的钱」。
-    对着考试账本和对着演示账本推出的币必须一样。标准答案把币标成推断的，还必须等于标准答案的币。
+    两本账本都要推得出，推出的币必须一样。标准答案把币标成推断的，还必须等于标准答案的币。
     """
     assert len(SETS) == 6
     off: list[str] = []

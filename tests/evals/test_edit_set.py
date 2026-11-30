@@ -75,7 +75,7 @@ CAREFUL = {
 def test_the_set_holds_what_it_must() -> None:
     """考题集的 17 句和谨慎模型的清单一一对应。改的栏含数量、成交价、成交金额、手续费、时间。
     还含平台和看法。删除的至少 3 句；一次就发出的至少 4 句；要先问是哪一笔的至少 4 句。
-    找不到的至少 1 句。
+    找不到的至少 1 句；至少 1 句全是英文。
     """
     sentences = {sentence.id: sentence for sentence in SET.sentences}
     golds = [sentence.gold for sentence in SET.sentences]

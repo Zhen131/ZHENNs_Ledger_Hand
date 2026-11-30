@@ -37,7 +37,7 @@ def group(name: str) -> list:  # type: ignore[type-arg]
 
 def test_the_set_holds_what_it_was_written_to_hold() -> None:
     """问余额一组含 3 句指定的话。手动记一组至少 12 句，入金、出金、换汇、分红各至少 2 句。
-    手动记里有「我入了500美金」，至少 2 句带买卖。不该读错的一组至少 44 句。
+    手动记里有「我入了500美金」和至少一句全是英文的，至少 2 句带买卖。不该读错的一组至少 44 句。
     """
     named, manual, must = group("named"), group("manual"), group("must_pass")
     named_texts = {one.text for one in named}
@@ -75,9 +75,9 @@ def test_the_sentences_copied_from_the_cash_set_are_its_words_exactly() -> None:
 
 
 def test_the_programs_readings_take_each_group_as_it_should() -> None:
-    """程序在问模型之前读每一组。问余额的被接住，或被认出是在问某种钱还剩多少。
-
-    手动记的被认出，种类和考题集写的一样。不该读错的，不被当成钱的进出。
+    """问模型之前程序先读：问余额的被接住或被认出在问余额。手动记的被认出，种类和考题集一样。
+    带不带买卖也一样（M10 例外，按带买卖算）。不该读错的，不被当成钱的进出。
+    也不被认成问余额，除非先被「问现金」的程序接住。
     """
     ledger = demo_ledger_with_cash()
     for one in group("named"):
