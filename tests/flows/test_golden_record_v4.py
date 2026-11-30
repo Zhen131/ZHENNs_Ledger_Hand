@@ -57,7 +57,7 @@ def test_the_file_is_still_the_bytes_that_were_committed() -> None:
 
 def test_the_current_code_reads_every_entry_of_version_four() -> None:
     """现在的程序读样例，应该读出 3 条格式版本都是 4 的记录。
-    第 1 条挑中了 MSFT 并发出，挑选记录里有原词「微软的股票」，提示词版本是 asset-pick-1。
+    第 1 条挑中了 MSFT，买卖记成 MSFT，挑选记录里有原词「微软的股票」，提示词版本是 asset-pick-1。
     第 2 条是清单里没有「特斯拉」，在追问。第 3 条没有挑选记录。
     """
     entries = _read(GOLDEN).entries
@@ -132,7 +132,7 @@ def test_a_file_with_entries_of_all_four_versions_is_read_whole(tmp_path: Path) 
 
 
 def test_an_answer_keeps_no_pick_the_start_kept() -> None:
-    """第一句挑中了 MSFT 但没说手续费，被追问，用户再答「1美元」。
+    """第一句挑中了 MSFT 但没说手续费，用户再答「1美元」。
     第一句的记录里有挑选记录（MSFT），答话那一条的记录里没有。
     """
     words = "2026年11月20号14:30在IBKR买了2股微软，100美元一股"

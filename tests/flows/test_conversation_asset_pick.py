@@ -341,7 +341,7 @@ def test_a_code_a_shielded_coin_money_or_the_ledgers_own_name_is_not_handed_over
 
 def test_a_ledger_of_more_than_five_hundred_assets_traded_is_not_handed_over() -> None:
     """账本里除 USD 外有 501 个股票资产，比清单上限多一个。
-    应该不叫模型，追问是哪个资产，原因记为清单太长。
+    应该不叫模型挑选，停在追问，原因记为清单太长。
     """
     assets = [
         Asset(

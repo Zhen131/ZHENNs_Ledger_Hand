@@ -14,7 +14,7 @@ from tests.flows.test_editing import delete, proposed, talk, update
 
 def test_a_new_value_said_in_number_words_is_known_once_tidied_and_proposed() -> None:
     """用户说「数量改成六百四十一」，整理后是「641」，模型照抄 641。
-    应该先追问跟着改哪一个，答「total」后对 t-03 发出提案，数量 641。
+    第一句还没有发出提案，答「total」后对 t-03 发出提案，数量 641。
     """
     (said, answered), _, ledger = talk(
         "把9月25号那笔ADA的数量改成六百四十一",
