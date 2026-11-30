@@ -1,27 +1,17 @@
 """这个文件是判断一段话说的是哪几类事的提示词，版本名 screen-1。
 用的技巧是 zero-shot：只给指令，不带例子。产品现在用的就是这一版。
-
-The prompt that judges a passage: which kinds of thing it reports. Zero-shot.
-
-The technique is zero-shot: the model gets instructions only, and not one
-example. It is told one fixed list of kinds (a filled spot trade; futures or
-leverage; one coin swapped for another; an order not filled yet; a plan) and
-what each means, and it answers with a flat list of reports, one kind and a
-piece of the passage as evidence each, which the model server holds to the
-schema in ``screen_table``. It never rewrites or translates the passage: the
-evidence is copied, and the program checks that it really is a piece of the
-passage before quoting it.
-
-What the program does with the answer (stop the passage, say there is no
-trade, or go on to extraction) is decided in ``screening``, not by the model.
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``screen-1``; the state of a recorded passage names it
-for the step it was used in.
-
-Names defined here: ``SCREEN_PROMPT``.
+模型拿到一张固定的种类清单，和每一类是什么意思。
+这些种类是：成交了的现货买卖；合约或杠杆；一种币换另一种币；
+还没成交的挂单；计划。
+模型回一张不分层的报告单：每条报一个种类，再附一截原话当证据。
+模型服务器让回答守住 ``screen_table`` 里定的格式。
+模型从不改写或翻译那段话：证据是抄的。
+程序引用证据之前，会先查它确实是那段话里的一截。
+拿到回答后程序怎么办，由 ``screening`` 定，不由模型定。
+程序可能叫停这段话、说没有买卖，或者接着去抽取。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+记下一段话时，它的状态里会按步骤写明用的是 screen-1。
+这里定义的名字：``SCREEN_PROMPT``。
 """
 
 from __future__ import annotations

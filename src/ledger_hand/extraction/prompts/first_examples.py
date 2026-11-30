@@ -1,19 +1,11 @@
 """这个文件放第一版抽取提示词的全部例子，一共十个。
 它们是 few-shot 用的例子，例子里的话和买卖都是编的，没有抄自真实买卖。
-
-The examples of the first prompt version: invented passages and the tables they should give.
-
-Every passage and every trade here is invented. None is copied from a real
-trade, and the prices are made up for the examples.
-
-Between them they show: Chinese, English and the two mixed; one trade and
-several; fields the passage leaves out; passages with no trade at all, with
-and without numbers in them; a fee paid in a coin other than USDT; and an
-opinion said in the middle of a sentence. In every row, each field is
-copied from its passage character for character, or is left out because
-the passage does not say it.
-
-Names defined here: ``FIRST_EXAMPLES``.
+每个例子是一段编的话，加上它应该给出的表；里面的价钱也是编的。
+这些例子合起来覆盖了：中文、英文和中英混合；一笔买卖和好几笔；
+那段话没说的栏；完全没有买卖的话，有的带数，有的不带数；
+用 USDT 以外的币付的手续费；一句话中间夹着自己的看法。
+每一行里的每一栏，要么一字不差地抄自那段话，要么因为那段话没说而不写。
+这里定义的名字：``FIRST_EXAMPLES``。
 """
 
 from __future__ import annotations

@@ -1,28 +1,17 @@
 """这个文件是抽取买卖的第一版提示词，产品现在抽取用的就是这一版。
 用的技巧是 few-shot：给指令，再带一批例子（例子在 first_examples.py）。
-
-The first prompt version: copy, never compute; one row per trade; empty when not said.
-
-The points of this version:
-
-- The model copies phrases; it never calculates, converts, translates,
-  corrects or guesses. The program does all of that afterwards, and checks
-  that every phrase really is a piece of the passage.
-- A field the passage does not state stays empty. No market price, no date,
-  no fee and no currency is filled in.
-- A number is copied together with the unit or currency word written right
-  next to it, so that "6万刀" or "2 USDT" keeps its unit; a currency named
-  elsewhere goes in its own field.
-- One call gives the whole list: one row per trade, and an empty list when
-  the passage reports none. A detail said once for several trades is copied
-  into each of them.
-- The instructions are in English; the examples are in Chinese, in English
-  and in the two mixed. The examples are shown as earlier turns of the
-  conversation (a few examples, "few-shot").
-- Plans, open orders and futures are not singled out: this version does not
-  ask the model to leave them out, which is decided later.
-
-Names defined here: ``FIRST_PROMPT``.
+这一版的要点是：只抄不算，一笔买卖一行，没说的留空。
+模型只抄原话，从不计算、换算、翻译、纠正或猜。
+这些事都由程序事后来做；程序还会查每段原话确实出自那段话。
+那段话没说的栏就留空：不填市场价、日期、手续费，也不填币种。
+抄一个数时，连它紧挨着的单位或币种词一起抄。
+所以「6万刀」「2 USDT」都带着单位；在别处说的币种填进它自己那一栏。
+一次调用给出整张单子：一笔买卖一行，那段话没报买卖就给空单子。
+几笔买卖共用的细节只说了一次，就抄进其中每一笔。
+指令是英文的；例子有中文、英文和中英混合三种。
+例子摆成对话里前几轮的问答，这就是 few-shot（给几个例子）。
+计划、挂单和合约这一版不单独挑出来，也不叫模型去掉；这些在后面再定。
+这里定义的名字：``FIRST_PROMPT``。
 """
 
 from __future__ import annotations
