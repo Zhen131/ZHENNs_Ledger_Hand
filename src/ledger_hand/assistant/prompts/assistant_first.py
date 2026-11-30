@@ -1,22 +1,17 @@
 """这个文件是助手系统提示词的第一版：只有规矩，没有例子。
 用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
-
-The assistant's system prompt, first version: rules, no example.
-
-It tells the model what it is (the keeper of one person's private trading
-ledger, nothing more), that it works only through the tools, and the rules
-the program holds it to: a trade already filled is recorded through
-``propose_trade_add``, which takes nothing, since the program reads the
-trade from the user's words itself; an order still waiting is not a trade;
-questions about the ledger are answered from a read tool, never from
-memory; a trade is found with ``list_trades`` before it is changed or
-deleted; an argument is copied from the user's words, never converted; no
-order is placed, no price foretold, no advice given; the reply is in the
-user's language.
-
-This version is named ``assistant-1``.
-
-Names defined here: ``ASSISTANT_FIRST``.
+它告诉模型自己是谁：一个人私人交易账本的管账人，别的什么都不是。
+它还告诉模型只能通过工具做事，以及程序要它守的这些规矩：
+已经成交的买卖用 ``propose_trade_add`` 记。
+这个工具什么参数都不收，因为程序自己会从用户的话里读出这笔买卖。
+还在等成交的挂单不算买卖。
+关于账本的问题，要用读账本的工具来答，从不凭记忆答。
+改或删一笔买卖之前，先用 ``list_trades`` 找到它。
+参数从用户的话里照抄，从不换算。
+不下单，不预测市场价，不给建议。
+回答用用户说的语言。
+这个版本叫 ``assistant-1``。
+这里定义的名字：``ASSISTANT_FIRST``。
 """
 
 from __future__ import annotations

@@ -1,22 +1,15 @@
 """这个文件是助手系统提示词的第五版：用第四版的字，只改了一条规矩。
 用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
 产品现在用的就是这一版，flows/assisting.py 引用它。
-
-The assistant's system prompt, fifth version: the fourth one's words, one rule changed.
-
-The fourth version told the model to call list_trades first before a
-change or a deletion, while the tools that change and delete a trade say
-to call them straight away: the program finds the trade from the words
-copied, and asks the user which one when more than one matches. Measured
-on the set of changes, the model then sometimes listed the trades and
-asked the user in its own words, so the program's own way of asking was
-not used. This version keeps every word of ``assistant-4`` and changes
-only that rule, to say what the tools say. The words of ``list_trades``
-still say it can find a trade before a change; they were not changed.
-
-This version is named ``assistant-5``.
-
-Names defined here: ``ASSISTANT_FIFTH``.
+第四版叫模型在改或删一笔买卖之前，先调用 list_trades。
+可是改单和删单的工具自己说的是：直接调用它们就行。
+因为程序会按抄来的原话找到那笔买卖，对上不止一笔时再问用户是哪一笔。
+在改单那套测试题上测下来，模型有时先把买卖列出来，再用自己的话问用户。
+这样一来，程序自己那套问法就没用上。
+这一版保留 ``assistant-4`` 的每一个字，只把那条规矩改成和工具说的一致。
+``list_trades`` 的说明里仍写着改单前可以用它找买卖；那段说明没改。
+这个版本叫 ``assistant-5``。
+这里定义的名字：``ASSISTANT_FIFTH``。
 """
 
 from __future__ import annotations

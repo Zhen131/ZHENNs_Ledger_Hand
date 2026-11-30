@@ -1,22 +1,16 @@
 """这个文件是助手系统提示词的第二版：第一版的规矩，加上问账本要用的话。
 用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
-
-The assistant's system prompt, second version: the first one's rules, and asking the ledger.
-
-It keeps every rule of ``assistant-1`` and adds what asking the ledger
-needs now that the program answers it: the four things the assistant can
-answer (the trades, the sums of a stretch of time, the holdings, the
-assets), and that anything else (what a holding gained between two days,
-what a price will do, whether to sell) is answered with what it can do,
-calling nothing; that a period is copied as the user said it, in the
-user's language, never translated; that an asset or a side is given only
-when the user named one; and that the program shows the table, so the
-model writes one or two sentences beside it and repeats no figure that is
-not in what the ledger returned.
-
-This version is named ``assistant-2``.
-
-Names defined here: ``ASSISTANT_SECOND``.
+它保留 ``assistant-1`` 的每一条规矩。
+程序现在能回答问账本的问题了，所以加上问账本要用的这几条。
+助手能答四样东西：买卖记录、一段时间的合计、持仓、资产。
+别的问题只说自己能做什么，什么都不调用。
+比如两天之间一项持仓赚了多少、市场价会怎么走、该不该卖。
+时间段照用户的原话抄，用用户的语言，从不翻译。
+只有用户点名了资产或买卖方向，才填这两样。
+表由程序来显示，所以模型只在表旁边写一两句话。
+账本返回的内容里没有的数，模型一个都不写。
+这个版本叫 ``assistant-2``。
+这里定义的名字：``ASSISTANT_SECOND``。
 """
 
 from __future__ import annotations

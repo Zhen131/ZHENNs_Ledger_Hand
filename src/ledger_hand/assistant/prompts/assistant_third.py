@@ -1,21 +1,15 @@
 """这个文件是助手系统提示词的第三版：回到第一版的字，只加几条短规矩。
 用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
-
-The assistant's system prompt, third version: the first one's words, and a few rules more.
-
-The second version (``assistant-2``) set out the four questions the
-assistant answers in a paragraph of their own, naming a tool for each; on
-the measure the model then often wrote a tool's name as text instead of
-calling it, for recording as well as for asking. This version goes back to
-the words of ``assistant-1``, which called the tools, and adds short rules
-only: questions it cannot answer get no call; a time is copied in the
-user's own language ("this year" stays "this year"); an asset or a side
-only when the user named one; and beside a table, one short sentence with
-no figure, since the program shows the figures.
-
-This version is named ``assistant-3``.
-
-Names defined here: ``ASSISTANT_THIRD``.
+第二版（``assistant-2``）用单独一段讲助手能答的四种问题，每种点名一个工具。
+结果测下来，模型常常把工具的名字当文字写出来，而不去调用它。
+记买卖时这样，问账本时也这样。
+这一版回到 ``assistant-1`` 的字，因为那一版会调用工具。
+然后只加几条短规矩：答不了的问题，什么都不调用；
+时间照用户自己的语言抄（「this year」照样写「this year」）；
+只有用户点名了资产或买卖方向，才填这两样；
+表旁边只写一句短话，不带数字，因为数字由程序来显示。
+这个版本叫 ``assistant-3``。
+这里定义的名字：``ASSISTANT_THIRD``。
 """
 
 from __future__ import annotations

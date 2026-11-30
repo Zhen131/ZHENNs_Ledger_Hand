@@ -1,22 +1,17 @@
 """这个文件是助手系统提示词的第四版：第一版的字，只改了两条规矩。
 用的提示词技巧是 zero-shot，只给指令和规矩，不带例子。
-
-The assistant's system prompt, fourth version: the first one's words, changed in two places.
-
-The second and third versions added rules about asking the ledger, and on
-the measure the model then often wrote a tool's name as its reply instead
-of calling the tool, for recording as for asking; the first version, run
-again with the same tools, called them every time. So this version keeps
-the words of ``assistant-1`` and changes only two of its rules: copying
-says that a time the user wrote in English is copied in English; and the
-last rule also sends a question no tool answers (how much the holdings
-grew between two days) to "call nothing and say what you can do". The
-tool's own description of a period says the same about the user's
-language.
-
-This version is named ``assistant-4``.
-
-Names defined here: ``ASSISTANT_FOURTH``.
+第二版和第三版加了问账本的规矩。
+结果测下来，模型常常把工具的名字当回答写出来，而不去调用工具。
+记买卖时这样，问账本时也这样。
+第一版用同样的工具重跑，每一次都调用了工具。
+所以这一版保留 ``assistant-1`` 的字，只改其中两条规矩。
+一条讲照抄：用户用英文写的时间，就用英文照抄。
+另一条是最后那条规矩，它多管一类问题：没有工具能答的问题。
+比如两天之间持仓涨了多少。
+碰到这类问题，也是「什么都不调用，说清自己能做什么」。
+讲时间段的那个工具，自己的说明里对用户的语言也是这么说的。
+这个版本叫 ``assistant-4``。
+这里定义的名字：``ASSISTANT_FOURTH``。
 """
 
 from __future__ import annotations
