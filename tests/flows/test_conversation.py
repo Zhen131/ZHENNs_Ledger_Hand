@@ -114,7 +114,7 @@ def one_buy(**changed: str) -> tuple[list[Said], RoutedModel, FakeLedger]:
 
 
 def test_a_complete_trade_goes_to_the_ledger_as_one_pending_proposal() -> None:
-    """用户说今天上午 9:40 在币安买了 0.02 BTC、价格 94900、手续费 2 USDT。
+    """用户说今天上午 9:40 在币安买了 0.02 BTC、成交价 94900、手续费 2 USDT。
     应该送一个等确认的提议：买入 BTC，成交金额 1898，手续费 2 USDT，时间带布达佩斯的时区。
     账本里的买卖和持仓还没变。
     """
@@ -491,7 +491,7 @@ NO_FEE_ROW = row(
 
 
 def test_a_missing_fee_is_asked_and_the_answer_sends_the_trade() -> None:
-    """用户说买了 0.02 BTC、价格 94900，没说手续费。助手追问手续费，这时什么都没送。
+    """用户说买了 0.02 BTC、成交价 94900，没说手续费。助手追问手续费，这时什么都没送。
     用户答「手续费 0.1 USDT」，这一句是回答，不再问选工具的模型。
     买卖补上手续费 0.1 USDT，送出一个提议。
     """

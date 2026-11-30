@@ -359,7 +359,7 @@ def test_chatter_with_numbers_and_no_trade_names_the_numbers() -> None:
 
 
 def test_numbers_of_a_trade_the_model_missed_are_reported() -> None:
-    """话里有两笔，模型只回了第一笔（0.1 BTC，价格 60,000），所以只有 1 份草稿。
+    """话里有两笔，模型只回了第一笔（0.1 BTC，成交价 60,000），所以只有 1 份草稿。
     第二笔的数（2 和 3,000）没人用上，记成一条「有数没用上」的问题。
     """
     passage = "买了 0.1 BTC，价格 60,000；又买了 2 ETH，价格 3,000"

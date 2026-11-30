@@ -131,7 +131,7 @@ def test_the_outside_has_the_ledger_s_five_fields_in_its_order() -> None:
 
 def test_the_ledger_data_has_its_version_and_six_lists_four_of_them_empty() -> None:
     """账本数据里先是版本号 5，再是六个列表。
-    币卡和买卖各一条，现金、转移、价格记录、手续费规则四个列表是空的。
+    币卡和买卖各一条，现金、转移、市场价记录、手续费规则四个列表是空的。
     """
     data = document([trade("t1")])["ledgerData"]
 

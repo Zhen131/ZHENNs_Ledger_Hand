@@ -1,4 +1,5 @@
-"""这个文件测命令行脚本带着账本时的三件事：问完后存下、列出已存的买卖、导出。
+"""这个文件测命令行脚本带着小账时的三件事：问完后存下、列出已存的买卖、导出。
+小账是手自己存在本机的那份买卖记录。
 每次都用编的话、假模型，数据文件夹放在临时目录里；工作目录是另一个空文件夹，要一直保持为空。
 不带 `--save`、`--list`、`--export` 时脚本和以前一样，那部分测试在 `test_record_trades.py` 里。
 它存在是为了防存、列、导出这三步出错，或者把文件写到不该写的地方。
@@ -184,8 +185,8 @@ def test_records_dropped_are_not_asked_about(places: DataPlaces) -> None:
 
 
 def test_a_book_that_cannot_be_used_stops_with_its_own_status(places: DataPlaces) -> None:
-    """数据文件夹的位置上放着一个普通文件，账本打不开时，列出、导出、存下三种都停下。
-    它们都给状态码 4，并说账本出错、打不开。
+    """数据文件夹的位置上放着一个普通文件，小账打不开时，列出、导出、存下三种都停下。
+    它们都给状态码 4，并说小账出错、打不开。
     """
     places.directory.parent.mkdir(parents=True, exist_ok=True)
     places.directory.write_text("a file where the data folder should be", encoding="utf-8")
@@ -232,7 +233,7 @@ def test_the_data_folder_is_read_from_the_setting(
     places: DataPlaces, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """没有直接给数据文件夹时，脚本读环境设置里的位置。
-    账本文件就建在那个位置，工作目录里没有东西。
+    小账文件就建在那个位置，工作目录里没有东西。
     """
     monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(tmp_path / "named"))
 
@@ -246,7 +247,7 @@ def test_the_data_folder_is_read_from_the_setting(
 def test_without_an_option_no_book_is_opened_and_no_folder_made(
     places: DataPlaces, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """三个选项都不带时，脚本不开账本、不问存不存，也不建数据文件夹，状态码 0。"""
+    """三个选项都不带时，脚本不开小账、不问存不存，也不建数据文件夹，状态码 0。"""
     monkeypatch.setenv(DATA_DIRECTORY_VARIABLE, str(tmp_path / "named"))
 
     status, shown = run(

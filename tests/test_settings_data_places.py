@@ -24,7 +24,9 @@ from ledger_hand.settings import (
 
 
 def test_the_default_is_data_in_the_working_directory(tmp_path: Path) -> None:
-    """没设变量时，数据文件夹是工作目录下的 `data`，账本文件和导出文件夹都在它里面。"""
+    """没设变量时，数据文件夹是工作目录下的 `data`，小账文件和导出文件夹都在它里面。
+    小账是手自己存在本机的那份买卖记录。
+    """
     places = load_data_places({}, working_directory=tmp_path)
 
     assert places == DataPlaces(tmp_path / "data")

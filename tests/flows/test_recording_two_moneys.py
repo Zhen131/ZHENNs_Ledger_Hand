@@ -1,8 +1,9 @@
 """这个文件测用一张只给测试用的资产表（`TWO_MONEYS`）记一段话，模型是假的。
 表里 USDT 和 USD 都能给买卖计价，认比特币、以太坊和一只股票。
 数字后面能跟「股」，表里没有的资产不能记。
-记一段话都从判断开始，和记账页走的路一样，只是换了资产表。
-有的买卖记下，有的记不了；还有几条接着去存账本或导出备份。
+记一段话都从判断开始，和 Record 页走的路一样，只是换了资产表。
+有的买卖记下，有的记不了；还有几条接着去存小账或导出备份。
+小账是手自己存在本机的那份买卖记录。
 它存在是为了防换了资产表后，计价的钱、手续费的币或不能记的买卖处理错。话和回复都是编的。
 """
 
@@ -211,7 +212,7 @@ def test_an_answer_naming_an_asset_not_in_the_table_is_not_taken() -> None:
 
 
 def test_coins_confirmed_before_are_not_joined_and_none_are_kept() -> None:
-    """账本里以前确认过 PIKA，但这张表不许当场确认新币，开始记账时表里没加进 PIKA。
+    """小账里以前确认过 PIKA，但这张表不许当场确认新币，开始记账时表里没加进 PIKA。
     存下以后，确认过的币没有留，存下的买卖里成交价的钱是 USDT。
     """
     book = MemoryStore()
@@ -230,7 +231,7 @@ def test_coins_confirmed_before_are_not_joined_and_none_are_kept() -> None:
     assert [trade.record.quote for trade in saved.trades] == ["USDT"]
 
 
-# --- 账本和导出都拒绝用美元计价的买卖 -------------------------------------
+# --- 小账和导出都拒绝用美元计价的买卖 -------------------------------------
 
 
 def _bought_in_usd() -> Progress:
@@ -240,7 +241,7 @@ def _bought_in_usd() -> Progress:
 
 @pytest.mark.parametrize("plug", ["memory", "sqlite"])
 def test_the_book_refuses_a_trade_priced_in_usd(plug: str, tmp_path: Path) -> None:
-    """内存账本和 sqlite 账本，存用美元计价的那笔买卖时都拒绝，错误种类是冲突。"""
+    """内存小账和 sqlite 小账，存用美元计价的那笔买卖时都拒绝，错误种类是冲突。"""
     book: StoragePort = MemoryStore() if plug == "memory" else SqliteStore(tmp_path / "b.sqlite3")
 
     with pytest.raises(StorageError) as raised:

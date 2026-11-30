@@ -29,7 +29,7 @@ from ledger_hand.wiring import AssemblyError, AssemblyProblem, Parts, assemble
 def test_the_parts_are_built_from_the_settings_and_the_machine(machine: Path) -> None:
     """什么都没设时，接出的零件是这样的。
     时区是 `Europe/Budapest`，资产表用内置的币表，调用参数和默认设置算出的一样。
-    账本是 `SqliteStore`，文件在数据文件夹里，模型有聊天的方法。
+    小账（手存在本机的买卖记录）是 `SqliteStore`，文件在数据文件夹里，模型有聊天的方法。
     """
     parts = assemble()
 

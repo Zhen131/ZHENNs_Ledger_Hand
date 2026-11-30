@@ -84,7 +84,7 @@ def test_a_picture_goes_in_and_words_come_back_from_the_vision_model() -> None:
 
 
 def test_the_server_takes_thinking_off_from_the_vision_model() -> None:
-    """用视觉模型、思考关着，抽取一段虚构的中文话（买 0.8 个以太坊，价格 3,150，手续费 0.6U）。
+    """用视觉模型、思考关着，抽取一段虚构的中文话（买 0.8 个以太坊，成交价 3,150，手续费 0.6U）。
     期望服务器没有把请求拒掉（服务器错误且状态码 400 到 499）。
     模型答了什么，空回复也算，只印出来。"""
     settings = thinking_off()

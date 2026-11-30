@@ -212,7 +212,9 @@ def test_a_text_the_person_changed_is_used_and_the_reading_still_comes_first() -
 
 
 def test_the_book_is_read_as_for_a_typed_passage() -> None:
-    """从读图结果开始记，给了账本时，账本也被查那两样：以前存过没有、确认过哪些币。"""
+    """给了小账时从读图结果开始记，小账也被查那两样：以前存过没有、确认过哪些币。
+    小账是手自己存在本机的那份买卖记录。
+    """
     book = MemoryStore()
 
     start_from_reading(reading(), extraction(), now=NOW, zone=ZONE, note=NOTE, book=book)

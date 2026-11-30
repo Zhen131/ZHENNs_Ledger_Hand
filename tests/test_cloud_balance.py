@@ -1,6 +1,6 @@
 """这个文件测 `scripts/cloud_balance.py`：它查 DeepSeek 账户还剩多少钱，每种货币只打一行。
 查余额的地址换成假传输，密钥是编的。
-脚本只打每种货币的代码和总额。
+脚本只打每种货币的代码和余额合计（`total_balance`）。
 密钥只放在请求头里，绝不打印。失败时只说失败的种类或状态码。
 它存在是防脚本把密钥或 DeepSeek 回的别的内容打到屏幕上。
 """
@@ -91,7 +91,7 @@ def test_a_refusal_is_said_by_its_status_alone(status: int) -> None:
 )
 def test_an_answer_in_another_shape_prints_no_part_of_it(body: bytes) -> None:
     """回话状态是 200 但内容不合要求时，只打「回话的样子不对」，退出状态 1。
-    三种内容：不是 JSON；有一种货币缺总额；余额清单不是列表。
+    三种内容：不是 JSON；有一种货币缺余额合计；余额清单不是列表。
     """
     code, printed = run(httpx.Response(200, content=body))
 

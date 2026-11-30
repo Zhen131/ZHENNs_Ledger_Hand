@@ -191,7 +191,7 @@ def test_a_share_whose_fee_is_missing_is_asked_about_without_coin() -> None:
 
 
 def test_a_coin_whose_quantity_is_missing_may_still_be_called_a_coin() -> None:
-    """用户说在币安买了 BTC，价格 94900 USDT、手续费 0 USDT，没说数量。
+    """用户说在币安买了 BTC，成交价 94900 USDT、手续费 0 USDT，没说数量。
     应该追问数量，句子里照旧称作 coin。
     """
     reply = asked(talk(COIN_NO_QUANTITY, [COIN_NO_QUANTITY_ROW]))

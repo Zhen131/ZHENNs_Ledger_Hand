@@ -197,7 +197,7 @@ def test_row_01_the_ledger_keeps_the_marks_as_they_came() -> None:
 
 
 def test_row_02_no_fee_said_is_a_card_with_the_fee_and_its_money_empty() -> None:
-    """用户买了 0.1 个 ETH、价格 2600 USDT，没说手续费。卡发出去，手续费和手续费的钱两格留空。
+    """用户买了 0.1 个 ETH、成交价 2600 USDT，没说手续费。卡发出去，手续费和手续费的钱两格留空。
     检查结果是还不能保存，回复说第 1 笔带空格发出，空的是这两格。手续费这一格没有打标记。
     """
     said = one("今天上午10点买了0.1个ETH，价格2600 USDT", ETH | {"price": "2600 USDT"})
@@ -294,7 +294,7 @@ def test_row_06b_25_read_as_the_total_is_sent_unmarked() -> None:
 
 
 def test_row_07_no_price_and_no_total_leaves_both_empty() -> None:
-    """用户买了 0.1 个 ETH、手续费 0，没说价格也没说钱。成交价和成交金额留空，
+    """用户买了 0.1 个 ETH、手续费 0，没说成交价也没说成交金额。成交价和成交金额留空，
     用的钱和手续费的钱也留空。成交价和市场价没法比，回复提到有空格。
     """
     said = one("今天上午10点买了0.1个ETH，手续费0", ETH | {"fee": "0"})
@@ -308,7 +308,7 @@ def test_row_07_no_price_and_no_total_leaves_both_empty() -> None:
 
 
 def test_row_08_no_quantity_leaves_it_and_the_total_empty() -> None:
-    """用户说价格 2600 USDT，没说数量。数量和成交金额留空，成交价 2600 照发，回复提到有空格。"""
+    """用户说成交价 2600 USDT，没说数量。数量和成交金额留空，成交价 2600 照发，回复提到有空格。"""
     cells = {"side": "buy", "coin": "ETH", "price": "2600 USDT", "fee": "0", "time": "今天上午10点"}
     said = one("今天上午10点买了ETH，价格2600 USDT，手续费0", cells)
 
@@ -368,7 +368,7 @@ def test_row_10_an_asset_not_said_is_asked() -> None:
 
 
 def test_row_11_buy_or_sell_not_said_is_asked() -> None:
-    """用户说 0.1 个 ETH、价格 2600 USDT，没说买还是卖。应该追问买还是卖，什么都没发。"""
+    """用户说 0.1 个 ETH、成交价 2600 USDT，没说买还是卖。应该追问买还是卖，什么都没发。"""
     (said,), ledger = talk(
         "今天上午10点0.1个ETH，价格2600 USDT，手续费0",
         rows=[
@@ -417,7 +417,7 @@ def test_row_13_answered_us_dollars_it_is_sent_in_usd_with_no_guess() -> None:
 
 
 def test_row_14_no_word_for_money_leaves_both_moneys_empty_and_the_price_not_compared() -> None:
-    """用户说价格 2600，没说钱。用的钱和手续费的钱留空，手续费 0 照发，两格没有标记。
+    """用户说成交价 2600，没说钱。用的钱和手续费的钱留空，手续费 0 照发，两格没有标记。
     不知道用什么钱，成交价就不和市场价比，回复也这样说。
     """
     said = one("今天上午10点买了0.1个ETH，价格2600，手续费0", ETH | {"price": "2600", "fee": "0"})
@@ -497,7 +497,7 @@ def test_row_15c_dao_when_the_ledger_cannot_be_asked_is_still_asked() -> None:
 
 
 def test_row_15d_a_fee_in_dao_follows_the_usdt_said_with_the_price() -> None:
-    """价格写了 USDT，手续费写 1 刀。手续费跟着价格用 USDT，两格都是 USDT，没有标记。"""
+    """成交价后面写了 USDT，手续费写 1 刀。手续费跟着成交价用 USDT，两格都是 USDT，没有标记。"""
     said = one(
         "今天10点买了0.1个ETH，均价2400 USDT，手续费1刀",
         ETH | {"time": "今天10点", "price": "2400 USDT", "fee": "1刀"},
@@ -513,7 +513,7 @@ def test_row_15d_a_fee_in_dao_follows_the_usdt_said_with_the_price() -> None:
 def test_row_15d_a_fee_in_dao_with_no_money_said_elsewhere_leaves_both_empty_and_suspicious() -> (
     None
 ):
-    """价格 2400 没写钱，价格的钱只说了「刀」，手续费 1 刀。
+    """成交价 2400 后面没写钱，成交价的钱只说了「刀」，手续费 1 刀。
     用的钱和手续费的钱都留空，都打可疑标记。
     """
     said = one(
@@ -532,7 +532,7 @@ def test_row_15d_a_fee_in_dao_with_no_money_said_elsewhere_leaves_both_empty_and
 
 
 def test_row_22_a_price_of_0_is_empty_and_suspicious_with_the_0() -> None:
-    """用户说价格 0 USDT。成交价和成交金额留空，成交价打可疑标记。
+    """用户说成交价 0 USDT。成交价和成交金额留空，成交价打可疑标记。
     原因是「你说成交价是 0，不大于 0」，发给账本的标记也一样。
     """
     said = one(
@@ -686,7 +686,7 @@ SELL_5 = {
 
 
 def test_row_18_selling_more_than_held_with_no_fee_carries_the_ledgers_own_words() -> None:
-    """用户卖 5 个 BTC、价格 60000，没说手续费，卖得比手里多。卡照发。
+    """用户卖 5 个 BTC、成交价 60000 USDT，没说手续费，卖得比手里多。卡照发。
     检查的问题码是 `INSUFFICIENT_HOLDINGS`，回复提到有空格，并带上账本自己的说明。
     """
     said = one("今天上午9点卖了5个BTC，价格60000 USDT", SELL_5)
@@ -715,7 +715,7 @@ def test_row_19_selling_more_than_held_with_every_cell_is_turned_down_as_before(
 
 
 def test_a_sell_with_no_price_is_never_said_to_have_nothing_wrong() -> None:
-    """卖 0.1 个 BTC，没说价格。回复说价格、成交金额、用的钱都空着，所以查不完整。
+    """卖 0.1 个 BTC，没说成交价。回复说成交价、成交金额、用的钱都空着，所以查不完整。
     够不够卖要等补全才能查，回复不会说「没有问题」。
     """
     said = one(
@@ -880,7 +880,7 @@ def test_the_record_keeps_the_three_suspicious_marks_of_figures_that_disagree() 
 def test_the_try_out_script_prints_none_for_an_empty_cell_and_one_line_more() -> None:
     """用试跑脚本跑「买 ETH 没说手续费」。脚本正常结束，空的手续费印成 none。
     多印一行说空的是哪两格，账本还不能保存。
-    还印一行说价格里说了钱、手续费的钱空着。
+    还印一行说成交价的钱说了、手续费的钱空着。
     """
     words = "今天上午10点买了0.1个ETH，价格2600 USDT"
     model = RoutedModel(
@@ -912,7 +912,7 @@ def test_one_empty_cell_the_ledger_would_check_is_said_with_is() -> None:
 
 
 def test_a_price_left_empty_is_said_as_not_compared_for_that_reason() -> None:
-    """没说价格。成交价和市场价没比，原因说成「价格留空」，回复里不用「没比」那句通用的话。"""
+    """没说成交价。成交价和市场价没比，原因说成「成交价留空」，回复里不用「没比」那句通用的话。"""
     said = one("今天上午10点买了0.1个ETH，手续费0", ETH | {"fee": "0"})
 
     _, marked = card(said)

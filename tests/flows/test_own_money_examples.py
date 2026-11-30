@@ -411,7 +411,7 @@ OWNS = ("USDT", "USD", "EUR", None, "USD not pricing")
 
 
 def _book(last: str, own: str | None) -> FakeLedger:
-    """这个函数造一本账：资产 XYZ 的自有币种是 `own`，上一笔买卖的情形是 `last`。
+    """这个函数造一本账本：资产 XYZ 的自有币种是 `own`，上一笔买卖的情形是 `last`。
     `last` 可以是某种币种、没有买卖、同一天用了两种，或查买卖时报错。
     """
     code = own.split()[0] if own is not None else None

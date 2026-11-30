@@ -69,8 +69,8 @@ def place(tmp_path: Path) -> Path:
 
 def test_an_entry_holds_the_trade_sent_its_amounts_as_text_beside_its_own_money() -> None:
     """用户说在 IBKR 买了 2 股 MSFT、410 美元一股、手续费 1 美元，送出后留下一条记录。
-    记录里有版本号、带时区的时刻、原话、走的路 `model`，数量价格手续费都是文字（410 USD、1 USD）。
-    还有送出的提议 proposal-1（状态 `pending`）、没有提醒、用的模型和提示词版本。
+    记录里有版本号、带时区的时刻、原话、走的路 `model`，数量、成交价、成交金额、手续费是文字。
+    还有提议 proposal-1（`pending`）、模型和提示词版本，没有提醒；成交价 410 USD、手续费 1 USD。
     """
     entry = an_entry()
 

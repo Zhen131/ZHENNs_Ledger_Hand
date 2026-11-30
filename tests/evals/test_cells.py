@@ -237,7 +237,7 @@ def test_a_shorter_copy_that_comes_out_right_is_no_half_copy() -> None:
 
 
 def test_a_longer_or_other_copy_is_no_half_copy() -> None:
-    """抄的比原话「94,900」长（价格 94,900 刀），或是别的数（95000），都不算只抄了一半。"""
+    """抄的比原话「94,900」长（抄成「价格 94,900 刀」），或是别的数（95000），都不算只抄了一半。"""
     gold = GoldCell("94,900", Decimal("94900"))
 
     longer = judge_cell(Field.PRICE, gold, None, (), "价格 94,900 刀")

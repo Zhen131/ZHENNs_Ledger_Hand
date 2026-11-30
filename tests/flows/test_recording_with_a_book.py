@@ -1,8 +1,9 @@
-"""这个文件测给了账本时记一段话：提醒以前存过，以及确认过的币。
-给了账本，就查这段话以前存过没有。空格变多、全角半角不同的同一段话，也算存过。
+"""这个文件测给了小账时记一段话：提醒以前存过，以及确认过的币。
+小账是手自己存在本机的那份买卖记录。
+给了小账，就查这段话以前存过没有。空格变多、全角半角不同的同一段话，也算存过。
 去掉原有的空格就不算。
 提醒里写着存的日期和笔数，不拦着不让记。用户确认过并存下的币，这次认得。
-没给账本时，记账和以前一样，什么都不查。它存在是为了防提醒错了、漏了，或币的记忆没跟着账本走。
+没给小账时，记账和以前一样，什么都不查。它存在是为了防提醒错了、漏了，或币的记忆没跟着小账走。
 话是编的。
 """
 
@@ -41,7 +42,7 @@ def model() -> RoutedModel:
 
 
 def book_with_the_passage_saved() -> MemoryStore:
-    """这个函数造一个内存账本，里面存着那段话的两笔，存的时间是「现在」往前 2 小时。"""
+    """这个函数造一个内存小账，里面存着那段话的两笔，存的时间是「现在」往前 2 小时。"""
     book = MemoryStore()
     save(finish(begin(PASSAGE, model())), book, now=SAVED_AT)
     book.calls.clear()
@@ -115,7 +116,7 @@ def test_every_earlier_save_is_reminded_oldest_first() -> None:
 
 
 def test_the_book_is_looked_up_before_the_model_is_asked_anything() -> None:
-    """开始记账时，账本被查了两样，先后是：以前存过没有，确认过哪些币。"""
+    """开始记账时，小账被查了两样，先后是：以前存过没有，确认过哪些币。"""
     book = MemoryStore()
     fake = model()
 
@@ -125,7 +126,7 @@ def test_the_book_is_looked_up_before_the_model_is_asked_anything() -> None:
 
 
 def test_a_failing_book_is_raised_before_the_model_is_asked_anything() -> None:
-    """账本查「以前存过没有」时说文件版本太新，就直接报错，错误种类照账本给的。
+    """小账查「以前存过没有」时说文件版本太新，就直接报错，错误种类照小账给的。
     判断那一步的模型一次都没叫。
     """
     book = MemoryStore()
@@ -142,7 +143,7 @@ def test_a_failing_book_is_raised_before_the_model_is_asked_anything() -> None:
 def test_without_a_book_nothing_is_looked_up_and_nothing_is_reminded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """没给账本时，不提醒任何事，照常进入复核，工作目录里也没有写出文件。"""
+    """没给小账时，不提醒任何事，照常进入复核，工作目录里也没有写出文件。"""
     monkeypatch.chdir(tmp_path)
 
     progress = start(PASSAGE, model(), now=NOW, zone=ZONE)
@@ -178,7 +179,7 @@ def saved_pika_but_not_zork(book: SqliteStore) -> None:
 def test_a_coin_confirmed_and_saved_is_known_after_the_book_is_opened_again(
     tmp_path: Path,
 ) -> None:
-    """PIKA 确认过也存下了，账本重新打开后再买 PIKA，不再问是不是币，直接记下。"""
+    """PIKA 确认过也存下了，小账重新打开后再买 PIKA，不再问是不是币，直接记下。"""
     saved_pika_but_not_zork(SqliteStore(tmp_path / "book.sqlite3"))
     reopened = SqliteStore(tmp_path / "book.sqlite3")
     fake = RoutedModel(screen=[SPOT], extraction=[PIKA_ROW])
@@ -192,8 +193,8 @@ def test_a_coin_confirmed_and_saved_is_known_after_the_book_is_opened_again(
 def test_a_coin_confirmed_but_not_saved_is_not_known_after_the_book_is_opened_again(
     tmp_path: Path,
 ) -> None:
-    """ZORK 确认过但那一笔没存，账本重新打开后再买 ZORK，助手还要再问是不是币。
-    账本里确认过的币只有 PIKA。
+    """ZORK 确认过但那一笔没存，小账重新打开后再买 ZORK，助手还要再问是不是币。
+    小账里确认过的币只有 PIKA。
     """
     saved_pika_but_not_zork(SqliteStore(tmp_path / "book.sqlite3"))
     reopened = SqliteStore(tmp_path / "book.sqlite3")
@@ -209,7 +210,7 @@ def test_a_coin_confirmed_but_not_saved_is_not_known_after_the_book_is_opened_ag
 def test_the_export_after_the_book_is_opened_again_carries_the_saved_coins_card(
     tmp_path: Path,
 ) -> None:
-    """账本重新打开后导出：文件里的资产只有 PIKA，买卖也只有 PIKA 那一笔。
+    """小账重新打开后导出：文件里的资产只有 PIKA，买卖也只有 PIKA 那一笔。
     导出以后，没导出过的买卖清单是空的。
     """
     saved_pika_but_not_zork(SqliteStore(tmp_path / "book.sqlite3"))

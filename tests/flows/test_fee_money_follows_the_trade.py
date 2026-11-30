@@ -297,7 +297,7 @@ def test_line_12_a_last_trade_in_another_money_than_the_one_answered_asks_the_fe
 
 
 def test_line_13_the_record_page_asks_the_money_used_then_the_fee_s() -> None:
-    """记账页处理同样的话：成交价没写钱，手续费写「1美金」。
+    """Record 页的记录流程处理同样的话：成交价没写钱，手续费写「1美金」。
     应该先问成交价币种，答「美元」后接着问手续费币种。
     """
     words = f"{SAID}一股410，手续费1美金"
@@ -319,7 +319,7 @@ def test_line_13_the_record_page_asks_the_money_used_then_the_fee_s() -> None:
 
 
 def _own_book() -> FakeLedger:
-    """这个函数造一本带 ORCL 和 TWO 两个股票的账：TWO 最近一天先用 USDT、后用 USD 买过。"""
+    """这个函数造一本带 ORCL 和 TWO 两个股票的账本：TWO 最近一天先用 USDT、后用 USD 买过。"""
     assets = (
         *own.ASSETS,
         own._held("ORCL", AssetKind.STOCK, None),

@@ -1,5 +1,6 @@
-"""这个文件测存一段话：定下来的买卖存进账本，用新的编号，带上确认过的币。
-话先用假模型记好，再存进内存账本，或真的 SQLite 账本。
+"""这个文件测存一段话：定下来的买卖存进小账，用新的编号，带上确认过的币。
+小账是手自己存在本机的那份买卖记录。
+话先用假模型记好，再存进内存小账，或真的 SQLite 小账。
 它存在是为了防存错买卖、漏存币，或在不该存的时候存了。话是编的。
 """
 
@@ -45,7 +46,7 @@ def done_two() -> tuple[Progress, RoutedModel]:
 
 def test_the_final_records_are_saved_as_new_trades_at_the_moment_given() -> None:
     """定下来的两笔存成两笔新买卖，创建和更新的时间都是给定的那一刻，编号各不相同。
-    账本里列出的就是存下的这两笔，没有确认过的新币。
+    小账里列出的就是存下的这两笔，没有确认过的新币。
     """
     done, _ = done_two()
     book = MemoryStore()
@@ -72,7 +73,7 @@ def test_the_passage_is_kept_by_its_fingerprint_with_the_count() -> None:
 
 
 def test_a_removed_record_is_not_saved() -> None:
-    """去掉第 1 笔（买 ETH）后再存，账本里只有第 2 笔（卖 SOL）。"""
+    """去掉第 1 笔（买 ETH）后再存，小账里只有第 2 笔（卖 SOL）。"""
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     done = finish(remove(begin(COMPLETE_TWO, model), 1))
     book = MemoryStore()
@@ -84,7 +85,7 @@ def test_a_removed_record_is_not_saved() -> None:
 
 
 def test_a_passage_with_no_record_left_saves_nothing_and_leaves_the_book_alone() -> None:
-    """两笔都去掉后再存，什么都没存，返回空结果，账本一次都没碰。"""
+    """两笔都去掉后再存，什么都没存，返回空结果，小账一次都没碰。"""
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     done = finish(remove(remove(begin(COMPLETE_TWO, model), 1), 2))
     book = MemoryStore()
@@ -94,7 +95,7 @@ def test_a_passage_with_no_record_left_saves_nothing_and_leaves_the_book_alone()
 
 
 def test_records_that_are_not_final_are_not_saved() -> None:
-    """还在复核、没有定稿（`finish`）的话去存，会报错，说记的买卖还不是定下来的；账本没碰。"""
+    """还在复核、没有定稿（`finish`）的话去存，会报错，说记的买卖还不是定下来的；小账没碰。"""
     model = RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
     reviewing = begin(COMPLETE_TWO, model)
     book = MemoryStore()
@@ -113,7 +114,7 @@ def test_the_moment_of_saving_must_carry_an_offset() -> None:
 
 
 def test_a_failure_of_the_book_is_raised_and_nothing_is_saved() -> None:
-    """账本存的时候说打不开，就把这个错误报出来，错误种类照账本给的，账本里没有买卖。"""
+    """小账存的时候说打不开，就把这个错误报出来，错误种类照小账给的，小账里没有买卖。"""
     done, _ = done_two()
     book = MemoryStore()
     book.fail_next("save", StorageErrorKind.INACCESSIBLE)
@@ -150,7 +151,7 @@ def test_coins_confirmed_are_kept_with_the_trades_that_use_them() -> None:
 
 
 def test_a_coin_confirmed_for_a_trade_left_out_is_not_kept() -> None:
-    """去掉卖 ZORK 那一笔再存，账本里确认过的币只有 PIKA，ZORK 没有留。"""
+    """去掉卖 ZORK 那一笔再存，小账里确认过的币只有 PIKA，ZORK 没有留。"""
     settled, _ = confirmed_both()
     book = MemoryStore()
 
@@ -160,7 +161,7 @@ def test_a_coin_confirmed_for_a_trade_left_out_is_not_kept() -> None:
 
 
 def test_saving_into_the_real_book_keeps_every_cell(tmp_path: Path) -> None:
-    """存进真的 SQLite 账本，重新打开后读出来的买卖，和存下的、记的买卖逐格一样。"""
+    """存进真的 SQLite 小账，重新打开后读出来的买卖，和存下的、记的买卖逐格一样。"""
     done, _ = done_two()
     book = SqliteStore(tmp_path / "book.sqlite3")
 

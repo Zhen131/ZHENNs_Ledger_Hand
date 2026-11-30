@@ -78,7 +78,7 @@ def test_the_wiring_module_builds_the_demo_ledger_and_the_steps(
 def test_a_setting_changed_keeps_the_demo_ledger_its_proposal_and_its_saved_trade(
     bare_machine: Path,
 ) -> None:
-    """记一笔 MSFT 买入并存下后，在 Settings 页把 TIMEOUT_SECONDS 改成 45。
+    """记一笔 MSFT 买入并存下后，在 Settings 页把「Time to wait for a reply」改成 45。
 
     零件重建了一次，但还是原来那本演示账本：提议卡片显示「Status: saved」，账本里的买卖笔数没变。
     """

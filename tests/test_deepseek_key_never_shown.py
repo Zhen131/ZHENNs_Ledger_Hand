@@ -183,7 +183,8 @@ def _tools() -> list[object]:
 def page_with(failure: str, data: Path) -> AppTest:
     """这个函数造一个跑着真页面的测试台，停在记录页。
 
-    模型接的是按 `failure` 失败的假 DeepSeek，账本是假的，数据放在 `data`。
+    模型接的是按 `failure` 失败的假 DeepSeek，数据放在 `data`。
+    小账（手自己存在本机的那份买卖记录）和账本都是假的。
     """
     chosen = settings()
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)

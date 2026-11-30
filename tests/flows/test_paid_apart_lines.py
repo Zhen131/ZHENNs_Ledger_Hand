@@ -233,7 +233,7 @@ def test_no_trade_whose_money_was_named_says_it_is_a_guess(name: str) -> None:
 
 # 示例表里不走这条路的行，各说一次：（名字，账本，说的话，行）。
 def _aapl_in_cny() -> FakeLedger:
-    """这个函数造一本和 `books.jia` 一样的账，只是 AAPL 的自有币种改成 CNY。"""
+    """这个函数造一本和 `books.jia` 一样的账本，只是 AAPL 的自有币种改成 CNY。"""
     assets = tuple(
         dataclasses.replace(one, price_currency="CNY") if one.code == "AAPL" else one
         for one in books.JIA_ASSETS

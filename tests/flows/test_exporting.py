@@ -2,7 +2,8 @@
 它存在是为了防四种出错。
 一是漏导或重复导出。二是今天的日期算错。
 三是写失败了却标成已导出。四是冲掉用户已有的文件。
-账本有的用真的 SQLite 文件放在临时文件夹，有的用内存里的替身（要造账本出错时也用它）。
+小账是手自己存在本机的那份买卖记录。
+小账有的用真的 SQLite 文件放在临时文件夹，有的用内存里的替身（要造小账出错时也用它）。
 买卖都是编的。
 """
 
@@ -37,7 +38,7 @@ TODAY = date(2026, 10, 9)
 
 
 def book_with_two(where: Path) -> tuple[SqliteStore, list[StoredTrade]]:
-    """这个函数造一本有两笔还没导出的买卖的账，其中一笔用到用户确认过的币。"""
+    """这个函数造一本有两笔还没导出的买卖的小账，其中一笔用到用户确认过的币。"""
     book = SqliteStore(where / "data" / "book.sqlite3")
     trades = [
         stored("hand-minute", records()["minute"]),
@@ -63,7 +64,7 @@ def files_in(folder: Path) -> list[str]:
 def test_two_new_trades_are_written_as_the_export_would_write_them_and_marked(
     tmp_path: Path,
 ) -> None:
-    """账里有两笔没导出过的买卖。
+    """小账里有两笔没导出过的买卖。
     应该写成一个名字带 incremental 的新文件，内容和直接导出的一样。
     两笔都标上导出时间，不再有没导出的。
     """
@@ -105,7 +106,7 @@ def test_a_second_export_finds_nothing_new_and_writes_nothing(tmp_path: Path) ->
 
 
 def test_an_empty_book_writes_nothing_and_makes_no_folder(tmp_path: Path) -> None:
-    """账里一笔买卖也没有。
+    """小账里一笔买卖也没有。
     应该说没有新买卖，也不建导出文件夹。
     """
     outcome = export(
@@ -136,7 +137,7 @@ def test_only_the_trades_saved_since_the_last_export_go_into_the_next_file(tmp_p
 
 def test_a_coin_the_user_confirmed_and_saved_gets_its_card(tmp_path: Path) -> None:
     """买卖里有用户确认过的币 PIKA。
-    重新打开账后导出，文件的资产卡片里应该有 PIKA。
+    重新打开小账后导出，文件的资产卡片里应该有 PIKA。
     """
     book, _ = book_with_two(tmp_path)
 
@@ -250,7 +251,7 @@ def test_a_write_that_fails_half_way_leaves_no_file_behind(
 def test_a_marking_that_fails_leaves_the_file_and_says_the_trades_will_come_again(
     tmp_path: Path,
 ) -> None:
-    """文件写好了，但标「已导出」时账被锁住。
+    """文件写好了，但标「已导出」时小账被锁住。
     应该报没标上，文件留着，买卖仍是没导出的，结果说明下次会再写一遍。
     """
     book = MemoryStore()
@@ -287,7 +288,7 @@ def test_the_file_is_there_before_the_trades_are_marked(tmp_path: Path) -> None:
 
 
 def test_a_failure_to_read_the_book_is_raised_before_anything_is_written(tmp_path: Path) -> None:
-    """读账时账已损坏。
+    """读小账时小账已损坏。
     应该抛出 `StorageError`，也不建导出文件夹。
     """
     book = MemoryStore()

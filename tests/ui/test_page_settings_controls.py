@@ -90,8 +90,8 @@ def test_the_first_screen_has_the_model_card_and_three_service_buttons(bare_mach
 
 def test_each_service_button_switches_in_one_click_and_back(both_keys: Path) -> None:
     """环境里两把密钥都有时，依次点「DeepSeek」「Other cloud service」（填地址）、再点回本机。
-
-    每次点一下就切过去，状态和 Assistant 页顶上的提醒跟着变；页面上找不到这两把假密钥。
+    每次点一下就切过去，状态跟着变；切到 DeepSeek 那次还查了 Assistant 页顶上的提醒。
+    页面上找不到这两把假密钥。
     """
     page = to_settings(open_built(Builds(RoutedModel())))
 
