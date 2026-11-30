@@ -1,12 +1,10 @@
-"""Tests of the Assistant page's screenshot, of each page keeping its own, and of the cloud plug.
+"""这个文件测 Assistant 页上传订单截图的用法：识图、改字、点 Continue，两页各管各的截图，云端插头。
 
-A screenshot uploaded on the Assistant page is read by the scripted vision
-model, its text checked and changed in the box, and Continue records it the
-way typed words are recorded: the model that chooses tools is not asked and
-the book is never touched. A screenshot read on one page is not seen on the
-other. With the cloud plug the page says the assistant does not run on it,
-greys the input out and shows no error box. Every picture is a few invented
-bytes made in memory; every reply is invented.
+假的识图模型把截图念成字，放进「Text read off the screenshot」框，人可以改。
+点 Continue 后按打出来的话去记，选工具的模型不被问，小账也没被调用。
+小账是手自己存在本机的那份买卖记录。
+Record 页和 Assistant 页各存各的截图。还测用云端插头时的顶部提醒和红字。
+它存在是为了防截图这条路走歪，或两页的截图串在一起。图片和回复都是编的。
 """
 
 from __future__ import annotations
@@ -54,19 +52,22 @@ NO_FEE_ROW = row(
 
 
 def upload_keys(page: AppTest) -> dict[str, bool]:
-    """Every upload box on the page: its key and whether it is greyed out."""
+    """这个函数列出页面上每个上传框的键，和它是不是灰的。"""
     return {str(box.key): bool(box.proto.disabled) for box in page.file_uploader}
 
 
 def upload_on(page: AppTest, key: str) -> AppTest:
+    """这个函数往键为 `key` 的上传框里放一张编出来的 PNG 图片。"""
     return page.file_uploader(key=key).set_value(("order.png", PNG, "image/png")).run()
 
 
 def opened(model: RoutedModel, vision: RoutedModel, book: CountingBook | None = None) -> AppTest:
+    """这个函数打开 Assistant 页：带假账本和识图模型 `vision`，并假装服务器有这个模型。"""
     return open_assistant(model, ledger=FakeLedger(), book=book, vision_model=vision, check=Check())
 
 
 def test_a_screenshot_read_changed_and_continued_is_recorded_without_tools_or_book() -> None:
+    """上传截图、改框里的字再点 Continue，MSFT 买入的提议出现，选工具的模型和小账都没被调用。"""
     book = CountingBook()
     model = RoutedModel(
         screen=[screened(("spot_trade", "今天15:30在IBKR买了2股MSFT"))],
@@ -90,6 +91,10 @@ def test_a_screenshot_read_changed_and_continued_is_recorded_without_tools_or_bo
 
 
 def test_a_screenshot_with_the_fee_missing_asks_and_the_upload_box_is_grey_meanwhile() -> None:
+    """截图里没有手续费，点 Continue 后，第 2 轮的小字是「Sent to the ledger: nothing」。
+
+    上传框全是灰的，选工具的模型没被问过。
+    """
     model = RoutedModel(
         screen=[screened(("spot_trade", "今天15:30在IBKR买了2股MSFT"))],
         extraction=[table(NO_FEE_ROW)],
@@ -105,6 +110,7 @@ def test_a_screenshot_with_the_fee_missing_asks_and_the_upload_box_is_grey_meanw
 
 
 def test_a_screenshot_read_on_the_record_page_is_not_seen_on_the_assistant_page() -> None:
+    """在 Record 页念好一张截图后切到 Assistant 页，那边没有文本框，上传框还能用。"""
     page = opened(RoutedModel(), RoutedModel(pictures=["read on the record page"]))
     page = to_record(page)
 
@@ -117,6 +123,7 @@ def test_a_screenshot_read_on_the_record_page_is_not_seen_on_the_assistant_page(
 
 
 def test_a_screenshot_read_on_the_assistant_page_is_not_seen_on_the_record_page() -> None:
+    """在 Assistant 页念好一张截图后切到 Record 页，那边没有文本框，上传框还能用。"""
     page = opened(RoutedModel(), RoutedModel(pictures=["read on the assistant page"]))
 
     page = upload_on(page, "assistant_screenshot_upload_0")
@@ -129,6 +136,7 @@ def test_a_screenshot_read_on_the_assistant_page_is_not_seen_on_the_record_page(
 
 
 def test_with_the_cloud_plug_a_line_says_what_is_sent_and_the_input_stays_open() -> None:
+    """用云端插头时，顶上的提醒以「Model: a cloud service (…)」开头，聊天框没灰，页面没有报错。"""
     settings = ModelSettings(
         plug=Plug.CLOUD,
         base_url="https://api.example.com/v1",
@@ -148,6 +156,10 @@ def test_with_the_cloud_plug_a_line_says_what_is_sent_and_the_input_stays_open()
 
 
 def test_with_the_cloud_plug_a_screenshot_is_turned_down_as_on_the_record_page() -> None:
+    """用云端插头时往上传框放截图，第 1 轮出一条红字。
+
+    红字以「A screenshot is read through the local plug only」开头。
+    """
     settings = ModelSettings(
         plug=Plug.CLOUD,
         base_url="https://api.example.com/v1",
@@ -164,6 +176,10 @@ def test_with_the_cloud_plug_a_screenshot_is_turned_down_as_on_the_record_page()
 
 
 def test_the_vision_list_not_clear_says_the_servers_side_not_the_passage() -> None:
+    """服务器没说清有没有识图模型时，第 1 轮出一条红字。
+
+    红字含「did not answer clearly whether it has the vision model」，不含「another way」。
+    """
     unclear = ModelError(ModelErrorKind.MALFORMED_REPLY, "invented: the list could not be read")
     page = open_assistant(
         RoutedModel(),
@@ -180,6 +196,10 @@ def test_the_vision_list_not_clear_says_the_servers_side_not_the_passage() -> No
 
 
 def test_typing_while_a_screenshot_waits_says_to_continue_or_drop_first() -> None:
+    """截图念好还在等检查时又打一句话，第 2 轮的第一段字出现。
+
+    这段字以「A screenshot waits to be checked」开头。
+    """
     page = opened(RoutedModel(), RoutedModel(pictures=["MSFT 2 410 USD"]))
     page = upload_on(page, "assistant_screenshot_upload_0")
 
@@ -190,6 +210,7 @@ def test_typing_while_a_screenshot_waits_says_to_continue_or_drop_first() -> Non
 
 
 def test_a_tool_call_model_is_never_handed_a_picture() -> None:
+    """上传截图后，选工具的模型既没被交图片，也没被问话，图片只给识图模型。"""
     record = ToolReply(
         text="", calls=(ToolCall(name="propose_trade_add", arguments={}),), record=scripted_record()
     )

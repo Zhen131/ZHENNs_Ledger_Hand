@@ -1,9 +1,9 @@
-"""Tests of where the page gets its parts: from the wiring module, unless they are already there.
+"""这个文件测 Record 页的零件从哪来：没有现成的，就走真的建零件流程。
 
-With nothing put in the session first, the page builds its parts with the
-wiring module, which opens nothing; when they cannot be built, the page says
-why and shows nothing else. No passage is sent here: nothing reaches the
-network.
+会话里什么都没放时，页面自己用建零件流程造零件，造零件时不打开任何文件。
+造不出来时，页面说清原因，别的什么都不显示。
+这里不发任何一段话，没有请求发到网上。
+它存在是为了防页面起不来时一片空白，或者造零件时偷偷建了文件。
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from tests.ui.app_harness import APP_FILE, INPUT_KEY, PARTS_KEY, SAVE_KEY
 
 
 def bare_page() -> AppTest:
+    """这个函数在会话里什么都不放的情况下打开程序，再切到 Record 页。"""
     return (
         AppTest.from_file(str(APP_FILE), default_timeout=30)
         .run()
@@ -32,6 +33,10 @@ def bare_page() -> AppTest:
 def test_the_page_builds_its_parts_with_the_wiring_module_and_opens_nothing(
     machine: Path, tmp_path: Path
 ) -> None:
+    """页面自己造零件：时区 Europe/Budapest，小账是数据文件夹里的那个文件，页面没有红字。
+
+    小账是手自己存在本机的那份买卖记录。聊天框在，「Save」是灰的，数据文件夹和临时文件夹里都没建出东西。
+    """
     page = bare_page()
 
     assert not page.exception
@@ -50,6 +55,10 @@ def test_the_page_builds_its_parts_with_the_wiring_module_and_opens_nothing(
 def test_a_refused_setting_is_said_on_the_page_and_nothing_else_is_shown(
     machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里把温度设成「warm」（不是数字）时，页面只有一条红字：「The program cannot start: …」。
+
+    红字点名温度那项设置；页面上没有聊天框，也没有任何按钮。
+    """
     monkeypatch.setenv(Variable.TEMPERATURE.value, "warm")
 
     page = bare_page()
@@ -65,6 +74,10 @@ def test_a_refused_setting_is_said_on_the_page_and_nothing_else_is_shown(
 def test_a_machine_zone_without_a_name_is_said_on_the_page(
     machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """机器的时区名是「Not/AZone」（程序不认）时，页面只有一条红字，话里提到时区。
+
+    页面上没有聊天框。
+    """
     monkeypatch.setattr(tzlocal, "get_localzone_name", lambda: "Not/AZone")
 
     page = bare_page()

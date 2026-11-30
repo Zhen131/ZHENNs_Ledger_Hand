@@ -1,11 +1,10 @@
-"""Tests of the page's two reminders, neither of which holds anything back.
+"""这个文件测 Record 页的两种提醒，两种都不拦着不让存。
 
-A passage saved before is typed again: the chat says on which day it was
-saved and how many trades, and the passage can still be answered and saved.
-A trade whose fee is paid in a third coin, neither USDT nor the coin
-traded: its row and the chat both say the ledger takes the trade but leaves
-that fee out of the cost; a fee in USDT or in the coin traded says nothing.
-Every passage and reply below is invented.
+一种是以前存过的话又打了一遍：聊天里说哪天存的、几笔，这段话还能回答、还能再存。
+另一种是手续费用第三种币付，既不是 USDT，也不是买卖的那个币。
+表里那一行和聊天都说，账本照收这笔买卖，但算成本时不计这笔手续费。
+用 USDT 或买卖的那个币付手续费，就不提醒。
+它存在是为了防提醒漏了、多了，或者提醒变成了拦路。话和回复都是编的。
 """
 
 from __future__ import annotations
@@ -36,15 +35,20 @@ DUPLICATE = "Possible duplicate: this passage, or one that differs from it only 
 
 
 def book_in(tmp_path: Path) -> SqliteStore:
+    """这个函数在临时的数据文件夹里造一份小账文件。
+
+    小账是手自己存在本机的那份买卖记录。
+    """
     return SqliteStore(DataPlaces(tmp_path / "data").book)
 
 
 def saved(book: SqliteStore) -> int:
+    """这个函数数出小账里已存的买卖有几笔；小账文件还没建出来就是 0。"""
     return len(book.trades(Listing.ALL)) if book.path.exists() else 0
 
 
 def recorded_twice(tmp_path: Path, again: str) -> tuple[AppTest, SqliteStore]:
-    """The page once ``TWO`` was saved and ``again`` typed."""
+    """这个函数造出一个页面：先把 `TWO` 那段话补上手续费存进小账，再打一遍 `again`。"""
     book = book_in(tmp_path)
     model = RoutedModel(screen=[SPOT, SPOT], extraction=[TWO_ROWS, TWO_ROWS])
     page = send(open_with(model, book, tmp_path / "data"), TWO)
@@ -53,12 +57,16 @@ def recorded_twice(tmp_path: Path, again: str) -> tuple[AppTest, SqliteStore]:
     return send(page, again), book
 
 
-# --- V-9: the same passage again ------------------------------------------------------
+# --- 同一段话再打一遍 -----------------------------------------------------------------
 
 
 def test_a_passage_saved_before_is_said_with_its_day_and_count_and_can_be_saved_again(
     tmp_path: Path,
 ) -> None:
+    """存过的那段话原样再打一遍，聊天里先提醒「was saved before: on 2026-10-07, 2 trade(s)」。
+
+    接着照常追问第 2 笔的手续费；回答并点「Save」后又存下 2 笔，小账里共 4 笔。
+    """
     page, book = recorded_twice(tmp_path, TWO)
 
     assert not page.exception
@@ -76,12 +84,14 @@ def test_a_passage_saved_before_is_said_with_its_day_and_count_and_can_be_saved_
 
 
 def test_the_same_passage_spaced_differently_is_reminded_too(tmp_path: Path) -> None:
+    """把存过的那段话里每个空格换成两个空格再打，聊天里照样有「Possible duplicate」提醒。"""
     page, _ = recorded_twice(tmp_path, TWO.replace(" ", "  "))
 
     assert any(said.startswith(DUPLICATE) for said in program_said(page))
 
 
 def test_a_passage_never_saved_brings_no_reminder(tmp_path: Path) -> None:
+    """小账里没存过这段话时，聊天里没有「Possible duplicate」提醒。"""
     model = RoutedModel(screen=[SPOT], extraction=[TWO_ROWS])
 
     page = send(open_with(model, book_in(tmp_path), tmp_path / "data"), TWO)
@@ -90,6 +100,7 @@ def test_a_passage_never_saved_brings_no_reminder(tmp_path: Path) -> None:
 
 
 def test_two_earlier_saves_are_both_named(tmp_path: Path) -> None:
+    """同一段话已存过两次，第三次再打，最后一条提醒把两次都点名（都是 10 月 7 日、2 笔）。"""
     book = book_in(tmp_path)
     model = RoutedModel(screen=[SPOT] * 3, extraction=[TWO_ROWS] * 3)
     page = open_with(model, book, tmp_path / "data")
@@ -102,7 +113,7 @@ def test_two_earlier_saves_are_both_named(tmp_path: Path) -> None:
     assert "saved before: on 2026-10-07, 2 trade(s); on 2026-10-07, 2 trade(s)." in reminders[-1]
 
 
-# --- V-10: a fee in a third coin -----------------------------------------------------------
+# --- 手续费用第三种币付 ---------------------------------------------------------------
 
 THREE = (
     "Yesterday bought 0.5 ETH at 3,420, fee 0.001 BNB; bought 0.02 BTC at 94,900, fee 1 USDT; "
@@ -124,12 +135,17 @@ LEFT_OUT = (
 
 
 def three_trades(tmp_path: Path) -> tuple[AppTest, SqliteStore]:
+    """这个函数造出一个页面：发了 `THREE` 那段话（ETH 付 BNB 手续费、BTC 付 USDT、SOL 付 SOL）。"""
     book = book_in(tmp_path)
     model = RoutedModel(screen=[SPOT], extraction=[THREE_ROWS])
     return send(open_with(model, book, tmp_path / "data"), THREE), book
 
 
 def test_only_the_fee_in_a_third_coin_is_marked_in_its_row(tmp_path: Path) -> None:
+    """三笔买卖都是「complete」，只有用 BNB 付手续费的 ETH 那行，「Fee coin」带提醒记号。
+
+    用 USDT 付的 BTC 那行和用 SOL 付的 SOL 那行都没有记号。
+    """
     page, _ = three_trades(tmp_path)
 
     assert not page.exception
@@ -142,6 +158,10 @@ def test_only_the_fee_in_a_third_coin_is_marked_in_its_row(tmp_path: Path) -> No
 def test_the_reminder_is_said_under_the_table_and_in_the_chat_for_that_trade_only(
     tmp_path: Path,
 ) -> None:
+    """表下面的小字和聊天里最后一条话，都只就第 1 笔（ETH，BNB 手续费）提醒一次。
+
+    话说账本照收这笔买卖，但算成本时不计这笔手续费。
+    """
     page, _ = three_trades(tmp_path)
 
     captions = [str(c.value) for c in page.caption]
@@ -152,6 +172,10 @@ def test_the_reminder_is_said_under_the_table_and_in_the_chat_for_that_trade_onl
 
 
 def test_the_reminder_holds_nothing_back(tmp_path: Path) -> None:
+    """有第三种币的提醒时「Save」仍能点，点了存下 3 笔。
+
+    小账里三笔的手续费币种依次是 BNB（0.001）、USDT（1）、SOL（0.01）。
+    """
     page, book = three_trades(tmp_path)
     assert not button(page, SAVE_KEY).disabled
 

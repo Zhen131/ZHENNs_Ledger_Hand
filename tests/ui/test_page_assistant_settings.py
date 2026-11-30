@@ -1,11 +1,10 @@
-"""Tests of the Assistant page with the parts the wiring module builds: the demo ledger it makes,
-how many steps it allows, and the demo ledger kept when a setting is changed.
+"""这个文件测 Assistant 页和真的建零件流程配在一起时的三件事。
 
-The real wiring module builds the parts on a bare machine (``bare_machine``);
-only the model is replaced by a scripted one, and the clock by the invented
-book's fixed moment. Changing a setting on the Settings page builds every
-part again; the demo ledger, and the proposals and trades in it, are carried
-over. Every sentence, reply and trade is invented.
+一是流程造出演示账本，并读到助手一轮最多问几次模型。
+二是在 Settings 页改了设置、零件重建后，演示账本和账本里的提议、买卖还在。
+三是助手一轮的次数设得不合格时，只有 Assistant 页停下。
+它存在是为了防设置一改，演示账本被换掉；或一个设置错误拖垮 Record 页。
+话、回复和买卖都是编的，只有模型和时钟换成了假的。
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ SHARES_ROW = row(
 
 
 class ScriptedBuilds:
-    """Builds the parts with the real wiring module, then puts the scripted model in."""
+    """这个类是页面要零件时用的建造办法：先走真的建零件流程，再把模型、时钟换成假的。"""
 
     def __init__(self, model: RoutedModel) -> None:
         self.model = model
@@ -66,6 +65,7 @@ class ScriptedBuilds:
 def test_the_wiring_module_builds_the_demo_ledger_and_the_steps(
     bare_machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里设助手一轮最多 4 次时，建出的零件带演示账本，次数就是 4。"""
     monkeypatch.setenv(ASSISTANT_STEPS_VARIABLE, "4")
 
     parts = assemble()
@@ -78,6 +78,10 @@ def test_the_wiring_module_builds_the_demo_ledger_and_the_steps(
 def test_a_setting_changed_keeps_the_demo_ledger_its_proposal_and_its_saved_trade(
     bare_machine: Path,
 ) -> None:
+    """记一笔 MSFT 买入并存下后，在 Settings 页把 TIMEOUT_SECONDS 改成 45。
+
+    零件重建了一次，但还是原来那本演示账本：提议卡片显示「Status: saved」，账本里的买卖笔数没变。
+    """
     model = RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", "今天15:30在IBKR买了2股MSFT"))],
@@ -108,6 +112,10 @@ def test_a_setting_changed_keeps_the_demo_ledger_its_proposal_and_its_saved_trad
 def test_a_refused_step_limit_stops_the_assistant_page_alone(
     bare_machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里把助手一轮的次数设成 99（超出允许范围）。Record 页没有红字，聊天框还在。
+
+    Assistant 页顶上出现以「The assistant cannot start:」开头的提醒，聊天框是灰的，模型没被问过。
+    """
     monkeypatch.setenv(ASSISTANT_STEPS_VARIABLE, "99")
     model = RoutedModel()
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)

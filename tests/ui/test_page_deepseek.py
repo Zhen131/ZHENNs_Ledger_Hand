@@ -1,13 +1,11 @@
-"""Tests of the pages with a cloud plug: the line at the top, the failures, the record, the ledger.
+"""这个文件测用 DeepSeek 或另一个云服务时的页面：顶部提醒、各种失败、助手记录、账本。
 
-With the cloud or the deepseek plug, the Assistant and Record pages keep a
-line at the top that says what is sent where; with the local plug there is
-none. Each way a cloud service fails is said in its own sentence on both
-pages, and nothing is then sent to the local model instead. The settings
-page switches to DeepSeek and back; a setting that does not fit, or a key
-that is missing, is said in one sentence on every page. The record on this
-machine says where the model was asked, and the ledger is told the model's
-own name. Every value is invented; nothing reaches the network.
+Assistant 页和 Record 页顶上有一行话，说打的字送到哪里；用本机时没有这一行。
+云端服务出的每种毛病，两个页面都各说一句话，而且不会改去问本机模型。
+Settings 页能切到 DeepSeek 再切回；缺密钥、地址不对时，每个页面各说一句话。
+助手记录写下模型是在哪问的，账本会被告知模型自己的名字。
+它存在是为了防云端出事时页面说错话、悄悄改用本机，或把密钥写出去。
+密钥是假的，没有任何请求发到网上。
 """
 
 from __future__ import annotations
@@ -75,7 +73,7 @@ PASSAGE = "Bought 0.02 BTC at 94,900 yesterday, fee 1 USDT"
 
 
 class NoLocalModel:
-    """Stands for the local plug: any call to it fails the test."""
+    """这个类假装是本机模型：只要被问到一次，测试就失败。"""
 
     def __init__(self) -> None:
         self.calls = 0
@@ -92,6 +90,7 @@ class NoLocalModel:
 
 
 def parts_for(settings: ModelSettings, model: object, data: Path, local: NoLocalModel) -> Parts:
+    """这个函数造一套零件：用 `settings` 和假模型，识图模型是 `local`，账本是演示账本。"""
     return Parts(
         model=model,  # type: ignore[arg-type]
         tuning=tuning_from(settings),
@@ -108,25 +107,31 @@ def parts_for(settings: ModelSettings, model: object, data: Path, local: NoLocal
 
 
 def opened(settings: ModelSettings, model: object, data: Path, local: NoLocalModel) -> AppTest:
+    """这个函数用 `parts_for` 的零件打开页面，停在 Record 页。"""
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = parts_for(settings, model, data, local)
     return page.run().switch_page("record_page.py").run()
 
 
 def notice(page: AppTest, key: str) -> list[str]:
+    """这个函数读出键为 `key` 的那行顶部提醒；没有这块区域就是空的。"""
     try:
         return [str(w.value) for w in page.container(key=key).warning]
     except KeyError:
         return []
 
 
-# --- S12: the line at the top ------------------------------------------------------------
+# --- 页面顶上的提醒 ------------------------------------------------------------
 
 
 @pytest.mark.parametrize("settings", [DEEPSEEK, CLOUD], ids=["deepseek", "cloud"])
 def test_both_pages_keep_a_line_saying_what_is_sent_where(
     settings: ModelSettings, tmp_path: Path
 ) -> None:
+    """DeepSeek 和另一个云服务各一组：两个页面顶上都有一行提醒，说话送到哪个地址。
+
+    Record 页那行含模型名；两页的结尾分别是「…sent to 地址.」，页面没报异常。
+    """
     page = opened(settings, RoutedModel(), tmp_path / "data", NoLocalModel())
 
     (record,) = notice(page, RECORD_NOTICE_KEY)
@@ -143,6 +148,10 @@ def test_both_pages_keep_a_line_saying_what_is_sent_where(
 
 
 def test_the_deepseek_line_names_the_service_its_address_and_model(tmp_path: Path) -> None:
+    """用 DeepSeek 时，Record 页那行提醒写明服务、地址和模型。
+
+    它以「Model: DeepSeek (https://api.deepseek.com), deepseek-v4-pro.」开头。
+    """
     page = opened(DEEPSEEK, RoutedModel(), tmp_path / "data", NoLocalModel())
 
     (record,) = notice(page, RECORD_NOTICE_KEY)
@@ -151,6 +160,7 @@ def test_the_deepseek_line_names_the_service_its_address_and_model(tmp_path: Pat
 
 
 def test_the_local_plug_has_no_such_line_on_either_page(tmp_path: Path) -> None:
+    """用默认的本机设置时，Record 页和 Assistant 页顶上都没有这行提醒。"""
     page = opened(ModelSettings(), RoutedModel(), tmp_path / "data", NoLocalModel())
 
     assert notice(page, RECORD_NOTICE_KEY) == []
@@ -158,7 +168,7 @@ def test_the_local_plug_has_no_such_line_on_either_page(tmp_path: Path) -> None:
     assert notice(page, ASSISTANT_NOTICE_KEY) == []
 
 
-# --- S11: each failure said on both pages, and nothing sent to the local model ----------
+# --- 每种失败在两个页面上的说法，而且不改去问本机模型 -----------------------------------
 
 FAILURES = {
     "unreachable": ModelError(ModelErrorKind.UNREACHABLE, "invented: no answer"),
@@ -175,7 +185,7 @@ FAILURES = {
 
 
 def expected(name: str, settings: ModelSettings) -> list[str]:
-    """Words each failure's sentence must hold, with the settings' own values."""
+    """这个函数列出 `name` 那种失败的话里必须有的几个词，地址和模型名取 `settings` 的。"""
     key = "DEEPSEEK_API_KEY" if settings.plug is Plug.DEEPSEEK else "LEDGER_HAND_MODEL_KEY"
     return {
         "unreachable": ["this machine can reach the internet", settings.base_url],
@@ -194,6 +204,10 @@ def expected(name: str, settings: ModelSettings) -> list[str]:
 def test_each_failure_is_said_on_the_record_page(
     settings: ModelSettings, name: str, tmp_path: Path
 ) -> None:
+    """八种云端失败、两种服务，各发一段话；聊天里程序只说一句话，含该失败的几个词。
+
+    话里有「Nothing was sent to the local model instead.」，没有「Ollama」，本机模型一次没被问。
+    """
     local = NoLocalModel()
     page = opened(settings, RoutedModel(screen=[FAILURES[name]]), tmp_path / "data", local)
 
@@ -213,6 +227,10 @@ def test_each_failure_is_said_on_the_record_page(
 def test_each_failure_is_said_on_the_assistant_page(
     settings: ModelSettings, name: str, tmp_path: Path
 ) -> None:
+    """八种云端失败、两种服务，在 Assistant 页问「我现在持有哪些币？」，页面出现该失败的几个词。
+
+    页面上有「Nothing was sent to the local model instead.」，选工具的模型只被问一次。
+    """
     local = NoLocalModel()
     model = RoutedModel(tools=[FAILURES[name]])
     page = opened(settings, model, tmp_path / "data", local)
@@ -229,10 +247,14 @@ def test_each_failure_is_said_on_the_assistant_page(
     assert not page.exception
 
 
-# --- S14: the record says where the model was asked ---------------------------------------
+# --- 助手记录写下模型是在哪问的 -------------------------------------------------------
 
 
 def test_the_record_says_the_plug_the_service_the_address_and_the_model(tmp_path: Path) -> None:
+    """用 DeepSeek 问一句后，助手记录里有一条，写明模型 deepseek-v4-pro 在哪问的。
+
+    写的是插头 deepseek、服务 DeepSeek、地址 https://api.deepseek.com，找不到那把假密钥。
+    """
     data = tmp_path / "data"
     answered = ToolReply(text="Invented answer.", calls=(), record=scripted_record())
     page = opened(DEEPSEEK, RoutedModel(tools=[answered]), data, NoLocalModel())
@@ -254,10 +276,14 @@ def test_the_record_says_the_plug_the_service_the_address_and_the_model(tmp_path
     assert KEY not in written and KEY[-4:] not in written
 
 
-# --- S15: a screenshot is not sent anywhere -------------------------------------------------
+# --- 截图不往任何地方送 ---------------------------------------------------------------
 
 
 def test_a_screenshot_with_deepseek_is_turned_down_on_both_pages(tmp_path: Path) -> None:
+    """用 DeepSeek 时往 Record 页和 Assistant 页的上传框各放一张截图，页面都拒绝。
+
+    两页都出现「LEDGER_HAND_MODEL_PLUG is deepseek, so nothing was sent anywhere」。
+    """
     local = NoLocalModel()
     page = opened(DEEPSEEK, RoutedModel(), tmp_path / "data", local)
 
@@ -281,6 +307,10 @@ def test_a_screenshot_with_deepseek_is_turned_down_on_both_pages(tmp_path: Path)
 
 
 def test_the_assistant_page_with_deepseek_runs_the_tools_and_its_input_is_open() -> None:
+    """用 DeepSeek 时 Assistant 页照常能问：问一句，第 1 轮回话是「你持有 BTC。」。
+
+    选工具的模型被问了一次，页面没报异常。
+    """
     answered = ToolReply(text="你持有 BTC。", calls=(), record=scripted_record())
     model = RoutedModel(tools=[answered])
 
@@ -292,21 +322,27 @@ def test_the_assistant_page_with_deepseek_runs_the_tools_and_its_input_is_open()
     assert not page.exception
 
 
-# --- S3, S5, S6: through the real wiring -----------------------------------------------------
+# --- 走真的建零件流程 -----------------------------------------------------------------
 
 
 @pytest.fixture
 def deepseek_key(bare_machine: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """这个夹具在假机器的环境里设上一把 DeepSeek 假密钥，交回数据文件夹路径。"""
     monkeypatch.setenv(Variable.DEEPSEEK_KEY.value, KEY)
     return bare_machine
 
 
 def plug_line(page: AppTest) -> str:
+    """这个函数读出 Settings 页 Model 卡里那行说现在用哪个插头的小字。"""
     (line,) = page.container(key=PLUG_KEY).caption
     return unescaped(str(line.value))
 
 
 def test_switching_to_deepseek_and_back_on_the_settings_page(deepseek_key: Path) -> None:
+    """环境里有 DeepSeek 密钥时，在 Settings 页点「DeepSeek」再点回本机。
+
+    切过去后地址、模型是 DeepSeek 的；切回后回到本机默认，页面上找不到那把假密钥。
+    """
     builds = Builds(RoutedModel())
     page = to_settings(open_built(builds))
 
@@ -335,6 +371,10 @@ def test_switching_to_deepseek_and_back_on_the_settings_page(deepseek_key: Path)
 def test_after_switching_back_the_local_model_is_sent_what_it_was_before(
     deepseek_key: Path,
 ) -> None:
+    """切到 DeepSeek 再切回本机后，用现在的设置去问本机模型，发出的请求和以前一样。
+
+    它的方法、地址、请求头、正文，和事先存好的本机请求样本文件里的第一条一字不差。
+    """
     import json
 
     from ledger_hand.extraction.extractor import extract
@@ -372,6 +412,10 @@ def test_after_switching_back_the_local_model_is_sent_what_it_was_before(
 def test_another_address_stops_the_plug_but_the_settings_page_opens_and_says_why(
     deepseek_key: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里选了 DeepSeek 却又设了别的地址，DeepSeek 用不了，但 Settings 页照样能打开。
+
+    页面上有一条红字，点名 `LEDGER_HAND_MODEL_URL`，并说「DeepSeek's address is fixed」。
+    """
     monkeypatch.setenv(Variable.PLUG.value, "deepseek")
     monkeypatch.setenv(Variable.URL.value, "https://api.example.com/v1")
 
@@ -384,6 +428,7 @@ def test_another_address_stops_the_plug_but_the_settings_page_opens_and_says_why
 
 
 def test_with_deepseek_the_page_offers_no_address_to_change(deepseek_key: Path) -> None:
+    """在 Settings 页点选「DeepSeek」后，页面上没有地址输入框，地址是 https://api.deepseek.com。"""
     page = to_settings(open_built(Builds(RoutedModel())))
     page = set_setting(page, Variable.PLUG, "deepseek")
 
@@ -397,6 +442,10 @@ def test_with_deepseek_the_page_offers_no_address_to_change(deepseek_key: Path) 
 def test_without_its_key_every_page_says_so_in_one_sentence(
     bare_machine: Path, monkeypatch: pytest.MonkeyPatch, where: str
 ) -> None:
+    """环境里选了 DeepSeek，只设了另一个云服务的密钥。三个页面各一组，都只有一条红字。
+
+    红字点名 `DEEPSEEK_API_KEY`，页面上没有那把别的密钥，也没建出任何零件。
+    """
     monkeypatch.setenv(Variable.PLUG.value, "deepseek")
     monkeypatch.setenv(Variable.KEY.value, GENERAL)
     builds = Builds(RoutedModel())
@@ -416,12 +465,16 @@ def test_without_its_key_every_page_says_so_in_one_sentence(
     assert not page.exception
 
 
-# --- S13: the ledger is told the model's own name -------------------------------------------
+# --- 账本被告知模型自己的名字 -----------------------------------------------------------
 
 
 def test_the_ledger_is_told_deepseeks_model_for_each_proposal(
     deepseek_key: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """用 DeepSeek 时，向账本提「新增、改一笔、删一笔」三种提议，都带上模型名 deepseek-v4-pro。
+
+    账本这边的回答是编的，只看发出去的三次请求。
+    """
     monkeypatch.setenv(Variable.PLUG.value, "deepseek")
     name = assemble().settings.model
     link = SampleLink(
@@ -434,7 +487,7 @@ def test_the_ledger_is_told_deepseeks_model_for_each_proposal(
     )
     ledger = LinkLedger(link, model_name=name, today=lambda: INVENTED_NOW.date())
 
-    # Only what is sent counts here; how the ledger's sample answers fit is not the point.
+    # 这里只看发出去了什么，账本样本的回答合不合用不重要。
     with contextlib.suppress(LedgerError):
         ledger.propose_add((facts(),), "买了")
     (listed, *_) = ledger.list_trades(TradeFilter()).trades

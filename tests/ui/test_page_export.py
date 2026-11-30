@@ -1,11 +1,10 @@
-"""Tests of Export on the page: the file, what is said, what is marked, and the warning beside it.
+"""这个文件测 Record 页上的 Export：写出的文件、页面说的话、标记，和按钮旁的红字警告。
 
-Export writes the saved trades not exported yet into a new file in the
-exports folder, says where and how many, and marks them; a second press
-finds nothing new. When the export is refused, or its file cannot be
-written, every reason is said and nothing is marked. The warning not to
-import the file into the ledger yet stands beside the button whatever
-happens. Nothing breaks. Every passage and reply below is invented.
+点「Export」把还没导出的已保存买卖写进导出文件夹的新文件。页面说文件在哪、几笔，并标上已导出。
+再点一次就说没有新东西。导出被拒或文件写不出来时，页面说清原因，什么都不标。
+按钮旁的红字警告（先别把这个文件导入账本）不管发生什么都在。
+小账是手自己存在本机的那份买卖记录。
+它存在是为了防导出漏标、错标，或警告不见了。话和回复都是编的。
 """
 
 from __future__ import annotations
@@ -41,40 +40,48 @@ COMPLETE_ROWS = table(
     ),
     row(side="sell", coin="ETH", quantity="1.5 ETH", price="3,180", fee="2 USDT", time="yesterday"),
 )
-# Two days before the trades' day: in the person's zone they lie after today.
+# 比平时的「现在」（10 月 7 日 21:00）早两天，这样买卖那天（10 月 6 日）算在今天之后。
 EARLIER = datetime(2026, 10, 5, 21, 0, tzinfo=ZoneInfo("Europe/Budapest"))
 
 
 def two_complete() -> RoutedModel:
+    """这个函数造一个假模型：把 `COMPLETE` 那段话读成齐全的两笔买卖。"""
     return RoutedModel(screen=[SPOT], extraction=[COMPLETE_ROWS])
 
 
 def saved_two(book: StoragePort, data: Path) -> AppTest:
-    """The page once two trades are saved and none exported."""
+    """这个函数造出一个页面：两笔买卖已存进小账，一笔也没导出。"""
     page = press(send(open_with(two_complete(), book, data), COMPLETE), SAVE_KEY)
     assert len(book.trades(Listing.NOT_EXPORTED)) == 2
     return page
 
 
 def pending(book: StoragePort) -> int:
+    """这个函数数出小账里还没导出的买卖有几笔。"""
     return len(book.trades(Listing.NOT_EXPORTED))
 
 
 def exports(data: Path) -> list[Path]:
+    """这个函数列出导出文件夹里的文件；文件夹还没建出来就是空的。"""
     folder = DataPlaces(data).exports
     return sorted(folder.iterdir()) if folder.is_dir() else []
 
 
 def with_clock(page: AppTest, moment: datetime) -> AppTest:
+    """这个函数把页面里的时钟拨到 `moment`，其余零件不变。"""
     parts = page.session_state[PARTS_KEY]
     page.session_state[PARTS_KEY] = dataclasses.replace(parts, clock=lambda: moment)
     return page
 
 
-# --- V-1: two trades exported, then nothing new --------------------------------
+# --- 导出两笔，再点就没有新的 --------------------------------------------------
 
 
 def test_export_writes_the_two_saved_trades_says_where_and_marks_them(tmp_path: Path) -> None:
+    """已存两笔买卖（BTC、ETH）时点「Export」，导出文件夹里多出一个文件，两笔都标上已导出。
+
+    页面说导出了 2 笔和文件位置，文件里是这两笔的编号。再点一次，说没有新东西，也没有新文件。
+    """
     data = tmp_path / "data"
     book = SqliteStore(DataPlaces(data).book)
     page = saved_two(book, data)
@@ -108,6 +115,7 @@ def test_export_writes_the_two_saved_trades_says_where_and_marks_them(tmp_path: 
 
 
 def test_with_nothing_saved_export_says_there_is_nothing_new(tmp_path: Path) -> None:
+    """小账里什么都没存时点「Export」，页面说「Nothing new to export」，没有写出文件。"""
     data = tmp_path / "data"
     page = press(open_with(RoutedModel(), SqliteStore(DataPlaces(data).book), data), EXPORT_KEY)
 
@@ -120,15 +128,17 @@ def test_with_nothing_saved_export_says_there_is_nothing_new(tmp_path: Path) -> 
     assert exports(data) == []
 
 
-# --- the warning stands beside the button whatever happens ----------------------
+# --- 不管发生什么，警告都在按钮旁边 ----------------------------------------------
 
 
 def test_the_warning_says_not_to_import_the_file_and_why() -> None:
+    """警告原文以「Do not import this file into the ledger yet」开头，并说导入会换掉整本账本。"""
     assert WARNING.startswith("Do not import this file into the ledger yet")
     assert "replaces the whole ledger" in WARNING
 
 
 def test_the_warning_stands_beside_export_before_during_and_after(tmp_path: Path) -> None:
+    """刚打开、发了一段还在追问的话、点了「Export」、再点一次，这四个时刻红字警告都一样。"""
     data = tmp_path / "data"
     book = SqliteStore(DataPlaces(data).book)
     asking = "Sold 1.5 ETH at 3,180 yesterday"
@@ -147,16 +157,21 @@ def test_the_warning_stands_beside_export_before_during_and_after(tmp_path: Path
 
 
 def test_without_a_data_folder_export_cannot_be_pressed(tmp_path: Path) -> None:
+    """页面没有数据文件夹时，「Export」按钮是灰的，红字警告还在。"""
     page = open_page(RoutedModel(), SqliteStore(tmp_path / "book.sqlite3"))
 
     assert button(page, EXPORT_KEY).disabled
     assert warning(page) == f":red[{WARNING}]"
 
 
-# --- V-2: refused, or not written: every reason, nothing marked --------------------
+# --- 被拒或没写出来：每条原因都说，什么都不标 ---------------------------------------
 
 
 def test_an_export_refused_gives_every_reason_and_marks_nothing(tmp_path: Path) -> None:
+    """时钟拨到买卖那天之前，点「Export」被拒：红字先说什么都没导出、没标记。
+
+    再每笔买卖一行说原因（两笔，两行）。两笔都还没导出，也没有文件。
+    """
     data = tmp_path / "data"
     book = SqliteStore(DataPlaces(data).book)
     page = with_clock(saved_two(book, data), EARLIER)
@@ -177,6 +192,10 @@ def test_an_export_refused_gives_every_reason_and_marks_nothing(tmp_path: Path) 
 
 
 def test_an_export_file_that_cannot_be_written_marks_nothing(tmp_path: Path) -> None:
+    """导出文件夹的位置上已有一个同名文件时，点「Export」写不出文件，红字说原因。
+
+    两笔都还没标已导出，那个挡路的文件原样没动。
+    """
     data = tmp_path / "data"
     book = SqliteStore(DataPlaces(data).book)
     page = saved_two(book, data)
@@ -198,6 +217,10 @@ def test_an_export_file_that_cannot_be_written_marks_nothing(tmp_path: Path) -> 
 def test_a_file_written_but_not_marked_says_where_it_is_and_that_it_comes_again(
     tmp_path: Path,
 ) -> None:
+    """文件写出来了，但小账被锁住没能标已导出。红字说文件在哪、下次导出会再写这两笔。
+
+    话里还说小账被另一个程序占着；小账里两笔仍是没导出。
+    """
     data = tmp_path / "data"
     book = MemoryStore()
     page = saved_two(book, data)
@@ -216,6 +239,10 @@ def test_a_file_written_but_not_marked_says_where_it_is_and_that_it_comes_again(
 
 
 def test_a_book_that_cannot_be_read_exports_nothing(tmp_path: Path) -> None:
+    """小账被锁住读不出买卖时点「Export」，红字说什么都没导出、小账被另一个程序占着。
+
+    没有写出文件，两笔仍是没导出。
+    """
     data = tmp_path / "data"
     book = MemoryStore()
     page = saved_two(book, data)

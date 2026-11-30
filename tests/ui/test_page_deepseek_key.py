@@ -1,14 +1,11 @@
-"""Tests of DeepSeek's key pasted on the settings page, through the real wiring.
+"""这个文件测在 Settings 页的 Model 卡上贴 DeepSeek 密钥：贴、用、忘、重置。
 
-With DeepSeek chosen on the Model card, a password box and a button take a
-key for this browser tab. A key that keeps the rule switches to DeepSeek at
-once and is the one sent; one that breaks it is turned down, naming the
-rule without repeating what was pasted. The key lives in this tab only:
-another tab has none, nothing is written and the environment is untouched.
-A key pasted on the page beats the one in the environment; "Forget this
-key" goes back to that one, or to the model on this machine when there is
-none; "Reset all" drops it too. Every key below is invented; the requests
-go to a fake transport and nothing reaches the network.
+选了 DeepSeek 后，卡里有一个密码框和「Use this key」按钮，密钥只留在这个标签页的内存里。
+合规矩的密钥一贴就切到 DeepSeek 并被用来发请求；不合规矩的被拒，只说规矩、不重复贴的字。
+页面上贴的密钥比环境里的优先；「Forget this key」退回环境里那把，没有就退回本机。
+「Reset all」也会丢掉它。
+它存在是为了防密钥被回显、写进文件或带进别的标签页。
+密钥都是假的，请求只发给假的传输层，没有发到网上。
 """
 
 from __future__ import annotations
@@ -63,13 +60,14 @@ PASSAGE = "Bought 0.02 BTC at 94,900 yesterday, fee 1 USDT"
 
 
 def settings_now(page: AppTest) -> ModelSettings:
+    """这个函数读出页面此刻在用的设置。"""
     settings = page.session_state[PARTS_KEY].settings
     assert isinstance(settings, ModelSettings)
     return settings
 
 
 def key_block(page: AppTest) -> str:
-    """The words of the key block on the DeepSeek card: its badge, and nothing typed."""
+    """这个函数读出 DeepSeek 密钥那一块的字（状态徽章），没有这一块就是空的。"""
     try:
         holder = page.container(key=KEY_BLOCK_KEY)
     except KeyError:
@@ -78,12 +76,14 @@ def key_block(page: AppTest) -> str:
 
 
 def status(page: AppTest) -> str:
+    """这个函数读出 Model 卡最上面的状态：谁在回答、哪个模型、密钥状态，连成一段字。"""
     holder = page.container(key=PLUG_KEY)
     words = [unescaped(str(m.value)) for m in [*holder.markdown, *holder.caption]]
     return " ".join(words).replace("**", "")
 
 
 def problem(page: AppTest) -> str:
+    """这个函数读出 Model 卡里「选了却用不了」的红棕色提示框的字，没有这个框就是空的。"""
     try:
         holder = page.container(key=PROBLEM_KEY)
     except KeyError:
@@ -92,27 +92,30 @@ def problem(page: AppTest) -> str:
 
 
 def said_on_settings(page: AppTest) -> tuple[str, str]:
+    """这个函数读出 Settings 页页头那条提示的语气和话；没有这条提示就让测试失败。"""
     found = note(page, NOTE_KEY)
     assert found is not None
     return found
 
 
 def paste(page: AppTest, text: str) -> AppTest:
-    """Paste ``text`` into the password box and press Use this key."""
+    """这个函数把 `text` 贴进密码框，再点「Use this key」。"""
     page.text_input(key=KEY_BOX_KEY).input(text)
     return page.button(key=USE_KEY_KEY).click().run()
 
 
 def forget(page: AppTest) -> AppTest:
+    """这个函数点一下「Forget this key」。"""
     return page.button(key=FORGET_KEY_KEY).click().run()
 
 
 def on_deepseek(builds: Builds) -> AppTest:
-    """The settings page with DeepSeek pressed on the Model card."""
+    """这个函数打开 Settings 页，并在 Model 卡上点了「DeepSeek」。"""
     return set_setting(to_settings(open_built(builds)), Variable.PLUG, "deepseek")
 
 
 def has_button(page: AppTest, key: str) -> bool:
+    """这个函数看页面上有没有键为 `key` 的按钮。"""
     try:
         page.button(key=key)
     except KeyError:
@@ -120,12 +123,16 @@ def has_button(page: AppTest, key: str) -> bool:
     return True
 
 
-# --- scenario 1: no key yet ---------------------------------------------------------------
+# --- 还没有密钥 -----------------------------------------------------------------------
 
 
 def test_with_no_key_deepseek_shows_key_needed_a_password_box_and_a_button(
     bare_machine: Path,
 ) -> None:
+    """没有任何密钥时点「DeepSeek」：卡里出现红色的「Key needed」、空的密码框和「Use this key」。
+
+    没有「Forget this key」，红棕色提示框说要贴密钥；在用的还是本机，设置没变。
+    """
     builds = Builds(RoutedModel())
     page = on_deepseek(builds)
 
@@ -144,10 +151,14 @@ def test_with_no_key_deepseek_shows_key_needed_a_password_box_and_a_button(
         page.text_input(key=input_key(Variable.DEEPSEEK_KEY))
 
 
-# --- scenario 2: a key pasted switches to DeepSeek at once -------------------------------
+# --- 贴上密钥，立刻切到 DeepSeek ------------------------------------------------------
 
 
 def test_a_pasted_key_switches_to_deepseek_at_once(bare_machine: Path) -> None:
+    """贴一把合规矩的密钥后，立刻改用 deepseek-v4-pro，密码框清空，页头说「Key taken: …」。
+
+    卡里有绿色「Key: typed on this page」和「Forget this key」，Assistant 页的提醒有 DeepSeek 地址。
+    """
     page = paste(on_deepseek(Builds(RoutedModel())), TYPED)
 
     assert not page.exception
@@ -174,6 +185,7 @@ def test_a_pasted_key_switches_to_deepseek_at_once(bare_machine: Path) -> None:
 
 
 def test_spaces_around_a_pasted_key_are_dropped_as_in_the_environment(bare_machine: Path) -> None:
+    """贴的密钥前面有空格、后面有制表符和空格时，用的密钥是去掉它们后的那把。"""
     page = paste(on_deepseek(Builds(RoutedModel())), f"  {TYPED}\t ")
 
     key = settings_now(page).deepseek_key
@@ -183,6 +195,10 @@ def test_spaces_around_a_pasted_key_are_dropped_as_in_the_environment(bare_machi
 def test_the_pasted_key_stays_when_other_settings_change_and_services_switch(
     bare_machine: Path,
 ) -> None:
+    """贴上密钥后把 Temperature 改成 0.3，再切到本机、又切回 DeepSeek，密钥还在。
+
+    改 Temperature 时没有离开 DeepSeek，页面没报异常。
+    """
     page = paste(on_deepseek(Builds(RoutedModel())), TYPED)
 
     page = set_setting(page, Variable.TEMPERATURE, "0.3")
@@ -199,6 +215,10 @@ def test_the_pasted_key_stays_when_other_settings_change_and_services_switch(
 
 
 def test_a_key_deepseek_cannot_use_yet_is_not_kept(bare_machine: Path) -> None:
+    """先把 Thinking 设成 on（DeepSeek 不收这个设置）再贴密钥，红字说「The key was not kept」。
+
+    页头那句话里没有贴的密钥；设置和原来一样，没有留下密钥，密码框清空。
+    """
     builds = Builds(RoutedModel())
     page = set_setting(to_settings(open_built(builds)), Variable.THINK, "on")
     page = set_setting(page, Variable.PLUG, "deepseek")
@@ -216,14 +236,17 @@ def test_a_key_deepseek_cannot_use_yet_is_not_kept(bare_machine: Path) -> None:
     assert ":red-badge[:material/key_off: Key needed]" in key_block(page)
 
 
-# --- scenarios 3 and 8: the key pasted is the one sent ------------------------------------
+# --- 贴的密钥就是发出去的那把 ---------------------------------------------------------
 
 
 Seen = list[str]
 
 
 def recording_wiring(monkeypatch: pytest.MonkeyPatch, answer: Callable[[], httpx.Response]) -> Seen:
-    """The wiring module's plug, built for real but on a fake transport that notes each key."""
+    """这个函数让建零件流程照常造模型，但请求发给假的传输层。
+
+    每次请求头里带的密钥会被记下来。
+    """
     seen: Seen = []
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -238,16 +261,19 @@ def recording_wiring(monkeypatch: pytest.MonkeyPatch, answer: Callable[[], httpx
 
 
 def refused() -> httpx.Response:
+    """这个函数造出一个假回答：服务器回 401，说密钥不对。"""
     return httpx.Response(401, json={"error": {"message": "Authentication Fails"}})
 
 
 def real_settings_page() -> AppTest:
+    """这个函数用真的建零件流程打开程序，再切到 Settings 页。"""
     page = AppTest.from_file(str(APP_FILE), default_timeout=30).run()
     return to_settings(page)
 
 
 @pytest.fixture
 def no_retries(bare_machine: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """这个夹具把重试次数设成 0，这样每次问模型只发一个请求，交回数据文件夹路径。"""
     monkeypatch.setenv(Variable.RETRIES.value, "0")
     return bare_machine
 
@@ -255,6 +281,10 @@ def no_retries(bare_machine: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_the_pasted_key_is_the_one_sent_and_a_refusal_says_paste_it_again(
     no_retries: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """贴上密钥后在 Record 页发一段话，请求头里用的就是贴的那把，服务器回 401。
+
+    Record 页和 Assistant 页的话都说「That key was pasted on the Settings page」，不让人去环境里查。
+    """
     seen = recording_wiring(monkeypatch, refused)
     page = set_setting(real_settings_page(), Variable.PLUG, "deepseek")
     page = paste(page, TYPED)
@@ -275,6 +305,10 @@ def test_the_pasted_key_is_the_one_sent_and_a_refusal_says_paste_it_again(
 def test_the_pasted_key_beats_the_environments_and_forgetting_it_goes_back(
     no_retries: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里有一把密钥时贴的那把优先；点「Forget this key」后改用环境里那把。
+
+    两次发话请求头里依次是贴的密钥、环境里的密钥，忘掉后仍用 DeepSeek。
+    """
     monkeypatch.setenv(Variable.DEEPSEEK_KEY.value, ENVIRONMENT)
     seen = recording_wiring(monkeypatch, refused)
     page = set_setting(real_settings_page(), Variable.PLUG, "deepseek")
@@ -296,14 +330,18 @@ def test_the_pasted_key_beats_the_environments_and_forgetting_it_goes_back(
     page = send(to_record(page), PASSAGE)
 
     assert seen == [f"Bearer {TYPED}", f"Bearer {ENVIRONMENT}"]
-    # With the environment's key, the sentence still says to check the environment.
+    # 用的是环境里的密钥时，这句话照旧叫人去环境里查。
     assert "Check DEEPSEEK_API_KEY in the environment" in program_said(page)[-1]
 
 
-# --- scenario 5: another tab, the environment, the disk -----------------------------------
+# --- 另一个标签页、环境、磁盘 ----------------------------------------------------------
 
 
 def test_another_tab_has_no_key_and_nothing_is_written(bare_machine: Path, tmp_path: Path) -> None:
+    """一个标签页贴了密钥后，另开的标签页没有这把密钥，还是本机。
+
+    贴的过程没改环境变量，临时文件夹里也没多出文件。
+    """
     environment = dict(os.environ)
     files = sorted(tmp_path.rglob("*"))
 
@@ -318,7 +356,7 @@ def test_another_tab_has_no_key_and_nothing_is_written(bare_machine: Path, tmp_p
     assert sorted(tmp_path.rglob("*")) == files
 
 
-# --- scenario 6: a key that breaks the rule ----------------------------------------------
+# --- 不合规矩的密钥 --------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -333,6 +371,10 @@ def test_another_tab_has_no_key_and_nothing_is_written(bare_machine: Path, tmp_p
 def test_a_key_that_breaks_the_rule_is_refused_without_repeating_it(
     bare_machine: Path, pasted: str, rule: str
 ) -> None:
+    """三种不合规矩的密钥各被拒一次：中间有空格；2052 个字符；含汉字。
+
+    红字说「Not taken: DeepSeek key: …」加那条规矩，贴的字不在红字和页面上，设置不变。
+    """
     builds = Builds(RoutedModel())
     page = on_deepseek(builds)
 
@@ -353,6 +395,7 @@ def test_a_key_that_breaks_the_rule_is_refused_without_repeating_it(
 
 
 def test_pressing_the_button_with_nothing_pasted_changes_nothing(bare_machine: Path) -> None:
+    """密码框里只有三个空格就点「Use this key」，页头说「No key typed」，设置不变。"""
     builds = Builds(RoutedModel())
     page = on_deepseek(builds)
 
@@ -365,10 +408,14 @@ def test_pressing_the_button_with_nothing_pasted_changes_nothing(bare_machine: P
     assert len(builds.built) == 1
 
 
-# --- scenario 7: forgetting the key with none in the environment --------------------------
+# --- 环境里没有密钥时忘掉它 ------------------------------------------------------------
 
 
 def test_forgetting_the_key_goes_back_to_this_machine_and_says_why(bare_machine: Path) -> None:
+    """环境里没有密钥时，点「Forget this key」就退回本机，页头说为什么。
+
+    页头是「Key forgotten. DeepSeek has no other key, …」。卡上还选着 DeepSeek，显示「Key needed」。
+    """
     page = paste(on_deepseek(Builds(RoutedModel())), TYPED)
 
     page = forget(page)
@@ -390,6 +437,7 @@ def test_forgetting_the_key_goes_back_to_this_machine_and_says_why(bare_machine:
 
 
 def test_forgetting_keeps_the_other_changes(bare_machine: Path) -> None:
+    """先把 Top-p 改成 0.5、贴上密钥，再点「Forget this key」，Top-p 还是 0.5，改回用本机。"""
     page = set_setting(to_settings(open_built(Builds(RoutedModel()))), Variable.TOP_P, "0.5")
     page = paste(set_setting(page, Variable.PLUG, "deepseek"), TYPED)
 
@@ -399,10 +447,14 @@ def test_forgetting_keeps_the_other_changes(bare_machine: Path) -> None:
     assert settings_now(page).plug is Plug.LOCAL
 
 
-# --- scenario 9: Reset all drops the key too ---------------------------------------------
+# --- 「Reset all」也丢掉密钥 ----------------------------------------------------------
 
 
 def test_reset_all_goes_back_to_this_machine_and_drops_the_key(bare_machine: Path) -> None:
+    """贴上密钥后点「Reset all」，设置回到默认、密钥没了，页头说「Reset: …」。
+
+    页面上找不到那把密钥；再点「DeepSeek」也切不过去，卡里又是「Key needed」。
+    """
     page = paste(on_deepseek(Builds(RoutedModel())), TYPED)
 
     page = reset(page)

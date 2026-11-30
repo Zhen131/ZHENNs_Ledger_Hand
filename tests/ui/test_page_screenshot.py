@@ -1,13 +1,11 @@
-"""Tests of recording from a screenshot on the page, run headless with fake models.
+"""这个文件测 Record 页从订单截图记账：上传、改字、点「Continue」或「Drop the screenshot」。
 
-A screenshot uploaded is read by the vision model; the text read fills a box
-that can be changed, beside an empty note; Continue joins the two into one
-passage, shown in the chat as the person's, which goes on as a typed one
-does, to the table, the questions and Save; Drop drops it. While a reading
-waits, the upload box is greyed out and a message in the chat is not taken;
-while a passage is recorded, the box is greyed out too. What the two boxes
-hold lasts while the settings page is shown, and never carries over to the
-next screenshot. Every passage, reply and byte here is invented.
+上传的截图由识图模型念成字，放进「Text read off the screenshot」框，旁边有个空的「Note」框。
+点「Continue」把两个框的字合成一段话，当作人打的话继续走：出表、追问、点「Save」存进小账。
+小账是手自己存在本机的那份买卖记录。
+念好等检查时和正在记一段话时，上传框是灰的。两个框里的字，切去 Settings 页再回来还在。
+也不会带到下一张截图。
+它存在是为了防截图这条路和打字这条路走出不同的结果。话、回复和字节都是编的。
 """
 
 from __future__ import annotations
@@ -45,7 +43,7 @@ from tests.ui.screenshot_harness import (
     upload_box,
 )
 
-# As read, with a letter O where the zeros are; the person puts it right.
+# 念出来的样子：把 94,900 里的两个零念成了字母 O，要人来改对。
 READ = "Side: buy\nPair: BTC/USDT\nFilled: 0.02 BTC\nAverage price: 94,9OO USDT\nTime: yesterday"
 RIGHT = READ.replace("94,9OO", "94,900")
 NOTE = "on OKX"
@@ -65,16 +63,18 @@ OTHER_READ = "Side: sell\nPair: ETH/USDT\nFilled: 1.5 ETH"
 
 
 def recording() -> RoutedModel:
+    """这个函数造一个假模型：把截图那段话读成一笔没写手续费的 BTC 买入。"""
     return RoutedModel(screen=[SPOT], extraction=[NO_FEE])
 
 
 def calls(model: RoutedModel) -> int:
+    """这个函数数出假模型被问过几次：判断、抽取、追问、回答四种加起来。"""
     parts = (model.screen, model.extraction, model.questions, model.answers)
     return sum(len(scripted.calls) for scripted in parts)
 
 
 class Started:
-    """Records every ``Progress`` the flow hands back to Continue."""
+    """这个类记下点「Continue」时流程交回来的每一份进度（`Progress`）。"""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.progress: list[Progress] = []
@@ -91,6 +91,7 @@ class Started:
 def page_reading(
     tmp_path: Path, model: RoutedModel, *readings: str
 ) -> tuple[AppTest, ScriptedModel, Check]:
+    """这个函数打开 Record 页：识图模型依次念出 `readings`，并交回页面、识图模型和那个检查。"""
     vision = ScriptedModel(readings)
     check = Check()
     page = open_with_vision(
@@ -99,12 +100,16 @@ def page_reading(
     return page, vision, check
 
 
-# --- V-4: a screenshot recorded -------------------------------------------------
+# --- 从截图记一段话 ------------------------------------------------------------
 
 
 def test_a_screenshot_uploaded_is_read_once_and_its_text_fills_a_box_beside_an_empty_note(
     tmp_path: Path,
 ) -> None:
+    """传一张 PNG 后，识图模型只念一次，念出的字放进读出框，「Note」框是空的。
+
+    程序说截图已念好，上传框变灰，记账用的模型还没被问。
+    """
     model = recording()
     page, vision, check = page_reading(tmp_path, model, READ)
 
@@ -124,6 +129,10 @@ def test_a_screenshot_uploaded_is_read_once_and_its_text_fills_a_box_beside_an_e
 def test_continue_records_the_text_put_right_and_the_note_as_typed_through_save(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """读出框的 O 改成 0、「Note」框写 `on OKX`，点「Continue」，就当人打的话记。
+
+    表里是 BTC、平台 OKX、「asking」；回答「1 USDT」并点「Save」后，小账存下这一笔。
+    """
     started = Started(monkeypatch)
     model = recording()
     book = SqliteStore(tmp_path / "book.sqlite3")
@@ -158,6 +167,10 @@ def test_continue_records_the_text_put_right_and_the_note_as_typed_through_save(
 def test_the_text_read_left_as_it_is_is_the_one_used(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """读出的字没改、只在「Note」框写了 `on OKX` 时，点「Continue」用的就是读出的原字加备注。
+
+    聊天里出现的那条人的话，也是这两段合起来的。
+    """
     started = Started(monkeypatch)
     model = RoutedModel(screen=[SPOT], extraction=[NO_FEE])
     page, _, _ = page_reading(tmp_path, model, RIGHT)
@@ -169,6 +182,7 @@ def test_the_text_read_left_as_it_is_is_the_one_used(
 
 
 def test_a_jpeg_is_read_too(tmp_path: Path) -> None:
+    """传 JPEG 图片也能念：读出框里是念出的字，识图模型收到的是那张 JPEG。"""
     page, vision, _ = page_reading(tmp_path, recording(), READ)
 
     page = upload(page, JPEG, name="order.jpg", kind="image/jpeg")
@@ -177,10 +191,14 @@ def test_a_jpeg_is_read_too(tmp_path: Path) -> None:
     assert vision.calls[0].pictures[0].data == JPEG
 
 
-# --- V-8: what the page offers, and what lasts ------------------------------------
+# --- 页面给的选择，和哪些字能留住 ----------------------------------------------
 
 
 def test_drop_keeps_nothing_and_calls_no_model(tmp_path: Path) -> None:
+    """念好后点「Drop the screenshot」，两个框消失，上传框又能用，记账用的模型一次没被问。
+
+    表是空的。再传一张，读出框里是第二次念的字，「Note」框是空的。
+    """
     model = recording()
     page, vision, _ = page_reading(tmp_path, model, READ, OTHER_READ)
     page = fill(upload(page, PNG), note="a note").run()
@@ -202,6 +220,10 @@ def test_drop_keeps_nothing_and_calls_no_model(tmp_path: Path) -> None:
 def test_while_a_reading_waits_the_upload_box_is_grey_and_a_message_is_not_taken(
     tmp_path: Path,
 ) -> None:
+    """截图念好等检查时又打了一句话，这句话不被当成新的一段：程序说截图还在等。
+
+    上传框还是灰的，两个框里的字没动，记账用的模型没被问，表是空的。
+    """
     model = recording()
     page, _, _ = page_reading(tmp_path, model, READ)
     page = fill(upload(page, PNG), note=NOTE).run()
@@ -218,6 +240,7 @@ def test_while_a_reading_waits_the_upload_box_is_grey_and_a_message_is_not_taken
 
 
 def test_while_a_passage_is_recorded_the_upload_box_is_grey(tmp_path: Path) -> None:
+    """页面刚打开时上传框能用；发一段还缺手续费的话后，表里是「asking」，上传框变灰。"""
     passage = "Bought 0.02 BTC at 94,900 yesterday on OKX"
     model = RoutedModel(screen=[screened(("spot_trade", "Bought 0.02 BTC"))], extraction=[NO_FEE])
     page, _, _ = page_reading(tmp_path, model)
@@ -232,6 +255,10 @@ def test_while_a_passage_is_recorded_the_upload_box_is_grey(tmp_path: Path) -> N
 def test_continue_when_the_book_cannot_be_read_keeps_the_reading_and_the_boxes(
     tmp_path: Path,
 ) -> None:
+    """点「Continue」时小账被锁住读不出，程序说这段话没被接收，读出的字和备注原样留着。
+
+    「Continue」还能点，记账用的模型没被问。再点一次就成了：聊天里有那段合起来的话，表里是「asking」。
+    """
     model = recording()
     book = MemoryStore()
     vision = ScriptedModel([READ])
@@ -255,6 +282,7 @@ def test_continue_when_the_book_cannot_be_read_keeps_the_reading_and_the_boxes(
 
 
 def test_after_continue_the_next_screenshot_has_an_empty_note(tmp_path: Path) -> None:
+    """点「Continue」、回答、点「Save」存完后，再传下一张，「Note」框是空的，不带上一张的备注。"""
     model = RoutedModel(screen=[SPOT, SPOT], extraction=[NO_FEE, NO_FEE])
     page, _, _ = page_reading(tmp_path, model, RIGHT, OTHER_READ)
     page = fill(upload(page, PNG), note=NOTE).button(key=CONTINUE_KEY).click().run()
@@ -268,6 +296,10 @@ def test_after_continue_the_next_screenshot_has_an_empty_note(tmp_path: Path) ->
 def test_after_a_failure_nothing_is_kept_and_the_next_screenshot_has_its_own_text(
     tmp_path: Path,
 ) -> None:
+    """改了字的截图被丢掉后，再传一个不是图片的文件，页面没有文本框，上传框还能用。
+
+    识图模型没被再问。再传一张 PNG，读出框里是第二次念的字，「Note」框是空的。
+    """
     page, vision, _ = page_reading(tmp_path, recording(), READ, OTHER_READ)
     page = fill(upload(page, PNG), read="changed", note=NOTE).run()
     page = page.button(key=DROP_KEY).click().run()
@@ -286,6 +318,10 @@ def test_after_a_failure_nothing_is_kept_and_the_next_screenshot_has_its_own_tex
 def test_the_boxes_last_while_the_settings_page_is_shown_and_are_what_continue_takes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """改好字、写了备注后切到 Settings 页再回 Record 页，两个框里的字还在。
+
+    点「Continue」用的就是这两段字。
+    """
     started = Started(monkeypatch)
     page, _, _ = page_reading(tmp_path, recording(), READ)
     page = fill(upload(page, PNG), read=RIGHT, note=NOTE).run()
@@ -301,6 +337,7 @@ def test_the_boxes_last_while_the_settings_page_is_shown_and_are_what_continue_t
 
 
 def test_both_boxes_emptied_make_an_empty_passage_which_is_not_sent(tmp_path: Path) -> None:
+    """两个框都清空再点「Continue」，程序说这段话是空的、没发给模型，上传框又能用。"""
     model = recording()
     page, _, _ = page_reading(tmp_path, model, READ)
 
@@ -313,10 +350,14 @@ def test_both_boxes_emptied_make_an_empty_passage_which_is_not_sent(tmp_path: Pa
     assert not upload_box(page).disabled
 
 
-# --- what the page draws ----------------------------------------------------------
+# --- 页面画出来的样子 -----------------------------------------------------------
 
 
 def test_the_upload_box_takes_any_kind_of_file_and_no_limit_of_its_own(tmp_path: Path) -> None:
+    """上传框不限文件种类，一次只收一个文件，大小上限用 Streamlit 自己配置的那个。
+
+    框上的说明里写着设置里的截图大小上限（单位 MB）。
+    """
     page, _, _ = page_reading(tmp_path, recording())
 
     box = upload_box(page)
@@ -327,11 +368,12 @@ def test_the_upload_box_takes_any_kind_of_file_and_no_limit_of_its_own(tmp_path:
 
 
 def test_the_screenshot_area_draws_no_caption_and_no_error(tmp_path: Path) -> None:
+    """念好截图后，表下面只有两条小字，没有红字，两个文本框正是读出框和「Note」框。"""
     page, _, _ = page_reading(tmp_path, recording(), READ)
 
     page = fill(upload(page, PNG), note=NOTE).run()
 
-    # Only the two under the table: the first is the legend, the last the word beside Save.
+    # 表下面只有两条：第一条是星号的说明，最后一条是「Save」旁边的那句话。
     first, last = (str(caption.value) for caption in page.caption)
     assert first.startswith("An amount marked * was worked out by the program")
     assert last == sayings.save_hint(None)
