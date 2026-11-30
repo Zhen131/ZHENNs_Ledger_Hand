@@ -1,4 +1,1 @@
-"""Test tree.
-
-A package so that test-support modules can be imported by their full name.
-"""
+"""这个文件让 `tests/` 成为一个包，别的测试文件才能按全名引用里面的帮手模块。"""

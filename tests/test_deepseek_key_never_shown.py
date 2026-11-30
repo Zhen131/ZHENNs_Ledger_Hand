@@ -1,14 +1,11 @@
-"""DeepSeek's key never shows: not whole, and not as the last four characters DeepSeek writes back.
-
-The key here is invented and set in ``DEEPSEEK_API_KEY``. A fake DeepSeek
-writes it back in every answer and in every error it raises, both whole
-and the way DeepSeek wrote a refused key on 2026-11-27 ("****" and its last
-four characters), and fails in each way the pages have a sentence for. No
-form of it is then found anywhere this program shows or keeps text: the
-pages' text, the record on this machine, the log and what is printed, the
-text and the ``repr`` of every error, the settings' ``repr``, the try-out
-script's output, and an experiment's results file. The first test checks
-that the key really is sent, so the others cannot pass by never sending it.
+"""这个文件测 DeepSeek 的密钥绝不会显示出来：整把不会，DeepSeek 回话里带的末四位也不会。
+密钥是编的，设在 `DEEPSEEK_API_KEY` 里。假的 DeepSeek 在回话和抛出的错误里把它写回来。
+有的写回整把，有的照 2026-11-27 DeepSeek 写被拒密钥的样子，只写「****」加末四位。
+失败的种类有八种，都是页面上有对应说法的。
+程序显示或存下文字的每个地方都查。
+这些地方是页面文字、本机的记录、日志、打印的内容。
+还有错误的文字和 `repr`、设置的 `repr`、试用脚本的输出、实验的结果文件。
+第一条测试先查密钥确实发出去了，免得其余测试因为根本没发而白白通过。
 """
 
 from __future__ import annotations
@@ -58,6 +55,8 @@ WHOLE = json.dumps({"error": {"message": f"Authentication Fails, your api key: *
 
 
 def echoed(status: int, headers: dict[str, str] | None = None) -> Callable[[], httpx.Response]:
+    """这个函数造一个假回话：状态码是 `status`，正文把整把密钥和「****」加末四位都写回来。"""
+
     def make() -> httpx.Response:
         body = WHOLE[:-2] + f' and {KEY}"}}}}'
         return httpx.Response(status, content=body.encode("utf-8"), headers=headers or {})
@@ -66,12 +65,17 @@ def echoed(status: int, headers: dict[str, str] | None = None) -> Callable[[], h
 
 
 def raising(error: type[Exception]) -> Callable[[], httpx.Response]:
+    """这个函数造一个假回话：不回话，直接抛 `error`，错误文字里带着整把密钥和末四位。"""
+
     def make() -> httpx.Response:
         raise error(f"failed with Bearer {KEY} (****{KEY[-4:]})")
 
     return make
 
 
+# 八种失败，每种造出一个假回话。
+# 它们是连不上、超时、没钱（402）、密钥被拒（401、403）。
+# 还有请求太频繁（有或没有 `Retry-After`）、没有这个模型（400，只写回「****」加末四位）。
 FAILURES: dict[str, Callable[[], httpx.Response]] = {
     "unreachable": raising(httpx.ConnectError),
     "timed out": raising(httpx.ReadTimeout),
@@ -96,6 +100,12 @@ FAILURES: dict[str, Callable[[], httpx.Response]] = {
 
 @pytest.fixture(autouse=True)
 def deepseek_with_the_invented_key(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """这个夹具让每条测试都在这样的环境里跑。
+
+    设置前缀的变量清空，插头是 DeepSeek，密钥是编的，重试 0 次。
+
+    测试前后各清一次「被丢掉的格式」记录。
+    """
     import os
 
     for name in list(os.environ):
@@ -110,6 +120,8 @@ def deepseek_with_the_invented_key(monkeypatch: pytest.MonkeyPatch) -> Iterator[
 
 
 def transport(failure: str, seen: list[str] | None = None) -> httpx.MockTransport:
+    """这个函数造一个假传输：每次请求都按 `failure` 那种失败回话，请求头里的授权内容记进 `seen`。"""
+
     def answer(request: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(request.headers["authorization"])
@@ -119,15 +131,18 @@ def transport(failure: str, seen: list[str] | None = None) -> httpx.MockTranspor
 
 
 def settings() -> ModelSettings:
+    """这个函数按当前环境读出模型设置，交回生效的那份。"""
     return effective_settings(load_model_settings())
 
 
 def assert_none_in(text: str) -> None:
+    """这个函数查 `text` 里没有密钥的三种样子：整把、「****」加末四位、末四位。"""
     for form in FORMS:
         assert form not in text, form
 
 
 def test_the_key_is_really_sent() -> None:
+    """密钥被 DeepSeek 拒（401）时，请求头里确实带着 `Bearer` 加那把编的密钥，而且只发了一次。"""
     seen: list[str] = []
 
     with pytest.raises(ModelError):
@@ -140,6 +155,9 @@ def test_the_key_is_really_sent() -> None:
 
 @pytest.mark.parametrize("failure", list(FAILURES))
 def test_no_error_shows_it(failure: str, caplog: pytest.LogCaptureFixture) -> None:
+    """八种失败里的每一种，普通聊天和带工具的聊天都抛出 `ModelError`。
+    错误的文字、`repr`、`snippet`，日志，和设置的 `repr` 里，都找不到密钥的三种样子。
+    """
     caplog.set_level(logging.DEBUG)
     model = connect_model(settings(), transport=transport(failure), sleep=lambda _: None)
 
@@ -157,12 +175,17 @@ def test_no_error_shows_it(failure: str, caplog: pytest.LogCaptureFixture) -> No
 
 
 def _tools() -> list[object]:
+    """这个函数交回助手的全部工具说明，给带工具的聊天用。"""
     from ledger_hand.assistant.tools import tool_specs
 
     return list(tool_specs())
 
 
 def page_with(failure: str, data: Path) -> AppTest:
+    """这个函数造一个跑着真页面的测试台，停在记录页。
+
+    模型接的是按 `failure` 失败的假 DeepSeek，账本是假的，数据放在 `data`。
+    """
     chosen = settings()
     page = AppTest.from_file(str(APP_FILE), default_timeout=30)
     page.session_state[PARTS_KEY] = Parts(
@@ -184,6 +207,10 @@ def page_with(failure: str, data: Path) -> AppTest:
 def test_no_page_and_no_record_shows_it(
     failure: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """八种失败里的每一种，用户在记录页发「Bought 0.02 BTC at 94,900 yesterday, fee 1 USDT」，
+    在助手页问「我现在持有哪些币？」，再回设置页。三页的文字、助手的记录文件、打印的内容里
+    都没有密钥，页面没有抛异常。记录页和助手页都说「Nothing was sent to the local model instead.」。
+    """
     data = tmp_path / "data"
     page = send(page_with(failure, data), "Bought 0.02 BTC at 94,900 yesterday, fee 1 USDT")
     record_page = every_text(page)
@@ -206,6 +233,10 @@ def test_no_page_and_no_record_shows_it(
 
 @pytest.mark.parametrize("failure", list(FAILURES))
 def test_the_try_out_script_does_not_show_it(failure: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """八种失败里的每一种，试用脚本 `try_assistant` 问一句「我现在持有哪些币？」。
+    它的输出里有「failure: ModelError」，而且找不到密钥的三种样子。
+    """
+
     def connect(chosen: ModelSettings) -> CloudModel:
         return CloudModel(chosen, transport=transport(failure))
 
@@ -222,6 +253,11 @@ def test_the_try_out_script_does_not_show_it(failure: str, monkeypatch: pytest.M
 def test_an_experiments_results_file_does_not_hold_it(
     failure: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """八种失败里的每一种，实验程序只跑 `d01` 那一句，退出状态都是 0。
+    那一句的失败种类是 `unreachable`、`timed_out`、`server_error`、`rate_limited`、
+    `model_not_found` 之一；结果文件和打印的内容里都找不到密钥。
+    """
+
     def connect(chosen: ModelSettings) -> CloudModel:
         return CloudModel(chosen, transport=transport(failure))
 
@@ -242,11 +278,11 @@ def test_an_experiments_results_file_does_not_hold_it(
         assert_none_in(written)
 
 
-# --- the same key, pasted on the settings page instead of set in the environment ----------
+# --- 同一把密钥，这次是粘贴在设置页上，不是设在环境变量里 ----------
 
 
 def no_key_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The environment with neither the key nor the plug, and no retries."""
+    """这个函数把环境弄成：没有密钥，也没有指定插头，重试 0 次。"""
     monkeypatch.delenv(Variable.DEEPSEEK_KEY.value, raising=False)
     monkeypatch.delenv(Variable.PLUG.value, raising=False)
     monkeypatch.setenv(Variable.RETRIES.value, "0")
@@ -255,11 +291,10 @@ def no_key_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 def pasted_on_the_page(
     failure: str, monkeypatch: pytest.MonkeyPatch, seen: list[str] | None = None
 ) -> AppTest:
-    """The real pages, with the invented key pasted on the settings page, none in the environment.
+    """这个函数跑真页面：环境里没有密钥，那把编的密钥是粘贴在设置页上的。
 
-    The wiring module builds the plug for real, on the fake transport that fails as
-    ``failure`` says and writes the key back. Hands back the settings page after the key
-    was taken.
+    接线模块真的去造插头，用的是按 `failure` 失败、并把密钥写回来的假传输。
+    交回的是密钥被收下之后的设置页。
     """
     no_key_in_the_environment(monkeypatch)
 
@@ -275,11 +310,13 @@ def pasted_on_the_page(
 
 
 def kept_in_the_tab(page: AppTest) -> str:
-    """The ``repr`` of every value the tab keeps between runs, widgets' values among them."""
+    """这个函数交回标签页在两次运行之间留着的每个值的 `repr`，控件的值也在内。"""
     return "\n".join(f"{name}={value!r}" for name, value in page.session_state.items())
 
 
 def test_the_pasted_key_is_really_sent(machine: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """密钥粘贴在设置页上、环境里没有密钥时，记录页发一句话。
+    请求头里确实带着那把密钥，而且只发了一次。"""
     seen: list[str] = []
     page = pasted_on_the_page("key 401", monkeypatch, seen)
 
@@ -297,6 +334,10 @@ def test_no_page_no_record_and_nothing_kept_shows_a_pasted_key(
     caplog: pytest.LogCaptureFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """八种失败里的每一种，密钥粘贴在设置页上后走完三页，哪里都找不到它。
+    查三页的文字、标签页留着的值、临时文件夹里的文件、日志、打印的内容。
+    粘贴框收下后是空的，环境变量没变，`.streamlit` 里只有 `config.toml`。
+    """
     caplog.set_level(logging.DEBUG)
     streamlit_folder = Path(__file__).resolve().parents[1] / ".streamlit"
     no_key_in_the_environment(monkeypatch)

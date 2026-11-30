@@ -1,8 +1,8 @@
-"""Tests of the settings: defaults, every variable, malformed values and the key.
-
-Every test hands ``load_model_settings`` its own mapping instead of the real
-environment, so the tests give the same answers whatever the shell running
-them has set; one test checks that the real environment is read by default.
+"""这个文件测 `load_model_settings` 读环境变量里的模型设置：默认值、每个变量、格式不对的值、密钥。
+每条测试都递给它自己编的一份变量表，不读真环境。
+所以不管跑测试的终端里设了什么，结果都一样。
+只有一条测试专门查：没给变量表时，读的是真环境。
+它存在是防设置读错、拼错的变量名被悄悄忽略、或密钥在显示出来的文字里露面。
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ from ledger_hand.settings import (
 
 KEY = "sk-invented-0123456789abcdef"
 
-# For each variable: a value to set, the field it lands in, and what the field
-# then holds. None of these values is a default.
+# 每个变量对应三样：要设的值、它落进设置的哪个字段、字段随后的内容。
+# 这里的值没有一个是默认值。
 EVERY_VARIABLE = {
     Variable.PLUG: ("cloud", "plug", "cloud"),
     Variable.URL: ("http://192.0.2.7:8080/", "base_url", "http://192.0.2.7:8080"),
@@ -55,6 +55,9 @@ EVERY_VARIABLE = {
 
 
 def test_with_nothing_set_every_setting_is_its_named_default() -> None:
+    """什么变量都没设时，每一项设置都等于它那个有名字的默认值，`api_key` 是 `None`。
+    结果和不带参数造出的 `ModelSettings()` 相同。
+    """
     loaded = load_model_settings({})
 
     assert loaded == ModelSettings(
@@ -73,11 +76,15 @@ def test_with_nothing_set_every_setting_is_its_named_default() -> None:
 
 
 def test_the_defaults_point_at_the_local_model_server_and_extract_steadily() -> None:
+    """默认地址是本机的（`http://127.0.0.1:` 或 `http://localhost:` 开头），默认温度是 0。"""
     assert DEFAULT_BASE_URL.startswith(("http://127.0.0.1:", "http://localhost:"))
     assert DEFAULT_TEMPERATURE == 0
 
 
 def test_every_variable_is_covered_here() -> None:
+    """上面那张表覆盖了每一个变量，没有漏的。
+    除 DeepSeek 密钥外，变量名都以设置前缀开头；DeepSeek 密钥的变量名是 `DEEPSEEK_API_KEY`。
+    """
     assert set(EVERY_VARIABLE) == set(Variable)
     assert all(
         variable.value.startswith(ENV_PREFIX)
@@ -89,6 +96,7 @@ def test_every_variable_is_covered_here() -> None:
 
 @pytest.mark.parametrize("variable", list(Variable))
 def test_each_variable_changes_its_own_setting_and_no_other(variable: Variable) -> None:
+    """只设一个变量，它对应的字段变成期望的值，其余字段都还是默认值。"""
     text, field, expected = EVERY_VARIABLE[variable]
 
     loaded = load_model_settings({variable.value: text})
@@ -101,6 +109,7 @@ def test_each_variable_changes_its_own_setting_and_no_other(variable: Variable) 
 
 
 def test_all_variables_at_once() -> None:
+    """十六个变量同时设上，每个字段都是各自期望的值。"""
     loaded = load_model_settings(
         {variable.value: case[0] for variable, case in EVERY_VARIABLE.items()}
     )
@@ -112,10 +121,12 @@ def test_all_variables_at_once() -> None:
 @pytest.mark.parametrize("blank", ["", " ", "\t\n"])
 @pytest.mark.parametrize("variable", list(Variable))
 def test_a_blank_variable_takes_its_default(variable: Variable, blank: str) -> None:
+    """任何一个变量设成空字符串、一个空格或制表符加换行，都当没设，结果是全默认。"""
     assert load_model_settings({variable.value: blank}) == ModelSettings()
 
 
 def test_blanks_around_a_value_are_dropped() -> None:
+    """值前后的空格会去掉：温度 `"  0.3 "` 读成 0.3，模型名 `" m "` 读成 `m`。"""
     loaded = load_model_settings({Variable.TEMPERATURE.value: "  0.3 ", Variable.NAME.value: " m "})
 
     assert loaded.temperature == 0.3
@@ -125,7 +136,9 @@ def test_blanks_around_a_value_are_dropped() -> None:
 def test_the_real_environment_is_read_when_no_mapping_is_given(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Whatever the shell running the tests has set with the prefix is cleared first.
+    """没给变量表时读真环境：重试次数变量设成 7，读出来的 `retries` 是 7。
+    测试先把环境里带设置前缀的变量都清掉。
+    """
     for name in list(os.environ):
         if name.startswith(ENV_PREFIX):
             monkeypatch.delenv(name)
@@ -135,6 +148,7 @@ def test_the_real_environment_is_read_when_no_mapping_is_given(
 
 
 def test_other_variables_are_left_alone() -> None:
+    """不带设置前缀的变量（`PATH`、`LEDGER_HAND_PYTHON`、`OLLAMA_HOST`）不理会，结果是全默认。"""
     loaded = load_model_settings({"PATH": "/bin", "LEDGER_HAND_PYTHON": "x", "OLLAMA_HOST": "y"})
 
     assert loaded == ModelSettings()
@@ -142,11 +156,14 @@ def test_other_variables_are_left_alone() -> None:
 
 @pytest.mark.parametrize("name", [ENV_PREFIX + "TEMPRATURE", ENV_PREFIX + "url", ENV_PREFIX])
 def test_an_unknown_name_with_the_prefix_is_refused(name: str) -> None:
+    """带设置前缀却不是已知名字的变量，抛 `SettingsError`，说明里有 `unknown setting`。
+    三种：拼错的 `TEMPRATURE`、小写的 `url`、只有前缀本身。
+    """
     with pytest.raises(SettingsError, match="unknown setting"):
         load_model_settings({name: "1"})
 
 
-# --- malformed values -------------------------------------------------------
+# --- 格式不对的值 -------------------------------------------------------
 
 NOT_PLAIN_NUMBERS = ["abc", "-0.1", "+1", "1e3", "inf", "nan", "0x10", ".5", "5.", "1,5", "1_0"]
 NOT_WHOLE_NUMBERS = ["1.0", "-1", "+3", "1e3", "ten", "1_000", "1234567890", "３"]
@@ -162,6 +179,10 @@ WHOLE_VARIABLES = [Variable.MAX_REPLY_TOKENS, Variable.CONTEXT_TOKENS, Variable.
 @pytest.mark.parametrize("text", NOT_PLAIN_NUMBERS + ["１", "0.５", "9" * 5000])
 @pytest.mark.parametrize("variable", NUMBER_VARIABLES)
 def test_a_number_setting_takes_only_plain_digits(variable: Variable, text: str) -> None:
+    """可带小数的四项设置（温度、top_p、超时、重试等待）只收朴素数字，其余抛 `SettingsError`。
+    被拒的有字母、正负号、指数、`inf`、`nan`、十六进制、缺整数或小数部分。
+    还有逗号、下划线、全角数字、5000 位的长数。
+    """
     with pytest.raises(SettingsError, match=variable.value):
         load_model_settings({variable.value: text})
 
@@ -169,6 +190,9 @@ def test_a_number_setting_takes_only_plain_digits(variable: Variable, text: str)
 @pytest.mark.parametrize("text", NOT_WHOLE_NUMBERS + ["9" * 5000])
 @pytest.mark.parametrize("variable", WHOLE_VARIABLES)
 def test_a_whole_number_setting_takes_only_digits(variable: Variable, text: str) -> None:
+    """三项整数设置（回复长度、一次读多长、重试次数）只收最多 9 位的数字，其余抛 `SettingsError`。
+    被拒的有小数、负号、正号、指数、字母、下划线、10 位数字、全角数字、5000 位的长数。
+    """
     with pytest.raises(SettingsError, match=variable.value):
         load_model_settings({variable.value: text})
 
@@ -186,6 +210,10 @@ def test_a_whole_number_setting_takes_only_digits(variable: Variable, text: str)
     ],
 )
 def test_a_value_out_of_range_is_refused(variable: Variable, text: str) -> None:
+    """格式对但超出范围的值抛 `SettingsError`，说明里有 `out of range`。
+    top_p 是 0 或 1.01，回复长度和一次读多长是 0，超时是 0 或 0.0。
+    重试次数比上限 `MAX_RETRIES` 多 1。
+    """
     with pytest.raises(SettingsError, match="out of range"):
         load_model_settings({variable.value: text})
 
@@ -206,6 +234,9 @@ def test_a_value_out_of_range_is_refused(variable: Variable, text: str) -> None:
 def test_the_edges_of_each_range_are_taken(
     variable: Variable, text: str, field: str, expected: object
 ) -> None:
+    """范围边上的值被收下：温度 0，top_p 1 和 0.000000001，回复长度 1，
+    重试次数 0 和上限，重试等待 0，超时 0.001。
+    """
     assert getattr(load_model_settings({variable.value: text}), field) == expected
 
 
@@ -233,6 +264,10 @@ def test_the_edges_of_each_range_are_taken(
     ],
 )
 def test_an_address_that_is_not_a_plain_web_address_is_refused(url: str) -> None:
+    """不是朴素网址的地址抛 `SettingsError`，点名地址变量。
+    原因各不相同。有不是 http 或 https 开头、没有主机名、带用户名或密码、带查询或片段。
+    还有端口不是 1 到 65535 的数、括号不成对、含空格、含非 ASCII 字符或空字符。
+    """
     with pytest.raises(SettingsError, match=Variable.URL.value):
         load_model_settings({Variable.URL.value: url})
 
@@ -247,11 +282,18 @@ def test_an_address_that_is_not_a_plain_web_address_is_refused(url: str) -> None
     ],
 )
 def test_a_plain_web_address_is_taken_without_trailing_slashes(url: str, kept: str) -> None:
+    """朴素网址被收下，末尾的斜杠去掉。
+    例如 `https://models.example:443/ollama/` 去掉一个，`http://127.0.0.1:11434///` 去掉三个。
+    本机地址和 `[::1]` 地址原样收下。
+    """
     assert load_model_settings({Variable.URL.value: url}).base_url == kept
 
 
 @pytest.mark.parametrize("name", ["has space", "tab\tname", "名字", "x" * 2049])
 def test_a_model_name_must_be_printable_ascii(name: str) -> None:
+    """模型名只许是不含空格的可打印 ASCII，最长 2048 个字符，否则抛 `SettingsError` 并点名变量。
+    被拒的是含空格、含制表符、中文、2049 个字符。
+    """
     with pytest.raises(SettingsError, match=Variable.NAME.value):
         load_model_settings({Variable.NAME.value: name})
 
@@ -272,14 +314,20 @@ def test_a_model_name_must_be_printable_ascii(name: str) -> None:
     ],
 )
 def test_settings_built_in_code_are_checked_the_same_way(field: str, value: object) -> None:
+    """直接在代码里造 `ModelSettings` 也照同样的规矩查，不合格抛 `SettingsError`。
+    例如温度是 `nan` 或 `inf` 或布尔值，重试次数是 -1，密钥没装进 `Secret`，模型名是 `None`。
+    """
     with pytest.raises(SettingsError):
         ModelSettings(**{field: value})  # type: ignore[arg-type]
 
 
-# --- the key ----------------------------------------------------------------
+# --- 密钥 ----------------------------------------------------------------
 
 
 def test_the_key_is_kept_out_of_every_printed_form() -> None:
+    """设置和密钥用 `repr`、`str`、格式化文字打出来，都没有密钥，设置的 `repr` 里是 `<hidden>`。
+    只有 `reveal()` 能拿回真密钥。
+    """
     loaded = load_model_settings({Variable.KEY.value: KEY})
     assert loaded.api_key is not None
 
@@ -297,6 +345,9 @@ def test_the_key_is_kept_out_of_every_printed_form() -> None:
 
 @pytest.mark.parametrize("bad", [KEY + " tail", KEY[:5] + "\n" + KEY[5:], "\x01" + KEY, KEY + "é"])
 def test_a_malformed_key_is_refused_without_repeating_it(bad: str) -> None:
+    """格式不对的密钥抛 `SettingsError`，说明里有变量名，但不重复密钥。
+    四种：后面带空格和别的字、中间有换行、前面有控制字符、后面有非 ASCII 字符。
+    """
     with pytest.raises(SettingsError) as caught:
         load_model_settings({Variable.KEY.value: bad})
 
@@ -307,6 +358,10 @@ def test_a_malformed_key_is_refused_without_repeating_it(bad: str) -> None:
 
 
 def test_an_unknown_variable_error_does_not_repeat_the_values() -> None:
+    """拼错的带前缀变量报错时，错误文字里不重复变量的值。
+
+    同时设着的密钥也不重复。
+    """
     with pytest.raises(SettingsError) as caught:
         load_model_settings({Variable.KEY.value: KEY, ENV_PREFIX + "KYE": KEY})
 
@@ -314,6 +369,7 @@ def test_an_unknown_variable_error_does_not_repeat_the_values() -> None:
 
 
 def test_secrets_compare_by_value() -> None:
+    """`Secret` 按装的值比较：值相同就相等，值不同或和普通文字比都不相等；相同的两个只算一个。"""
     assert Secret("a") == Secret("a")
     assert Secret("a") != Secret("b")
     assert Secret("a") != "a"

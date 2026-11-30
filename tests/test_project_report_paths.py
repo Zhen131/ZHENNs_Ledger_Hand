@@ -1,25 +1,8 @@
-"""Every path the project report names is a file or folder of the repository.
-
-``docs/project-report.md`` points its reader at files, in code spans
-(`` `src/...` ``) and in links (``[...](../src/...)``). This test finds each
-one and checks that Git tracks it, or that it is a folder holding a file Git
-tracks, so the report cannot name a file that was renamed, moved or never
-there.
-
-A code span is taken for a path when it starts with the name of a top-level
-folder of the repository or ends with the extension of a common kind of
-file, and holds neither ``://`` nor whitespace. So an address
-(``http://127.0.0.1:11434``), a time zone (``Europe/Budapest``), a date
-written as ``10/2``, an endpoint (``/chat/completions``), a model's name or a
-number is not taken for one. A link is checked when its target is neither an
-address nor an anchor; it is read from the report's own folder.
-
-The few spans taken for paths that are not in Git on purpose are listed in
-``NOT_IN_GIT``, each with its reason; each must still be in the report, so
-that the list cannot outlive what it excuses.
-
-Only the report is checked. The README names files relative to the package
-(``core/stored.py``) and with placeholders, by its own convention.
+"""这个文件测 `docs/project-report.md` 里提到的每个路径，都是仓库里真有的文件或文件夹。
+报告用行内代码和链接把读者指向文件。这里把它们一个个找出来，查 Git 是否在管。
+要么是被 Git 跟踪的文件，要么是里面有被跟踪文件的文件夹。
+它存在是防文件改名、搬走或根本没有过，报告却还写着。
+只查这份报告；README 按包内相对路径写，不在这里查。
 """
 
 from __future__ import annotations
@@ -35,9 +18,9 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REPORT = REPO_ROOT / "docs" / "project-report.md"
 
-# The top-level folders of the repository that hold tracked files.
+# 仓库里放着被 Git 跟踪文件的几个顶层文件夹。
 TOP_LEVEL_FOLDERS = ("src/", "tests/", "evals/", "docs/", "scripts/", ".streamlit/")
-# The extensions of the kinds of file a path in the report may end in.
+# 报告里的路径可能以这些常见文件后缀结尾。
 FILE_EXTENSIONS = (
     ".py",
     ".md",
@@ -58,6 +41,8 @@ FILE_EXTENSIONS = (
     ".lock",
 )
 
+# 报告里提到、但故意不在 Git 里的几个路径。每个写明原因，而且必须仍在报告里出现，
+# 这样名单不会比它要放过的东西活得更久。
 NOT_IN_GIT: Mapping[str, str] = MappingProxyType(
     {
         "data/ledger-hand-book.sqlite3": (
@@ -73,29 +58,32 @@ _LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
 def code_spans(text: str) -> list[str]:
-    """The text of every code span outside fenced blocks, in order."""
+    """这个函数按出现顺序，交回围栏代码块之外的每一段行内代码。"""
     return _CODE_SPAN.findall(_FENCED_BLOCK.sub("", text))
 
 
 def link_targets(text: str) -> list[str]:
-    """The target of every Markdown link outside fenced blocks, in order."""
+    """这个函数按出现顺序，交回围栏代码块之外每个 Markdown 链接指向的地址。"""
     return _LINK.findall(_FENCED_BLOCK.sub("", text))
 
 
 def is_path(span: str) -> bool:
-    """Whether a code span is taken for a path of the repository."""
+    """这个函数判断一段行内代码算不算仓库路径。
+
+    不含 `://` 和空白，而且以顶层文件夹名开头或以常见文件后缀结尾，才算。
+    """
     if "://" in span or any(character.isspace() for character in span):
         return False
     return span.startswith(TOP_LEVEL_FOLDERS) or span.endswith(FILE_EXTENSIONS)
 
 
 def is_checked_link(target: str) -> bool:
-    """Whether a link's target names something in the repository."""
+    """这个函数判断链接地址要不要查：不是网址、不是页内锚点、不是邮箱，才查。"""
     return "://" not in target and not target.startswith(("#", "mailto:"))
 
 
 def tracked_files(repo_root: Path) -> frozenset[str]:
-    """The paths, relative to ``repo_root`` and with forward slashes, that Git tracks."""
+    """这个函数交回 Git 跟踪的全部路径，相对 `repo_root`，用正斜杠。"""
     done = subprocess.run(
         ["git", "-C", str(repo_root), "ls-files", "-z"], capture_output=True, check=True
     )
@@ -103,7 +91,7 @@ def tracked_files(repo_root: Path) -> frozenset[str]:
 
 
 def is_in_repository(relative: str, tracked: frozenset[str]) -> bool:
-    """Whether ``relative`` is a tracked file, or a folder holding one."""
+    """这个函数判断 `relative` 是不是被跟踪的文件，或是里面有被跟踪文件的文件夹。"""
     path = PurePosixPath(relative).as_posix()
     if path in tracked:
         return True
@@ -112,7 +100,10 @@ def is_in_repository(relative: str, tracked: frozenset[str]) -> bool:
 
 
 def link_path(target: str) -> str | None:
-    """A link's target as a path relative to the repository, or ``None`` outside it."""
+    """这个函数把链接地址换成相对仓库的路径，落在仓库外就交回 `None`。
+
+    地址是从报告所在的文件夹读起的。
+    """
     resolved = (REPORT.parent / target.split("#", 1)[0]).resolve()
     try:
         return resolved.relative_to(REPO_ROOT).as_posix()
@@ -121,7 +112,10 @@ def link_path(target: str) -> str | None:
 
 
 def missing_paths(text: str, tracked: frozenset[str]) -> list[str]:
-    """Every path the text names in a code span or a link that is not in the repository."""
+    """这个函数交回文字里提到、但仓库里没有的路径，包括行内代码里的和链接里的。
+
+    先是行内代码里的，再是链接里的，各按出现顺序。
+    """
     missing = [
         span
         for span in code_spans(text)
@@ -138,23 +132,27 @@ def missing_paths(text: str, tracked: frozenset[str]) -> list[str]:
 
 @pytest.fixture(scope="module")
 def tracked() -> frozenset[str]:
+    """这个夹具交回仓库里被 Git 跟踪的全部路径。"""
     return tracked_files(REPO_ROOT)
 
 
 @pytest.fixture(scope="module")
 def report() -> str:
+    """这个夹具交回项目报告的全文。"""
     return REPORT.read_text(encoding="utf-8")
 
 
 def test_every_path_the_report_names_is_in_the_repository(
     report: str, tracked: frozenset[str]
 ) -> None:
+    """项目报告里提到的每个路径，仓库里都有；有缺的就连名字一起报出来。"""
     missing = missing_paths(report, tracked)
 
     assert missing == [], f"the report names what the repository does not hold: {missing}"
 
 
 def test_the_report_names_paths_at_all(report: str) -> None:
+    """报告里至少认出 50 个路径和 20 个要查的链接，免得识别坏了、什么都没查也算通过。"""
     assert sum(is_path(span) for span in code_spans(report)) >= 50
     assert sum(is_checked_link(target) for target in link_targets(report)) >= 20
 
@@ -162,6 +160,7 @@ def test_the_report_names_paths_at_all(report: str) -> None:
 def test_every_path_excused_is_in_the_report_and_not_in_git(
     report: str, tracked: frozenset[str]
 ) -> None:
+    """`NOT_IN_GIT` 里的每个路径，仍在报告里出现、仍算路径、确实不在 Git 里，原因不是空的。"""
     spans = code_spans(report)
     for path, reason in NOT_IN_GIT.items():
         assert path in spans, f"{path} is excused but the report no longer names it"
@@ -171,8 +170,7 @@ def test_every_path_excused_is_in_the_report_and_not_in_git(
 
 
 def test_no_code_span_is_broken_over_two_lines(report: str) -> None:
-    # A span broken over two lines holds whitespace, so a path in it would
-    # never be checked.
+    """报告里没有跨两行的行内代码：跨行的代码含空白，里面的路径永远不会被查。"""
     assert [span for span in code_spans(report) if "\n" in span] == []
 
 
@@ -191,6 +189,7 @@ def test_no_code_span_is_broken_over_two_lines(report: str) -> None:
     ],
 )
 def test_these_are_taken_for_paths(span: str) -> None:
+    """这九段（顶层文件夹开头的、`pyproject.toml`、`first.py` 这类有后缀的）都被认成路径。"""
     assert is_path(span)
 
 
@@ -214,10 +213,17 @@ def test_these_are_taken_for_paths(span: str) -> None:
     ],
 )
 def test_these_are_not_taken_for_paths(span: str) -> None:
+    """这十四段都不被认成路径。
+    有网址、时区、日期、接口地址、模型名、数字、命令行参数。
+    还有环境变量名、单个单词、JSON 片段、`data/`。
+    """
     assert not is_path(span)
 
 
 def test_a_path_that_is_not_there_is_reported(tracked: frozenset[str]) -> None:
+    """一段编的文字里，不存在的路径都被报出来：代码里的 `src/ledger_hand/ui/main.py`、`first.py`、
+    `tests/nowhere/`，链接里的 `../docs/notes.md`。存在的路径和网址不报，先报代码里的再报链接里的。
+    """
     text = (
         "The entry is `src/ledger_hand/ui/app.py`, the old one `src/ledger_hand/ui/main.py`; "
         "see [the record](../evals/RESULTS.md) and [the old notes](../docs/notes.md), "
@@ -233,16 +239,19 @@ def test_a_path_that_is_not_there_is_reported(tracked: frozenset[str]) -> None:
 
 
 def test_a_link_out_of_the_repository_is_reported(tracked: frozenset[str]) -> None:
+    """链接指到仓库外面（`../../somewhere/else.md`）时，原样报出来。"""
     assert missing_paths("[up](../../somewhere/else.md)", tracked) == ["../../somewhere/else.md"]
 
 
 def test_addresses_and_anchors_are_not_links_to_check(tracked: frozenset[str]) -> None:
+    """网址、页内锚点、邮箱链接不用查，一个都不报。"""
     text = "[site](https://example.com/a.md), [above](#2-how-it-works), [mail](mailto:a@b.c)"
 
     assert missing_paths(text, tracked) == []
 
 
 def test_spans_in_a_fenced_block_are_left_alone() -> None:
+    """围栏代码块里的行内代码不算，只认块外的 `src/ledger_hand/ports.py`。"""
     text = "before\n```text\n`src/nowhere.py`\n```\nafter `src/ledger_hand/ports.py`\n"
 
     assert code_spans(text) == ["src/ledger_hand/ports.py"]

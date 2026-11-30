@@ -1,13 +1,9 @@
-"""Tests of the guard in ``conftest.py``: a test without the live mark cannot connect.
-
-These tests carry no mark, so the guard is on while they run. Each tries to
-connect in a different way and must be stopped before any connection is
-made. The address is a port on this machine that nothing listens on, so even
-a broken guard would send nothing anywhere; the tests that need to tell the
-guard apart from a refused connection open their own listening port on this
-machine instead. On Windows ``socket.socketpair()`` is built with a connect on
-127.0.0.1, which the guard lets through only while that call runs and only on
-its own thread; the socket-pair tests here hold it to that.
+"""这个文件测 `conftest.py` 里的联网防线：没有 `live_model` 标记的测试连不出去。
+这里的测试自己不带标记，所以跑的时候防线是开着的。每条用不同的办法去连，都必须在真连之前被拦下。
+用的地址是本机一个没人监听的端口，防线就算坏了，也不会有东西发到别处。
+需要把「防线拦下」和「对方拒绝连接」分清的测试，改为在本机自己开一个监听口。
+Windows 上拼套接字对要连一次 127.0.0.1。
+防线只在那个调用运行期间、只对调用它的线程放行，这里有测试盯着。
 """
 
 from __future__ import annotations
@@ -34,20 +30,21 @@ HELLO = [Message(Role.USER, "hello")]
 
 
 def test_httpx_cannot_connect() -> None:
+    """用 httpx 去连本机那个没人监听的端口，抛 `NetworkInTestError`，错误文字里带 `live_model`。"""
     with pytest.raises(NetworkInTestError, match=LIVE_MARK):
         httpx.get(NOWHERE)
 
 
 def test_the_plug_with_its_real_transport_cannot_connect() -> None:
+    """模型插头用真传输去连，抛 `NetworkInTestError`，不会被当成「服务没开」之类的模型失败。"""
     model = OllamaModel(ModelSettings(base_url=NOWHERE, retries=0))
 
-    # The guard's error goes straight through the plug: it is not sorted into a
-    # kind of model failure, so it cannot pass for "the server is not running".
     with pytest.raises(NetworkInTestError):
         model.chat(HELLO)
 
 
 def test_the_assembled_local_model_cannot_connect() -> None:
+    """接好的本地模型（`connect_local_model`）去连时，抛 `NetworkInTestError`。"""
     model = connect_local_model(ModelSettings(base_url=NOWHERE), sleep=lambda _: None)
 
     with pytest.raises(NetworkInTestError):
@@ -55,11 +52,16 @@ def test_the_assembled_local_model_cannot_connect() -> None:
 
 
 def test_asking_the_server_who_it_is_cannot_connect() -> None:
+    """向模型服务问「你是谁」（`ask_identity`）时，抛 `NetworkInTestError`。"""
     with pytest.raises(NetworkInTestError):
         ask_identity(ModelSettings(base_url=NOWHERE))
 
 
 def test_a_plain_socket_cannot_connect() -> None:
+    """直接用套接字连没人监听的端口，都抛 `NetworkInTestError`。
+
+    连法有两种：`create_connection` 和 `connect_ex`。
+    """
     with pytest.raises(NetworkInTestError):
         socket.create_connection(("127.0.0.1", 9), timeout=0.5)
     with socket.socket() as raw, pytest.raises(NetworkInTestError):
@@ -68,8 +70,10 @@ def test_a_plain_socket_cannot_connect() -> None:
 
 @pytest.fixture
 def listening_port() -> Iterator[int]:
-    # A port on this machine that really listens, so a refused connect can
-    # only be the guard: without it the connect would succeed.
+    """这个夹具在本机开一个真的在监听的端口，交回端口号。
+
+    连它被拒绝就只可能是防线拦的：没有防线，连接会成功。
+    """
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -77,6 +81,10 @@ def listening_port() -> Iterator[int]:
 
 
 def test_a_port_that_really_listens_on_this_machine_cannot_be_reached(listening_port: int) -> None:
+    """连本机一个真在监听的端口，三种连法都抛 `NetworkInTestError`。
+
+    三种是 `create_connection`、`connect`、`connect_ex`。
+    """
     with pytest.raises(NetworkInTestError):
         socket.create_connection(("127.0.0.1", listening_port), timeout=0.5)
     with socket.socket() as raw, pytest.raises(NetworkInTestError):
@@ -86,8 +94,7 @@ def test_a_port_that_really_listens_on_this_machine_cannot_be_reached(listening_
 
 
 def test_a_socket_pair_can_be_made_under_the_guard() -> None:
-    # On Windows the pair is built with a connect on 127.0.0.1, which the
-    # guard lets through while socket.socketpair() runs and at no other time.
+    """防线开着时，`socket.socketpair()` 仍能造出一对套接字，一端发 `ping`，另一端收到 `ping`。"""
     first, second = socket.socketpair()
     with first, second:
         first.sendall(b"ping")
@@ -95,6 +102,10 @@ def test_a_socket_pair_can_be_made_under_the_guard() -> None:
 
 
 def test_after_a_socket_pair_the_guard_still_refuses(listening_port: int) -> None:
+    """造过并关掉一对套接字之后，连本机在监听的端口，仍被拦下。
+
+    `connect` 和 `connect_ex` 都抛 `NetworkInTestError`。
+    """
     first, second = socket.socketpair()
     first.close()
     second.close()
@@ -108,15 +119,17 @@ def test_after_a_socket_pair_the_guard_still_refuses(listening_port: int) -> Non
 def test_another_thread_gets_no_pass_while_a_socket_pair_is_being_made(
     listening_port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The pass is kept per thread: while one thread is inside
-    # socket.socketpair(), a connect from another thread is still refused.
+    """Windows 上：一条线程在造套接字对时，另一条线程去连本机在监听的端口，仍被拒绝。
+    别的系统没有这个放行，所以直接在本线程连一次，同样被拒绝。
+    两种情况都只记到一次结果，而且是 `NetworkInTestError`。
+    """
     outcome: list[BaseException | None] = []
 
     def connect_from_elsewhere() -> None:
         with socket.socket() as raw:
             try:
                 raw.connect(("127.0.0.1", listening_port))
-            except BaseException as error:  # the guard's error is a BaseException
+            except BaseException as error:  # 防线的错误是 BaseException
                 outcome.append(error)
             else:
                 outcome.append(None)
@@ -130,8 +143,8 @@ def test_another_thread_gets_no_pass_while_a_socket_pair_is_being_made(
         return socket.socket(), socket.socket()
 
     if sys.platform == "win32":
-        # The pass exists only on Windows; there the real pair-making is
-        # swapped for one that runs the other thread while the pass is on.
+        # 只有 Windows 有这个放行。
+        # 那里把真的造套接字对换成一个函数，它在放行开着时去跑另一条线程。
         monkeypatch.setattr(guard, "_real_socketpair", pair_that_lets_another_thread_connect)
         first, second = socket.socketpair()
         first.close()
@@ -144,11 +157,13 @@ def test_another_thread_gets_no_pass_while_a_socket_pair_is_being_made(
 
 
 def test_the_standard_library_cannot_connect() -> None:
+    """用标准库的 `urllib.request.urlopen` 去连，抛 `NetworkInTestError`。"""
     with pytest.raises(NetworkInTestError):
         urllib.request.urlopen(NOWHERE, timeout=0.5)
 
 
 def test_the_fake_transport_still_works_under_the_guard() -> None:
+    """防线开着时，httpx 的假传输（`MockTransport`）照常工作：回 200，内容是 `fine`。"""
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=b"fine"))
 
     with httpx.Client(transport=transport) as client:
@@ -156,4 +171,5 @@ def test_the_fake_transport_still_works_under_the_guard() -> None:
 
 
 def test_the_guard_error_is_not_an_ordinary_exception() -> None:
+    """`NetworkInTestError` 不是 `Exception` 的子类，普通的错误处理接不住它。"""
     assert not issubclass(NetworkInTestError, Exception)

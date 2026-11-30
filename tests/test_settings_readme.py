@@ -1,9 +1,6 @@
-"""The README's table of model settings shows what the settings module holds, as written there.
-
-What each variable sets and why its default is what it is are kept once, in
-``settings.ABOUT``. The README repeats them in its table, one row per
-variable; this test keeps the two from drifting apart, and checks that the
-default the table names is the one the settings module uses.
+"""这个文件测说明书（`docs/manual.md`）里的模型设置表，和设置模块里存的东西一致。
+每个变量「设什么」和「默认值为什么这样」只在 `settings.ABOUT` 里存一份，说明书的表每个变量一行照抄。
+这里防两边悄悄不一致，也查表里写的默认值就是设置模块用的那个。
 """
 
 from __future__ import annotations
@@ -24,7 +21,7 @@ README = Path(__file__).resolve().parents[1] / "docs" / "manual.md"
 
 
 def row(variable: Variable) -> list[str]:
-    """The cells of the README's row for ``variable``, without the outer bars."""
+    """这个函数交回说明书里 `variable` 那一行的各格，不含两头的竖线。"""
     start = f"| `{variable.value}` |"
     (line,) = [
         line for line in README.read_text(encoding="utf-8").splitlines() if line.startswith(start)
@@ -36,6 +33,9 @@ def row(variable: Variable) -> list[str]:
 def test_the_readme_row_says_what_the_variable_sets_and_why_as_the_data_does(
     variable: Variable,
 ) -> None:
+    """说明书里每个变量那一行，变量名、「设什么」、「默认值为什么」三格，
+    和 `ABOUT` 里的一字不差。
+    """
     name, _default, sets, reason = row(variable)
 
     assert name == f"`{variable.value}`"
@@ -45,6 +45,10 @@ def test_the_readme_row_says_what_the_variable_sets_and_why_as_the_data_does(
 
 @pytest.mark.parametrize("variable", [v for v in Variable if v not in KEY_VARIABLES])
 def test_the_readme_names_the_default_the_settings_use(variable: Variable) -> None:
+    """说明书里写的默认值，当作环境变量的值读进来，得到的就是设置的默认值。
+
+    两把密钥那两项不查。
+    """
     default = row(variable)[1].strip("`")
     field = ABOUT[variable].field
 
@@ -54,6 +58,7 @@ def test_the_readme_names_the_default_the_settings_use(variable: Variable) -> No
 
 
 def test_the_readme_says_there_is_no_key_by_default() -> None:
+    """两把密钥在说明书里的默认值都写 `(none)`，设置里默认也都没有密钥。"""
     assert row(Variable.KEY)[1] == "(none)"
     assert ModelSettings().api_key is None
     assert row(Variable.DEEPSEEK_KEY)[1] == "(none)"

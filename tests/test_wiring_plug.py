@@ -1,11 +1,7 @@
-"""Tests of building the parts with the plug the settings choose, and refusing what does not fit.
-
-The environment may choose the cloud plug; the settings page may switch to
-it. When the address and the key do not fit a cloud service, the plug is not
-built: a refused setting when the environment's settings do not fit, a
-refused change when the page's changes make them not fit, and the parts
-stay as they were. When they fit, the parts hold the cloud plug, wrapped in
-retries, and building sends nothing. Every value is invented.
+"""这个文件测按设置选的插头来接线，和设置配不上云服务时的拒绝。
+环境可以选云端插头，设置页也可以切到云端。地址和密钥配不上云服务时，不造插头：
+环境里的设置配不上，是「设置被拒」；页面的改动让它配不上，是「改动被拒」。
+配得上时，零件里是套了重试的云端插头，接线时不发任何东西。这里的值都是编的。
 """
 
 from __future__ import annotations
@@ -40,6 +36,10 @@ ADDRESS = "https://api.example.com/v1"
 def test_an_environment_whose_settings_do_not_fit_the_cloud_is_a_refused_setting(
     machine: Path, monkeypatch: pytest.MonkeyPatch, environ: dict[str, str], variable: Variable
 ) -> None:
+    """环境里选了云端插头但配不上，接线抛 `AssemblyError`，原因是设置被拒，文字点名出问题的变量。
+    三种：地址还是本机默认地址（点名地址变量）；不在本机的 http 地址（点名地址变量）；
+    https 地址但没有密钥（点名密钥变量）。
+    """
     for name, value in environ.items():
         monkeypatch.setenv(name, value)
 
@@ -62,6 +62,9 @@ def test_an_environment_whose_settings_do_not_fit_the_cloud_is_a_refused_setting
 def test_a_switch_to_the_cloud_on_the_page_that_does_not_fit_is_a_refused_change(
     machine: Path, changes: dict[Variable, str], variable: Variable
 ) -> None:
+    """设置页切到云端但配不上，接线抛 `AssemblyError`，原因是改动被拒。
+    说明以出问题的变量名开头，三种情况和上一条的三种相同。
+    """
     with pytest.raises(AssemblyError) as raised:
         assemble(changes)
 
@@ -72,6 +75,9 @@ def test_a_switch_to_the_cloud_on_the_page_that_does_not_fit_is_a_refused_change
 def test_a_switch_to_the_cloud_with_the_environments_key_fits(
     machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里有密钥，页面切到云端并给了 https 地址时，配得上。
+    零件里的插头是云端，模型套着重试，设置的 `repr` 里没有密钥。
+    """
     monkeypatch.setenv(Variable.KEY.value, KEY)
 
     parts = assemble({Variable.PLUG: "cloud", Variable.URL: ADDRESS})
@@ -84,6 +90,9 @@ def test_a_switch_to_the_cloud_with_the_environments_key_fits(
 def test_a_cloud_chosen_in_the_environment_is_built_and_cannot_reach_the_network_in_a_test(
     machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里选云端、给了 https 地址和密钥，接线成功，插头是云端。
+    让模型聊一句，被测试里的联网防线拦下，抛 `NetworkInTestError`。
+    """
     monkeypatch.setenv(Variable.PLUG.value, "cloud")
     monkeypatch.setenv(Variable.URL.value, ADDRESS)
     monkeypatch.setenv(Variable.KEY.value, KEY)
@@ -92,7 +101,7 @@ def test_a_cloud_chosen_in_the_environment_is_built_and_cannot_reach_the_network
     parts = assemble()
 
     assert parts.settings.plug is Plug.CLOUD
-    # The guard in conftest.py stops the real transport before any connection.
+    # `conftest.py` 里的防线在任何连接之前，就把真传输拦下了。
     with pytest.raises(NetworkInTestError):
         parts.model.chat([Message(Role.USER, "hello")])
 
@@ -100,6 +109,9 @@ def test_a_cloud_chosen_in_the_environment_is_built_and_cannot_reach_the_network
 def test_the_real_transport_is_stopped_before_anything_is_sent(
     machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """云端插头聊一句时，请求到了真传输层就被防线拦下，抛 `NetworkInTestError`。
+    到过传输层的请求只有一个，地址是云端地址加 `/chat/completions`，没有真的发出去。
+    """
     sent: list[httpx.Request] = []
     real = httpx.HTTPTransport.handle_request
 
