@@ -260,7 +260,7 @@ def test_no_call_and_no_words_is_a_malformed_reply() -> None:
 
 def test_a_null_text_beside_calls_is_no_text_and_reasoning_is_not_kept() -> None:
     """带着工具调用的回答，文字是 `null` 时，回复文字是空串，调用照常读出。
-    回答里的思考内容不留；记录里有服务端给的标识和模型名 `deepseek-v4-pro`。"""
+    思考内容没有混进回复文字；记录里有服务端给的标识和模型名 `deepseek-v4-pro`。"""
     body = tool_completion(("get_positions", "{}"), content=None)
     body["choices"][0]["message"]["reasoning_content"] = "invented thinking"  # type: ignore[index]
     body["system_fingerprint"] = "fp_invented_0001"

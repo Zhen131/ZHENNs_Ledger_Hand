@@ -97,7 +97,7 @@ def test_the_body_holds_every_field_and_the_strict_schema_and_nothing_else() -> 
 
 def test_how_much_the_model_reads_at_once_and_the_time_allowed_are_never_sent() -> None:
     """参数里模型一次读的长度 3333 和时限 9.5 秒，都不发出去。
-    请求内容里找不到 `num_ctx`、`3333`、`timeout`、`9.5`、`options`、`stream` 这些字样。"""
+    请求内容里找不到 `num_ctx`、`3333`、`timeout`、`9.5`、`stream` 等七个字样。"""
     raw = sent(parameters=UNUSUAL).requests[0].content.decode("utf-8")
 
     for never in ("num_ctx", "context", "3333", "timeout", "9.5", "options", "stream"):

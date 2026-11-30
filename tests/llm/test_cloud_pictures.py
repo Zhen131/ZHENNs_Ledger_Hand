@@ -58,7 +58,7 @@ def test_the_refusal_names_the_plug_setting_and_the_local_plug() -> None:
 
 
 def test_wrapped_as_the_program_wraps_it_the_refusal_is_raised_once_with_no_wait() -> None:
-    """插头像程序里那样包上重试外壳时，设置是重试 3 次、每次等 1 秒。
+    """插头像程序里那样包上重试外壳时，设置是重试 3 次、第一次等 1 秒。
     拒绝只抛出一次，没发出请求，一秒也没等。"""
     server = FakeServer([])
     waits = Waits()
