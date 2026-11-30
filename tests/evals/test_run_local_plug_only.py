@@ -1,15 +1,10 @@
-"""The experiment runner takes the plug the settings choose; Ollama is asked only for the local one.
+"""这个文件测量分程序按设置选连接方式：只有选本地那种，才去问 Ollama。
 
-The runner asks Ollama itself who the model is, to record its fingerprint;
-a cloud service has no such question. So with settings that choose the
-cloud plug, Ollama is never asked and no local plug is made: the cloud plug
-is built through ``connect_model``, and the first line says the service
-gives no fingerprint. Settings that do not fit the plug they choose are
-refused where the backend is built, and the run stops as any run that
-cannot start does: exit status 2, nothing written. The real way of building
-the backend (``local_backend``) is used, with the places that would reach a
-server replaced by recorders. The address is a port on this machine that
-nothing listens on, and the key is invented, so nothing is sent anywhere.
+量分程序会问 Ollama 模型是谁，好记下指纹；云端服务没有这个问法。
+所以设置选云端时，不问 Ollama，也不建本地连接，第一行说明服务不给指纹。
+设置和所选连接方式对不上时，建后端那一步就拒绝。
+量分像别的启动失败一样停下：返回 2，什么也不写。
+会连到服务的两处换成了记录器。地址是本机一个没人听的端口，密钥是编的，没有东西发出去。
 """
 
 from __future__ import annotations
@@ -28,12 +23,12 @@ from tests.evals.test_run import D01
 from tests.evals.test_run_second_model import Machine
 
 NOWHERE = "http://127.0.0.1:59999"
-# Another address of a local server: the plug, not the address, decides.
+# 本机另一个服务的地址：决定怎么连的是连接方式，不是地址。
 ELSEWHERE = "http://127.0.0.1:59998"
 
 
 class Recorder:
-    """Stands for the two calls that reach a server; records each call and answers nothing."""
+    """两个会连到服务的调用的替身：只记下每次调用，什么也不回答。"""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
@@ -46,7 +41,7 @@ class Recorder:
 
 
 class Unreachable:
-    """Stands for the cloud plug: every call fails as if the service could not be reached."""
+    """云端连接的替身：每次调用都报连不上服务。"""
 
     def __init__(self, settings: ModelSettings) -> None:
         self.settings = settings
@@ -63,6 +58,7 @@ class Unreachable:
 
 @pytest.fixture
 def cloud_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """清掉所有模型设置，只设云端连接、没人听的地址、编的密钥和模型名 `some-cloud-model`。"""
     for name in list(os.environ):
         if name.startswith(ENV_PREFIX):
             monkeypatch.delenv(name)
@@ -84,6 +80,10 @@ def cloud_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_cloud_settings_ask_no_ollama_and_say_so_in_the_first_line(
     arguments: list[str], model: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """设置选云端时，一次也不问 Ollama，量分仍跑完（服务连不上，该句记成失败），返回 0。
+
+    三种参数：默认、`--model` 点名别的模型、`--method split_first`；密钥不写进成绩文件。
+    """
     recorder = Recorder()
     monkeypatch.setattr(runner, "ask_identity", recorder.ask_identity)
     monkeypatch.setattr(runner, "connect_local_model", recorder.connect_local_model)
@@ -111,6 +111,10 @@ def test_cloud_settings_ask_no_ollama_and_say_so_in_the_first_line(
 def test_a_cloud_plug_without_its_key_is_refused_naming_the_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """连接方式选 `deepseek`、却只设了通用密钥没设 `DEEPSEEK_API_KEY` 时，拒绝启动。
+
+    返回 2，提示里点名 `DEEPSEEK_API_KEY` 而不打印密钥，没问 Ollama，也没写任何文件。
+    """
     for name in list(os.environ):
         if name.startswith(ENV_PREFIX):
             monkeypatch.delenv(name)
@@ -134,6 +138,10 @@ def test_a_cloud_plug_without_its_key_is_refused_naming_the_key(
 def test_the_local_plug_runs_whatever_its_address(
     plug: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """连接方式选 `local`、或者没设时，不管地址是哪个，都照常用本地模型量，返回 0。
+
+    问一次模型身份、建一次模型，模型名都是 `qwen2.5:7b`。
+    """
     for name in list(os.environ):
         if name.startswith(ENV_PREFIX):
             monkeypatch.delenv(name)

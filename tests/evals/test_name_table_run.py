@@ -1,9 +1,10 @@
-"""Tests of the measure of the program's own matching of names: what it writes for each half.
+"""这个文件测「程序自己匹配资产名字」的量分。
+练习那一半和锁起来那一半，各写出什么成绩记录。
 
-The locked half's results file holds the conditions and the counts alone,
-never a sentence, and its name holds "hidden", so the hidden-run log's own
-check covers it. The practice half, measured directly, writes a line for
-each sentence. No model is called; the files go into a temporary folder.
+锁起来那一半的成绩文件只记条件和个数，不记任何一句考题，文件名里带 `hidden`。
+练习那一半直接量，每句考题写一行。
+它存在是为了防止锁起来那一半的考题漏进成绩记录。
+这里不调用模型，文件写进临时文件夹。
 """
 
 from __future__ import annotations
@@ -29,6 +30,10 @@ def nothing(sentence: NameSentence) -> tuple[set[str], dict[str, object], bool]:
 def test_the_locked_halfs_file_holds_no_sentence_and_its_name_says_hidden(
     tmp_path: Path,
 ) -> None:
+    """量锁起来那一半时，文件里只有开头和结尾两行，文件名带 `hidden`。
+
+    文件里不含任何一句考题的编号和原话。
+    """
     path, lines, end = run({**HEAD, "half": "locked"}, nothing, Half.LOCKED, folder=tmp_path)
 
     written = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -41,6 +46,10 @@ def test_the_locked_halfs_file_holds_no_sentence_and_its_name_says_hidden(
 
 
 def test_the_practice_half_measured_directly_writes_each_sentence(tmp_path: Path) -> None:
+    """直接量练习那一半时，文件行数是练习考题数加开头结尾两行。
+
+    每句都记了查表结果，文件名不带 `hidden`。
+    """
     path, lines, end = run(
         {**HEAD, "half": "practice"}, direct_assets, Half.PRACTICE, folder=tmp_path
     )

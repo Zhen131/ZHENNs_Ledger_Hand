@@ -1,15 +1,10 @@
-"""The thinking setting in a run's conditions, and how earlier runs compare with it.
+"""这个文件测「思考开关」`think` 怎么写进量分的条件，以及更早的成绩怎么和它对比。
 
-A run writes ``think`` among its parameters only when it is on or off, and
-the two are written apart. When nothing is sent (model), the parameters
-hold no ``think``, so the first line of a run already in the results
-folder, which has none, stands for "not sent": the three places that
-compare the parameters of two runs (``compare_sets``, the model comparison
-and carrying a run on with ``--resume``) find no difference between such a
-run and an earlier one, and do find one for on or off.
-
-The earlier run read here is a results file of the repository; it is only
-read, and a copy is made in a test's own folder for ``--resume``.
+只有开关是「开」或「关」时，参数里才写 `think`，两种分开写。
+设成「不发」（`model`）时参数里没有 `think`，所以结果文件夹里没有这一项的旧成绩，等于「没发」。
+三个比较参数的地方：`compare_sets`、两个模型对比、`--resume` 接着量。
+它们对「没发」和旧成绩判成没有差别，对「开」或「关」判成有差别。
+读到的旧成绩是仓库里的一个成绩文件，只读；`--resume` 用的是它在测试自己文件夹里的副本。
 """
 
 from __future__ import annotations
@@ -33,23 +28,27 @@ from ledger_hand.ports import ModelPort
 from ledger_hand.settings import ENV_PREFIX, ModelSettings, Thinking
 from tests.fakes.scripted_model import ScriptedModel
 
-# A run whose first line has no think: the default parameters, no think field sent.
+# 第一行没有 think 的一次旧成绩：用默认参数，没有发 think 这一项。
 EARLIER = runner.RESULTS_DIR / "run-20261013T093206Z-debug-first.jsonl"
 
 
 def earlier() -> Results:
+    """读出那份旧成绩。"""
     return read_results(EARLIER)
 
 
 def written(thinking: Thinking) -> dict[str, object]:
+    """给定思考开关的设置时，量分会写进第一行的参数。"""
     return runner._parameters(ModelSettings(think=thinking))
 
 
 def with_parameters(results: Results, parameters: dict[str, object]) -> Results:
+    """造一份和原成绩只有参数不同的成绩。"""
     return dataclasses.replace(results, run={**results.run, "parameters": parameters})
 
 
 def test_the_earlier_run_sent_no_think_field_and_has_no_think_parameter() -> None:
+    """那份旧成绩的参数里没有 `think` 这一项。"""
     parameters = earlier().run["parameters"]
 
     assert isinstance(parameters, dict)
@@ -57,12 +56,17 @@ def test_the_earlier_run_sent_no_think_field_and_has_no_think_parameter() -> Non
 
 
 def test_nothing_sent_is_written_as_the_parameters_were_before() -> None:
+    """思考开关设成「不发」时，写出的参数和那份旧成绩的一模一样，项名和顺序都相同，没有 `think`。"""
     assert written(Thinking.MODEL) == earlier().run["parameters"]
     assert "think" not in written(Thinking.MODEL)
     assert list(written(Thinking.MODEL)) == list(earlier().run["parameters"])  # type: ignore[arg-type]
 
 
 def test_on_and_off_are_written_and_written_apart() -> None:
+    """开关设成「开」写 `think` 为 `on`，「关」写 `off`，两者不同。
+
+    「关」的参数去掉 `think` 后，和「不发」的参数一样。
+    """
     on, off = written(Thinking.ON), written(Thinking.OFF)
 
     assert on["think"] == "on"
@@ -74,6 +78,10 @@ def test_on_and_off_are_written_and_written_apart() -> None:
 
 
 def test_compare_sets_finds_no_difference_for_nothing_sent_and_one_for_off() -> None:
+    """版本对比（`compare_sets`）里，旧成绩和「不发」的参数没有差别，和「关」的参数有差别。
+
+    有差别时报 `ValueError`，说两次成绩的参数不同。
+    """
     old = earlier()
 
     compare_sets._check_same([old, with_parameters(old, written(Thinking.MODEL))], ["parameters"])
@@ -82,6 +90,7 @@ def test_compare_sets_finds_no_difference_for_nothing_sent_and_one_for_off() -> 
 
 
 def test_the_model_comparison_finds_no_difference_for_nothing_sent_and_one_for_off() -> None:
+    """两个模型对比时，旧成绩和「不发」的参数列不出不同项，和「关」的参数只差 `think` 一项。"""
     old = earlier()
 
     nothing = compare_models._differing_parameters(
@@ -94,7 +103,10 @@ def test_the_model_comparison_finds_no_difference_for_nothing_sent_and_one_for_o
 
 
 def resumed(tmp_path: Path, parameters: dict[str, object]) -> str:
-    """What ``--resume`` says of a copy of the earlier run, given conditions with ``parameters``."""
+    """把旧成绩的副本拿去 `--resume`，条件里的参数换成给定的，返回程序打印的话。
+
+    副本被拒绝接着量，文件内容不变。
+    """
     copy = tmp_path / EARLIER.name
     shutil.copyfile(EARLIER, copy)
     old = read_results(copy)
@@ -109,6 +121,7 @@ def resumed(tmp_path: Path, parameters: dict[str, object]) -> str:
 
 
 def test_resuming_finds_no_change_for_nothing_sent_and_a_change_for_off(tmp_path: Path) -> None:
+    """接着量时，「不发」的参数和旧成绩一致，只说这份已经跑完；「关」的参数说「参数变了」。"""
     nothing = resumed(tmp_path, written(Thinking.MODEL))
     off = resumed(tmp_path, written(Thinking.OFF))
 
@@ -120,6 +133,10 @@ def test_resuming_finds_no_change_for_nothing_sent_and_a_change_for_off(tmp_path
 def test_a_run_records_the_thinking_setting_it_was_given(
     text: str, recorded: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """环境里思考开关设成 `on`、`off`、`model` 时，量分记下的参数分别是 `on`、`off`、没有 `think`。
+
+    建出来的模型设置里，思考开关就是环境里写的那个值。
+    """
     for name in list(os.environ):
         if name.startswith(ENV_PREFIX):
             monkeypatch.delenv(name)

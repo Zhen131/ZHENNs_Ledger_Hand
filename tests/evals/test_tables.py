@@ -1,4 +1,9 @@
-"""Tests of the summary worked out from a results file written by hand (no model, no runner)."""
+"""这个文件测从手写的成绩文件算出的汇总，不用模型，也不用量分程序。
+
+重点是「程序把某一栏留空了」这一项。
+要看出模型是不是其实已经抄对了标准答案那句话。
+它存在是为了防止这类情况被漏掉或判错。
+"""
 
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ D07 = next(s for s in load_set(DEBUG_SET, Split.DEBUG) if s.id == "d07")
 
 
 def results_file(tmp_path: Path, copied: dict[str, str], issues: list[Issue]) -> Path:
+    """写一个手造的成绩文件：只有 d07 一句，一份买 ETH 的草稿，原话和提醒按参数给。"""
     path = tmp_path / "run.jsonl"
     append_line(path, {"record": "run", "set": "debug", "prompt": "first"})
     made = draft(D07.text, side="buy", coin="ETH", time=D07.trades[0].value(Field.TIME))
@@ -45,6 +51,10 @@ def results_file(tmp_path: Path, copied: dict[str, str], issues: list[Issue]) ->
 def test_a_field_left_empty_though_the_model_copied_the_gold_phrase_is_marked(
     tmp_path: Path,
 ) -> None:
+    """数量一栏被程序留空（原因是抄的数字被切断），而模型抄的「1.2 个」正是标准答案那句。
+
+    汇总里这一栏被标成「抄对了标准答案却被留空」，表里写明有 1 处。
+    """
     cut = Issue(kind=IssueKind.CUTS_A_NUMBER, draft=0, field=Field.QUANTITY, phrase="1.2 个")
     path = results_file(tmp_path, {"coin": "ETH", "quantity": "1.2 个", "time": "前天"}, [cut])
 
@@ -65,6 +75,7 @@ def test_a_field_left_empty_though_the_model_copied_the_gold_phrase_is_marked(
 
 
 def test_a_field_left_empty_after_another_phrase_is_not_marked(tmp_path: Path) -> None:
+    """数量一栏被留空，原因是模型抄的「1.2 ETH」不在原话里，它不是标准答案那句，所以不做标记。"""
     wrong = Issue(kind=IssueKind.NOT_IN_PASSAGE, draft=0, field=Field.QUANTITY, phrase="1.2 ETH")
     path = results_file(tmp_path, {"coin": "ETH", "quantity": "1.2 ETH", "time": "前天"}, [wrong])
 
@@ -77,6 +88,7 @@ def test_a_field_left_empty_after_another_phrase_is_not_marked(tmp_path: Path) -
 
 
 def test_the_timing_comes_from_the_sentence_lines_and_the_end(tmp_path: Path) -> None:
+    """用时从每句的秒数和结尾行算出：1 句、共 1.5 秒，最长和第一句都是 1.5 秒，最后一轮 1.6 秒。"""
     path = results_file(tmp_path, {}, [])
 
     timing = summarize(read_results(path))["timing"]

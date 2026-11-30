@@ -1,20 +1,11 @@
-"""Gate: a set with no ``book`` and no ``half`` runs, writes and prints as before the two keys.
+"""这个文件测「旧考题集」：没有 `book` 和 `half` 两个键的考题集，量出来的结果和以前一样。
 
-The two measures that go through the whole assistant for questions about
-the ledger (``ask_run``) and for changes (``edit_run``) learnt to read two
-keys at the top of a set file: which book to hold (``book``) and whether
-the set is a hidden half (``half``). The sets written before them carry
-neither, and must come out exactly as before. Each is run here with a
-stand-in model that does the same thing every turn (looks up the holdings
-and answers; or asks to delete a BTC trade), into a folder of its own; the
-results file and the printed table, with the parts that change at every
-run blanked, must have the fingerprints the earlier code gave them, pinned
-below. No real model is called.
-
-The system prompt a measure names is held at ``assistant-4`` while a
-fingerprint is taken: the fingerprints were pinned when it was the
-default, and the results file and the table name it, so a later default
-would change them without changing how a set without the two keys runs.
+问账本（`ask_run`）和改账本（`edit_run`）两个量分程序，
+后来学会读考题集开头的 `book`、`half` 两个键。
+更早写的三份考题集没有这两个键，量出来的成绩文件和打印的表必须和从前一样。
+这里用假模型把它们各量一遍，抹掉每次都变的部分，指纹要等于钉死的值。
+钉指纹时默认的系统提示是 `ASSISTANT_FOURTH`，所以量的时候固定用它。
+这里不调用真模型。
 """
 
 from __future__ import annotations
@@ -42,7 +33,7 @@ CHANGING_IN_HEAD = ("commit", "worktree_clean", "model_fingerprint", "server_ver
 CHANGING_IN_SENTENCE = ("seconds",)
 _STAMP = re.compile(r"\d{8}T\d{6}Z")
 
-# The fingerprint of each run, taken with the code before the two keys.
+# 每次量分的指纹，是用两个键出现以前的代码算出来的。
 PINNED = {
     ("ask", "asks.json"): "bb6256997e80f4f3656673677c3dbebc7c3fdd129b7c53f38332c547579c7e8c",
     ("ask", "asks_times.json"): (
@@ -53,7 +44,7 @@ PINNED = {
 
 
 class _SameEveryTurn:
-    """A stand-in model: one tool call, then, once its result is back, a few words."""
+    """假模型：先发出一次工具调用，工具结果回来后只回一句话。"""
 
     def __init__(self, call: ToolCall) -> None:
         self._call = call
@@ -115,4 +106,5 @@ def _fingerprint(
 def test_a_set_without_the_two_keys_comes_out_as_before(
     measure: str, set_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """没有两个键的三份旧考题集（问账本两份、改账本一份），量出的指纹都等于钉死的值。"""
     assert _fingerprint(measure, set_name, tmp_path, monkeypatch) == PINNED[(measure, set_name)]

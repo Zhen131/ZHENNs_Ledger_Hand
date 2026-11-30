@@ -1,4 +1,8 @@
-"""Tests of comparing two runs sentence by sentence, on results files written by hand."""
+"""这个文件测把两次量分逐句对照。
+对照两件事：模型的回复一样不一样，程序做出的草稿一样不一样。
+对照的是手写的成绩文件。
+它存在是为了把「模型回复变了」和「回复没变、但程序改了所以草稿变了」分开看。
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,7 @@ SENTENCES = {s.id: s for s in load_set(DEBUG_SET, Split.DEBUG)}
 
 
 def results(tmp_path: Path, name: str, lines: list[tuple[str, str, str | None]]) -> Path:
-    """A results file; each line: sentence id, the raw reply, and the draft's side."""
+    """写一个手造的成绩文件。每项是句子编号、模型回复原文、草稿的买卖方向（没有草稿就是空）。"""
     path = tmp_path / name
     append_line(path, {"record": "run", "set": "debug", "prompt": "first"})
     for sentence_id, reply, side in lines:
@@ -46,6 +50,10 @@ def results(tmp_path: Path, name: str, lines: list[tuple[str, str, str | None]])
 
 
 def test_same_replies_other_replies_and_other_drafts_are_told_apart(tmp_path: Path) -> None:
+    """两次各三句：d01 回复和草稿都一样；d02 回复一样、草稿方向不同（卖变买）；d24 回复不同。
+
+    对照结果是共 3 句、回复相同 2 句、不同 1 句，回复相同但草稿不同的有 1 句。
+    """
     earlier = results(
         tmp_path, "a.jsonl", [("d01", "r1", "buy"), ("d02", "r2", "sell"), ("d24", "r3", None)]
     )
@@ -70,6 +78,10 @@ def test_same_replies_other_replies_and_other_drafts_are_told_apart(tmp_path: Pa
 
 
 def test_the_table_and_the_script(tmp_path: Path) -> None:
+    """两次各一句 d24、回复相同时，程序返回 0，表里一行是共有 1 句、回复相同 1 句、其余两列为 0。
+
+    其中一个成绩文件不存在时，返回 2。
+    """
     earlier = results(tmp_path, "a.jsonl", [("d24", "r", None)])
     later = results(tmp_path, "b.jsonl", [("d24", "r", None)])
     out = io.StringIO()

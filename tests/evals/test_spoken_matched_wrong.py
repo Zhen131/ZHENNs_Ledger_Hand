@@ -1,10 +1,10 @@
-"""Tests of the spoken ruler's count of trades whose asset the program matched wrongly.
+"""这个文件测口语考题里「程序把资产匹配错了的买卖有几笔」这个数。
 
-A trade whose asset the program matched by its table of company names, as
-an asset that is not the gold one, counts once, marked or not; one
-matched as the gold asset, or one the user named by its code, counts
-nothing; the count is in the ``end`` line and printed after the counts.
-A scripted model stands in; every sentence and figure is invented.
+程序靠公司名字表，把名字匹配成一个不是标准答案的资产，这一笔算 1 次。
+不管有没有做标记。
+匹配成标准答案那个资产的，或者用户直接说了资产代码的，不算。
+这个数写进结尾行，也打印在各项个数后面。
+它存在是为了防止匹配错了却没人数到。这里用假模型，句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from tests.flows.scripted_flow import row
 
 @pytest.fixture(autouse=True)
 def _table_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The table is off by default; the ruler's count is tried with it on."""
+    """名字表默认是关的；这里的数是在打开它的情况下试的。"""
     monkeypatch.setattr(conversation, "ASSISTANT_NAME_TABLE", True)
 
 
@@ -42,6 +42,7 @@ APPLE_ROW = row(
 
 
 def test_a_name_matched_as_another_asset_than_the_gold_one_counts_once(tmp_path: Path) -> None:
+    """说「买入 1 股苹果」，标准答案的资产是 MSFT，程序把「苹果」匹配成别的资产，算 1 次。"""
     text = f"{WHEN}买入1股苹果，成交价400美元，总额400美元"
     spoken = one_set(tmp_path, text, [_msft(asset=_said("MSFT", "苹果"))])
 
@@ -51,6 +52,7 @@ def test_a_name_matched_as_another_asset_than_the_gold_one_counts_once(tmp_path:
 
 
 def test_a_name_matched_as_the_gold_asset_or_a_code_said_counts_nothing(tmp_path: Path) -> None:
+    """「苹果」匹配成标准答案的 AAPL 时，不算；用户直接说了资产代码时，也不算。两种都是 0 次。"""
     text = f"{WHEN}买入1股苹果，成交价400美元，总额400美元"
     right = one_set(tmp_path, text, [_msft(asset=_said("AAPL", "苹果"))])
     coded = one_set(tmp_path, text, [_msft()])
@@ -65,6 +67,7 @@ def test_a_name_matched_as_the_gold_asset_or_a_code_said_counts_nothing(tmp_path
 def test_the_count_is_in_the_end_line_and_printed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """量完一遍后，结尾行写着「匹配错了」的笔数 1，打印出来的文字里也有这个数。"""
     monkeypatch.setattr(spoken_run, "REPO_ROOT", tmp_path)
     text = f"{WHEN}买入1股苹果，成交价400美元，总额400美元"
     spoken = one_set(tmp_path, text, [_msft(asset=_said("MSFT", "苹果"))])

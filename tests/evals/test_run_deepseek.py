@@ -1,13 +1,11 @@
-"""Tests of an experiment run on DeepSeek: the first line, a comparison, carrying a run on.
+"""这个文件测抽取量分用 DeepSeek 云端模型跑的几件事。
+有成绩文件第一行、和本地那次对比、中断后接着量。
 
-With the deepseek plug the runner asks Ollama nothing; the first line names
-the plug, the service and how a table was asked for, the model asked, and
-says the service gives no fingerprint. The parameters hold what DeepSeek is
-sent besides (thinking turned off). A local run's first line has the same
-names it always had. A local run and a DeepSeek run of one set can be
-compared, every parameter that differs listed; a run whose way of asking
-for a table has changed since it began is not carried on. The service is a
-fake transport; nothing leaves the process. Every value is invented.
+用 `deepseek` 这种连接方式时，量分程序不去问 Ollama。
+第一行要写明连接方式、服务、模型，还有怎么要表格式的回复。
+本地那次量分的第一行，字段名和以前完全一样。
+它存在是为了防止云端和本地的成绩记录混淆，或者回复格式变了还接着量。
+服务是假的传输层，没有任何东西发出本进程，所有数值都是编的。
 """
 
 from __future__ import annotations
@@ -33,8 +31,8 @@ from tests.llm.fake_cloud import completion
 from tests.llm.fake_server import mock_transport
 
 KEY = "sk-invented-deepseek-0123456789abcdef"
-# The names a local run's first line had before the cloud plugs were added
-# (evals/run.py, run_conditions, one list), in their order.
+# 加入云端连接方式之前，本地量分第一行有的那些字段名，按原来的顺序排。
+# 出处是 `evals/run.py` 里的 `run_conditions`（一份清单那种读法）。
 LOCAL_FIRST_LINE = [
     "record",
     "set",
@@ -60,6 +58,7 @@ LOCAL_FIRST_LINE = [
 
 @pytest.fixture(autouse=True)
 def every_service_asks_its_own_way() -> Iterator[None]:
+    """每个测试前后，都让各服务回到自己的提问写法，免得上一条放弃的写法留到下一条。"""
     forget_dropped_formats()
     yield
     forget_dropped_formats()
@@ -67,7 +66,10 @@ def every_service_asks_its_own_way() -> Iterator[None]:
 
 @pytest.fixture
 def machine(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
-    """No model setting but the plug and the key; DeepSeek a fake answering a JSON object."""
+    """除了连接方式和密钥，不留任何模型设置；DeepSeek 换成一个只回 JSON 对象的假服务。
+
+    返回假服务收到的请求列表；万一去问了 Ollama，立刻报错。
+    """
     for name in list(os.environ):
         if name.startswith(ENV_PREFIX):
             monkeypatch.delenv(name)
@@ -94,6 +96,7 @@ def _never(settings: ModelSettings) -> None:
 def deepseek_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, arguments: Sequence[str] = ("--only", "d01")
 ) -> Path:
+    """用 `deepseek` 连接方式和一把编的密钥量一次，返回写出的成绩文件。"""
     monkeypatch.setenv(Variable.PLUG.value, "deepseek")
     monkeypatch.setenv(Variable.DEEPSEEK_KEY.value, KEY)
     out = io.StringIO()
@@ -104,15 +107,20 @@ def deepseek_run(
 
 
 def lines(path: Path) -> list[dict[str, object]]:
+    """把成绩文件一行行读成字典。"""
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-# --- S16: the first line ------------------------------------------------------------
+# --- 成绩文件第一行 ------------------------------------------------------------
 
 
 def test_a_deepseek_run_asks_no_ollama_and_its_first_line_says_where(
     machine: list[httpx.Request], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """用 `deepseek` 量 d01 时，不去问 Ollama，第一行写明是从哪里量的。
+
+    指纹和服务版本记为「不给」，思考关闭；请求只发往 `api.deepseek.com`，文件里不含密钥。
+    """
     path = deepseek_run(monkeypatch, tmp_path)
 
     first, sentence, *_ = lines(path)
@@ -142,6 +150,10 @@ def test_a_deepseek_run_asks_no_ollama_and_its_first_line_says_where(
 def test_a_model_named_with_deepseek_is_asked_as_named(
     machine: list[httpx.Request], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """用 `--model` 点名 `qwen2.5:7b` 时，即使走 `deepseek` 也照这个名字去问。
+
+    第一行的模型名和发出请求里的模型名，都是 `qwen2.5:7b`。
+    """
     path = deepseek_run(monkeypatch, tmp_path, ["--only", "d01", "--model", "qwen2.5:7b"])
 
     assert lines(path)[0]["model"] == "qwen2.5:7b"
@@ -149,6 +161,7 @@ def test_a_model_named_with_deepseek_is_asked_as_named(
 
 
 def test_a_local_runs_first_line_has_the_names_it_always_had() -> None:
+    """本地量分第一行的字段名和顺序，和加云端之前一样，云端那几项在本地为空。"""
     backend = runner.Backend(
         model=object(),  # type: ignore[arg-type]
         name="qwen2.5:7b",
@@ -167,6 +180,10 @@ def test_a_local_runs_first_line_has_the_names_it_always_had() -> None:
 
 
 def test_a_failure_with_a_cloud_plug_is_written_by_its_kind_and_status_alone() -> None:
+    """云端连接方式下模型出错，只写种类和状态码（`server_error (status 401)`）。
+
+    服务回的那段话（里面带密钥尾巴）不写进成绩文件。
+    """
     error = ModelError(
         ModelErrorKind.SERVER_ERROR, "refused", status=401, snippet="Incorrect key ****cdef"
     )
@@ -184,12 +201,16 @@ def test_a_failure_with_a_cloud_plug_is_written_by_its_kind_and_status_alone() -
     assert runner.failure_text(error, backend) == "server_error (status 401)"
 
 
-# --- S20: a way of asking dropped is written as it is ----------------------------------
+# --- 被放弃的提问方式要如实写下来 ----------------------------------
 
 
 def test_after_the_json_object_was_dropped_a_run_says_it_sends_none(
     machine: list[httpx.Request], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """`deepseek` 的 JSON 对象写法已被放弃时，第一行写 `not_sent`。
+
+    发出的请求里也没有 `response_format`。
+    """
     cloud._DROPPED.add(Plug.DEEPSEEK)
 
     path = deepseek_run(monkeypatch, tmp_path)
@@ -201,6 +222,10 @@ def test_after_the_json_object_was_dropped_a_run_says_it_sends_none(
 def test_a_way_of_asking_dropped_during_a_run_is_said_in_its_end_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """量到一半，服务因提示词里没有 json 这个词拒绝了 JSON 对象写法，改成不发。
+
+    第一行仍写 `json_object`，结尾行写 `reply_format_changed_to` 是 `not_sent`。
+    """
     for name in list(os.environ):
         if name.startswith(ENV_PREFIX):
             monkeypatch.delenv(name)
@@ -226,17 +251,18 @@ def test_a_way_of_asking_dropped_during_a_run_is_said_in_its_end_line(
     assert end["reply_format_changed_to"] == "not_sent"
 
 
-# --- S16b: compared with a local run; not resumed with another way of asking --------------
+# --- 和本地那次对比；提问方式变了就不接着量 --------------
 
 
 class Unreachable:
-    """The local model, failing every call: a run still finishes, sentence by sentence."""
+    """本地模型的替身：每次调用都报连不上，量分仍然一句一句跑完。"""
 
     def chat(self, messages: Sequence[Message], **_: object) -> ModelReply:
         raise ModelError(ModelErrorKind.UNREACHABLE, "invented: nothing answered")
 
 
 def local_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """用本地连接方式和连不上的替身模型量完 voice 集，返回写出的成绩文件。"""
     monkeypatch.setattr(
         runner, "ask_identity", lambda s: BackendIdentity("0.0.0", s.model, "b" * 64)
     )
@@ -251,6 +277,10 @@ def local_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def test_a_local_run_and_a_deepseek_run_are_compared_listing_the_parameters_apart(
     machine: list[httpx.Request], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """同一套 voice 集，本地一次和 `deepseek` 一次放在一起对比。
+
+    对比文字里写明连接方式不同，列出不同的参数（思考一项），两个模型名都在。
+    """
     local = local_run(monkeypatch, tmp_path)
     monkeypatch.setattr(runner, "ask_identity", _never)
     deepseek = deepseek_run(monkeypatch, tmp_path / "deepseek", ["--set", "voice"])
@@ -265,6 +295,10 @@ def test_a_local_run_and_a_deepseek_run_are_compared_listing_the_parameters_apar
 def test_a_run_is_not_carried_on_when_the_way_of_asking_has_changed(
     machine: list[httpx.Request], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """量到一半后，要表格式回复的写法变了，`--resume` 拒绝接着量，返回 2。
+
+    打印的文字里写 `changed since it began` 并点名 `reply_format`。
+    """
     path = deepseek_run(monkeypatch, tmp_path, ["--only", "d01", "d24"])
     kept = path.read_text(encoding="utf-8").splitlines()[:2]
     path.write_text("\n".join(kept) + "\n", encoding="utf-8", newline="\n")

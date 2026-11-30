@@ -1,30 +1,11 @@
-"""Gate: the fourth prompt experiment in the record is what its results files give.
+"""这个文件测成绩记录 `evals/RESULTS.md` 里「提示词实验四」那一节，写的数字和成绩文件算出来的一样。
 
-The record shows, for each of the three sets (debug, voice, writings), the
-comparison of the runs of ``first``, ``third`` and the candidate
-(``compare_sets``); for the candidate, the rule applied to its runs and those
-of ``first``; and, for ``first`` and the candidate, the room a prompt leaves
-in the context. Each is worked out again here from the results files named
-below and must stand in the record exactly. Only the files named here are
-read; the results directory is not scanned, so a run made later for another
-purpose cannot change what this gate checks.
-
-The runs of ``first`` and ``third`` are those of the third prompt experiment,
-named by its gate and not made again; ``third`` is shown beside the others
-and judged by none of the rule's conditions. The record says why the runs of
-``first`` may stand for runs of this experiment, and this gate checks what
-that rests on: every run named here has the same model server version, model
-fingerprint, parameters, set file and reply table, and ``first`` the content
-fingerprint of the baseline.
-
-The first line of each run must show what the run was: ``qwen2.5:7b`` with
-the fingerprint written here, the set and the prompt it was meant to run,
-the final-exam switch off, one list, a clean work tree and the model server
-on this machine. That the fingerprint is the one the model server lists is
-checked by hand: no test here asks the server. The final set is run only for
-a candidate the rule picks whose prompt fits in the context with the longest
-passage and the longest reply; when there is none, no final run is named
-here and the record says the final set was not run. No model is called.
+那一节写了三套考题集（debug、voice、writings）上各版本提示词的对比。
+还写了选用规则的结果，和提示词占去多少模型一次能读的长度。
+这里从点名的成绩文件重算一遍，要和记录逐字对上。
+只读点名的那几个成绩文件，不扫整个文件夹，免得以后新跑的成绩文件把这里搅乱。
+`first` 和 `third` 的成绩文件是提示词实验三的，这里沿用，没有重跑。
+它存在是为了防止记录里的数字和成绩文件对不上。这里不调用模型，也不去问模型服务。
 """
 
 from __future__ import annotations
@@ -50,10 +31,10 @@ HEADING = (
 MODEL = "qwen2.5:7b"
 FINGERPRINT = "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
 CANDIDATES = ("fourth",)
-# Shown beside the others and judged by none of the conditions.
+# `third` 只摆在旁边对照，不参与选用规则的任何一条。
 SHOWN_ONLY = ("third",)
-# Each set's runs, in the order the comparison is given them: first, the version shown
-# only, then each candidate. The runs of first and third are the third experiment's.
+# 每套考题集的成绩文件，按对比表的顺序排：先 first，再只对照的版本，再各候选。
+# first 和 third 的成绩文件是提示词实验三的。
 RUNS: Mapping[str, Mapping[str, str]] = {
     "debug": {
         "first": THREE_RUNS["debug"]["first"],
@@ -71,10 +52,9 @@ RUNS: Mapping[str, Mapping[str, str]] = {
         "fourth": "run-20261019T111040Z-writings-fourth.jsonl",
     },
 }
-# The run whose parameters and reply table every run here shares: the comparison of two
-# models' run of the debug set.
+# 这里每个成绩文件的参数和回复表，都要和这一份一样：debug 集上 first 的那次。
 BASE = "run-20261013T092724Z-debug-first.jsonl"
-# The longest passage the ledger keeps, in tokens, as the settings describe the context.
+# 最长的一段话有多少 token，数字取自设置里讲「一次能读的长度」的那段说明。
 LONGEST_PASSAGE_TOKENS = 11_600
 REUSED = (
     'In this section, "the run of `first` made in the same experiment" is each of the three '
@@ -88,11 +68,11 @@ FACTS = (
     "`first` already gets every trade of the final set whole, so the final set can show only "
     "whether a candidate falls behind `first`, not whether it does better.",
 )
-# The run of the final set this experiment made: one, of the candidate the rule picked
-# whose prompt fits in the context, or none when there is no such candidate.
+# 这次实验在期末考集上跑的成绩文件。
+# 规则选中、提示词又放得下的候选跑一份，没有这样的候选就一份也没有。
 FINALS: tuple[str, ...] = ("run-20261019T111751Z-final-fourth.jsonl",)
 NOT_RUN = "### The final set\n\nNot run: "
-# The earlier run of first on the final set that a final run is compared with.
+# 期末考集那次成绩要拿来对比的、更早的 first 的成绩文件。
 EARLIER_FINAL = "run-20261013T093036Z-final-first.jsonl"
 
 
@@ -105,14 +85,14 @@ def results(name: str) -> Results:
 
 
 def every_run() -> list[tuple[str, str, str]]:
-    """Each run named here: its file, the set it ran and the prompt."""
+    """列出这里点名的每个成绩文件：文件名、跑的考题集、提示词版本。"""
     return [
         (name, chosen, prompt) for chosen, runs in RUNS.items() for prompt, name in runs.items()
     ]
 
 
 def section() -> str:
-    """The section of the experiment: from its heading to the next heading of two marks."""
+    """取出这次实验在记录里的那一节：从它的标题起，到下一个二级标题前。"""
     text = record()
     start = text.index(HEADING)
     end = text.find("\n## ", start + len(HEADING))
@@ -121,6 +101,10 @@ def section() -> str:
 
 @pytest.mark.parametrize(("name", "chosen", "prompt"), every_run(), ids=lambda x: str(x))
 def test_each_run_is_what_it_was_meant_to_be(name: str, chosen: str, prompt: str) -> None:
+    """九个成绩文件的开头都和预期一致：模型是 `qwen2.5:7b` 且指纹对，考题集和提示词版本对。
+
+    期末考开关关着，工作区干净，参数和回复表同 `BASE`；`first` 的提示词内容指纹等于钉死的值。
+    """
     run = results(name)
     head = run.run
     base = results(BASE).run
@@ -140,12 +124,14 @@ def test_each_run_is_what_it_was_meant_to_be(name: str, chosen: str, prompt: str
 
 
 def test_the_runs_of_first_and_third_are_those_of_prompt_experiment_three() -> None:
+    """三套考题集上，`first` 和 `third` 的成绩文件都是提示词实验三的那几个。"""
     for chosen, runs in RUNS.items():
         assert runs["first"] == THREE_RUNS[chosen]["first"]
         assert runs["third"] == THREE_RUNS[chosen]["third"]
 
 
 def test_every_run_has_the_same_server_and_each_version_one_content() -> None:
+    """九个成绩文件的模型服务版本只有一种；同一个提示词版本在三套考题集上内容指纹相同。"""
     heads = [results(name).run for name, _, _ in every_run()]
 
     assert len({head["server_version"] for head in heads}) == 1
@@ -156,6 +142,7 @@ def test_every_run_has_the_same_server_and_each_version_one_content() -> None:
 
 @pytest.mark.parametrize("chosen", list(RUNS))
 def test_the_record_shows_the_versions_on_each_set(chosen: str) -> None:
+    """记录那一节里有每套考题集上三个版本的对比表，和从成绩文件重算的一样。"""
     runs = [(results(name), f"evals/results/{name}") for name in RUNS[chosen].values()]
 
     assert sets_markdown(runs) in section()
@@ -163,20 +150,27 @@ def test_the_record_shows_the_versions_on_each_set(chosen: str) -> None:
 
 @pytest.mark.parametrize("candidate", CANDIDATES)
 def test_the_record_shows_the_rule_applied_to_each_candidate(candidate: str) -> None:
+    """记录那一节里有选用规则对候选 `fourth` 的结果，和用它与 `first` 的成绩重算的一样。"""
     runs = [results(each[name]) for each in RUNS.values() for name in ("first", candidate)]
 
     assert choice_markdown(choose(runs)) in section()
 
 
 def test_the_record_shows_the_rule_once_more_as_it_was_fixed() -> None:
+    """选用规则的原文在记录那一节里出现的次数，等于 1 加候选的个数，这里是 2 次。"""
     assert section().count(RULE.rstrip("\n")) == 1 + len(CANDIDATES)
 
 
 def test_the_record_says_why_the_runs_of_first_are_reused() -> None:
+    """记录那一节里写明：`first` 的成绩文件是实验三的，沿用而没有重跑。"""
     assert REUSED in " ".join(section().split())
 
 
 def test_the_record_states_the_two_facts_that_bear_on_every_number() -> None:
+    """记录那一节里，影响每个数字的两条说明各至少出现 2 次。
+
+    一条说新例子是看过错题才写的；一条说期末考集只能看候选有没有落后 `first`。
+    """
     flat = " ".join(section().split())
 
     for fact in FACTS:
@@ -185,7 +179,7 @@ def test_the_record_states_the_two_facts_that_bear_on_every_number() -> None:
 
 @dataclass(frozen=True)
 class Room:
-    """The room a version's prompt leaves in the context, from its run of the voice set."""
+    """一个版本的提示词，在模型一次能读的长度里留下多少空间。数据取自它在 voice 集上的成绩文件。"""
 
     sentence: str
     characters: int
@@ -199,10 +193,9 @@ class Room:
 
 
 def room(prompt: str) -> Room:
-    """The room in the context, from the first call on the shortest passage of the voice set.
+    """算出提示词留下的空间，依据是 voice 集最短那段话的第一次调用。
 
-    The tokens that call read bound the prompt's own size from above; the longest passage
-    and the longest reply are added to them.
+    那次调用读进的 token 数是提示词自身大小的上界，再加上最长的一段话和最长的回复。
     """
     run = results(RUNS["voice"][prompt])
     shortest = min(run.sentences, key=lambda line: len(str(line["text"])))
@@ -221,7 +214,7 @@ def room(prompt: str) -> Room:
 
 
 def room_markdown() -> str:
-    """The room in the context, one row for ``first`` and one for each candidate."""
+    """写出「剩多少空间」那张表：`first` 一行，每个候选各一行。"""
     lines = [
         "| Version | Shortest passage of the voice set | Characters | Tokens read, first call "
         "| With the longest passage and the longest reply | Context | Room left | Fits |",
@@ -238,14 +231,17 @@ def room_markdown() -> str:
 
 
 def test_the_longest_passage_is_the_one_the_settings_describe() -> None:
+    """设置里讲「一次能读的长度」的那段说明，写的最长一段话是 11,600 个 token。"""
     assert f"{LONGEST_PASSAGE_TOKENS:,}" in ABOUT[Variable.CONTEXT_TOKENS].reason
 
 
 def test_the_record_shows_the_room_in_the_context_the_results_files_give() -> None:
+    """记录那一节里有「剩多少空间」那张表，和从成绩文件算出来的一样。"""
     assert room_markdown() in section()
 
 
 def test_the_section_stands_once_after_prompt_experiment_three() -> None:
+    """这一节的标题在记录里只出现一次，而且排在提示词实验三那一节后面。"""
     text = record()
 
     assert text.count(HEADING) == 1
@@ -253,12 +249,16 @@ def test_the_section_stands_once_after_prompt_experiment_three() -> None:
 
 
 def picked(candidate: str) -> bool:
-    """Whether the rule picks ``candidate`` over ``first``."""
+    """选用规则是不是选了这个候选、没选 `first`。"""
     runs = [results(each[name]) for each in RUNS.values() for name in ("first", candidate)]
     return choose(runs).picked
 
 
 def test_the_final_set_was_run_only_for_a_candidate_picked_whose_prompt_fits() -> None:
+    """期末考集只给「规则选中、提示词又放得下」的候选跑过，没有这样的候选就写没跑。
+
+    规则选中但放不下的候选，记录里要写明；跑过的那份成绩文件，开头要和预期一致。
+    """
     allowed = [c for c in CANDIDATES if picked(c) and room(c).fits]
 
     assert len(FINALS) == len(allowed) <= 1
@@ -289,6 +289,7 @@ def test_the_final_set_was_run_only_for_a_candidate_picked_whose_prompt_fits() -
 
 
 def test_the_record_shows_the_final_set_against_the_earlier_run_of_first() -> None:
+    """记录那一节里有期末考集的对比：这次的期末考成绩，对照更早 `first` 的那一次。"""
     for final in FINALS:
         shown = final_markdown(
             (results(EARLIER_FINAL), f"evals/results/{EARLIER_FINAL}"),

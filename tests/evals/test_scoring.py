@@ -1,7 +1,8 @@
-"""Tests of the scores against cases worked out by hand.
+"""这个文件测抽取量分的得分：一句话里的草稿，和标准答案对出多少对、漏多少、多多少。
 
-Each case says, in its comment, the counts worked out by hand from the gold
-trades and the drafts. Every passage is invented.
+每条测试都是手算好的小例子，说明里写明从标准答案和草稿算出来的个数。
+它存在是为了防止漏记、多记、栏数对错算错，或者草稿顺序一换得分就变。
+所有句子都是编的。
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ TODAY = on_day(date(2026, 10, 5))
 
 
 def one_right() -> TradeDraft:
+    """造一份和 `ONE` 的标准答案每一栏都对得上的草稿。"""
     return draft(
         ONE,
         side="buy",
@@ -48,6 +50,7 @@ def one_right() -> TradeDraft:
 
 
 def one_all_wrong() -> TradeDraft:
+    """造一份每一栏都和 `ONE` 的标准答案对不上的草稿。"""
     return draft(
         ONE,
         side="sell",
@@ -97,6 +100,7 @@ THREE_GOLD = [
 
 
 def three_right() -> list[TradeDraft]:
+    """造三份和 `THREE` 的三笔标准答案都对得上的草稿，顺序和标准答案一样。"""
     return [
         draft(THREE, side="buy", coin="SOL", quantity="1", price="150", fee="0", time=TODAY),
         draft(THREE, side="buy", coin="ETH", quantity="2", price="3000", fee="0", time=TODAY),
@@ -105,16 +109,20 @@ def three_right() -> list[TradeDraft]:
 
 
 def extracted(*drafts: TradeDraft, issues: tuple[Issue, ...] = ()) -> Produced:
+    """把几份草稿包成「抽取成功」的结果。"""
     return Produced(ResultKind.EXTRACTED, tuple(drafts), issues)
 
 
 def every_field(count: int) -> dict[Field, int]:
+    """造一张每个栏位都是同一个数的表。"""
     return dict.fromkeys(Field, count)
 
 
 def test_all_right() -> None:
-    # 1 sentence, 1 gold trade, 1 draft, every field right. Gold-empty fields:
-    # total, pricing currency, opinion = 3; none made up.
+    """1 句话、1 笔标准答案、1 份草稿，每一栏都对。
+
+    标准答案里空着的栏有 3 个（合计、计价币种、看法），一个也没被编出来。
+    """
     score = score_sentence(sentence(ONE, ONE_GOLD), extracted(one_right()))
     total = add_up([score])
 
@@ -126,9 +134,10 @@ def test_all_right() -> None:
 
 
 def test_all_wrong() -> None:
-    # Every field differs. The three gold-empty fields (total, pricing
-    # currency, opinion) are made up: 3 of 3. The other 8 are wrong, with no
-    # issue about them.
+    """草稿每一栏都和标准答案不同。
+
+    标准答案空着的 3 栏（合计、计价币种、看法）全被编出来。其余 8 栏都错，也没有提醒。
+    """
     score = score_sentence(sentence(ONE, ONE_GOLD), extracted(one_all_wrong()))
     total = add_up([score])
 
@@ -139,7 +148,10 @@ def test_all_wrong() -> None:
 
 
 def test_a_missed_trade_counts_as_wrong() -> None:
-    # 3 gold trades, 2 right drafts: 2 pairs, 2 whole of 3, 1 missed.
+    """标准答案 3 笔、草稿对了 2 份：配成 2 对，3 笔里完整对 2 笔，漏 1 笔。
+
+    配对是（第 1 笔，第 1 份）和（第 3 笔，第 2 份）。
+    """
     drafts = three_right()
     score = score_sentence(sentence(THREE, *THREE_GOLD), extracted(drafts[0], drafts[2]))
     total = add_up([score])
@@ -151,7 +163,7 @@ def test_a_missed_trade_counts_as_wrong() -> None:
 
 
 def test_an_extra_draft() -> None:
-    # 1 gold trade, 2 drafts: the right one is paired, 1 extra.
+    """标准答案 1 笔、草稿 2 份：对的那份（第 2 份）配上，多出 1 份。"""
     score = score_sentence(sentence(ONE, ONE_GOLD), extracted(one_all_wrong(), one_right()))
 
     assert (len(score.pairs), score.whole_right, score.missed, score.extra) == (1, 1, 0, 1)
@@ -159,8 +171,10 @@ def test_an_extra_draft() -> None:
 
 
 def test_a_made_up_opinion() -> None:
-    # Right in every field but the opinion, which the gold answer leaves
-    # empty: 1 made up of 3 gold-empty fields, and the trade is not whole.
+    """除了看法一栏都对，而标准答案的看法是空的。
+
+    标准答案空着的 3 栏里编了 1 栏；这一笔不算完整对。
+    """
     made_up = draft(
         ONE,
         side="buy",
@@ -182,7 +196,7 @@ def test_a_made_up_opinion() -> None:
 
 
 def test_a_passage_with_no_trade() -> None:
-    # No gold trade. No draft: right. One draft: 1 extra, not right.
+    """标准答案没有买卖的句子：没有草稿算对，有 1 份草稿算多出 1 份、不对。"""
     chatter = sentence("今天没交易，只看了看盘")
 
     right = score_sentence(chatter, extracted())
@@ -197,7 +211,10 @@ def test_a_passage_with_no_trade() -> None:
     "kind", [ResultKind.REPLY_UNREADABLE, ResultKind.MODEL_FAILED, ResultKind.PASSAGE_REFUSED]
 )
 def test_no_table_read(kind: ResultKind) -> None:
-    # Not well-formed; its one gold trade is missed.
+    """回复读不出来、模型出错、段落被拒这三种结果，都不算格式正确。
+
+    这句的 1 笔标准答案算漏掉。
+    """
     total = add_up([score_sentence(sentence(ONE, ONE_GOLD), Produced(kind))])
 
     assert (total.sentences, total.well_formed, total.whole_right) == (1, 0, 0)
@@ -205,17 +222,17 @@ def test_no_table_read(kind: ResultKind) -> None:
 
 
 def test_no_table_read_on_a_passage_with_no_trade_is_not_right() -> None:
+    """没有买卖的句子，如果回复读不出来，不算「没有买卖这一句对了」。"""
     total = add_up([score_sentence(sentence("今天没交易"), Produced(ResultKind.REPLY_UNREADABLE))])
 
     assert (total.no_trade_sentences, total.no_trade_right) == (1, 0)
 
 
 def test_several_sentences_add_up() -> None:
-    # All right (1 trade) + three with one missed + one unreadable:
-    # sentences 3, well-formed 2, gold trades 1 + 3 + 1 = 5, pairs 1 + 2 = 3,
-    # whole 3, missed 0 + 1 + 1 = 2. Gold-empty fields: 3 in the first pair;
-    # 5 in each pair of the second (total, pricing currency, fee currency,
-    # platform, opinion) = 13.
+    """三句加起来：1 笔全对的、3 笔里漏 1 笔的、1 笔回复读不出来的。
+
+    共 3 句、格式正确 2 句，标准答案 5 笔，配成 3 对，完整对 3 笔，漏 2 笔，空着的栏 13 个。
+    """
     drafts = three_right()
     scores = [
         score_sentence(sentence(ONE, ONE_GOLD), extracted(one_right())),
@@ -231,9 +248,10 @@ def test_several_sentences_add_up() -> None:
 
 
 def test_the_reasons_and_half_copies_are_counted() -> None:
-    # The price is left empty because the model's phrase cut a number; the
-    # fee holds a wrong value with no issue. Both phrases are parts of the
-    # gold phrases.
+    """成交价一栏被留空，因为模型抄的那句把数字切断了（抄成「200」）。
+
+    手续费一栏填了错的 0.1 却没有提醒；两句抄的话都只是标准答案那句的一部分。
+    """
     cut = draft(
         ONE,
         side="buy",
@@ -262,6 +280,7 @@ def test_the_reasons_and_half_copies_are_counted() -> None:
 
 
 def summary(total: Scores) -> tuple[object, ...]:
+    """把一份得分的关键个数摊成一个可以直接比较的元组。"""
     return (
         total.pairs,
         total.whole_right,
@@ -275,8 +294,10 @@ def summary(total: Scores) -> tuple[object, ...]:
 
 
 def test_three_trades_in_any_order_score_the_same() -> None:
-    # The second draft has a wrong price; every order of the three drafts
-    # pairs each with its own gold trade.
+    """三份草稿里第 2 份的成交价写错了，把三份草稿排成 6 种顺序，得分都一样。
+
+    每种顺序下，每份草稿都配上自己那一笔标准答案：3 对、完整对 2 笔、不漏不多。
+    """
     drafts = three_right()
     drafts[1] = draft(THREE, side="buy", coin="ETH", quantity="2", price="300", fee="0", time=TODAY)
     gold = sentence(THREE, *THREE_GOLD)
@@ -293,9 +314,10 @@ def test_three_trades_in_any_order_score_the_same() -> None:
 
 
 def test_a_tie_between_two_pairings_is_settled_the_same_in_any_order() -> None:
-    # Gold: SOL 1 at 150, SOL 2 at 160. Drafts: SOL 2 at 150, SOL 1 at 160.
-    # Pairing by price agrees on 10 + 10 fields, and so does pairing by
-    # quantity; whichever is taken must not depend on the drafts' order.
+    """标准答案买 1 SOL（成交价 150）、买 2 SOL（160）；草稿买 2 SOL（150）、买 1 SOL（160）。
+
+    按成交价配或按数量配，对上的栏数一样多；选哪种不能随两份草稿的先后而变，两种先后得分相同。
+    """
     text = "买了 1 SOL，150 一个，又买了 2 SOL，160 一个"
     gold = sentence(
         text,

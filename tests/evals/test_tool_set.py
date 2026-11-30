@@ -1,11 +1,10 @@
-"""Tests of the assistant's set of sentences and of the measure of the first step.
+"""这个文件测助手的工具考题，和量「第一步对不对」的程序。
 
-The set holds the nineteen sentences, each with first steps taken as right
-that are tools on the list or no tool at all, read at one fixed moment. A
-first step is right when every tool it asks for is accepted, or when it asks
-for none and that is accepted; arguments do not count toward it. The words a
-copy should hold, and what the program's judging says, are noted beside.
-The runner writes into its own folder and asks the model once a sentence.
+考题集有 19 句，在同一个固定时刻读。每句列出算对的第一步：清单里的几个工具，或者不用工具。
+第一步要用的每个工具都在被接受的清单里，就算对。
+一个工具也没要、而这被接受，也算对；参数不计。
+应当抄下来的原话，和程序的判断怎么说，另外记在旁边。
+量分程序每句只问一次模型，成绩写进它自己的文件夹。
 """
 
 from __future__ import annotations
@@ -27,6 +26,10 @@ BY_ID = {sentence.id: sentence for sentence in SET.sentences}
 
 
 def test_the_set_holds_nineteen_sentences_read_at_the_invented_moment() -> None:
+    """考题集有 19 句，固定时刻是 2026-11-24 23:55（布达佩斯时区）。
+
+    例如 `O2` 只接受不用工具，`R6` 接受不用工具或 `propose_trade_add`，`Q4` 要抄「10月6号」。
+    """
     assert len(SET.sentences) == 19
     assert SET.now.isoformat() == "2026-11-24T23:55:00+01:00"
     assert SET.zone == "Europe/Budapest"
@@ -36,6 +39,10 @@ def test_the_set_holds_nineteen_sentences_read_at_the_invented_moment() -> None:
 
 
 def test_a_step_with_every_call_accepted_is_right_whatever_its_arguments() -> None:
+    """`Q4` 里模型调用了被接受的 `list_trades`，参数写成 2026-10-06，第一步判对，不管参数。
+
+    但没抄「10月6号」这句原话，记下缺了它，程序的判断里有 `not_copied`。
+    """
     calls = [ToolCall(name="list_trades", arguments={"period": "2026-10-06"})]
 
     step = score_first_step(BY_ID["Q4"], calls, "")
@@ -46,6 +53,10 @@ def test_a_step_with_every_call_accepted_is_right_whatever_its_arguments() -> No
 
 
 def test_two_calls_are_right_only_when_both_are_accepted() -> None:
+    """`Q1` 里先调 `get_period_summary` 再调 `list_trades` 判对。
+
+    `list_trades` 加 `get_positions` 判错。
+    """
     both = [
         ToolCall(name="get_period_summary", arguments={}),
         ToolCall(name="list_trades", arguments={}),
@@ -60,11 +71,13 @@ def test_two_calls_are_right_only_when_both_are_accepted() -> None:
 
 
 def test_no_call_is_right_only_where_no_tool_is_accepted() -> None:
+    """一个工具也不用，只在这句接受「不用工具」时判对：`O3` 判对，`Q3` 判错。"""
     assert score_first_step(BY_ID["O3"], [], "I cannot place orders.").right
     assert not score_first_step(BY_ID["Q3"], [], "You hold BTC.").right
 
 
 def test_the_table_counts_the_right_first_steps() -> None:
+    """两句里 `O1` 对、`Q3` 错时，表里写「2 句里对 1 句」，`O1` 那一行写着「是」。"""
     steps = [score_first_step(BY_ID["O1"], [], "Hi."), score_first_step(BY_ID["Q3"], [], "No.")]
 
     table = markdown(steps, {"model": "scripted", "prompt": "assistant-1"})
@@ -74,6 +87,10 @@ def test_the_table_counts_the_right_first_steps() -> None:
 
 
 def test_the_runner_asks_once_a_sentence_and_writes_into_its_own_folder(tmp_path: Path) -> None:
+    """假模型每次都只调 `get_positions`：19 句各问 1 次，共 19 次，只有 1 句判对。
+
+    成绩文件每句一行、顺序同考题集；文件夹叫 `tool_results`；发给模型的话带固定时刻。
+    """
     replies = [
         ToolReply(
             text="", calls=(ToolCall(name="get_positions", arguments={}),), record=scripted_record()
@@ -103,6 +120,10 @@ def test_the_runner_asks_once_a_sentence_and_writes_into_its_own_folder(tmp_path
 def test_the_runner_refuses_a_cloud_plug_without_its_address_before_anything_is_sent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """连接方式选云端却没给地址时，量分程序在发出任何东西之前就拒绝，返回 2。
+
+    提示里点名 `LEDGER_HAND_MODEL_URL`。
+    """
     monkeypatch.setenv("LEDGER_HAND_MODEL_PLUG", "cloud")
     out = io.StringIO()
 

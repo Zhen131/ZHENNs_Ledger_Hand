@@ -1,25 +1,9 @@
-"""Gate: the third prompt experiment in the record is what its results files give.
+"""这个文件测成绩记录 `evals/RESULTS.md` 里「提示词实验三」那一节，写的数字和成绩文件算出来的一样。
 
-The record shows, for each of the three sets the versions ran (debug, voice,
-writings), the comparison of the runs of ``first`` and of each candidate
-(``compare_sets``); for each candidate, the rule applied to its runs and
-those of ``first``; and the runs of ``first`` against its earlier runs of
-the same sets, sentence by sentence (``same_replies``). Each is worked out
-again here from the results files named below and must stand in the record
-exactly. Only the files named here are read; the results directory is not
-scanned, so a run made later for another purpose cannot change what this
-gate checks.
-
-The first line of each run must show what the run was: ``qwen2.5:7b`` with
-the fingerprint written here, the set and the prompt it was meant to run,
-the final-exam switch off, one list, a clean work tree and the model server
-on this machine; the parameters and the reply table of the comparison of
-two models' run of the debug set; for ``first``, the content fingerprint of
-the baseline; and the set file of the earlier runs of the same set. That
-the fingerprint is the one the model server lists is checked by hand: no
-test here asks the server. The final set is run only for a candidate the
-rule picks; when it picks none, no final run is named here and the record
-says the final set was not run. No model is called.
+那一节写了三套考题集（debug、voice、writings）上 `first` 和各候选版本的对比。
+还写了选用规则对每个候选的结果，和 `first` 跟它更早成绩的逐句对照。
+这里从点名的成绩文件重算一遍，要和记录逐字对上；只读点名的文件，不扫整个文件夹。
+它存在是为了防止记录里的数字和成绩文件对不上。这里不调用模型，也不去问模型服务。
 """
 
 from __future__ import annotations
@@ -41,7 +25,7 @@ EARLIER_HEADING = "## 2026-10-13: second model, `qwen2.5:7b` and `qwen3-vl:8b`"
 MODEL = "qwen2.5:7b"
 FINGERPRINT = "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
 CANDIDATES = ("second", "third")
-# Each set's runs, one per version: first, then each candidate.
+# 每套考题集的成绩文件，每个版本一份：先 first，再各候选。
 RUNS = {
     "debug": {
         "first": "run-20261018T173752Z-debug-first.jsonl",
@@ -59,12 +43,12 @@ RUNS = {
         "third": "run-20261019T075208Z-writings-third.jsonl",
     },
 }
-# The run of the final set this experiment made: one, of the candidate the rule picked, or
-# none when the rule picked no candidate.
+# 这次实验在期末考集上跑的成绩文件。
+# 规则选中的候选跑一份，规则一个也没选中就一份也没有。
 FINALS: tuple[str, ...] = ()
 NOT_RUN = "### The final set\n\nNot run: the rule picked no candidate."
-# The earlier runs of first on each set: the comparison of two models' runs of the debug
-# and the voice set, and the first prompt experiment's run of the writings set.
+# first 在每套考题集上更早的成绩文件。
+# debug 集和 voice 集取自两个模型对比那次，writings 集取自第一次提示词实验。
 EARLIER = {
     "debug": "run-20261013T092724Z-debug-first.jsonl",
     "voice": "run-20261013T092941Z-voice-first.jsonl",
@@ -81,7 +65,7 @@ def results(name: str) -> Results:
 
 
 def every_run() -> list[tuple[str, str, str]]:
-    """Each run of the experiment: its file, the set it ran and the prompt."""
+    """列出这次实验的每个成绩文件：文件名、跑的考题集、提示词版本。"""
     return [
         (name, chosen, prompt) for chosen, runs in RUNS.items() for prompt, name in runs.items()
     ]
@@ -89,6 +73,10 @@ def every_run() -> list[tuple[str, str, str]]:
 
 @pytest.mark.parametrize(("name", "chosen", "prompt"), every_run(), ids=lambda x: str(x))
 def test_each_run_is_what_it_was_meant_to_be(name: str, chosen: str, prompt: str) -> None:
+    """九个成绩文件的开头都和预期一致：模型是 `qwen2.5:7b` 且指纹对，考题集和提示词版本对。
+
+    期末考开关关着，工作区干净，参数和回复表同 debug 集更早那次，`first` 的提示词指纹钉死。
+    """
     run = results(name)
     head = run.run
     base = results(EARLIER["debug"]).run
@@ -108,6 +96,7 @@ def test_each_run_is_what_it_was_meant_to_be(name: str, chosen: str, prompt: str
 
 
 def test_every_run_has_the_same_server_and_each_version_one_content() -> None:
+    """九个成绩文件的模型服务版本都是 0.34.3；同一个提示词版本在三套考题集上内容指纹相同。"""
     heads = [results(name).run for name, _, _ in every_run()]
 
     assert {head["server_version"] for head in heads} == {"0.34.3"}
@@ -118,6 +107,7 @@ def test_every_run_has_the_same_server_and_each_version_one_content() -> None:
 
 @pytest.mark.parametrize("chosen", list(RUNS))
 def test_the_record_shows_the_versions_on_each_set(chosen: str) -> None:
+    """成绩记录里有每套考题集上三个版本的对比表，和从成绩文件重算的一样。"""
     runs = [(results(name), f"evals/results/{name}") for name in RUNS[chosen].values()]
 
     assert sets_markdown(runs) in record()
@@ -125,13 +115,14 @@ def test_the_record_shows_the_versions_on_each_set(chosen: str) -> None:
 
 @pytest.mark.parametrize("candidate", CANDIDATES)
 def test_the_record_shows_the_rule_applied_to_each_candidate(candidate: str) -> None:
+    """成绩记录里有选用规则对候选（`second` 和 `third` 各一次）的结果，和重算的一样。"""
     runs = [results(each[name]) for each in RUNS.values() for name in ("first", candidate)]
 
     assert choice_markdown(choose(runs)) in record()
 
 
 def section() -> str:
-    """The section of the experiment: from its heading to the next heading of two marks."""
+    """取出这次实验在记录里的那一节：从它的标题起，到下一个二级标题前。"""
     text = record()
     start = text.index(HEADING)
     end = text.find("\n## ", start + len(HEADING))
@@ -139,17 +130,20 @@ def section() -> str:
 
 
 def test_the_record_shows_the_rule_once_more_as_it_was_fixed() -> None:
+    """选用规则的原文在这一节里出现的次数，等于 1 加候选的个数，这里是 3 次。"""
     assert section().count(RULE.rstrip("\n")) == 1 + len(CANDIDATES)
 
 
 @pytest.mark.parametrize("chosen", list(EARLIER))
 def test_the_record_shows_first_against_its_earlier_run(chosen: str) -> None:
+    """成绩记录里有每套考题集上 `first` 这次和更早那次的逐句对照，和重算的一样。"""
     compared = compare_runs(results(EARLIER[chosen]), results(RUNS[chosen]["first"]))
 
     assert compare_markdown(compared) in record()
 
 
 def test_the_section_stands_once_after_the_comparison_of_two_models() -> None:
+    """这一节的标题在记录里只出现一次，而且排在两个模型对比那一节后面。"""
     text = record()
 
     assert text.count(HEADING) == 1
@@ -157,6 +151,10 @@ def test_the_section_stands_once_after_the_comparison_of_two_models() -> None:
 
 
 def test_the_final_set_was_run_only_for_a_candidate_the_rule_picked() -> None:
+    """期末考集的成绩文件个数等于规则选中的候选数，且不超过 1 个。
+
+    规则一个也没选中时，记录里写「没跑」这句话恰好出现 1 次。
+    """
     picked = [
         candidate
         for candidate in CANDIDATES

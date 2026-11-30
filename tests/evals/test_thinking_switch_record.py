@@ -1,26 +1,9 @@
-"""Gate: the thinking switch in the record is what its results files give, and so is the default.
-
-``qwen3-vl:8b`` ran the debug set and the voice set with thinking off. Each
-run is compared with the run of the same set from the second-model
-comparison, which sent no think field (``compare_models`` with
-``--parameter think``); the comparison is worked out again here and must
-stand in the record exactly. Only the files named here are read; the
-results directory is not scanned.
-
-The first line of each run must show what the run was: the model and the
-fingerprint written here, the set it was meant to run, prompt ``first``, one
-list, the final-exam switch off, a clean work tree and the model server on
-this machine; the same server version, set file, prompt content and reply
-table as the earlier run; and the same parameters but one, ``think``, off.
-That the fingerprint is the one the model server lists is checked by hand:
-no test here asks the server.
-
-The rule, fixed before the runs, is applied again here from the summaries
-of the two runs of the debug set: when thinking off gets at least as many
-trades whole as nothing sent, the default is off, and only after a guard run
-of ``qwen2.5:7b``; when it gets fewer, the default stays model. The default
-the settings use must be the one the rule gives, and the record must say the
-guard run was not made when the rule kept model. No model is called.
+"""这个文件测成绩记录里「思考开关」那一节。写的要和成绩文件算出来的一样，设置里的默认值也要一样。
+`qwen3-vl:8b` 把思考关掉，各量了 debug 集和 voice 集，和第二个模型对比里同一套考题的那次对照。
+那次没有发 `think` 这一项。对照要重算一遍，在记录里逐字对上；只读点名的成绩文件。
+规则是量之前定好的，这里用 debug 集那两次的汇总再用一遍。
+它给出的默认值，要等于设置里用的默认值。
+规则保持 `model` 时，记录里要写明没做保底那次量分。这里不调用模型。
 """
 
 from __future__ import annotations
@@ -43,14 +26,14 @@ HEADING = "## 2026-10-19: the thinking switch, `qwen3-vl:8b`"
 MODEL = "qwen3-vl:8b"
 FINGERPRINT = "901cae73216286ea8c5aba8b46d307ff7188f737285ec500c795a12f05225d28"
 PARAMETER = "think"
-# Each set's two runs: the earlier one, which sent no think field, then the one with it off.
+# 每套考题集的两次成绩文件：先是没发 think 的更早那次，再是把思考关掉的这次。
 RUNS: Mapping[str, tuple[str, str]] = {
     "debug": (SECOND_MODEL_RUNS["debug"][1], "run-20261019T122846Z-debug-first.jsonl"),
     "voice": (SECOND_MODEL_RUNS["voice"][1], "run-20261019T123144Z-voice-first.jsonl"),
 }
-# The set the rule judges; the voice set is shown only.
+# 规则拿来判断的考题集是 debug；voice 集只摆出来看。
 JUDGED = "debug"
-# The guard run of the default model with thinking off, made only when the rule gives off.
+# 默认模型关掉思考后的保底那次量分，只有规则给出「关」时才做。
 GUARD: tuple[str, str] | None = None
 BASELINE_FILE = "run-20261005T150537Z-debug-first.jsonl"
 NOT_RUN = "### The guard run\n\nNot run: "
@@ -61,7 +44,7 @@ def record() -> str:
 
 
 def section() -> str:
-    """The section of the switch: from its heading to the next heading of two marks."""
+    """取出思考开关在记录里的那一节：从它的标题起，到下一个二级标题前。"""
     text = record()
     start = text.index(HEADING)
     end = text.find("\n## ", start + len(HEADING))
@@ -73,19 +56,23 @@ def results(name: str) -> Results:
 
 
 def whole_right(name: str) -> int:
-    """``whole_right`` of all scored sentences, read from the saved summary of the run."""
+    """从存好的汇总里读出「全部要计分的句子」完整对的笔数（`whole_right`）。"""
     summary = json.loads(summary_path(RESULTS_DIR / name).read_text(encoding="utf-8"))
     return int(summary["groups"]["all scored sentences"]["whole_right"])
 
 
 def ruled() -> Thinking:
-    """The default the rule gives, from the two runs of the judged set."""
+    """规则给出的默认值：关掉思考完整对的笔数不比不发 `think` 少，就是关，否则仍是 `model`。"""
     before, off = RUNS[JUDGED]
     return Thinking.OFF if whole_right(off) >= whole_right(before) else Thinking.MODEL
 
 
 @pytest.mark.parametrize("chosen", list(RUNS))
 def test_each_run_with_thinking_off_is_what_it_was_meant_to_be(chosen: str) -> None:
+    """debug、voice 两套各一份关掉思考的成绩文件，开头都和预期一致。
+
+    模型和指纹、考题集、提示词、读法都对，工作区干净；除了 `think` 是关，参数和更早那次一样。
+    """
     before_name, off_name = RUNS[chosen]
     run, before = results(off_name), results(before_name)
     head, earlier = run.run, before.run
@@ -108,6 +95,7 @@ def test_each_run_with_thinking_off_is_what_it_was_meant_to_be(chosen: str) -> N
 
 @pytest.mark.parametrize("chosen", list(RUNS))
 def test_the_record_names_the_commit_each_run_was_made_at(chosen: str) -> None:
+    """记录那一节里，每套考题集关掉思考那次的提交号（前 7 位）都写着。"""
     commit = str(results(RUNS[chosen][1]).run["commit"])
 
     assert f"| {chosen} set, `{MODEL}`, thinking off | `{commit[:7]}` |" in section()
@@ -115,6 +103,7 @@ def test_the_record_names_the_commit_each_run_was_made_at(chosen: str) -> None:
 
 @pytest.mark.parametrize("chosen", list(RUNS))
 def test_the_record_shows_each_set_with_thinking_not_sent_and_off(chosen: str) -> None:
+    """记录那一节里有每套考题集「不发 `think`」和「关」两次的对比，和从成绩文件重算的一样。"""
     before, off = RUNS[chosen]
     shown = comparison_markdown(
         results(before),
@@ -127,10 +116,15 @@ def test_the_record_shows_each_set_with_thinking_not_sent_and_off(chosen: str) -
 
 
 def test_the_default_is_the_one_the_rule_gives() -> None:
+    """设置里思考开关的默认值，等于规则从 debug 集两次成绩得出的值。"""
     assert DEFAULT_THINK is ruled()
 
 
 def test_the_guard_run_was_made_only_when_the_rule_gave_off() -> None:
+    """保底那次量分只有规则给出「关」时才做。
+
+    规则保持 `model` 时没有这份文件，记录里「没做」恰好出现 1 次；给出「关」时有这份文件。
+    """
     if ruled() is Thinking.MODEL:
         assert GUARD is None
         assert section().count(NOT_RUN) == 1
@@ -140,6 +134,10 @@ def test_the_guard_run_was_made_only_when_the_rule_gave_off() -> None:
 
 
 def test_the_record_names_the_numbers_the_rule_was_applied_to_and_what_it_gave() -> None:
+    """记录那一节里写着规则用到的两个数，和规则给出的默认值。
+
+    两个数是 debug 集上不发和关各完整对多少笔。
+    """
     before, off = RUNS[JUDGED]
     summary = json.loads(summary_path(RESULTS_DIR / off).read_text(encoding="utf-8"))
     trades = summary["groups"]["all scored sentences"]["gold_trades"]
@@ -154,6 +152,10 @@ def test_the_record_names_the_numbers_the_rule_was_applied_to_and_what_it_gave()
 
 
 def test_the_settings_say_the_default_was_measured_and_where() -> None:
+    """设置里解释思考开关默认值的那段话，写明默认值是量出来的。
+
+    出处是 `evals/RESULTS.md` 里这一节。
+    """
     reason = ABOUT[Variable.THINK].reason
 
     assert HEADING.removeprefix("## ") in reason
@@ -162,6 +164,7 @@ def test_the_settings_say_the_default_was_measured_and_where() -> None:
 
 
 def test_the_section_stands_once_after_prompt_experiment_four() -> None:
+    """这一节的标题在记录里只出现一次，而且排在提示词实验四那一节后面。"""
     text = record()
 
     assert text.count(HEADING) == 1
@@ -169,6 +172,7 @@ def test_the_section_stands_once_after_prompt_experiment_four() -> None:
 
 
 def test_the_section_names_no_baseline_file_and_no_earlier_heading_as_a_heading() -> None:
+    """这一节里没有出现基线那个成绩文件的文件名，标题行之后也没有别的二级标题。"""
     text = section()
 
     assert BASELINE_FILE not in text

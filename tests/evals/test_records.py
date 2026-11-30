@@ -1,4 +1,8 @@
-"""Tests of the results file: drafts and issues written as JSON and read back, lines cut off."""
+"""这个文件测成绩文件的读写：草稿和问题写成 JSON 再读回来，以及被截断的行。
+
+成绩文件一行一条，量分时边跑边写，跑到一半断掉也要能读。
+它存在是为了防止写出去再读回来时丢了字段，或者读到半截的行时出错。
+"""
 
 from __future__ import annotations
 
@@ -45,6 +49,10 @@ from tests.evals.builders import at_minute, draft, on_day
     ],
 )
 def test_a_draft_reads_back_the_same(made: object) -> None:
+    """草稿写成 JSON 再读回来，和原来一样。
+
+    三份例子：填满各栏的买 0.05 BTC 草稿、只有一个日期的草稿、全空的草稿。
+    """
     data = draft_to_json(made)  # type: ignore[arg-type]
 
     assert draft_from_json(json.loads(json.dumps(data))) == made
@@ -65,12 +73,20 @@ def test_a_draft_reads_back_the_same(made: object) -> None:
     ],
 )  # fmt: skip
 def test_an_issue_reads_back_the_same(issue: Issue) -> None:
+    """六种不同的问题写成 JSON 再读回来，和原来一样。
+
+    例如数字拿不准、时间被拒、两个时间可选、剩下没用上的数字、和另一份草稿一样。
+    """
     data = issue_to_json(issue)
 
     assert issue_from_json(json.loads(json.dumps(data))) == issue
 
 
 def test_a_last_line_cut_off_is_left_out(tmp_path: Path) -> None:
+    """文件最后一行写到一半断了，读的时候把这半行丢掉。
+
+    开头行和完整的一句照常读到，没有结尾行。完整部分的字节数等于断行前的大小。
+    """
     path = tmp_path / "run.jsonl"
     append_line(path, {"record": "run", "set": "debug"})
     append_line(path, {"record": "sentence", "id": "d01"})
@@ -87,6 +103,7 @@ def test_a_last_line_cut_off_is_left_out(tmp_path: Path) -> None:
 
 
 def test_a_file_without_a_run_line_is_refused(tmp_path: Path) -> None:
+    """成绩文件里没有记条件的开头行时，读取报 `ValueError`，错误信息里提到 `run line`。"""
     path = tmp_path / "run.jsonl"
     append_line(path, {"record": "sentence", "id": "d01"})
 

@@ -1,11 +1,9 @@
-"""Tests of what the ruler of sentences said the owner's way added for euros paid for a share.
+"""这个文件测口语考题新加的一项：用欧元付钱买股票时，换汇汇率对不对。
 
-A sentence may name the exam book with a euro (``"book": "exam-euro"``),
-and is then said against it; a gold trade may hold the rate it should be
-sent with and the price said it is worked out from, which the gold checks
-work out again; the rate sent is judged within a ten-thousandth of it, and
-a trade whose gold answer holds no rate has none judged. Every sentence
-and figure is invented, and none is a sentence of the exam.
+一句考题可以指定带欧元的考试账本（`"book": "exam-euro"`），然后拿它去问。
+一笔标准答案可以写明应该带的汇率，和这个汇率由哪个口头报的成交价算出；检查程序会把它重算一遍。
+发出去的汇率，和标准答案差在万分之一以内算对；标准答案没写汇率的那一笔，不判汇率。
+所有句子和数字都是编的，没有一句是真考题。
 """
 
 from __future__ import annotations
@@ -42,6 +40,10 @@ ROW = row(
 
 
 def euro_set(tmp_path: Path, rate: dict[str, str] | None = RATE, *, book: bool = True) -> SpokenSet:
+    """造一份只有一句考题的口语考题集：128 欧元买 2 股 KO，一股 69.5 美元。
+
+    可以指定标准答案的汇率，也可以指定这句用不用带欧元的账本；返回读出来的考题集。
+    """
     trade = KO | ({"cost_rate": rate} if rate is not None else {})
     sentence: dict[str, object] = {
         "id": "R70-01",
@@ -68,6 +70,10 @@ def euro_set(tmp_path: Path, rate: dict[str, str] | None = RATE, *, book: bool =
 
 
 def test_a_gold_rate_is_read_with_the_price_it_comes_from(tmp_path: Path) -> None:
+    """标准答案的汇率 1.0859375 连同它依据的成交价 69.5 一起读出来，这句用的是带欧元的账本。
+
+    2 股乘 69.5 美元再除以 128 欧元，正好是 1.0859375，所以检查不报问题。
+    """
     spoken = euro_set(tmp_path)
 
     (sentence,) = spoken.sentences
@@ -79,6 +85,7 @@ def test_a_gold_rate_is_read_with_the_price_it_comes_from(tmp_path: Path) -> Non
 def test_a_gold_rate_that_is_not_worked_out_from_the_gold_figures_is_a_problem(
     tmp_path: Path,
 ) -> None:
+    """标准答案写的汇率是 1.09，不等于 2 股乘 69.5 除以 128 的结果，检查要报一条问题。"""
     spoken = euro_set(tmp_path, {"value": "1.09", "from": "69.5"})
 
     assert [words for _, words in gold_problems(spoken)] == [
@@ -87,6 +94,10 @@ def test_a_gold_rate_that_is_not_worked_out_from_the_gold_figures_is_a_problem(
 
 
 def test_said_against_the_euro_book_the_rate_sent_is_the_gold_one(tmp_path: Path) -> None:
+    """拿带欧元的账本去问，发出去的买卖计价币是 EUR、汇率是 1.0859375，判分不挑出汇率这一栏。
+
+    这一句判成干净（对了、没有错栏）。
+    """
     spoken = euro_set(tmp_path)
     (sentence,) = spoken.sentences
 
@@ -101,6 +112,7 @@ def test_said_against_the_euro_book_the_rate_sent_is_the_gold_one(tmp_path: Path
 
 
 def _judged(spoken: SpokenSet, cost_rate: str | None, marked: frozenset[str] = frozenset()):  # type: ignore[no-untyped-def]
+    """手造一笔发出去的 KO 买卖（汇率、标记按参数给），按这套考题判一次分，返回判分结果。"""
     (sentence,) = spoken.sentences
     values = {
         "side": "buy",
@@ -122,6 +134,10 @@ def _judged(spoken: SpokenSet, cost_rate: str | None, marked: frozenset[str] = f
 def test_no_rate_sent_where_the_gold_holds_one_is_a_wrong_figure_with_no_mark(
     tmp_path: Path,
 ) -> None:
+    """标准答案有汇率，发出去的买卖没带汇率：汇率一栏判错。
+
+    程序没做标记，所以算「悄悄错」。
+    """
     result = _judged(euro_set(tmp_path), None)
 
     assert result.wrong == {RATE_CELL}
@@ -129,6 +145,10 @@ def test_no_rate_sent_where_the_gold_holds_one_is_a_wrong_figure_with_no_mark(
 
 
 def test_a_rate_within_a_ten_thousandth_is_right_and_beyond_it_is_wrong(tmp_path: Path) -> None:
+    """标准答案的汇率是 1.0859375。
+
+    发出去 1.0860（差 0.0000625）判干净，发出去 1.0861（差 0.0001625）判错。
+    """
     spoken = euro_set(tmp_path)
 
     assert _judged(spoken, "1.0860").ending is Ending.CLEAN
@@ -136,12 +156,17 @@ def test_a_rate_within_a_ten_thousandth_is_right_and_beyond_it_is_wrong(tmp_path
 
 
 def test_a_wrong_rate_with_its_own_mark_is_marked_not_silent(tmp_path: Path) -> None:
+    """汇率发成 10.859375（错了），但程序在汇率这一栏做了标记：判成「有标记」，不是悄悄错。"""
     result = _judged(euro_set(tmp_path), "10.859375", marked=frozenset({RATE_CELL}))
 
     assert result.ending is Ending.MARKED
 
 
 def test_a_trade_whose_gold_holds_no_rate_has_none_judged(tmp_path: Path) -> None:
+    """标准答案没写汇率，这句也不用带欧元的账本，发出去的买卖也没带汇率。
+
+    汇率一栏不判，这一句判干净。
+    """
     result = _judged(euro_set(tmp_path, None, book=False), None)
 
     assert RATE_CELL not in result.wrong

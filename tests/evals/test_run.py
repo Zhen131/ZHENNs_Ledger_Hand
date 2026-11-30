@@ -1,8 +1,8 @@
-"""Tests of the experiment runner and the summary, with the scripted model standing in.
+"""这个文件测「抽取量分」的主程序 `evals/run.py`：给模型出考题、写成绩文件、算汇总。
 
-Only sentences of the debug set are run here, and only through the scripted
-model. The final set is never run in a test: that it is chosen only by the
-final-exam switch is checked without running it.
+一句话进去，要写成一行成绩，跑完要有结尾行和汇总表；中断了要能接着跑。
+它存在是为了防止成绩文件记漏条件，或者中断后接错、算错。
+这里只跑 debug 集的句子，模型全是假的。期末考集在测试里从不跑，只检查它必须靠开关才选得到。
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def backend(*steps: Step, fingerprint: str = "a" * 64) -> runner.Backend:
+    """造一个假的模型后端：按给定的步骤依次回话，名字叫 `scripted`。"""
     return runner.Backend(
         model=ScriptedModel(steps),
         name="scripted",
@@ -54,6 +55,7 @@ def backend(*steps: Step, fingerprint: str = "a" * 64) -> runner.Backend:
 def run(
     arguments: list[str], chosen: runner.Backend, results_dir: Path
 ) -> tuple[int, str, Path | None]:
+    """用假后端跑一次量分，返回退出码、打印出来的文字和最新的成绩文件。"""
     out = io.StringIO()
     status = runner.main(arguments, out=out, backend=lambda _: chosen, results_dir=results_dir)
     files = sorted(results_dir.glob("*.jsonl"))
@@ -61,10 +63,15 @@ def run(
 
 
 def lines_of(path: Path) -> list[dict[str, object]]:
+    """把成绩文件一行行读成字典。"""
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def test_the_first_line_records_the_conditions_of_the_run(tmp_path: Path) -> None:
+    """量 d01 和 d24 两句后，成绩文件第一行记下这次量分的条件。
+
+    例如考题集和提示词的文件及指纹、40 位提交号、模型名和指纹、参数、点名的句子。
+    """
     status, _, path = run(["--only", "d01", "d24"], backend(D01, NOTHING), tmp_path)
 
     assert status == 0
@@ -92,6 +99,10 @@ def test_the_first_line_records_the_conditions_of_the_run(tmp_path: Path) -> Non
 
 
 def test_each_sentence_has_a_line_and_the_run_an_end(tmp_path: Path) -> None:
+    """量 d01（买 0.05 个 BTC）和 d24（只是聊天）后，文件是开头行、两句各一行、结尾行。
+
+    d01 抽出 1 份草稿、完整对 1 笔；d24 没有草稿；打印出来的表里有「Scores by group」。
+    """
     _, shown, path = run(["--only", "d01", "d24"], backend(D01, NOTHING), tmp_path)
 
     assert path is not None
@@ -111,6 +122,7 @@ def test_each_sentence_has_a_line_and_the_run_an_end(tmp_path: Path) -> None:
 
 
 def test_nothing_in_a_results_file_names_a_place_on_this_machine(tmp_path: Path) -> None:
+    """成绩文件的内容里不含这台电脑的用户主目录路径。"""
     _, _, path = run(["--only", "d24"], backend(NOTHING), tmp_path)
 
     assert path is not None
@@ -118,6 +130,10 @@ def test_nothing_in_a_results_file_names_a_place_on_this_machine(tmp_path: Path)
 
 
 def test_the_summary_is_saved_beside_the_results_and_matches_a_fresh_one(tmp_path: Path) -> None:
+    """跑完后汇总存在成绩文件旁边，和重新算的一样，用 `--check` 检查返回 0。
+
+    量 d01 和 d24 两句：「全部要计分的句子」完整对 1 笔，「没有买卖（聊天）」那组对 1 句。
+    """
     _, _, path = run(["--only", "d01", "d24"], backend(D01, NOTHING), tmp_path)
     assert path is not None
 
@@ -132,6 +148,7 @@ def test_the_summary_is_saved_beside_the_results_and_matches_a_fresh_one(tmp_pat
 
 
 def test_the_scores_written_during_the_run_are_those_worked_out_again(tmp_path: Path) -> None:
+    """量分时每句写下的得分，等于之后从成绩文件重新算出的得分。"""
     _, _, path = run(["--only", "d01", "d24"], backend(D01, NOTHING), tmp_path)
     assert path is not None
     results = read_results(path)
@@ -141,6 +158,7 @@ def test_the_scores_written_during_the_run_are_those_worked_out_again(tmp_path: 
 
 
 def test_a_changed_summary_is_caught(tmp_path: Path) -> None:
+    """把存好的汇总里「完整对的笔数」手改成 99，再用 `--check` 检查，返回 1。"""
     _, _, path = run(["--only", "d24"], backend(NOTHING), tmp_path)
     assert path is not None
     summary_file = summarizer.summary_path(path)
@@ -152,11 +170,11 @@ def test_a_changed_summary_is_caught(tmp_path: Path) -> None:
 
 
 class RunCutShortError(Exception):
-    """Stands for a run cut short."""
+    """代表一次量分被中途打断。"""
 
 
 class StopAfterOne:
-    """A model that answers once and then stops the run."""
+    """只回答第一次、第二次调用就中断量分的假模型。"""
 
     def __init__(self) -> None:
         self.calls = 0
@@ -169,6 +187,10 @@ class StopAfterOne:
 
 
 def test_a_run_cut_short_is_carried_on_where_it_stopped(tmp_path: Path) -> None:
+    """量到第二句被打断、文件末尾留着半行时，用 `--resume` 从断处接着量，返回 0。
+
+    半行被丢掉，最后是开头行、d01、d24、结尾行共四行。
+    """
     cut = backend()
     cut = runner.Backend(**{**cut.__dict__, "model": StopAfterOne()})
     with pytest.raises(RunCutShortError):
@@ -186,6 +208,7 @@ def test_a_run_cut_short_is_carried_on_where_it_stopped(tmp_path: Path) -> None:
 
 
 def test_a_run_is_not_carried_on_under_other_conditions(tmp_path: Path) -> None:
+    """接着量时模型指纹和原来不同，就拒绝接着量，返回 2，打印的文字里点名 `model_fingerprint`。"""
     cut = runner.Backend(**{**backend().__dict__, "model": StopAfterOne()})
     with pytest.raises(RunCutShortError):
         run(["--only", "d01", "d24"], cut, tmp_path)
@@ -199,6 +222,7 @@ def test_a_run_is_not_carried_on_under_other_conditions(tmp_path: Path) -> None:
 
 
 def test_a_finished_run_is_not_carried_on(tmp_path: Path) -> None:
+    """已经有结尾行、跑完的成绩文件，再用 `--resume` 接着量，返回 2，打印 `already finished`。"""
     _, _, path = run(["--only", "d24"], backend(NOTHING), tmp_path)
 
     status, shown, _ = run(["--only", "d24", "--resume", str(path)], backend(), tmp_path)
@@ -208,6 +232,10 @@ def test_a_finished_run_is_not_carried_on(tmp_path: Path) -> None:
 
 
 def test_a_failed_model_and_an_unreadable_reply_are_recorded(tmp_path: Path) -> None:
+    """d01 模型超时，记成「模型失败」，原因是 `timed_out`。
+
+    d02 两次回复都读不出来，记成「回复读不出来」，原因都是 `NOT_JSON`，漏记 1 笔。
+    """
     timed_out = ModelError(ModelErrorKind.TIMED_OUT, "no reply in time")
     chosen = backend(timed_out, "not json", "still not json")
 
@@ -224,6 +252,10 @@ def test_a_failed_model_and_an_unreadable_reply_are_recorded(tmp_path: Path) -> 
 
 
 def test_a_passage_not_to_record_has_what_the_check_says(tmp_path: Path) -> None:
+    """d27（10 倍杠杆做多 BTC，不该记）被模型抽成一份草稿时，这一行记下草稿的检查结果。
+
+    汇总里「不该记的句子」那一项草稿数是 1，「全部要计分的句子」数仍是 0。
+    """
     futures = table(row(side="buy", coin="BTC", price="62,800", time="昨天"))
 
     _, _, path = run(["--only", "d27"], backend(futures), tmp_path)
@@ -238,12 +270,14 @@ def test_a_passage_not_to_record_has_what_the_check_says(tmp_path: Path) -> None
 
 
 def test_the_debug_set_is_the_default_and_the_final_set_needs_its_switch() -> None:
+    """不带参数、或只指定提示词时，选的是 debug 集；带 `--final-exam` 才选期末考集。"""
     assert runner.set_for(runner._arguments([])) == (Split.DEBUG, DEBUG_SET)
     assert runner.set_for(runner._arguments(["--prompt", "first"])) == (Split.DEBUG, DEBUG_SET)
     assert runner.set_for(runner._arguments(["--final-exam"])) == (Split.FINAL, FINAL_SET)
 
 
 def test_an_id_of_the_final_set_is_refused_without_the_switch(tmp_path: Path) -> None:
+    """没带开关就点名期末考集的句子 f01，返回 2，打印 `not in the debug set`，也不写成绩文件。"""
     status, shown, path = run(["--only", "f01"], backend(), tmp_path)
 
     assert status == 2
@@ -252,6 +286,8 @@ def test_an_id_of_the_final_set_is_refused_without_the_switch(tmp_path: Path) ->
 
 
 def test_a_backend_that_cannot_start_stops_the_run(tmp_path: Path) -> None:
+    """模型后端启动时报「连不上」，量分停下，返回 2，打印里有 `unreachable`，文件夹里什么也没写。"""
+
     def broken(_: str | None) -> runner.Backend:
         raise ModelError(ModelErrorKind.UNREACHABLE, "nothing answers")
 
@@ -264,6 +300,7 @@ def test_a_backend_that_cannot_start_stops_the_run(tmp_path: Path) -> None:
 
 
 def test_the_recording_model_keeps_the_replies() -> None:
+    """记录用的模型包装调用两次后，按顺序留下两条回复的文字：one、two。"""
     recorder = runner.RecordingModel(ScriptedModel(["one", "two"]))
 
     recorder.chat([])
@@ -273,6 +310,10 @@ def test_the_recording_model_keeps_the_replies() -> None:
 
 
 def test_the_tables_hold_every_section(tmp_path: Path) -> None:
+    """量 d01、d24、d27 三句后，汇总表里七个小节的标题都在。
+
+    「全部要计分的句子」一行是 2 句、格式正确 2 / 2、完整对 1 / 1。
+    """
     _, _, path = run(["--only", "d01", "d24", "d27"], backend(D01, NOTHING, NOTHING), tmp_path)
     assert path is not None
 
