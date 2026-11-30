@@ -1,14 +1,11 @@
-"""Tests of the marks on each trade the assistant sends, one for each row of the table of examples.
-
-The demo book, "now" its fixed moment (24 November 2026, 23:55 in
-Budapest), five times apart counted as far unless a row says otherwise.
-Market prices: BTC 64880 USDT, ETH 2701 USDT, MSFT 441.62 USD, SOL 150
-USDT, INTC 24 USD, KO 70 USD, AAPL 230 USD, NVDA 130 USD; ADA, PEP and DOT
-none. A scripted model stands in for every call, and its table of what it
-read is written out in each test. Every sentence and number is invented.
-
-The marks stay on this side: what is sent to the ledger is the trade as
-before, and a test of each row checks the figures sent.
+"""这个文件测助手给送出的每笔买卖打的标记对不对。
+每条测试对应示例表里的一行。
+标记有三种：算出来的、程序假定的、可疑的。
+用演示账本，「现在」固定是 2026-11-24 23:55（布达佩斯时间）。
+成交价和市场价差 5 倍或更多算远，个别行另设。
+市场价是 BTC 64880 USDT、ETH 2701 USDT、MSFT 441.62 USD、SOL 150 USDT、
+INTC 24 USD、KO 70 USD、AAPL 230 USD、NVDA 130 USD；ADA、PEP、DOT 没有。
+假模型照每条测试里写好的表抄。句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -49,7 +46,9 @@ def send(
     gap: Decimal = Decimal(5),
     picks: tuple[str, ...] = (),
 ) -> tuple[Said, FakeLedger]:
-    """What comes of saying ``words``, the model reading ``cells`` from them."""
+    """这个函数对账本说一句话，假模型照 `cells` 抄成一笔，返回这次的结果和账本。
+    账本默认是演示账本；`gap` 是成交价和市场价相差几倍算远，默认 5。
+    """
     ledger = ledger if ledger is not None else demo_ledger()
     model = RoutedModel(
         tools=[RECORD],
@@ -71,7 +70,7 @@ def send(
 
 
 def sent_one(said: Said) -> tuple[TradeFacts, MarkedTrade]:
-    """The one trade sent, and its marks; the proposal waits in the ledger."""
+    """这个函数确认这次送出了 1 笔，返回那笔买卖和它的标记。"""
     recorded = said.recorded
     assert recorded is not None and recorded.ending is RecordEnding.SENT, said.reply
     (trade,) = recorded.trades
@@ -80,16 +79,19 @@ def sent_one(said: Said) -> tuple[TradeFacts, MarkedTrade]:
 
 
 def kinds(marks: TradeMarks) -> dict[Field, MarkKind]:
+    """这个函数列出一笔买卖上每个有标记的格子，和它的标记种类。"""
     return {mark.field: mark.kind for mark in marks.marks}
 
 
 def mark_on(marks: TradeMarks, field: Field) -> FieldMark:
+    """这个函数取某个格子上的标记；那个格子没有标记就报错。"""
     found = marks.on(field)
     assert found is not None, marks
     return found
 
 
 def btc_buy(price: str) -> dict[str, str]:
+    """这个函数造出模型读到的表：今天上午 10 点买 0.01 个 BTC，成交价是 `price`，手续费 0。"""
     return {
         "side": "buy",
         "coin": "BTC",
@@ -101,10 +103,12 @@ def btc_buy(price: str) -> dict[str, str]:
 
 
 def btc_words(price: str) -> str:
+    """这个函数造出用户说的那句：买 0.01 个 BTC，成交价是 `price`。"""
     return f"今天上午10点买了0.01个BTC，价格{price}，手续费0"
 
 
 def btc_said(price: str, **options: object) -> tuple[Said, FakeLedger]:
+    """这个函数说一句成交价是 `price` 的 BTC 买入，返回这次的结果和账本。"""
     return send(btc_words(price), btc_buy(price), **options)  # type: ignore[arg-type]
 
 
@@ -120,10 +124,14 @@ ROW_1_CELLS = {
 }
 
 
-# --- row 1: the fourth sentence ---------------------------------------------------------
+# --- 第 1 行 ---------------------------------------------------------
 
 
 def test_row_01_950u_as_the_price_is_suspicious_and_the_total_worked_out() -> None:
+    """用户说在币安买 0.01 个 BTC「花了 950U」，模型把 950U 当成交价。
+    成交金额应该算成 9.50 USDT；成交价标可疑，理由写着市场价 64880 USDT。
+    回话说它离市场价远，约低 68 倍。
+    """
     said, _ = send(ROW_1_WORDS, ROW_1_CELLS)
 
     trade, marked = sent_one(said)
@@ -145,10 +153,13 @@ def test_row_01_950u_as_the_price_is_suspicious_and_the_total_worked_out() -> No
     assert "about 68 times lower" in said.reply
 
 
-# --- rows 2 to 5: the line at five times, both ways ---------------------------------
+# --- 第 2 到 5 行：正好 5 倍的界线，高低两头都测 ---------------------------------
 
 
 def test_row_02_exactly_a_fifth_of_the_market_price_is_far() -> None:
+    """BTC 成交价 12976 USDT，正好是市场价 64880 的五分之一，应该算远。
+    成交价标可疑，回话里有「离市场价远」的话。
+    """
     said, _ = btc_said("12976 USDT")
 
     _, marked = sent_one(said)
@@ -157,6 +168,9 @@ def test_row_02_exactly_a_fifth_of_the_market_price_is_far() -> None:
 
 
 def test_row_03_just_above_a_fifth_is_not_marked() -> None:
+    """BTC 成交价 12977 USDT，刚过市场价的五分之一，不算远。
+    只有成交金额是算出来的标记，成交价没有标记，回话里没有「离市场价远」的话。
+    """
     said, _ = btc_said("12977 USDT")
 
     _, marked = sent_one(said)
@@ -166,6 +180,9 @@ def test_row_03_just_above_a_fifth_is_not_marked() -> None:
 
 
 def test_row_04_exactly_five_times_the_market_price_is_far_and_higher() -> None:
+    """BTC 成交价 324400 USDT，正好是市场价的 5 倍，应该算远。
+    成交价标可疑，回话里说它是高出若干倍。
+    """
     said, _ = btc_said("324400 USDT")
 
     _, marked = sent_one(said)
@@ -175,6 +192,7 @@ def test_row_04_exactly_five_times_the_market_price_is_far_and_higher() -> None:
 
 
 def test_row_05_just_below_five_times_is_not_marked() -> None:
+    """BTC 成交价 324399 USDT，刚不到市场价的 5 倍，成交价不标记，回话里也不提远。"""
     said, _ = btc_said("324399 USDT")
 
     _, marked = sent_one(said)
@@ -182,10 +200,13 @@ def test_row_05_just_below_five_times_is_not_marked() -> None:
     assert FAR not in said.reply
 
 
-# --- rows 6 and 7: nothing to compare with ------------------------------------------------
+# --- 第 6、7 行：没有可比的市场价 ------------------------------------------------
 
 
 def test_row_06_an_asset_with_no_market_price_is_not_spoken_of() -> None:
+    """买 100 个 ADA、成交价 5 USDT，而 ADA 没有市场价时，成交价不标记。
+    核对结论是「没有市场价」，回话里不提市场价。
+    """
     cells = {
         "side": "buy",
         "coin": "ADA",
@@ -214,6 +235,10 @@ ETH_2600_CELLS = {
 
 
 def test_row_07_a_market_price_in_another_money_is_not_compared_and_said_so() -> None:
+    """买 0.1 个 ETH、成交价 2600 USDT，而账本里 ETH 的市场价只有美元的 2700。
+    两个币种不同，不能比：成交价不标记，核对结论是「币种不同」。
+    回话里有一行说没拿来比，那一行同时提到 USDT 和 USD。
+    """
     ledger = FakeLedger(
         assets=DEMO_ASSETS, trades=DEMO_TRADES, prices={("ETH", "USD"): Decimal("2700")}
     )
@@ -228,6 +253,10 @@ def test_row_07_a_market_price_in_another_money_is_not_compared_and_said_so() ->
 
 
 def test_row_07b_dollars_against_a_market_price_in_usdt_are_not_compared() -> None:
+    """买 0.1 个 ETH、成交价写「2600美元」，而演示账本里 ETH 的市场价是 USDT 的。
+    这笔若被送出，核对结论应该是「币种不同」，成交价不标记，回话说没拿来比。
+    若没有被送出，回话里不应该提市场价。
+    """
     cells = ETH_2600_CELLS | {"price": "2600美元"}
     said, _ = send("今天上午10点买了0.1个ETH，价格2600美元，手续费0", cells)
 
@@ -243,6 +272,9 @@ def test_row_07b_dollars_against_a_market_price_in_usdt_are_not_compared() -> No
 
 
 def test_row_07c_a_market_price_of_zero_is_no_market_price() -> None:
+    """账本里 BTC 的市场价是 0 时，成交价 950 USDT 不标记。
+    核对结论是「没有市场价」，回话里不提市场价。
+    """
     ledger = FakeLedger(
         assets=DEMO_ASSETS, trades=DEMO_TRADES, prices={("BTC", "USDT"): Decimal("0")}
     )
@@ -254,10 +286,11 @@ def test_row_07c_a_market_price_of_zero_is_no_market_price() -> None:
     assert "market price" not in said.reply
 
 
-# --- rows 8 to 10: assumed by the program ---------------------------------------------------
+# --- 第 8 到 10 行：程序假定的 ---------------------------------------------------
 
 
 def eth_for_30(price: str) -> tuple[Said, FakeLedger]:
+    """这个函数说一句「花了 30 美金买 ETH，均价 `price`」，返回这次的结果和账本。"""
     cells = {
         "side": "buy",
         "coin": "ETH",
@@ -270,11 +303,15 @@ def eth_for_30(price: str) -> tuple[Said, FakeLedger]:
 
 
 def test_row_08_the_money_guessed_is_assumed_and_the_quantity_worked_out() -> None:
+    """花 30 美金买 ETH、均价 2400 时，数量应该算成 0.0125，币种按 USDT 算。
+    数量标算出来的，币种标程序假定的；假定的理由里有 USDT 和 2026-11-19。
+    回话里有「This is a guess」那句，没有「离市场价远」。
+    """
     said, _ = eth_for_30("2400")
 
     trade, marked = sent_one(said)
     assert (trade.quantity, trade.quote) == (Decimal("0.0125"), "USDT")
-    # A fee of 0 is taken in the money traded: only that money was guessed.
+    # 手续费 0 按成交用的那种钱算，所以只有这一种钱是程序假定的。
     assert kinds(marked.marks) == {
         Field.QUANTITY: MarkKind.COMPUTED,
         Field.QUOTE_ASSET_ID: MarkKind.INFERRED,
@@ -286,6 +323,10 @@ def test_row_08_the_money_guessed_is_assumed_and_the_quantity_worked_out() -> No
 
 
 def test_row_09_all_three_kinds_on_one_trade() -> None:
+    """花 30 美金买 ETH、均价 240 时，数量应该算成 0.125，一笔买卖上三种标记都有。
+    币种是程序假定的，数量是算出来的，成交价可疑（约比 ETH 市场价低 11 倍）。
+    回话里有「约低 11 倍」和「This is a guess」。
+    """
     said, _ = eth_for_30("240")
 
     trade, marked = sent_one(said)
@@ -299,8 +340,12 @@ def test_row_09_all_three_kinds_on_one_trade() -> None:
 
 
 def test_row_10_an_asset_the_model_matched_is_assumed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """用户说买 1.5 股「微软的股票」、一股 412.5 美元，模型把它选成 MSFT。
+    资产标程序假定的，成交金额算成 618.750 并标算出来的，成交价不标记。
+    假定的理由里有「微软」「MSFT」「Microsoft」，回话也说了这个对应。
+    """
     monkeypatch.setattr(conversation, "ASSISTANT_PICKS_ASSETS", True)
-    # The program's table of company names would match the name first; turned off here.
+    # 这里关掉程序自带的名字对照表，让模型来选。
     monkeypatch.setattr(conversation, "ASSISTANT_NAME_TABLE", False)
     cells = {
         "side": "buy",
@@ -327,10 +372,13 @@ def test_row_10_an_asset_the_model_matched_is_assumed(monkeypatch: pytest.Monkey
     assert 'Took "微软" as MSFT' in said.reply
 
 
-# --- rows 11 to 17 ---------------------------------------------------------------------------
+# --- 第 11 到 17 行 ---------------------------------------------------------------------------
 
 
 def test_row_11_a_share_at_exactly_five_times_is_far() -> None:
+    """买 2 股 KO、每股 350 美元，正好是 KO 市场价 70 的 5 倍，应该算远。
+    成交价标可疑，回话里有「离市场价远」的话。
+    """
     cells = {
         "side": "buy",
         "coin": "KO",
@@ -347,6 +395,10 @@ def test_row_11_a_share_at_exactly_five_times_is_far() -> None:
 
 
 def test_row_12_a_ledger_that_cannot_be_asked_for_prices_still_gets_the_trade() -> None:
+    """账本查市场价时超时没答，第 1 行那句话（成交价 950）仍应送出这笔买卖。
+    成交价不标记，核对结论是「没问到」，回话里有一行说没拿来比，并带着账本的错误话。
+    账本被调用的顺序是列资产、查市场价、送提议。
+    """
     failure = LedgerError(LedgerErrorKind.TIMED_OUT, "timed_out", "The ledger did not answer.")
     ledger = FakeLedger(
         assets=DEMO_ASSETS, trades=DEMO_TRADES, prices=DEMO_MARKET_PRICES, market_failure=failure
@@ -363,6 +415,9 @@ def test_row_12_a_ledger_that_cannot_be_asked_for_prices_still_gets_the_trade() 
 
 
 def test_row_13_at_three_times_the_same_price_is_far() -> None:
+    """BTC 成交价 20000 USDT，远的界线设成 3 倍时，应该算远。
+    成交价标可疑，回话里有「离市场价远」的话。
+    """
     said, _ = btc_said("20000 USDT", gap=Decimal(3))
 
     _, marked = sent_one(said)
@@ -371,6 +426,7 @@ def test_row_13_at_three_times_the_same_price_is_far() -> None:
 
 
 def test_row_13_at_five_times_it_is_not() -> None:
+    """同样的成交价 20000 USDT，界线设成 5 倍时，不算远：不标记，回话里不提远。"""
     said, _ = btc_said("20000 USDT", gap=Decimal(5))
 
     _, marked = sent_one(said)
@@ -379,6 +435,9 @@ def test_row_13_at_five_times_it_is_not() -> None:
 
 
 def test_row_14_a_sell_has_its_total_worked_out_and_nothing_else() -> None:
+    """卖 0.1 个 BTC、成交价 60000 USDT 时，成交金额应该算成 6000.0。
+    这笔只有成交金额一个算出来的标记，回话里不提远。
+    """
     cells = {
         "side": "sell",
         "coin": "BTC",
@@ -396,6 +455,9 @@ def test_row_14_a_sell_has_its_total_worked_out_and_nothing_else() -> None:
 
 
 def test_row_15_both_moneys_guessed_are_assumed() -> None:
+    """买 3 股 MSFT、每股 400 刀、手续费 1 刀时，成交价和手续费的币种都按 USD 算。
+    成交金额算成 1200 并标算出来的，两个币种都标程序假定的；回话说手续费按 USD 算。
+    """
     cells = {
         "side": "buy",
         "coin": "MSFT",
@@ -417,6 +479,9 @@ def test_row_15_both_moneys_guessed_are_assumed() -> None:
 
 
 def test_row_16_a_price_worked_out_and_far_is_suspicious_saying_it_was_worked_out() -> None:
+    """用户说花了 950U 买 10 个 BTC、没说成交价，成交价应该算成 95。
+    这一笔只有成交价标可疑，理由先写「是算出来的」，再写离市场价远；回话里也提到远。
+    """
     cells = {
         "side": "buy",
         "coin": "BTC",
@@ -437,6 +502,9 @@ def test_row_16_a_price_worked_out_and_far_is_suspicious_saying_it_was_worked_ou
 
 
 def test_row_17_a_trade_known_only_to_its_day_is_sent_with_no_mark_on_its_time() -> None:
+    """用户只说了「11月20号」、没说几点时，这笔应该只记日子，日子是 2026-11-20。
+    成交金额算成 260.0，只有它一个标记；回话里没有「没有几点」的话。
+    """
     cells = {
         "side": "buy",
         "coin": "ETH",
@@ -455,11 +523,14 @@ def test_row_17_a_trade_known_only_to_its_day_is_sent_with_no_mark_on_its_time()
     assert "has no time of day" not in said.reply
 
 
-# --- the reverse: no far line without a suspicious mark ---------------------------------
+# --- 反过来：没有可疑标记，就没有「远」那句 ---------------------------------
 
 
 @pytest.mark.parametrize("price", ["12977 USDT", "324399 USDT", "64880 USDT"])
 def test_a_trade_with_no_suspicious_mark_is_never_said_to_be_far(price: str) -> None:
+    """BTC 成交价是 12977、324399、64880 USDT 时，都没到 5 倍的界线。
+    这笔买卖上没有可疑标记，回话里也没有「离市场价远」的话。
+    """
     said, _ = btc_said(price)
 
     _, marked = sent_one(said)

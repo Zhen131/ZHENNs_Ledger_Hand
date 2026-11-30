@@ -1,14 +1,8 @@
-"""Tests of a vague word for money ("美金", "刀") taken as the asset's own currency in the ledger.
-
-The product owner's decision of 2026-11-27 on "美金": when the
-asset's last trade in the ledger used a money that is neither USDT nor the
-US dollar, a vague word is taken as the asset's own currency in the ledger,
-marked as a guess, when that is USDT or the US dollar and the ledger prices
-in it; in every other case nothing changes. One test for each line of the
-table of examples, numbered B1 to B14 as there, and one walk through every
-pair of the last trade's money and the asset's own. A scripted model
-stands in for every call; "now" is 2026-11-27 18:00 in Budapest. Every
-sentence, reply and number is invented.
+"""这个文件测用户说「美金」「刀」这类含糊的钱字时，助手怎么定币种。
+资产上一笔买卖的钱不是 USDT 也不是美元时，含糊的字按资产在账本里的自有币种算。
+自有币种得是 USDT 或美元，账本还要能用它标价；算出来的标程序假定，别的情况照旧。
+每条 `test_b1` 到 `test_b14` 对应示例表里的一行，另有一条把各种搭配逐个走一遍。
+假模型代替真模型；「现在」是 2026-11-27 18:00 布达佩斯时间；句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -52,12 +46,14 @@ ASKS_QUOTE = "[Trade 1 of 1: pricing currency]"
 
 
 def _money(code: str, pricing: Pricing = Pricing.CAN_PRICE) -> Asset:
+    """这个函数造出一种现金资产，代码是 `code`；默认能给买卖标价。"""
     return Asset(
         id=f"asset-{code.lower()}", code=code, name=code, kind=AssetKind.CASH, pricing=pricing
     )
 
 
 def _held(code: str, kind: AssetKind, own: str | None) -> Asset:
+    """这个函数造出一个币或股票资产，不能给买卖标价，自有币种是 `own`（可以没有）。"""
     return Asset(
         id=f"asset-{code.lower()}",
         code=code,
@@ -71,6 +67,9 @@ def _held(code: str, kind: AssetKind, own: str | None) -> Asset:
 def _bought(
     asset: str, quote: str, when: tuple[int, int, int, int, int], rate: str | None = None
 ) -> TradeFacts:
+    """这个函数造出一笔买入：数量 1、成交价 60、成交金额 60、手续费 0，币种是 `quote`。
+    `when` 是年月日时分，`rate` 是这笔的汇率（可以没有）。
+    """
     return TradeFacts(
         occurred=datetime(*when, tzinfo=_BUDAPEST),
         side=Side.BUY,
@@ -119,10 +118,12 @@ TRADES = (
 def ledger(
     *, cards: bool = True, assets: Sequence[Asset] = ASSETS, trades: Sequence = TRADES
 ) -> FakeLedger:
+    """这个函数造一本没有市场价的假账本；`cards` 为假时账本不收卡。"""
     return FakeLedger(assets=assets, trades=trades, prices={}, takes_unfinished=cards)
 
 
 def talk(said: str, cells: dict[str, str], book: FakeLedger | None = None) -> Said:
+    """这个函数对账本说一句话，假模型照 `cells` 抄成一笔买卖，返回这次的结果。"""
     model = RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", said[:6]))],
@@ -140,17 +141,22 @@ def talk(said: str, cells: dict[str, str], book: FakeLedger | None = None) -> Sa
 
 
 def sent(said: Said):
+    """这个函数确认这次送出了 1 笔，返回那张卡。"""
     assert said.recorded is not None and said.recorded.ending is RecordEnding.SENT, said.reply
     (card,) = said.recorded.trades
     return card
 
 
 def mark_on(said: Said, field: Field):
+    """这个函数取送出的那笔在 `field` 这一格上的标记；没有标记就返回空。"""
     assert said.recorded is not None
     return said.recorded.marked[0].marks.on(field)
 
 
 def assumed_from_own(said: Said, field: Field, own: str, asset: str, last: str) -> None:
+    """这个函数确认 `field` 格标了程序假定。
+    理由写着 `asset` 的自有币种是 `own`，也写着它上一笔用的是 `last`、不是 USDT 或 USD。
+    """
     mark = mark_on(said, field)
     assert mark is not None and mark.kind is MarkKind.INFERRED, mark
     assert f"{asset}'s own currency in the ledger, {own}" in (mark.reason or "")
@@ -158,12 +164,16 @@ def assumed_from_own(said: Said, field: Field, own: str, asset: str, last: str) 
 
 
 def asked_quote(said: Said) -> None:
+    """这个函数确认助手没有送出，而是追问了标价币种。"""
     assert said.recorded is not None and said.recorded.ending is RecordEnding.ASKING, said.reply
     assert said.reply.startswith(ASKS_QUOTE), said.reply
     assert said.sent is None
 
 
 def money_left_empty_for(said: Said, doubt: Doubt) -> None:
+    """这个函数确认已送出，但成交币种留空，并标了可疑，原因是 `doubt` 这一种。
+    回话里没有「自有币种」那句话。
+    """
     card = sent(said)
     assert card.quote is None
     mark = mark_on(said, Field.QUOTE_ASSET_ID)
@@ -176,6 +186,10 @@ KO = {"side": "buy", "coin": "KO", "quantity": "3股", "time": "今天15:30"}
 
 
 def test_b1_meijin_after_a_euro_trade_is_the_shares_own_dollars() -> None:
+    """KO 上一笔用的是欧元，用户说买 3 股 KO、一股 70 美金。
+    币种应该按 KO 的自有币种 USD 算，标程序假定，理由写着上一笔用了 EUR。
+    回话里有「This is a guess」和「自有币种」两处说明。
+    """
     said = talk("今天15:30买了3股KO，一股70美金，手续费0", KO | {"price": "70美金", "fee": "0"})
 
     card = sent(said)
@@ -186,6 +200,10 @@ def test_b1_meijin_after_a_euro_trade_is_the_shares_own_dollars() -> None:
 
 
 def test_b2_paid_in_euros_the_price_said_in_meijin_is_the_shares_own_dollars() -> None:
+    """花 210 欧元买 3 股 KO，一股 70 美金，换汇费 0.3 欧元。
+    币种是 EUR、成交金额 210；美金按 KO 的自有币种 USD 算，汇率是 3×70÷210=1。
+    汇率那一格标程序假定，回话里有自有币种和假定的说明。
+    """
     said = talk(
         "今天15:30花了210欧元买了3股KO，一股70美金，换汇费0.3欧元",
         KO | {"price": "70美金", "total": "210欧元", "fee": "0.3欧元"},
@@ -200,6 +218,9 @@ def test_b2_paid_in_euros_the_price_said_in_meijin_is_the_shares_own_dollars() -
 
 
 def test_b3_a_coin_whose_own_currency_is_usdt() -> None:
+    """SOL 上一笔用的是欧元，自有币种是 USDT，用户说买 10 个 SOL、价格 150 刀。
+    币种应该按 USDT 算，标程序假定，理由写着 SOL 的自有币种和上一笔用了 EUR。
+    """
     said = talk(
         "今天10点买了10个SOL，价格150刀，手续费0",
         {"side": "buy", "coin": "SOL", "quantity": "10个SOL", "time": "今天10点"}
@@ -212,6 +233,10 @@ def test_b3_a_coin_whose_own_currency_is_usdt() -> None:
 
 
 def test_b4_the_fee_follows_the_same_rule() -> None:
+    """买 3 股 KO、一股 70 美金、手续费 1 刀。
+    成交价币种和手续费币种都应该按 KO 的自有币种 USD 算，两格都标程序假定。
+    回话里有一句说成交价和手续费都按 USD 算。
+    """
     said = talk("今天15:30买了3股KO，一股70美金，手续费1刀", KO | {"price": "70美金", "fee": "1刀"})
 
     card = sent(said)
@@ -222,6 +247,10 @@ def test_b4_the_fee_follows_the_same_rule() -> None:
 
 
 def test_b5_a_last_trade_in_dollars_is_followed_as_before() -> None:
+    """INTC 上一笔用的是美元，用户说买 3 股 INTC、一股 30 美金。
+    币种应该照上一笔按 USD 算，标程序假定，理由写着上一笔是 `t-intc`、2026-11-20。
+    回话里有「This is a guess」，没有「自有币种」。
+    """
     said = talk(
         "今天15:30买了3股INTC，一股30美金，手续费0",
         {"side": "buy", "coin": "INTC", "quantity": "3股", "time": "今天15:30"}
@@ -240,6 +269,9 @@ def test_b5_a_last_trade_in_dollars_is_followed_as_before() -> None:
 
 
 def test_b6_a_share_never_traded_is_asked_as_before() -> None:
+    """PEP 在账本里没有买卖，用户说买 1 股 PEP、一股 150 美金。
+    应该像以前一样追问标价币种，不送出。
+    """
     said = talk(
         "今天15:30买了1股PEP，一股150美金，手续费0",
         {"side": "buy", "coin": "PEP", "quantity": "1股", "time": "今天15:30"}
@@ -250,6 +282,9 @@ def test_b6_a_share_never_traded_is_asked_as_before() -> None:
 
 
 def test_b7_an_own_currency_in_euros_is_not_taken() -> None:
+    """DOT 的自有币种是欧元，不是 USDT 或美元，用户说买 2 个 DOT、价格 5 美金。
+    不采用自有币种：成交币种留空，标可疑，原因是上一笔用了别的钱。
+    """
     said = talk(
         "今天10点买了2个DOT，价格5美金，手续费0",
         {"side": "buy", "coin": "DOT", "quantity": "2个DOT", "time": "今天10点"}
@@ -260,6 +295,9 @@ def test_b7_an_own_currency_in_euros_is_not_taken() -> None:
 
 
 def test_b8_no_own_currency_named_is_as_before() -> None:
+    """ADA 没有写自有币种，用户说买 100 个 ADA、价格 0.5 刀。
+    照以前办：成交币种留空，标可疑，原因是上一笔用了别的钱。
+    """
     said = talk(
         "今天10点买了100个ADA，价格0.5刀，手续费0",
         {"side": "buy", "coin": "ADA", "quantity": "100个ADA", "time": "今天10点"}
@@ -270,6 +308,9 @@ def test_b8_no_own_currency_named_is_as_before() -> None:
 
 
 def test_b9_two_moneys_on_the_last_day_is_as_before() -> None:
+    """NVDA 最近买卖的那一天，既用过欧元也用过美元，用户说买 1 股 NVDA、一股 180 美金。
+    照以前办：成交币种留空，标可疑，原因是那一天用了两种钱。
+    """
     said = talk(
         "今天15:30买了1股NVDA，一股180美金，手续费0",
         {"side": "buy", "coin": "NVDA", "quantity": "1股", "time": "今天15:30"}
@@ -280,6 +321,9 @@ def test_b9_two_moneys_on_the_last_day_is_as_before() -> None:
 
 
 def test_b10_dollars_said_are_no_guess() -> None:
+    """用户明说「70美元」时，币种就是 USD，不是假定：币种格没有标记。
+    回话里既没有「This is a guess」，也没有「自有币种」。
+    """
     said = talk("今天15:30买了3股KO，一股70美元，手续费0", KO | {"price": "70美元", "fee": "0"})
 
     card = sent(said)
@@ -289,10 +333,12 @@ def test_b10_dollars_said_are_no_guess() -> None:
 
 
 def test_b11_usdt_said_stays_usdt() -> None:
+    """用户明说「70 USDT」时，币种仍是 USDT，币种格没有标记。
+    回话里既没有「This is a guess」，也没有「自有币种」。
+    """
     said = talk("今天15:30买了3股KO，一股70 USDT，手续费0", KO | {"price": "70 USDT", "fee": "0"})
 
-    # Proposed in USDT as said; the ledger itself may turn down KO in USDT
-    # (the fake ledger does, KO being priced in USD), which is no matter here.
+    # 照用户说的按 USDT 提议。账本自己可能会退回这笔，这里不管。
     assert said.recorded is not None
     (card,) = said.recorded.trades
     assert card.quote == "USDT"
@@ -301,6 +347,9 @@ def test_b11_usdt_said_stays_usdt() -> None:
 
 
 def test_b12_a_ledger_that_takes_no_cards_is_guessed_the_same() -> None:
+    """账本不收卡时，同样的 KO 买入（一股 70 美金）也按自有币种 USD 算，标程序假定。
+    送出走的是送买卖的提议（`propose_add`），回话里有「自有币种」的说明。
+    """
     book = ledger(cards=False)
     said = talk(
         "今天15:30买了3股KO，一股70美金，手续费0", KO | {"price": "70美金", "fee": "0"}, book
@@ -313,6 +362,9 @@ def test_b12_a_ledger_that_takes_no_cards_is_guessed_the_same() -> None:
 
 
 def test_b13_an_own_currency_the_ledger_cannot_price_in_is_not_taken() -> None:
+    """账本里 USD 不能给买卖标价时，KO 的自有币种 USD 不采用。
+    成交币种留空，标可疑，原因是上一笔用了别的钱；币种也没有被定成 USDT。
+    """
     assets = tuple(
         dataclasses.replace(one, pricing=Pricing.CANNOT_PRICE) if one.code == "USD" else one
         for one in ASSETS
@@ -328,6 +380,9 @@ def test_b13_an_own_currency_the_ledger_cannot_price_in_is_not_taken() -> None:
 
 
 def test_b14_the_old_e4_sentence() -> None:
+    """花 210 欧元买 1 股 AAPL，一股 230 美金，换汇费 0.3 欧元。
+    币种是 EUR、成交金额 210；汇率那一格标程序假定，理由写着 AAPL 的自有币种是 USD。
+    """
     said = talk(
         "今天15:30花了210欧元买了1股AAPL，一股230美金，换汇费0.3欧元",
         {"side": "buy", "coin": "AAPL", "quantity": "1股", "time": "今天15:30"}
@@ -341,10 +396,12 @@ def test_b14_the_old_e4_sentence() -> None:
     assert "AAPL's own currency in the ledger, USD" in (rate.reason or "")
 
 
-# --- every pair of the last trade's money and the asset's own ----------------------------
+# --- 上一笔用的钱和资产自有币种的每一种搭配 ----------------------------
 
 
 class _FailingTrades(FakeLedger):
+    """这个类是一本假账本：查买卖时一律报错，说够不着。"""
+
     def list_trades(self, conditions: TradeFilter) -> TradeList:
         raise LedgerError(LedgerErrorKind.UNREACHABLE, "UNREACHABLE", "not reached")
 
@@ -354,6 +411,9 @@ OWNS = ("USDT", "USD", "EUR", None, "USD not pricing")
 
 
 def _book(last: str, own: str | None) -> FakeLedger:
+    """这个函数造一本账：资产 XYZ 的自有币种是 `own`，上一笔买卖的情形是 `last`。
+    `last` 可以是某种币种、没有买卖、同一天用了两种，或查买卖时报错。
+    """
     code = own.split()[0] if own is not None else None
     assets: list[Asset] = [
         _money("USDT"),
@@ -373,7 +433,7 @@ def _book(last: str, own: str | None) -> FakeLedger:
 
 
 def _expected(last: str, own: str | None) -> str | None:
-    """The money guessed for "刀", by the rule; ``None``: nothing guessed."""
+    """这个函数按规矩给出「刀」该定成的币种；返回空，就是什么也不定。"""
     if last in ("USDT", "USD"):
         return last if not (last == "USD" and own == "USD not pricing") else None
     if last == "EUR" and own in ("USDT", "USD"):
@@ -386,6 +446,10 @@ def _expected(last: str, own: str | None) -> str | None:
 def test_only_a_last_trade_in_another_money_looks_at_the_assets_own(
     last: str, own: str | None
 ) -> None:
+    """XYZ 上一笔的情形（6 种）和它的自有币种（5 种），每种搭配各说一句「价格5刀」。
+    上一笔用的是 USDT 或 USD，或上一笔是 EUR 而自有币种是 USDT 或 USD，才定出币种。
+    其余搭配都不定；USD 在账本里不能标价时，上一笔是 USD 也不定。
+    """
     said = talk(
         "今天10点买了1个XYZ，价格5刀，手续费0",
         {"side": "buy", "coin": "XYZ", "quantity": "1个XYZ", "time": "今天10点"}
@@ -407,7 +471,7 @@ def test_only_a_last_trade_in_another_money_looks_at_the_assets_own(
     assert source.guessed == expected
     assert record is not None and record.quote == expected
     assert (source.own_money is not None) == (last == "EUR")
-    # USDT and the US dollar never stand for each other.
+    # USDT 和美元永远不互相代替。
     assert expected in ("USDT", "USD")
     if last in ("USDT", "USD"):
         assert expected == last

@@ -1,12 +1,8 @@
-"""Tests of a rate compared with the ledger's own exchange rate, said aloud, one scenario each.
-
-The trade: 2 shares of KO (priced in USD) bought on 2026-11-20 for 100 EUR
-at 54 USD a share, so its rate is 2 × 54 ÷ 100 = 1.08 USD for 1 EUR; the
-limit is ten in a hundred unless a test sets it. The ledgers are those of
-``paid_apart_books`` (``jia``: its last trade paid in EUR is AAPL on
-2026-11-03 at a rate of 1.0859), turned into ledgers with the tool for
-exchange rates holding the rows each test gives. A scripted model stands
-in for every call. Every rate, day and identifier is invented.
+"""这个文件测助手拿买卖算出的汇率，和账本自己记的汇率对照，再把结果说出来。
+每条测试一个场景。基准买卖是 2026-11-20 花 100 欧元买 2 股 KO，一股 54 美元。
+所以这笔的汇率是 2×54÷100，即 1 欧元换 1.08 美元；差距限度默认 10%，个别测试另设。
+账本用 `paid_apart_books` 里的 `jia`，装上各测试给的汇率；模型是假的。
+它存在是为了防对照的结论、标记和回话说错或漏说。数字、日子和编号都是编的。
 """
 
 from __future__ import annotations
@@ -56,6 +52,9 @@ WITHOUT_AAPL = tuple(trade for trade in books.JIA_TRADES if trade[0] != books.AA
 def rate(
     base: str, quote: str, value: str, day: str, source: str = "manual", online: str | None = None
 ) -> RateRow:
+    """这个函数造出账本里的一行汇率：1 个 base 换 value 个 quote，日子是 day。
+    `source` 默认是手填；`online` 是网上来源的名字。
+    """
     return RateRow(
         base_id=base,
         base_code=base.removeprefix("asset-").upper(),
@@ -73,6 +72,9 @@ def with_rates(
     trades: tuple[tuple[str, object], ...] = books.JIA_TRADES,
     failure: LedgerError | None = None,
 ) -> FakeLedger:
+    """这个函数造出一本有汇率工具的假账本，装上给的汇率行。
+    买卖默认是 `jia` 的；给了 `failure`，汇率工具就用这个错误回话。
+    """
     ledger = FakeLedger(
         assets=books.JIA_ASSETS,
         trades=trades,  # type: ignore[arg-type]
@@ -89,6 +91,9 @@ def said_to(
     cells: dict[str, str] | None = None,
     rate_gap: Decimal = Decimal(10),
 ) -> Said:
+    """这个函数对这本账本说一句话，返回这次的结果。
+    默认说基准买卖那句；假模型照 `cells` 抄成一笔；`rate_gap` 是差距限度。
+    """
     model = RoutedModel(
         tools=[RECORD],
         screen=[screened(("spot_trade", words[:6]))],
@@ -108,6 +113,7 @@ def said_to(
 
 
 def sent_one(said: Said) -> tuple[TradeCard, RateNote]:
+    """这个函数确认这次送出了 1 笔，返回那张买卖卡和它的汇率说明。"""
     recorded = said.recorded
     assert recorded is not None and recorded.ending is RecordEnding.SENT, said.reply
     (card,) = recorded.trades
@@ -117,6 +123,7 @@ def sent_one(said: Said) -> tuple[TradeCard, RateNote]:
 
 
 def rate_mark(card: TradeCard) -> tuple[str, str]:
+    """这个函数取这张卡上汇率那一项（`costRate`）的标记种类和理由。"""
     (found,) = [(mark.kind, mark.reason) for mark in card.marks if mark.field == "costRate"]
     kind, reason = found
     assert reason is not None
@@ -124,11 +131,15 @@ def rate_mark(card: TradeCard) -> tuple[str, str]:
 
 
 def lines_with(said: Said, words: str) -> Sequence[str]:
+    """这个函数取回话里含 `words` 的那几行。"""
     return [line for line in said.reply.splitlines() if words in line]
 
 
 # 1
 def test_the_same_rate_by_hand_on_the_day_is_not_marked_and_says_where_from() -> None:
+    """账本里有成交那天手填的汇率 1 EUR = 1.08 USD，和这笔算出的 1.08 一样。
+    结论应该是「已对照」，不算远，没有参照买卖；汇率这一项不标可疑。
+    """
     card, note = sent_one(said_to(with_rates(rate(EUR, USD, "1.08", "2026-11-20"))))
 
     assert card.cost_rate == Decimal("1.08")
@@ -138,6 +149,9 @@ def test_the_same_rate_by_hand_on_the_day_is_not_marked_and_says_where_from() ->
 
 
 def test_the_reply_says_the_day_the_source_and_the_gap() -> None:
+    """同样的情形下，回话里只有一行讲和账本汇率的对照。
+    那一行写着日子 2026-11-20、手填、账本的 1.08、差 0.0%；回话里没有「没对照」那句。
+    """
     said = said_to(with_rates(rate(EUR, USD, "1.08", "2026-11-20")))
 
     (line,) = lines_with(said, "compared with the ledger's exchange rate")
@@ -149,6 +163,10 @@ def test_the_reply_says_the_day_the_source_and_the_gap() -> None:
 
 # 2
 def test_a_row_the_other_way_round_is_said_as_stored_and_as_turned() -> None:
+    """账本里存的是反着的汇率 1 USD = 0.925 EUR（2026-11-19，来源 frankfurter）。
+    应该把它翻过来用，回话里既写存的样子，也写翻成 1 欧元换 1.0810810811 美元，差 0.1%。
+    汇率这一项不标可疑。
+    """
     online = rate(USD, EUR, "0.925", "2026-11-19", "online", "frankfurter")
     said = said_to(with_rates(online))
     card, note = sent_one(said)
@@ -164,6 +182,9 @@ def test_a_row_the_other_way_round_is_said_as_stored_and_as_turned() -> None:
 
 # 3
 def test_a_far_rate_is_marked_its_reason_the_ledgers_rate_and_day_then_source() -> None:
+    """账本的手填汇率是 1.30，和这笔的 1.08 差 16.9%，超过限度 10%。
+    汇率这一项应该标可疑，理由里写账本的汇率、日子、来源；回话里写差多少和已标可疑。
+    """
     said = said_to(with_rates(rate(EUR, USD, "1.30", "2026-11-20")))
     card, _ = sent_one(said)
 
@@ -179,6 +200,7 @@ def test_a_far_rate_is_marked_its_reason_the_ledgers_rate_and_day_then_source() 
 
 # 4
 def test_about_eight_in_a_hundred_is_not_marked() -> None:
+    """账本的手填汇率是 1.17，和这笔的 1.08 差不到 10%。应该不算远，也不标可疑。"""
     card, note = sent_one(said_to(with_rates(rate(EUR, USD, "1.17", "2026-11-20"))))
 
     assert note.ledger is not None and not note.ledger.far
@@ -187,10 +209,14 @@ def test_about_eight_in_a_hundred_is_not_marked() -> None:
 
 # 5
 def test_exactly_ten_in_a_hundred_is_not_marked_either_way_round() -> None:
+    """差到限度 10% 为止，都不标可疑。先试账本汇率 1.2 对这笔的 1.08。
+    再把成交价改成 62.5 美元（这笔汇率 1.25），账本存的是反着的 1 USD = 0.88 EUR；
+    这一种差正好是 0.1，也不标可疑。
+    """
     card, _ = sent_one(said_to(with_rates(rate(EUR, USD, "1.2", "2026-11-20"))))
     assert rate_mark(card)[0] != MarkKind.SUSPICIOUS.value
 
-    # 2 × 62.5 ÷ 100 = 1.25, and 1.25 × 0.88 is exactly 1.1.
+    # 2 × 62.5 ÷ 100 = 1.25，而 1.25 × 0.88 正好是 1.1。
     cells = CELLS | {"price": "62.5美元"}
     words = SAID.replace("54美元", "62.5美元")
     said = said_to(with_rates(rate(USD, EUR, "0.88", "2026-11-20")), words=words, cells=cells)
@@ -202,6 +228,10 @@ def test_exactly_ten_in_a_hundred_is_not_marked_either_way_round() -> None:
 
 # 6
 def test_no_row_falls_back_to_the_last_trade_and_says_the_ledger_has_none() -> None:
+    """账本里没有任何汇率时，结论应该是「没有合适的」，改拿上一笔用欧元付的买卖对照。
+    参照的是 `t-aapl-eur`；回话里说账本到 2026-11-20 没有欧元对美元的汇率，
+    并说这笔接近 2026-11-03 那笔欧元买卖的 1.0859。
+    """
     said = said_to(with_rates())
     _, note = sent_one(said)
 
@@ -212,6 +242,9 @@ def test_no_row_falls_back_to_the_last_trade_and_says_the_ledger_has_none() -> N
 
 
 def test_no_row_and_no_last_trade_is_not_compared() -> None:
+    """账本里没有汇率，也没有用欧元付的买卖可参照时，参照应该是空的。
+    回话里说账本没有这个汇率，也有「没对照」那一句。
+    """
     said = said_to(with_rates(trades=WITHOUT_AAPL))
     _, note = sent_one(said)
 
@@ -222,6 +255,9 @@ def test_no_row_and_no_last_trade_is_not_compared() -> None:
 
 # 7
 def test_only_a_later_row_is_none_fitting() -> None:
+    """账本里只有成交日（11-20）之后的汇率（2026-11-25）时，结论应该是「没有合适的」。
+    回话里说账本没有欧元对美元的汇率。
+    """
     said = said_to(with_rates(rate(EUR, USD, "1.5", "2026-11-25")))
     _, note = sent_one(said)
 
@@ -231,6 +267,9 @@ def test_only_a_later_row_is_none_fitting() -> None:
 
 # 8
 def test_on_one_day_the_rate_typed_in_is_used() -> None:
+    """同一天（2026-11-20）有 2 行汇率：网上取的 1 USD = 0.70 EUR，和手填的 1 EUR = 1.08 USD。
+    应该选手填的那行，并且不算远。
+    """
     rows = (
         rate(USD, EUR, "0.70", "2026-11-20", "online", "frankfurter"),
         rate(EUR, USD, "1.08", "2026-11-20"),
@@ -242,6 +281,9 @@ def test_on_one_day_the_rate_typed_in_is_used() -> None:
 
 
 def test_a_rate_long_before_is_still_compared_and_says_how_long() -> None:
+    """账本里只有 2026-11-05 的手填汇率 1.30，比成交日早 15 天。仍然拿来对照。
+    相差天数是 15；标记的理由和回话里都写了这个天数。
+    """
     said = said_to(with_rates(rate(EUR, USD, "1.30", "2026-11-05")))
     card, note = sent_one(said)
 
@@ -252,6 +294,9 @@ def test_a_rate_long_before_is_still_compared_and_says_how_long() -> None:
 
 # 9
 def test_a_ledger_with_no_tool_says_and_sends_what_it_did_before() -> None:
+    """账本没有汇率工具时，结论应该是「没有工具」，买卖照常送出。
+    回话里不提汇率，也不会去向账本要汇率。
+    """
     old = books.jia()
     said = said_to(old)
     _, note = sent_one(said)
@@ -263,6 +308,10 @@ def test_a_ledger_with_no_tool_says_and_sends_what_it_did_before() -> None:
 
 # 10
 def test_a_ledger_that_kept_changing_is_said_and_the_trade_still_sent() -> None:
+    """账本读汇率时一直在变（错误码 `LEDGER_CHANGED_START_FROM_FIRST_PAGE`），买卖仍应送出。
+    结论是「没读到」，回话说账本一直在变，不引账本自己的话；仍有参照买卖。
+    账本里那行 1.30 没读到，所以不标可疑。
+    """
     changing = LedgerError(
         LedgerErrorKind.OTHER, "LEDGER_CHANGED_START_FROM_FIRST_PAGE", "Its own words."
     )
@@ -279,6 +328,9 @@ def test_a_ledger_that_kept_changing_is_said_and_the_trade_still_sent() -> None:
 
 # 11
 def test_a_refusal_for_a_money_that_is_not_cash_quotes_the_ledger_and_sends_the_card() -> None:
+    """账本拒绝给汇率，错误码是 `ASSET_IS_NOT_CURRENCY`，意思是那个 id 不是现金。
+    结论应该是「被拒」，回话里括号引账本的原话，买卖仍然送出。
+    """
     refused = LedgerError(
         LedgerErrorKind.OTHER,
         "ASSET_IS_NOT_CURRENCY",
@@ -293,6 +345,9 @@ def test_a_refusal_for_a_money_that_is_not_cash_quotes_the_ledger_and_sends_the_
 
 
 def test_a_money_that_is_not_cash_in_the_list_is_never_asked_about() -> None:
+    """资产表里 USD 被标成加密币、不是现金时，不应该向账本要汇率。
+    结论是「没有合适的」，回话说账本没有欧元对美元的汇率，也不出现 `ASSET_IS_NOT_CURRENCY`。
+    """
     assets = tuple(
         dataclasses.replace(one, kind=AssetKind.CRYPTO) if one.code == "USD" else one
         for one in books.JIA_ASSETS
@@ -310,6 +365,9 @@ def test_a_money_that_is_not_cash_in_the_list_is_never_asked_about() -> None:
 
 
 def test_a_money_missing_from_the_list_or_shared_by_two_assets_is_never_asked_about() -> None:
+    """资产表里没有 USD 时，直接问 EUR 对 USD 在 2026-11-20 的汇率。
+    结论应该是「没有合适的」，也不应该向账本要汇率。
+    """
     ledger = with_rates(rate(EUR, USD, "1.30", "2026-11-20"))
     held = {asset.code: asset for asset in books.JIA_ASSETS if asset.code != "USD"}
 
@@ -321,6 +379,7 @@ def test_a_money_missing_from_the_list_or_shared_by_two_assets_is_never_asked_ab
 
 # 12
 def test_the_limit_comes_from_the_setting() -> None:
+    """账本汇率 1.14 对这笔的 1.08，差距限度设成 5% 时应该标可疑，设成 10% 时不标。"""
     rows = (rate(EUR, USD, "1.14", "2026-11-20"),)
     card, _ = sent_one(said_to(with_rates(*rows), rate_gap=Decimal(5)))
     assert rate_mark(card)[0] == MarkKind.SUSPICIOUS.value
@@ -331,6 +390,9 @@ def test_the_limit_comes_from_the_setting() -> None:
 
 # 13
 def test_a_trade_with_no_day_is_compared_as_of_today_and_says_so() -> None:
+    """用户没说买卖是哪天时，应该按今天（2026-11-24）对照，用那天的 1.30，不用前一天的 1.08。
+    标记的理由和回话里都写着「没说日子，按今天对照」。
+    """
     rows = (rate(EUR, USD, "1.30", "2026-11-24"), rate(EUR, USD, "1.08", "2026-11-23"))
     said = said_to(with_rates(*rows), words=NO_DAY_SAID, cells=NO_DAY_CELLS)
     recorded = said.recorded
@@ -346,6 +408,9 @@ def test_a_trade_with_no_day_is_compared_as_of_today_and_says_so() -> None:
 
 # 14
 def test_a_ledger_rate_older_than_the_last_trade_is_not_used() -> None:
+    """上一笔欧元买卖在 2026-11-19，账本汇率 1.5 是 2025-10-16 的，比它还早。
+    结论应该是「比上一笔买卖还旧」，不用它；改拿那笔买卖参照，不标可疑。
+    """
     yesterday = books.bought("AAPL", "EUR", (2026, 11, 19, 16, 0), "200", rate="1.0859")
     trades = (*WITHOUT_AAPL, ("t-aapl-eur-19", yesterday))
     said = said_to(with_rates(rate(EUR, USD, "1.5", "2025-10-16"), trades=trades))
@@ -359,6 +424,9 @@ def test_a_ledger_rate_older_than_the_last_trade_is_not_used() -> None:
 
 
 def test_a_ledger_rate_of_the_same_day_as_the_last_trade_is_used() -> None:
+    """账本汇率 1.5 和上一笔欧元买卖（2026-11-19）是同一天时，应该用它来对照。
+    结论是「已对照」，并且算远。
+    """
     same_day = books.bought("AAPL", "EUR", (2026, 11, 19, 16, 0), "200", rate="1.0859")
     trades = (*WITHOUT_AAPL, ("t-aapl-eur-19", same_day))
     _, note = sent_one(said_to(with_rates(rate(EUR, USD, "1.5", "2026-11-19"), trades=trades)))
@@ -369,6 +437,9 @@ def test_a_ledger_rate_of_the_same_day_as_the_last_trade_is_used() -> None:
 
 # 15
 def test_rows_that_do_not_read_are_passed_over_and_one_is_never_used() -> None:
+    """账本给了 5 行读不成数的汇率（NaN、Infinity、0、-1、abc）时，应该全部跳过。
+    结论是「没有合适的」，跳过的行数是 5。
+    """
     rows = tuple(
         rate(EUR, USD, text, "2026-11-20") for text in ("NaN", "Infinity", "0", "-1", "abc")
     )
@@ -381,6 +452,9 @@ def test_rows_that_do_not_read_are_passed_over_and_one_is_never_used() -> None:
 
 # 16
 def test_out_of_time_says_so_and_the_trade_is_still_proposed() -> None:
+    """账本读汇率超时（`HAND_RATES_TIMED_OUT`）时，结论应该是「没读到」，买卖仍送出。
+    回话说账本答得太慢；向账本要汇率发生在送出提议之前。
+    """
     late = LedgerError(
         LedgerErrorKind.TIMED_OUT, "HAND_RATES_TIMED_OUT", "Out of time, as the plug says."
     )
@@ -394,6 +468,10 @@ def test_out_of_time_says_so_and_the_trade_is_still_proposed() -> None:
 
 
 def test_both_far_keep_the_reason_within_the_ledgers_length_the_first_part_kept() -> None:
+    """买卖改成 1000 欧元买 2 股、一股 540 美元（汇率仍是 1.08），账本汇率是 2026-11-05 的 1.30。
+    成交价离市场价远，汇率离账本也远：标可疑，理由不超过标记理由的长度上限。
+    理由里仍写着「far from the ledger's rate 1.3 ...」那一段。
+    """
     cells = CELLS | {"price": "540美元", "total": "1000欧元"}
     words = SAID.replace("54美元", "540美元").replace("100欧元", "1000欧元")
     said = said_to(with_rates(rate(EUR, USD, "1.30", "2026-11-05")), words=words, cells=cells)
@@ -407,6 +485,10 @@ def test_both_far_keep_the_reason_within_the_ledgers_length_the_first_part_kept(
 
 
 def test_the_rate_tool_is_never_handed_to_the_model_nor_its_words_sent_to_it() -> None:
+    """给模型的工具里不应该有汇率工具，名字里也不带 exchange 或 rate。
+    说完一句买入后，所有发给模型的内容里，没有 `list_exchange_rates`，
+    也没有「far from the ledger's rate」。
+    """
     names = [spec.name for spec in tool_specs()]
     assert "list_exchange_rates" not in names
     assert not any("exchange" in name or "rate" in name for name in names)

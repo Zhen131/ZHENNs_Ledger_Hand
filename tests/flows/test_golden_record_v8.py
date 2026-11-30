@@ -1,17 +1,8 @@
-"""Tests of the golden record of version 8: the program reads it, and reads it beside 1 to 7.
-
-The golden record of version 8 is a committed file of three invented
-entries made by this program's own code at version 8, and never changed
-afterwards: two shares of KO bought for 128 euros at 69.5 dollars a share,
-its rate compared with an AAPL trade paid in euros; the same with "美金",
-its money guessed from KO's last trade; and BTC bought for 95 euros at
-98000 USDT, with no earlier trade to compare its rate with. Version 8
-added "rates".
-
-- The file is still the bytes that were committed.
-- An entry made now has the same names as the golden ones, in order, and
-  so does each of its "rates".
-- A file holding entries of all eight versions is read whole.
+"""这个文件测助手记录文件第 8 版的黄金样例。
+程序要读得懂它，并且能和第 1 到 7 版的记录接在一个文件里一起读。
+样例是 3 条编的记录，都是用欧元付的买入。
+前两条买 KO，成交价分别写「美元」「美金」；第三条买 BTC，成交价是 USDT。
+第 8 版加了「rates」这一项。样例文件提交后不再改。
 """
 
 from __future__ import annotations
@@ -32,7 +23,7 @@ EARLIER = [
     Path(__file__).parent / "golden" / f"assistant-record-v{number}.jsonl"
     for number in (1, 2, 3, 4, 5, 6, 7)
 ]
-# The digest of the file as committed. A golden sample is never changed.
+# 这个文件提交时的摘要（SHA-256）。黄金样例永远不改。
 GOLDEN_SHA256 = "4af704574164d1356939abc88b75aec46aaafc6b1fa8cfd9c619774faeaeedca"
 
 COIN = "今天上午10点花了95欧元买了0.001个BTC，价格98000 USDT，手续费0"
@@ -48,7 +39,7 @@ COIN_ROW = {
 
 
 def made_now() -> list[tuple[str, Said]]:
-    """The three things said, each against its own ledger, as the golden file was made."""
+    """这个函数把 3 句话各对一本账本说一遍，和造样例文件时一样。"""
     return [
         (E1, one(E1, E1_ROW, books.jia())),
         (E3, one(E3, E3_ROW, books.jia())),
@@ -57,22 +48,29 @@ def made_now() -> list[tuple[str, Said]]:
 
 
 def entry_now(words: str, said: Said) -> dict[str, object]:
+    """这个函数把一句话的结果，用现在的程序造成一条记录。"""
     return entry_for(
         said, words=words, at=INVENTED_NOW, model="invented-model", ledger=LedgerKind.DEMO
     )
 
 
 def _read(place: Path) -> RecordRead:
+    """这个函数读指定位置的记录文件，返回读出的结果。"""
     read = read_record(place)
     assert isinstance(read, RecordRead)
     return read
 
 
 def test_the_file_is_still_the_bytes_that_were_committed() -> None:
+    """黄金样例文件的 SHA-256，应该仍是提交时记下的那个值。"""
     assert hashlib.sha256(GOLDEN.read_bytes()).hexdigest() == GOLDEN_SHA256
 
 
 def test_the_current_code_reads_every_entry_of_version_eight() -> None:
+    """现在的程序读样例，应该读出 3 条格式版本都是 8 的记录。
+    每条的「rates」各 1 项。第 1 条汇率 1.0859375、USD、付 EUR、说的成交价 69.5。
+    第 2 条的 `guessed_from.trade` 是 `t-ko`；第 3 条汇率 1.0315789474、USDT。
+    """
     entries = _read(GOLDEN).entries
 
     assert [entry["format_version"] for entry in entries] == [8, 8, 8]
@@ -92,6 +90,10 @@ def test_the_current_code_reads_every_entry_of_version_eight() -> None:
 
 
 def test_an_entry_made_now_has_the_names_of_the_golden_ones() -> None:
+    """用同样 3 句话现在造出的记录，字段名和顺序应该和样例每条的一样。
+    「rates」每项的字段名也一样，只是现在多了后来版本加的「ledger_rate」。
+    第 1 条的「rates」，去掉「ledger_rate」后内容也一样。
+    """
     made = [entry_now(words, said) for words, said in made_now()]
     entries = _read(GOLDEN).entries
 
@@ -109,6 +111,10 @@ def test_an_entry_made_now_has_the_names_of_the_golden_ones() -> None:
 
 
 def test_a_file_with_entries_of_all_eight_versions_is_read_whole(tmp_path: Path) -> None:
+    """第 1 到 8 版样例首尾相接放进一个文件，应该整个读完。
+    格式版本依次是 1 的 4 条、2 的 3 条、3 的 3 条、4 的 3 条、
+    5 的 2 条、6 的 3 条、7 的 3 条、8 的 3 条。前 21 条没有「rates」，文件末尾没有被截断的行。
+    """
     place = tmp_path / "assistant-record.jsonl"
     shutil.copyfile(EARLIER[0], place)
     with place.open("ab") as out:

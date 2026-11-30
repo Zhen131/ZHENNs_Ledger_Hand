@@ -1,16 +1,10 @@
-"""The hard lines of trades paid in another money, over every line of the table of examples.
-
-- Every trade sent: its price and total are in the money it was paid in,
-  quantity times price is its total within 0.01, and a rate goes only
-  with a money paid that is not the asset's own.
-- No amount is ever worked out from figures said in two moneys: where
-  the price and the total name two moneys and one amount is not said,
-  nothing holds a worked-out amount, and the blank one is asked.
-- The words: no line says a guess where no money was guessed, and no line
-  speaks of an FX fee for a trade that did not go this way.
-
-Every sentence and number is invented; the ledgers are made in
-``paid_apart_books``.
+"""这个文件把「用另一种钱付」的几条硬规矩，对示例表里的每一行核一遍。
+第一条：送出的每一笔，成交价和成交金额都用付的那种钱。
+数量乘成交价和成交金额，差不超过 0.01。
+只有付的钱不是资产自己定价的钱时，才带汇率。
+第二条：成交价和成交金额用了两种钱，又有一个数没说，就不算那个数，要追问。
+第三条：没有假定币种的买卖，回话不说「这是假定」；没走这条路的买卖，不提换汇费。
+账本用 `paid_apart_books` 造；句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -44,7 +38,7 @@ from tests.flows.test_paid_apart_examples import (
 type Book = Callable[[], FakeLedger]
 
 BTC = {"side": "buy", "coin": "BTC", "quantity": "0.001个BTC", "time": "今天上午10点"}
-# Each line of the table that sends a trade: (name, ledger, what was said, rows, answers).
+# 示例表里每一行会送出买卖的：（名字，账本，说的话，模型读到的行）。
 SENT: list[tuple[str, Book, tuple[str, ...], list[dict[str, str]]]] = [
     ("E1", books.jia, (E1,), [E1_ROW]),
     (
@@ -115,6 +109,7 @@ OWN_MONEY = {"KO": "USD", "PEP": "USD", "AAPL": "USD", "BTC": "USDT", "ETH": "US
 
 
 def _last(book: Book, said: tuple[str, ...], rows: list[dict[str, str]]) -> Said:
+    """这个函数在新账本上依次说 `said` 里的每一句，返回最后一句的结果。"""
     return talk(*said, rows=rows, ledger=book())[-1]
 
 
@@ -122,13 +117,17 @@ def _last(book: Book, said: tuple[str, ...], rows: list[dict[str, str]]) -> Said
 def test_every_trade_sent_is_in_the_money_paid_and_carries_a_rate_only_across_moneys(
     name: str, book: Book, said: tuple[str, ...], rows: list[dict[str, str]]
 ) -> None:
+    """示例表里会送出买卖的 14 行，送出的每张卡都应该合规矩。
+    成交价和成交金额用付的钱，数量乘成交价和成交金额差不超过 0.01。
+    付的钱不是资产自己的定价币种，才带汇率。用资产自己的钱说的成交价，不在数量、成交价、成交金额、手续费这四格里。
+    """
     result = _last(book, said, rows)
 
     assert result.recorded is not None and result.recorded.ending is RecordEnding.SENT, name
     for card in result.recorded.trades:
         assert card.quote is not None and card.price is not None and card.total is not None
         assert card.quantity is not None
-        # One money for the price and the total: the money paid, the card's own.
+        # 成交价和成交金额用同一种钱：付的那种，也就是这张卡自己的币种。
         assert abs(card.quantity * card.price - card.total) <= TOTAL_TOLERANCE
         across = card.quote != OWN_MONEY[card.asset]
         assert (card.cost_rate is not None) is across, name
@@ -142,13 +141,13 @@ def test_every_trade_sent_is_in_the_money_paid_and_carries_a_rate_only_across_mo
         said_price = record.said_price
         if said_price is None:
             continue
-        # The price said in the asset's own money is in none of the four cells.
+        # 用资产自己的钱说的成交价，不在这四个格子里的任何一个。
         figures = {record.quantity, record.price, record.total, record.fee}
         assert said_price.amount not in figures, name
         assert marked.rate is not None and marked.rate.said == said_price
 
 
-# Price and total named in two moneys, one amount not said: (name, ledger, said, row, label).
+# 成交价和成交金额用了两种钱，有一个数没说：（名字，账本，说的话，行，追问开头）。
 ACROSS: list[tuple[str, Book, str, dict[str, str], str]] = [
     (
         "E14",
@@ -201,6 +200,9 @@ ACROSS: list[tuple[str, Book, str, dict[str, str], str]] = [
 def test_no_amount_is_worked_out_from_figures_said_in_two_moneys(
     name: str, book: Book, said: str, cells: dict[str, str], label: str
 ) -> None:
+    """成交价和成交金额用了两种钱，而数量或成交金额没说时，应该追问，不送出。
+    草稿里没有任何一个数是算出来的，记录和卡都还没有，账本也没收到提议。
+    """
     ledger = book()
     (result,) = talk(said, rows=[{"time": "今天15:30"} | cells], ledger=ledger)
 
@@ -218,6 +220,9 @@ NOT_GUESSED = ["E2", "E11", "E13", "E13b", "E16", "E17a", "E17b", "E18", "E19", 
 
 @pytest.mark.parametrize("name", ["E1", *NOT_GUESSED])
 def test_no_trade_whose_money_was_named_says_it_is_a_guess(name: str) -> None:
+    """E1 和另外 12 行（例如 E2、E11、E25）里，用户明说了币种，回话不应该说「This is a guess」。
+    这些回话都说了付的那笔钱不含换汇费。
+    """
     (_, book, said, rows) = next(line for line in SENT if line[0] == name)
     result = _last(book, said, rows)
 
@@ -225,9 +230,9 @@ def test_no_trade_whose_money_was_named_says_it_is_a_guess(name: str) -> None:
     assert NO_FX_FEE in result.reply
 
 
-# Lines of the table that do not go this way, said once each: (name, ledger, said, row).
+# 示例表里不走这条路的行，各说一次：（名字，账本，说的话，行）。
 def _aapl_in_cny() -> FakeLedger:
-    """``books.jia`` with AAPL's own currency CNY: "美金" after its euro trade stays as before."""
+    """这个函数造一本和 `books.jia` 一样的账，只是 AAPL 的自有币种改成 CNY。"""
     assets = tuple(
         dataclasses.replace(one, price_currency="CNY") if one.code == "AAPL" else one
         for one in books.JIA_ASSETS
@@ -261,7 +266,9 @@ NOT_THIS_WAY: list[tuple[str, Book, str, dict[str, str]]] = [
 
 
 def test_e4_now_goes_this_way_with_its_price_a_guess_from_the_shares_own_currency() -> None:
-    # Since the product owner's decision of 2026-11-27 on "美金", E4 goes this way.
+    """花 210 欧元买 1 股 AAPL，一股 230 美金，而 AAPL 上一笔用的是欧元。
+    这笔现在走这条路：回话说不含换汇费，也说「美金」按 AAPL 的自有币种算；每张卡都带汇率。
+    """
     said = "今天15:30花了210欧元买了1股AAPL，一股230美金，换汇费0.3欧元"
     cells = {"side": "buy", "coin": "AAPL", "quantity": "1股", "price": "230美金",
              "total": "210欧元", "fee": "0.3欧元", "time": "今天15:30"}  # fmt: skip
@@ -279,6 +286,9 @@ def test_e4_now_goes_this_way_with_its_price_a_guess_from_the_shares_own_currenc
 def test_a_trade_that_does_not_go_this_way_says_nothing_of_an_fx_fee_or_a_rate(
     name: str, book: Book, said: str, cells: dict[str, str]
 ) -> None:
+    """示例表里不走这条路的行（E4 改用 CNY、E5 到 E9、E12、E20 到 E22），各说一次。
+    回话里不提换汇费，也没有「（USD for 1…」这样的汇率写法；送出的卡都没有汇率。
+    """
     (result,) = talk(said, rows=[cells], ledger=book())
 
     assert NO_FX_FEE not in result.reply, name
@@ -288,6 +298,10 @@ def test_a_trade_that_does_not_go_this_way_says_nothing_of_an_fx_fee_or_a_rate(
 
 
 def test_a_price_said_in_the_money_paid_that_does_not_agree_is_said_not_to_be_used() -> None:
+    """用户说花 128 欧元买 2 股、一股 60 欧元，和成交金额 128 对不上。
+    先追问美元成交价，用户答 69.5 后，成交价算成 64、汇率 1.0859375。
+    回话说用户说的一股 60 欧元没有用上。
+    """
     said = "今天15:30花了128欧元买了2股KO，一股60欧元，换汇费0.19欧元"
     cells = KO | {"price": "60欧元", "total": "128欧元", "fee": "0.19欧元"}
     first, then = talk(said, "69.5", rows=[cells], ledger=books.jia())
@@ -300,6 +314,7 @@ def test_a_price_said_in_the_money_paid_that_does_not_agree_is_said_not_to_be_us
 
 
 def test_a_price_said_in_the_money_paid_that_agrees_is_not_said() -> None:
+    """用户说一股 64 欧元，和成交金额 128、数量 2 对得上时，回话里不说「没有用上」。"""
     first, then = talk(
         E17,
         "69.5",
@@ -320,7 +335,11 @@ def test_a_price_said_in_the_money_paid_that_agrees_is_not_said() -> None:
 def test_a_trade_that_cannot_be_recorded_is_told_so_and_nothing_is_asked(
     cells: dict[str, str],
 ) -> None:
-    # The model copied the coin as the money used: no money the ledger prices in.
+    """用户说在 OKX 花 950U 买 0.01526391 个 BTC，而模型把 BTC 抄成了付的钱。
+    账本不用 BTC 给买卖标价，所以应该什么也不送、不追问，回话说账本不用 BTC 标价。
+    两种读法：数量加成交金额，或数量加成交价。
+    """
+    # 模型把币抄成了成交用的钱：账本没有这样的标价币种。
     said = "今天17:03在OKX，0.01526391个BTC，花了950U，手续费是0。"
     row_cells = {"side": "buy", "coin": "BTC", "price_currency": "BTC", "fee": "0"} | cells
     (result,) = talk(said, rows=[row_cells | {"time": "今天17:03"}], ledger=books.jia())

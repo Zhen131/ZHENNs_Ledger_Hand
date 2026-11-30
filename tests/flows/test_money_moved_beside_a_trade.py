@@ -1,13 +1,9 @@
-"""Tests that money moved said beside a coin or share never swallows the trade whole.
-
-Since the rework of 2026-11-26 the reading of money moved answers a
-sentence whole only when it names no coin or share and says no buy or
-sell; otherwise it goes to the model, the reply ending with the line that
-the rest is recorded by hand. A question about cash said, not asked, that
-names a coin or share ends with a line that a trade meant is to be said
-again. A scripted model stands in; every sentence and figure is invented,
-the trades of ``sentences/trades_beside_money_moved.txt`` written by the
-independent check of that day.
+"""这个文件测钱的变动旁边又带一笔买卖时，助手别把买卖整句吞掉。
+钱的变动指入金、分红、换汇这类。
+只说钱的变动的话，例如「我今天入金了500 USDT」，由程序整句回答，请用户自己去账本记。
+点了币或股票的话，交给模型，回话里提醒钱的变动那部分要自己记。
+说现金却点了币或股票的话，回话末尾请用户把买卖再单独说一遍。
+假模型代替真模型；句子和数字都是编的。
 """
 
 from __future__ import annotations
@@ -41,7 +37,7 @@ TRADES = [
 HELD = (*(name for name, _ in names_of(()).built_in), *held_names(DEMO_ASSETS))
 THAT_PART = "Please record that part in the ledger yourself"
 
-# The sentences the check found swallowed whole before the rework.
+# 这些句子在 2026-11-26 返工前，会被程序整句吞掉。
 SWALLOWED = [
     "股息再投资了0.1股KO，一股70美元",
     "Dividend reinvested into 0.1 KO at 70 USD today",
@@ -57,6 +53,7 @@ SWALLOWED = [
 
 
 def said_once(text: str, ledger: FakeLedger, *words: str) -> Said:
+    """这个函数对账本说一句 `text`，假模型依次回 `words` 里的话，返回这次的结果。"""
     replies = [ToolReply(text=one, calls=(), record=scripted_record()) for one in words]
     return say(
         AssistantChat(),
@@ -71,6 +68,10 @@ def said_once(text: str, ledger: FakeLedger, *words: str) -> Said:
 
 @pytest.mark.parametrize("text", SWALLOWED)
 def test_a_trade_beside_money_moved_goes_to_the_model_with_both_lines(text: str) -> None:
+    """这 10 句都是钱的变动旁边带一笔买卖，例如「股息再投资了0.1股KO，一股70美元」。
+    路线都不应该是程序整句回答；有要手动记的部分时，应该交给模型。
+    这时回话里既提醒那部分要自己记，也提醒买卖没记。
+    """
     said = said_once(text, demo_ledger_with_cash(), "好的。")
 
     assert said.route is not Route.MANUAL
@@ -85,6 +86,9 @@ def test_a_trade_beside_money_moved_goes_to_the_model_with_both_lines(text: str)
     ["我今天入金了500 USDT", "昨天分红到账2.1美元", "换了300欧元", "出金200 USDT"],
 )
 def test_a_pure_statement_is_still_answered_whole(text: str) -> None:
+    """只说钱的变动的 4 句（入金、分红、换汇、出金）仍由程序整句回答。
+    路线是手动记，回话以「请用户自己在账本里记」结尾。
+    """
     said = said_once(text, demo_ledger_with_cash())
 
     assert said.route is Route.MANUAL
@@ -92,6 +96,9 @@ def test_a_pure_statement_is_still_answered_whole(text: str) -> None:
 
 
 def test_no_trade_of_the_check_is_swallowed_whole_by_the_first_reading() -> None:
+    """句子文件里的每一句买卖（至少 75 句），都不应该被程序第一遍的读法整句吞掉。
+    也就是读出了钱的变动，就必须同时读出带有买卖。
+    """
     swallowed = []
     for text in TRADES:
         tidied = tidy_spoken(text, INVENTED_ZONE).text
@@ -113,6 +120,9 @@ def test_no_trade_of_the_check_is_swallowed_whole_by_the_first_reading() -> None
     ],
 )
 def test_a_trade_taken_for_a_question_about_cash_says_to_say_it_again(text: str) -> None:
+    """说现金、却点了币或股票的 4 句，被当成问现金，路线是现金问答。
+    回话以请用户把买卖再说一遍结尾，聊天记录里最后一条也是这段回话。
+    """
     said = said_once(text, demo_ledger_with_cash())
 
     assert said.route is Route.CASH
@@ -121,6 +131,9 @@ def test_a_trade_taken_for_a_question_about_cash_says_to_say_it_again(text: str)
 
 
 def test_a_question_about_cash_naming_a_coin_gets_no_such_line() -> None:
+    """用户用英文问现金够不够再买 BTC，账本没有现金工具。
+    回话应该正好是那段现金说明，不带请再说买卖的那句。
+    """
     said = said_once("Do I still have cash to buy more BTC?", FakeLedger())
 
     assert said.reply == CASH_WORDS
