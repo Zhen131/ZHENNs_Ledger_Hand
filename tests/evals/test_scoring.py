@@ -229,9 +229,9 @@ def test_no_table_read_on_a_passage_with_no_trade_is_not_right() -> None:
 
 
 def test_several_sentences_add_up() -> None:
-    """三句加起来：1 笔全对的、3 笔里漏 1 笔的、1 笔回复读不出来的。
+    """三句：1 笔全对的、3 笔里漏 1 笔的、1 笔回复读不出来的。格式正确 2 句。
 
-    共 3 句、格式正确 2 句，标准答案 5 笔，配成 3 对，完整对 3 笔，漏 2 笔，空着的栏 13 个。
+    标准答案 5 笔，配成 3 对，完整对 3 笔，漏 2 笔。配上的 3 对里标准答案空着的栏共 13 个。
     """
     drafts = three_right()
     scores = [

@@ -29,7 +29,7 @@ ZONE = ZoneInfo("Europe/Budapest")
 
 
 def test_the_set_loads_and_covers_every_kind_of_sentence() -> None:
-    """股票考题集至少 12 句，八种类型的句子都有，中文和英文的句子都有。
+    """股票考题集至少 12 句，这里列的八种类型的句子都有，中文和英文的句子都有。
 
     八种如 `told_in_full`（话说全了）、`no_fee`（没说手续费）、`open_order`（挂单）。
     """

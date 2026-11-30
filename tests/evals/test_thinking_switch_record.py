@@ -121,9 +121,9 @@ def test_the_default_is_the_one_the_rule_gives() -> None:
 
 
 def test_the_guard_run_was_made_only_when_the_rule_gave_off() -> None:
-    """保底那次量分只有规则给出「关」时才做。
+    """保底那次量分只在规则给出「关」时做，那时记录里没有说没跑的那段。
 
-    规则保持 `model` 时没有这份文件，记录里「没做」恰好出现 1 次；给出「关」时有这份文件。
+    规则保持 `model` 时没有这份文件，说没跑的那段（`NOT_RUN`）恰好出现 1 次。
     """
     if ruled() is Thinking.MODEL:
         assert GUARD is None
@@ -152,9 +152,9 @@ def test_the_record_names_the_numbers_the_rule_was_applied_to_and_what_it_gave()
 
 
 def test_the_settings_say_the_default_was_measured_and_where() -> None:
-    """设置里解释思考开关默认值的那段话，写明默认值是量出来的。
+    """设置里解释思考开关默认值的那段话，以默认值开头（现在是 `Model:`）。
 
-    出处是 `evals/RESULTS.md` 里这一节。
+    话里点名 `evals/RESULTS.md` 和这一节的标题，说明出处。
     """
     reason = ABOUT[Variable.THINK].reason
 

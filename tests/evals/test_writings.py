@@ -60,7 +60,8 @@ _CLAUSE_ENDS = re.compile(r"[，,；;。.!！?？:：]")
 def every_prompt_text() -> str:
     """每个提示词版本里的所有字：说明、例子和例子的回复表、重问的话。
 
-    另外加上筛选、回答、记账三种提示词的说明。
+    另外加上筛选、回答两种提示词的说明和重问的话。
+    还有回答提示词里各栏的话，和记账提示词的说明。
     """
     texts: list[str] = []
     for version, _ in runner.PROMPTS.values():
@@ -184,7 +185,7 @@ def test_every_gold_number_is_the_core_reading_of_its_phrase(
 ) -> None:
     """数量、成交价、合计、手续费四栏里，标准答案的数字等于读数字函数对原话的读法。
 
-    标准答案那栏是空的，则读数字函数对原话读出「拿不准」或「不是数字」。
+    原话写了、标准答案的值却是空的，则读数字函数读出「拿不准」或「不是数字」。
     """
     for field in NUMBER_FIELDS:
         cell = trade.cell(field)
@@ -232,7 +233,7 @@ def test_every_gold_coin_and_currency_is_what_its_phrase_names(
 def test_a_currency_written_with_a_number_is_in_the_gold_answer(
     sentence: Sentence, trade: GoldTrade
 ) -> None:
-    """成交价、合计或手续费的数字带着币种时，标准答案里也要有这个币种。"""
+    """成交价、合计或手续费的数字带着币种时，标准答案对应的币种栏要正是这个币种。"""
     for number_field, currency_field in (
         (Field.PRICE, Field.PRICE_CURRENCY),
         (Field.TOTAL, Field.PRICE_CURRENCY),

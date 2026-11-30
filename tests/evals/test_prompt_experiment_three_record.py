@@ -153,7 +153,7 @@ def test_the_section_stands_once_after_the_comparison_of_two_models() -> None:
 def test_the_final_set_was_run_only_for_a_candidate_the_rule_picked() -> None:
     """期末考集的成绩文件个数等于规则选中的候选数，且不超过 1 个。
 
-    规则一个也没选中时，记录里写「没跑」这句话恰好出现 1 次。
+    规则一个也没选中时，这一节里说期末考集没跑的那段（`NOT_RUN`）恰好出现 1 次。
     """
     picked = [
         candidate

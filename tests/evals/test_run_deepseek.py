@@ -119,7 +119,7 @@ def test_a_deepseek_run_asks_no_ollama_and_its_first_line_says_where(
 ) -> None:
     """用 `deepseek` 量 d01 时，不去问 Ollama，第一行写明是从哪里量的。
 
-    指纹和服务版本记为「不给」，思考关闭；请求只发往 `api.deepseek.com`，文件里不含密钥。
+    指纹和服务版本记为服务不给，思考关闭；请求只发往 `api.deepseek.com`，文件里不含密钥。
     """
     path = deepseek_run(monkeypatch, tmp_path)
 
@@ -161,7 +161,7 @@ def test_a_model_named_with_deepseek_is_asked_as_named(
 
 
 def test_a_local_runs_first_line_has_the_names_it_always_had() -> None:
-    """本地量分第一行的字段名和顺序，和加云端之前一样，云端那几项在本地为空。"""
+    """本地量分第一行的字段名和顺序，和加云端之前一样；本地不加云端那几项。"""
     backend = runner.Backend(
         model=object(),  # type: ignore[arg-type]
         name="qwen2.5:7b",

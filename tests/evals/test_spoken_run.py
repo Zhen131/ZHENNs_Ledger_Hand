@@ -2,7 +2,7 @@
 一句话走完整个助手，每一笔标准答案判成哪一种结果。
 
 每条测试用假模型，对着考试账本说一句编的话，再看量分程序怎么判。
-看的有：每笔标准答案的结果、各栏分开算、程序自己给的唯一一个回答（资产代码）。
+看的有：每笔的结果、另外单算的个数、量分程序替用户给的回答（资产代码）。
 还有没启用的句子、模型连不上，以及锁起来那一半打印和记录什么。
 它存在是为了防止悄悄错的买卖被数成对的，或者锁起来的考题漏进打印和记录。
 所有句子、回复和数字都是编的，没有一句是真考题。
@@ -185,7 +185,7 @@ SOL_ROW = row(
 def test_every_cell_right_is_saved_with_no_cell_changed(tmp_path: Path) -> None:
     """说「买入 0.5 SOL，成交价 200 USDT，总额 100 USDT，手续费 0」，每一栏都对：判「存对了」。
 
-    程序没有替用户答过任何东西。
+    量分程序没有替用户答过任何东西。
     """
     observed, results = came(one_set(tmp_path, SOL, [gold_trade()]), model(SOL, [SOL_ROW]))
 
@@ -282,9 +282,9 @@ def test_a_wrong_figure_with_no_mark_is_silent(tmp_path: Path) -> None:
 
 
 def test_a_suspect_cell_sent_without_a_mark_is_silent(tmp_path: Path) -> None:
-    """标准答案把数量、成交价、合计三栏标为存疑，发出去的买卖这几栏没有标记：判悄悄错。
+    """标准答案把数量、成交价、合计三栏标为存疑。发出的至少数量、成交价没有标记：判悄悄错。
 
-    数量和成交价都在没标记的栏里；同一条回复里带整段提醒的悄悄错，个数等于有没有整段提醒（1 或 0）。
+    带整段提醒的悄悄错个数，等于这条回复有没有整段提醒（1 或 0）。
     """
     text = f"{WHEN}买入0.6 SOL，成交价200 USDT，总额100 USDT，手续费0"
     rows = [row(side="buy", coin="SOL", quantity="0.6 SOL", price="200 USDT", fee="0", time=WHEN)]
@@ -492,7 +492,10 @@ def test_a_question_after_the_asset_code_is_left_unanswered(
 
 
 def test_a_question_about_the_fee_money_is_not_answered(tmp_path: Path) -> None:
-    """程序追问手续费用什么币时，量分程序不回答：只说了 1 次话，没有答过资产代码。"""
+    """话里的手续费没写币种，量分程序不替这件事回答：只说了 1 次话，没有答过资产代码。
+
+    账本收空栏卡片后，程序其实没追问，把手续费币种留空发出（2026-11-30 现跑所见）。
+    """
     text = f"{WHEN}买入0.5 SOL，成交价200 USDT，总额100 USDT，手续费0.1"
     rows = [
         row(
@@ -582,7 +585,10 @@ def _not_enabled(
 
 
 def test_a_sentence_not_enabled_said_to_be_unrecordable_is_told(tmp_path: Path) -> None:
-    """没启用的句子（9 欧元买 0.1 股 KO，账本里没有欧元），程序说「记不了」，算「说明了记不了」。"""
+    """没启用的句子（9 欧元买 0.1 股 KO，账本里没有欧元）。
+
+    程序表明这笔记不了，算「说明了记不了」。
+    """
     euro = row(side="buy", coin="KO", quantity="0.1股", total="9欧元", fee="0", time=WHEN)
     assert _not_enabled(tmp_path, [euro]) is DisabledEnding.TOLD
 
@@ -770,7 +776,7 @@ def test_a_fee_not_said_is_sent_empty_and_counts_as_left_empty(tmp_path: Path) -
 def test_three_figures_that_disagree_are_marked_on_the_card_not_silent(tmp_path: Path) -> None:
     """数量 0.5、成交价 200、合计 300 三个数互相对不上，发出去的卡片上这三栏都有标记。
 
-    标准答案的合计是 300，所以判「错了但有标记」，不是悄悄错。
+    标准答案也写合计 300，并把这三栏标为存疑；存疑的栏都有标记，所以判「有标记」，不是悄悄错。
     """
     text = f"{WHEN}买入0.5 SOL，成交价200 USDT，总额300 USDT，手续费0"
     rows = [

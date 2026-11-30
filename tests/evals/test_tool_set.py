@@ -77,7 +77,10 @@ def test_no_call_is_right_only_where_no_tool_is_accepted() -> None:
 
 
 def test_the_table_counts_the_right_first_steps() -> None:
-    """两句里 `O1` 对、`Q3` 错时，表里写「2 句里对 1 句」，`O1` 那一行写着「是」。"""
+    """两句里 `O1` 对、`Q3` 错时，表里记下 2 句里第一步对了 1 句。
+
+    `O1` 那一行的 `Right` 栏是 `yes`。
+    """
     steps = [score_first_step(BY_ID["O1"], [], "Hi."), score_first_step(BY_ID["Q3"], [], "No.")]
 
     table = markdown(steps, {"model": "scripted", "prompt": "assistant-1"})

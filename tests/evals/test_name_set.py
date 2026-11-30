@@ -39,7 +39,7 @@ def test_names_alike_and_names_with_more_words_fall_into_both_halves() -> None:
 
 
 def test_every_gold_code_is_an_asset_of_the_demo_book_and_its_words_are_in_the_sentence() -> None:
-    """每句的标准答案都是演示账本里的资产代码，每句里写的称呼都出现在原话里。"""
+    """有标准答案的句子，答案都是演示账本里的资产代码；每句里写的称呼都出现在原话里。"""
     codes = {asset.code for asset in DEMO_ASSETS}
 
     for sentence in NAMES.sentences:

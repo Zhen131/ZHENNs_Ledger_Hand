@@ -1,8 +1,8 @@
 """这个文件测口语考题里「程序把资产匹配错了的买卖有几笔」这个数。
 
-程序靠公司名字表，把名字匹配成一个不是标准答案的资产，这一笔算 1 次。
+程序靠公司名字表或记住的回答，把名字匹配成不是标准答案的资产，这一笔算 1 次。
 不管有没有做标记。
-匹配成标准答案那个资产的，或者用户直接说了资产代码的，不算。
+匹配成标准答案那个资产的，或者资产代码不是程序匹配出来的，不算。
 这个数写进结尾行，也打印在各项个数后面。
 它存在是为了防止匹配错了却没人数到。这里用假模型，句子和数字都是编的。
 """
@@ -52,7 +52,10 @@ def test_a_name_matched_as_another_asset_than_the_gold_one_counts_once(tmp_path:
 
 
 def test_a_name_matched_as_the_gold_asset_or_a_code_said_counts_nothing(tmp_path: Path) -> None:
-    """「苹果」匹配成标准答案的 AAPL 时，不算；用户直接说了资产代码时，也不算。两种都是 0 次。"""
+    """「苹果」匹配成标准答案的 AAPL 时，不算。
+
+    模型抽出来的就是资产代码 MSFT、程序没去匹配时，也不算。两种都是 0 次。
+    """
     text = f"{WHEN}买入1股苹果，成交价400美元，总额400美元"
     right = one_set(tmp_path, text, [_msft(asset=_said("AAPL", "苹果"))])
     coded = one_set(tmp_path, text, [_msft()])

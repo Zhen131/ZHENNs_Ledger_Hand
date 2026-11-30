@@ -1,9 +1,9 @@
 """这个文件测「思考开关」`think` 怎么写进量分的条件，以及更早的成绩怎么和它对比。
 
 只有开关是「开」或「关」时，参数里才写 `think`，两种分开写。
-设成「不发」（`model`）时参数里没有 `think`，所以结果文件夹里没有这一项的旧成绩，等于「没发」。
+设成「不发」（`model`）时参数里没有 `think`，所以成绩文件夹里没有这一项的旧成绩，算作「不发」。
 三个比较参数的地方：`compare_sets`、两个模型对比、`--resume` 接着量。
-它们对「没发」和旧成绩判成没有差别，对「开」或「关」判成有差别。
+它们对「不发」和旧成绩判成没有差别，对「关」判成有差别（这三处没有测「开」）。
 读到的旧成绩是仓库里的一个成绩文件，只读；`--resume` 用的是它在测试自己文件夹里的副本。
 """
 
@@ -105,7 +105,7 @@ def test_the_model_comparison_finds_no_difference_for_nothing_sent_and_one_for_o
 def resumed(tmp_path: Path, parameters: dict[str, object]) -> str:
     """把旧成绩的副本拿去 `--resume`，条件里的参数换成给定的，返回程序打印的话。
 
-    副本被拒绝接着量，文件内容不变。
+    不管哪种参数都没有接着量（返回空），副本的内容不变。
     """
     copy = tmp_path / EARLIER.name
     shutil.copyfile(EARLIER, copy)
@@ -121,7 +121,10 @@ def resumed(tmp_path: Path, parameters: dict[str, object]) -> str:
 
 
 def test_resuming_finds_no_change_for_nothing_sent_and_a_change_for_off(tmp_path: Path) -> None:
-    """接着量时，「不发」的参数和旧成绩一致，只说这份已经跑完；「关」的参数说「参数变了」。"""
+    """接着量时，「不发」的参数和旧成绩一致，只打印这份已经跑完（`is already finished`）。
+
+    「关」的参数被拒绝，打印的话点名变了的是 `parameters`。
+    """
     nothing = resumed(tmp_path, written(Thinking.MODEL))
     off = resumed(tmp_path, written(Thinking.OFF))
 

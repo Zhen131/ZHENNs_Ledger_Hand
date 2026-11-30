@@ -154,7 +154,7 @@ def test_every_gold_number_is_the_core_reading_of_its_phrase(
 ) -> None:
     """数量、成交价、合计、手续费四栏里，标准答案的数字等于读数字函数对原话的读法。
 
-    标准答案那栏是空的，则读数字函数对原话读出「拿不准」或「不是数字」。
+    原话写了、标准答案的值却是空的，则读数字函数读出「拿不准」或「不是数字」。
     """
     for field in NUMBER_FIELDS:
         cell = trade.cell(field)
@@ -174,7 +174,7 @@ def test_every_gold_time_is_the_core_reading_of_its_phrase(
 ) -> None:
     """标准答案的时间，等于读时间函数在这句的考题时刻和时区下对原话的读法。
 
-    标准答案那栏是空的，则读时间函数没能读出确定的时间。
+    原话写了、标准答案的值却是空的，则读时间函数没能读出确定的时间。
     """
     cell = trade.cell(Field.TIME)
     if cell.phrase is None:
@@ -210,7 +210,7 @@ def test_every_gold_coin_and_currency_is_what_its_phrase_names(
 def test_a_currency_written_with_a_number_is_in_the_gold_answer(
     sentence: Sentence, trade: GoldTrade
 ) -> None:
-    """成交价、合计或手续费的数字带着币种时，标准答案里也要有这个币种。
+    """成交价、合计或手续费的数字带着币种时，标准答案对应的币种栏要正是这个币种。
 
     没有单独写币种时，抽取会把数字后面的单位当作币种，所以标准答案必须有。
     """
