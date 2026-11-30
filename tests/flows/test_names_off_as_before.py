@@ -19,7 +19,7 @@ from tests.flows.scripted_flow import copied, screened, table
 from tests.flows.test_conversation_asset_pick import RECORD, row_of, said_as
 
 # 对照用的摘要（SHA-256）。最初用 `transcript` 在提交 9337a7e 的程序上取得，
-# 2026-11-28 提交 db705c5 之后重取过一次。
+# 2026-11-28 在提交 db705c5 里重取过一次。
 BEFORE_SHA256 = "1040bc12a72b7cc63c995b572d30b97349985e991dfcc130302e5dd632237124"
 
 # 每句话里的名字，和那句之后说的回答。

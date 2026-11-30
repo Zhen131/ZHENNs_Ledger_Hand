@@ -1,5 +1,5 @@
 """这个文件测一笔买卖用一种钱付，账本给这个资产定价却用另一种钱时，助手怎么送。
-每条测试对应定规矩时示例表里的一行，编号 E1 到 E25；账本用 `paid_apart_books` 造。
+测试按定规矩时示例表的行编号 E1 到 E25，有的行多试几种说法；账本用 `paid_apart_books` 造。
 E1 和 E3 另对带欧元的演示账本再说一遍。
 规矩：成交金额的钱和资产定价的钱不同，而且这一对不是 USDT 和美元。
 这种买卖，就按成交金额的钱送出。
@@ -91,8 +91,8 @@ def sent(said: Said) -> tuple[TradeCard, ...]:
 
 
 def turned_down_whole(said: Said) -> tuple[TradeCard, ...]:
-    """这个函数确认送出的卡被账本整张退回，错误码是 `TOTAL_VALUE_MISMATCH`。
-    退回的原因是三个数对不上，返回那些卡。
+    """这个函数确认送出的卡被账本整张退回，错误码是 `TOTAL_VALUE_MISMATCH`，返回那些卡。
+    这个错误码说三个数对不上，账本的话里也可能接着别的毛病，例如钱对不上。
     """
     recorded = said.recorded
     assert recorded is not None and recorded.ending is RecordEnding.LEDGER_REFUSED, said.reply
@@ -163,7 +163,7 @@ def test_e1_euros_for_shares_priced_in_dollars_are_sent_with_the_rate() -> None:
 
 def test_e2_a_price_that_does_not_divide_evenly_is_rounded_and_the_rate_is_one_point_086() -> None:
     """花 100 欧元买 3 股 KO，一股 36.2 美元，手续费 0。成交价除不尽。
-    成交价应该是 33.33333333，数量乘成交价和 100 只差不到 0.01；汇率是 1.086。
+    成交价应该是 33.33333333，数量乘成交价和 100 相差不超过 0.01；汇率是 1.086。
     """
     said = one(
         "今天15:30花了100欧元买了3股KO，一股36.2美元，手续费0",
@@ -193,7 +193,7 @@ def test_e3_meijin_for_the_share_price_is_dollars_from_kos_last_trade_marked_ass
 
 
 def test_e1_on_the_demo_ledger_with_a_euro() -> None:
-    """同样的 E1，对带欧元的演示账本说，送出的卡和结果也一样。
+    """同样的 E1，对带欧元的演示账本说，送出的卡也一样。
     演示账本里没有用欧元付的买卖，所以回话说汇率没有拿来和什么对照。
     """
     said = one(E1, E1_ROW, demo_ledger_with_euro().taking_cards())
@@ -537,8 +537,8 @@ def test_e16c_usdt_answered_is_asked_again_never_taken_as_dollars() -> None:
 
 
 def test_e17a_the_dollar_price_in_the_price_cell_sends_it_the_euro_price_worked_out() -> None:
-    """用户说「一股64欧元，也就是69.5美元」，模型把 69.5 美元抄进成交价格时。
-    应该按 E1 的样子送出，欧元成交价是算出来的 64。
+    """用户说「一股64欧元，也就是69.5美元」，模型把 69.5 美元抄进成交价那一格。
+    这时应该按 E1 的样子送出，欧元成交价是算出来的 64。
     """
     said = one(E17, KO | {"price": "69.5美元", "total": "128欧元", "fee": "0.19欧"}, books.jia())
 
@@ -547,7 +547,7 @@ def test_e17a_the_dollar_price_in_the_price_cell_sends_it_the_euro_price_worked_
 
 
 def test_e17b_the_euro_price_in_the_price_cell_asks_the_dollar_price_never_sends_without() -> None:
-    """同样的话，模型把 64 欧元抄进成交价格时，应该追问美元成交价，不送出。
+    """同样的话，模型把 64 欧元抄进成交价那一格时，应该追问美元成交价，不送出。
     第一次没有送出任何一笔；用户答「69.5」之后，才送出 1 次，按 E1 的样子。
     """
     ledger = books.jia()

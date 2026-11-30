@@ -1,6 +1,7 @@
 """这个文件测助手拿买卖算出的汇率，和账本自己记的汇率对照，再把结果说出来。
-每条测试一个场景。基准买卖是 2026-11-20 花 100 欧元买 2 股 KO，一股 54 美元。
-所以这笔的汇率是 2×54÷100，即 1 欧元换 1.08 美元；差距限度默认 10%，个别测试另设。
+多数测试说基准买卖：2026-11-20 花 100 欧元买 2 股 KO，一股 54 美元。
+这笔的汇率是 2×54÷100，即 1 欧元换 1.08 美元；个别测试改了日子或成交价。
+差距限度默认 10%，个别测试另设；最后一条只查交给模型的东西。
 账本用 `paid_apart_books` 里的 `jia`，装上各测试给的汇率；模型是假的。
 它存在是为了防对照的结论、标记和回话说错或漏说。数字、日子和编号都是编的。
 """
@@ -209,9 +210,9 @@ def test_about_eight_in_a_hundred_is_not_marked() -> None:
 
 # 5
 def test_exactly_ten_in_a_hundred_is_not_marked_either_way_round() -> None:
-    """差到限度 10% 为止，都不标可疑。先试账本汇率 1.2 对这笔的 1.08。
+    """差距正好是限度 10% 时，不标可疑。先试账本汇率 1.2 对这笔的 1.08。
     再把成交价改成 62.5 美元（这笔汇率 1.25），账本存的是反着的 1 USD = 0.88 EUR；
-    这一种差正好是 0.1，也不标可疑。
+    这一种差距正好是 0.1（即 10%），也不标可疑。
     """
     card, _ = sent_one(said_to(with_rates(rate(EUR, USD, "1.2", "2026-11-20"))))
     assert rate_mark(card)[0] != MarkKind.SUSPICIOUS.value
@@ -437,7 +438,7 @@ def test_a_ledger_rate_of_the_same_day_as_the_last_trade_is_used() -> None:
 
 # 15
 def test_rows_that_do_not_read_are_passed_over_and_one_is_never_used() -> None:
-    """账本给了 5 行读不成数的汇率（NaN、Infinity、0、-1、abc）时，应该全部跳过。
+    """账本给了 5 行不能用的汇率（NaN、Infinity、0、-1、abc）时，应该全部跳过。
     结论是「没有合适的」，跳过的行数是 5。
     """
     rows = tuple(

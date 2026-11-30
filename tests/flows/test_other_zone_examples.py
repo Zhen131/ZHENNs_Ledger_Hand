@@ -1,5 +1,7 @@
-"""这个文件测用户说时间时点了另一个时区，助手只给时间格打标记，不换算。
-每条 `test_a1` 到 `test_a20` 对应定这条规矩时示例表里的一行，编号 A1 到 A20。
+"""这个文件测用户说时间时点了另一个时区，助手只打可疑标记，不换算时间。
+标记打在时间格；只说了日子、没有几点时，打在日期格。
+`test_a1` 到 `test_a20` 对应定这条规矩时示例表里的一行，编号 A1 到 A20。
+另有几条查地点对时区的表、账本时区的英文简称和更多说法；整理口语不改这些句子。
 假模型代替真模型；「现在」是 2026-11-27 18:00 布达佩斯时间，也就是账本的时区。
 它存在是为了防助手悄悄把别的时区的时间换算，或漏打标记。
 句子、回话和数字都是编的。
@@ -91,7 +93,7 @@ def sent(said: Said) -> Said:
 
 
 def time_mark(said: Said, place: int = 0, field: Field = Field.OCCURRED_TIME) -> tuple[str, str]:
-    """这个函数取第 `place` 笔（从 0 数）在 `field` 这一格上的标记种类和理由；没有标记就报错。"""
+    """这个函数取一笔在 `field` 格上的标记种类和理由，没有就报错；`place` 为 0 是第 1 笔。"""
     assert said.recorded is not None
     mark = said.recorded.marked[place].marks.on(field)
     assert mark is not None and mark.reason is not None, said.reply
@@ -99,7 +101,7 @@ def time_mark(said: Said, place: int = 0, field: Field = Field.OCCURRED_TIME) ->
 
 
 def no_zone_mark(said: Said, place: int = 0) -> None:
-    """这个函数确认第 `place` 笔的时间格和日期格上没有「另一个时区」的标记。
+    """这个函数确认一笔的时间格和日期格上没有「另一个时区」的标记；`place` 为 0 是第 1 笔。
     回话里也没有「没换算」那句话。
     """
     assert said.recorded is not None
@@ -111,7 +113,7 @@ def no_zone_mark(said: Said, place: int = 0) -> None:
 
 
 def suspicious_for(said: Said, words: str, place: int = 0, field: Field = Field.OCCURRED_TIME):
-    """这个函数确认第 `place` 笔的 `field` 格标了可疑，理由里引用 `words` 和账本的时区。
+    """这个函数确认一笔的 `field` 格标了可疑，理由引用 `words` 和账本时区；`place` 为 0 是第 1 笔。
     回话里也有「没换算」那句话。
     """
     kind, reason = time_mark(said, place, field)
@@ -121,7 +123,7 @@ def suspicious_for(said: Said, words: str, place: int = 0, field: Field = Field.
 
 
 def sent_time(said: Said, place: int = 0) -> object:
-    """这个函数取送出的第 `place` 笔（从 0 数）的发生时间。"""
+    """这个函数取送出的一笔的发生时间；`place` 为 0 是第 1 笔。"""
     assert said.recorded is not None
     return said.recorded.trades[place].occurred
 

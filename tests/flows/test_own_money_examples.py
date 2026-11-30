@@ -218,7 +218,7 @@ def test_b2_paid_in_euros_the_price_said_in_meijin_is_the_shares_own_dollars() -
 
 
 def test_b3_a_coin_whose_own_currency_is_usdt() -> None:
-    """SOL 上一笔用的是欧元，自有币种是 USDT，用户说买 10 个 SOL、价格 150 刀。
+    """SOL 上一笔用的是欧元，自有币种是 USDT，用户说买 10 个 SOL、成交价 150 刀。
     币种应该按 USDT 算，标程序假定，理由写着 SOL 的自有币种和上一笔用了 EUR。
     """
     said = talk(
@@ -282,7 +282,7 @@ def test_b6_a_share_never_traded_is_asked_as_before() -> None:
 
 
 def test_b7_an_own_currency_in_euros_is_not_taken() -> None:
-    """DOT 的自有币种是欧元，不是 USDT 或美元，用户说买 2 个 DOT、价格 5 美金。
+    """DOT 的自有币种是欧元，不是 USDT 或美元，用户说买 2 个 DOT、成交价 5 美金。
     不采用自有币种：成交币种留空，标可疑，原因是上一笔用了别的钱。
     """
     said = talk(
@@ -295,7 +295,7 @@ def test_b7_an_own_currency_in_euros_is_not_taken() -> None:
 
 
 def test_b8_no_own_currency_named_is_as_before() -> None:
-    """ADA 没有写自有币种，用户说买 100 个 ADA、价格 0.5 刀。
+    """ADA 没有写自有币种，用户说买 100 个 ADA、成交价 0.5 刀。
     照以前办：成交币种留空，标可疑，原因是上一笔用了别的钱。
     """
     said = talk(
@@ -448,7 +448,7 @@ def test_only_a_last_trade_in_another_money_looks_at_the_assets_own(
 ) -> None:
     """XYZ 上一笔的情形（6 种）和它的自有币种（5 种），每种搭配各说一句「价格5刀」。
     上一笔用的是 USDT 或 USD，或上一笔是 EUR 而自有币种是 USDT 或 USD，才定出币种。
-    其余搭配都不定；USD 在账本里不能标价时，上一笔是 USD 也不定。
+    其余都不定；USD 在账本里不能标价时，不管上一笔是 USD 还是 EUR，都不定成 USD。
     """
     said = talk(
         "今天10点买了1个XYZ，价格5刀，手续费0",

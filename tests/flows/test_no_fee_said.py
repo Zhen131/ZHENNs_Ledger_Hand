@@ -1,11 +1,10 @@
 """这个文件测用户说「没有手续费」或手续费是 0 时，助手怎么办。
-账本收卡时，这笔手续费按 0 送出，币种用这笔买卖付的那种。
-两格都标程序假定的，并引用用户的原话。
-只有原话最后一小句，或模型抄进手续费格的话，整句在说这件事才算。
-「都没有手续费」对每一笔算，「两笔都没有手续费」按笔数算。
-长得像、但不是这个意思的话，手续费留空；账本不收卡时，照旧追问手续费。
-它存在是为了防把别的话误读成 0，或漏掉该读成 0 的话。
-用带欧元的演示账本，假模型代替真模型，句子和数字都是编的。
+账本收卡时，手续费按 0 送出，币种用这笔买卖付的那种，两格都标程序假定、引用原话。
+币种定不了时只填 0、只标手续费；模型把手续费抄成数 0 的，照旧不加标记。
+认的是整句说这件事的最后一小句，或模型抄进格子的话；前者的前一小句要以这笔的数收尾。
+「都没有手续费」对每一笔算，「两笔都没有手续费」按笔数算；不像的话手续费留空。
+账本不收卡时照旧追问。两组记下现状：转账后说的这句被抄进格子或转账被当成买卖，仍读成 0。
+它存在是为了防把别的话误读成 0，或漏读该读成 0 的话。账本和模型是假的，数是编的。
 """
 
 from __future__ import annotations
@@ -231,7 +230,7 @@ def test_anything_else_does_not_say_no_fee(words: str) -> None:
 
 
 def test_every_one_said_before_the_fee_named_as_none_says_none_for_all() -> None:
-    """「都」「全都」「全部」后面接「没有手续费」，应该读成每一笔都没有手续费。
+    """「都」「全都」「全部」后面接「没有手续费」或「无手续费」，应该读成每一笔都没有。
     「没有手续费」「前两笔都没有手续费」「都没有」「都没有手续费？」「都有手续费」都不算。
     """
     for words in ("都没有手续费", "全都没有手续费", "全部无手续费", "然后都没有手续费"):
@@ -449,7 +448,7 @@ def test_two_trades_and_a_lone_no_fee_left_empty_by_the_model_fill_in_nothing() 
 
 def test_two_trades_and_no_fee_copied_into_the_second_fill_in_the_second_alone() -> None:
     """同样两笔，模型把「没有手续费」抄进了第二笔的手续费格。
-    第二笔应该按 0、币种 USDT 送出并标程序假定，第一笔仍是 0.5 且没有标记。
+    第二笔应该按 0、币种 USDT 送出并标程序假定；第一笔仍是 0.5，手续费两格没有标记。
     """
     words = TWO + "手续费0.5 USDT；又买了0.5个ETH，2650 USDT一个，没有手续费"
     said, _ = said_with(words, [BTC_ROW | {"fee": "0.5 USDT"}, ETH_ROW | {"fee": "没有手续费"}])
@@ -494,7 +493,7 @@ def test_none_for_all_of_three_fills_in_all_three() -> None:
 
 
 def test_none_for_all_leaves_a_fee_already_0_as_it_was_and_fills_in_the_other() -> None:
-    """第一笔手续费已经说成 0，句末说「都没有手续费」时，第一笔保持原样、没有标记。
+    """第一笔手续费已经说成 0，句末说「都没有手续费」时，第一笔仍是 0，手续费两格没有标记。
     第二笔应该按 0、币种 USDT 送出并标程序假定。
     """
     words = TWO + "手续费0，又买了0.5个ETH，2650 USDT一个，都没有手续费"
@@ -800,8 +799,8 @@ def test_none_for_all_said_after_a_transfer_leaves_both_empty() -> None:
 
 
 def test_said_right_after_looks_at_where_a_figure_is_first_written() -> None:
-    """查最后一小句前面那一小句，是不是以这笔买卖的某个数收尾。
-    收尾的（例如「价格2600 USDT」「2,650 USDT」）为是；数后面接转账的话，或没有前一小句，为否。
+    """查最后一小句的前一小句，是否以这笔买卖某个数在原话里第一次写的地方收尾。
+    「价格2600 USDT」「412.5 USD each」为是；没有前一小句，或 0.1 第一次写在更前面的，为否。
     另外验了：带小数点的句子、英文「No fee.」，最后一小句都取得对。
     """
     assert said_right_after(OKX + "没有手续费", [Decimal("0.1"), Decimal(2600)])
@@ -888,7 +887,7 @@ def test_no_fee_after_the_quantity_or_the_total_is_0(words: str, cells: dict[str
 
 
 def test_a_piece_after_the_price_still_ends_with_the_figure() -> None:
-    """数后面跟着单位词（例如「MSFT」「股」「share」），或再多一个「一个」，仍算以这个数收尾。
+    """数后面跟着钱（「美元」「USD」「USDT」），再多一个「一股」「each」「一个」，仍算以数收尾。
     数后面接「左右」或「一个一个」的，不算。
     """
     figures = [Decimal("1.5"), Decimal("412.5")]
@@ -998,9 +997,9 @@ def test_the_fee_said_to_be_0_and_copied_as_a_number_is_0_with_no_new_mark() -> 
     ],
 )
 def test_a_fee_not_plainly_said_to_be_0_is_left_empty(tail: str) -> None:
-    """不是明说手续费是 0 的话，手续费和币种应该留空。
-    例如「手续费是0.5」「手续费不是零」「手续费是零吗」「手续费几乎是零」「手续费是0 USD」。
-    还有说得含糊的「好像没有手续费」「应该没手续费吧」。
+    """不是明说手续费是 0 的话，手续费和币种应该留空。例如「手续费是0.5」「手续费不是零」。
+    还有「手续费是零吗」「手续费几乎是零」，和含糊的「好像没有手续费」「应该没手续费吧」。
+    「手续费是0 USD」也留空，因为 0 带了单位就不算。
     """
     said, _ = said_with(MSFT + tail, [MSFT_ROW])
 
