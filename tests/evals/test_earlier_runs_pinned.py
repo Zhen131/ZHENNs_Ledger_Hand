@@ -1,12 +1,9 @@
-"""Gate: the runs committed before the full record of copied phrases read back exactly as before.
+"""这个文件测更早提交的那批成绩文件，读回来算出的数字和以前完全一样。
 
-Each results file of the baseline and of the first prompt experiment is read
-back and its summary and its three more counts are worked out again; the
-fingerprint (SHA-256) of each, written as sorted JSON, must be the one
-pinned here. The fingerprints were taken with the reading of results files
-as it stood before a sentence line could carry the record of every reply
-read (``reads``), so this shows that adding that record changed no number
-of an earlier run. No model is called.
+基准和第一轮提示词实验的每份成绩，都重新算一遍汇总和另外三项计数。
+结果写成排好序的 JSON，取指纹（SHA-256），必须等于这里钉住的值。
+指纹是在成绩行还不能带每条回复的读取记录（`reads`）之前取的。
+所以它证明加上这个记录，没有改任何一份旧成绩的数。不调用真模型。
 """
 
 from __future__ import annotations
@@ -21,7 +18,7 @@ from evals.records import read_results
 from evals.run import RESULTS_DIR
 from evals.tables import summarize
 
-# The summary of each run, as sorted JSON, before the change.
+# 每份成绩的汇总，写成排好序的 JSON 后的指纹，取自加读取记录之前。
 SUMMARIES = {
     "run-20261005T150041Z-debug-first.jsonl": (
         "be3535ccac04b7856d2aa790d8298d53cc6d35e87444ab302f4bbf28e324796d"
@@ -69,7 +66,7 @@ SUMMARIES = {
         "b5681f241035e0e0f167c84a113f6b737edf3fbdd1ef4a6827d5596a142e737c"
     ),
 }
-# The three more counts of each run, with their cases, as sorted JSON, before the change.
+# 每份成绩的另外三项计数（连同对应的句子），同样取自加读取记录之前。
 THREE_COUNTS = {
     "run-20261005T150041Z-debug-first.jsonl": (
         "afe07292e9b987a49cbd161a83e2a92114cb03c8ca9e0ccaa9e1a521736eb795"
@@ -125,15 +122,18 @@ def fingerprint(value: object) -> str:
 
 
 def test_every_earlier_run_is_pinned_and_still_there() -> None:
+    """汇总指纹表和计数指纹表点名的是同一批成绩。这些成绩文件都还在成绩文件夹里。"""
     assert set(SUMMARIES) == set(THREE_COUNTS)
     assert all((RESULTS_DIR / name).is_file() for name in SUMMARIES)
 
 
 @pytest.mark.parametrize("name", sorted(SUMMARIES))
 def test_the_summary_of_an_earlier_run_is_unchanged(name: str) -> None:
+    """每一份旧成绩重新算出的汇总，指纹和钉住的值一样。"""
     assert fingerprint(summarize(read_results(RESULTS_DIR / name))) == SUMMARIES[name]
 
 
 @pytest.mark.parametrize("name", sorted(THREE_COUNTS))
 def test_the_three_more_counts_of_an_earlier_run_are_unchanged(name: str) -> None:
+    """每一份旧成绩重新算出的另外三项计数，指纹和钉住的值一样。"""
     assert fingerprint(extra_counts(read_results(RESULTS_DIR / name))) == THREE_COUNTS[name]

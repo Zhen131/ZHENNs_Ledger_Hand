@@ -1,21 +1,11 @@
-"""A check with no model: no sentence of the sets is read as money moved, or as a balance asked.
+"""这个文件测两种提前读句子的办法有没有读错。没有一句普通的话该被当成「钱的进出」或「问余额」。
 
-Every sentence said in every set of ``evals/sets/`` (the hidden halves left
-out, never opened) and in ``tests/live/demo_sentences.json`` goes through
-the two readings that come before the model, in the order the
-conversation reads them: money moved that the assistant does not record
-(``money_asks.statement``), and, only when the question about cash finds
-none, how much of any money is still had (``money_asks.left_asked``). None
-may be caught: the sets hold trades, questions about trades and questions
-about cash, which the question about cash keeps as before.
-
-The set written to be caught by them (``cash/cash-balances.json``) is
-read for its ``must_pass`` sentences alone: its ``named`` and ``manual``
-sentences are caught on purpose, and measured by its own ruler.
-
-A sentence of the practice halves not yet in use (``enabled`` false) that
-waits for cash balances or dividends would be read on purpose; such
-sentences are listed apart, and there are none today.
+`evals/sets/` 里每个考题集（锁起来的那一半不打开）和演示句子文件里的每一句话，都试一遍。
+次序同对话：先看是不是说了助手不记录的钱的进出。
+没接住再看是不是在问某种钱还剩多少。
+专门写来被接住的 `cash/cash-balances.json`，只试它「不该读错」那一组。
+还没启用、在等现金余额或分红功能的句子，被读到是故意的。这样的句子单独列出，现在没有。
+它存在是为了防止新办法把普通的话读错，让它们到不了模型。不调用模型。
 """
 
 from __future__ import annotations
@@ -37,12 +27,12 @@ SETS = [
 ]
 DEMO_SENTENCES = REPO / "tests" / "live" / "demo_sentences.json"
 HELD = (*(name for name, _ in names_of(()).built_in), *held_names(DEMO_ASSETS))
-# What a sentence not yet in use waits for that these readings would catch on purpose.
+# 还没启用的句子在等的功能；这两种办法读到它们是故意的。
 _ON_PURPOSE = frozenset({"cash_balance", "dividend"})
 
 
 def _sentences(found: Any) -> Iterator[dict[str, Any] | str]:
-    """Every sentence said: each ``text`` or ``said``, the gold answers left out."""
+    """找出每一句话：键是 ``text`` 或 ``said`` 的，标准答案不算。"""
     if isinstance(found, dict):
         for key, value in found.items():
             if key == "gold":
@@ -57,7 +47,7 @@ def _sentences(found: Any) -> Iterator[dict[str, Any] | str]:
 
 
 def _all() -> list[tuple[str, str, bool]]:
-    """Each sentence, the file it is in, and whether it waits on purpose."""
+    """每一句话、它所在的文件，以及它是不是在故意等功能。"""
     found = []
     for path in (*SETS, DEMO_SENTENCES):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -73,7 +63,7 @@ def _all() -> list[tuple[str, str, bool]]:
 
 
 def _read(said: str) -> str | None:
-    """Which reading catches ``said``, in the conversation's order, or ``None``."""
+    """按对话读的次序，哪种办法接住了 ``said``；都没接住就是 ``None``。"""
     if statement(said, HELD) is not None:
         return "money moved, said"
     if caught(said, demo_ledger()) is None and left_asked(said):
@@ -82,6 +72,10 @@ def _read(said: str) -> str | None:
 
 
 def test_the_sets_and_the_demo_sentences_are_all_read() -> None:
+    """被试的句子至少 300 句，来自 `cash.json`、`final.json`、`stocks.json`、演示句子文件。
+
+    也含两份练习那一半的记账考题集，没有任何锁起来那一半的文件。
+    """
     sentences = _all()
     names = {name for name, _, _ in sentences}
 
@@ -92,6 +86,7 @@ def test_the_sets_and_the_demo_sentences_are_all_read() -> None:
 
 
 def test_no_sentence_in_use_is_caught_by_either_reading() -> None:
+    """已启用的每一句话，两种办法都没接住：既不是钱的进出，也不是问余额。"""
     caught_now = [
         (name, said, reading)
         for name, said, on_purpose in _all()
@@ -102,6 +97,7 @@ def test_no_sentence_in_use_is_caught_by_either_reading() -> None:
 
 
 def test_the_sentences_waiting_on_purpose_are_listed_apart() -> None:
+    """故意等功能的句子单独列出来。现在没有这样的句子，所以列表是空的。"""
     waiting = [(name, said, _read(said)) for name, said, on_purpose in _all() if on_purpose]
 
     print(f"waiting on purpose: {waiting}")

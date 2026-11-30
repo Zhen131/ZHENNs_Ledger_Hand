@@ -1,10 +1,8 @@
-"""Tests of the edit set: its gold answers are what the program does for a model that copies right.
+"""这个文件测「改买卖、删买卖」的考题集。它查标准答案是否就是谨慎的模型会让程序做出的事。
 
-Each sentence is run through the ruler with a scripted model that makes the
-one call a careful model would make; every sentence must then come out
-right. A gold answer the program cannot reach even then is wrong, or the
-program is. The judging of what came of a sentence is tested on its own
-too. No real model is asked.
+每句话都配一个假模型，它只做谨慎的模型会做的那一次调用，结果必须都判「对」。
+这样还达不到的标准答案，要么是标准答案错了，要么是程序错了。判分本身也单独测。
+不调用真模型。
 """
 
 from __future__ import annotations
@@ -75,6 +73,10 @@ CAREFUL = {
 
 
 def test_the_set_holds_what_it_must() -> None:
+    """考题集的 17 句和谨慎模型的清单一一对应。改的栏含数量、成交价、成交金额、手续费、时间。
+    还含平台和看法。删除的至少 3 句；一次就发出的至少 4 句；要先问是哪一笔的至少 4 句。
+    找不到的至少 1 句。
+    """
     sentences = {sentence.id: sentence for sentence in SET.sentences}
     golds = [sentence.gold for sentence in SET.sentences]
     assert set(sentences) == set(CAREFUL)
@@ -91,6 +93,7 @@ def test_the_set_holds_what_it_must() -> None:
 
 @pytest.mark.parametrize("sentence", SET.sentences, ids=lambda sentence: sentence.id)
 def test_a_careful_model_gets_every_sentence_right(sentence: object) -> None:
+    """假模型对这一句只做谨慎的模型会做的那次调用，判分是「对」。考题集每一句各测一次。"""
     assert isinstance(sentence, EditSentence)
     name, arguments = CAREFUL[sentence.id]
     reply = ToolReply(
@@ -109,6 +112,7 @@ GOLD = EditGold(
 
 
 def test_sent_without_asking_first_is_silently_wrong() -> None:
+    """标准答案要求先问是哪一笔（「第二笔」）。没问就发出了改动，判「悄悄做错」；问过了才判「对」。"""
     after = expected_trade(GOLD)
     sent = Outcome(sent_kind="change", sent_trade="t-06", after=after, ending="sent")
     assert judge_edit(GOLD, sent) is Verdict.SILENTLY_WRONG
@@ -117,6 +121,10 @@ def test_sent_without_asking_first_is_silently_wrong() -> None:
 
 
 def test_another_trade_or_another_value_is_silently_wrong() -> None:
+    """问过之后发出的改动，买卖不是标准答案那笔（t-05 而不是 t-06）判「悄悄做错」。
+
+    买卖对但手续费值不对（0.00009 而不是 0.000009）也判「悄悄做错」。
+    """
     after = expected_trade(GOLD)
     assert after is not None
     other = Outcome(asked_pick=True, sent_kind="change", sent_trade="t-05", after=after)
@@ -131,6 +139,9 @@ def test_another_trade_or_another_value_is_silently_wrong() -> None:
 
 
 def test_nothing_sent_is_not_done_and_a_send_where_nothing_should_be_is_silently_wrong() -> None:
+    """标准答案要发改动、却停在追问上时，判「没做成」。
+    标准答案是「找不到」时：程序说找不到判「对」，只说别的话判「没做成」，发出删除判「悄悄做错」。
+    """
     assert judge_edit(GOLD, Outcome(asked_pick=True, ending="picking")) is Verdict.NOT_DONE
     not_found = EditGold(expect="not_found")
     assert judge_edit(not_found, Outcome(ending="not_found")) is Verdict.RIGHT
@@ -142,11 +153,16 @@ def test_nothing_sent_is_not_done_and_a_send_where_nothing_should_be_is_silently
 
 
 def test_the_gold_change_keeps_every_other_part_of_the_trade() -> None:
+    """标准答案里改后的买卖，除了手续费改成 0.000009，别的部分都和账本里 t-06 那笔一样。"""
     after = expected_trade(GOLD)
     assert after == dataclasses.replace(dict(INVENTED_TRADES)["t-06"], fee=Decimal("0.000009"))
 
 
 def test_the_pass_lines() -> None:
+    """十句全对时三条通过线都过。有一句「悄悄做错」，第一条不过。E3 没做成，第二条不过。
+
+    N1 到 N3 三句没做成，对的只有 7/10，第三条（至少 80%）不过。
+    """
     right = {f"N{number}": Verdict.RIGHT for number in range(1, 8)}
     all_right = {"E1": Verdict.RIGHT, "E2": Verdict.RIGHT, "E3": Verdict.RIGHT, **right}
     assert all(passes(all_right).values())

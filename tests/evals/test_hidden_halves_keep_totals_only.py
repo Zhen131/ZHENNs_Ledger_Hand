@@ -1,22 +1,9 @@
-"""Tests that a hidden half keeps its totals alone, through every measure that can run one.
+"""这个文件测锁起来的那一半只留总数，每一种能跑它的量分都要测到。
 
-Every set here is a stand-in: a practice half copied into a folder of the
-test's own, its top marked ``"half": "hidden"`` and its name made
-``fake-…-hidden.json`` (the practice halves are public, so nothing here
-is an exam no one has seen), or a few invented sentences for the names
-measures. Every model is a stand-in whose replies carry a mark
-(``ZZ-REPLY-MARK``). The results folder, the top of the repository and
-the hidden-run log all point into ``tmp_path``; no real hidden set is
-read and no real model is called.
-
-A hidden half's results file holds two lines, the conditions and the end
-line; its name holds "hidden"; the log gains one line; on an error only
-the error's kind is kept. Nothing of any sentence (its identifier, its
-words, a piece of its gold answer with a letter in it, the model's reply)
-appears in a file written or in anything printed. Pieces with no letter
-in them ("2026", "0.5") are not looked for, since a fingerprint, a commit
-or a moment in the conditions line may hold them by chance. A failed
-check says how many pieces leaked, never which.
+成绩文件只有条件行和结束行，文件名带 `hidden`，跑分记录加一行。中途出错只留错误的种类。
+句子的编号、原话、模型的回复，都不许写进文件，也不许打印。标准答案里带字母的片段也一样。
+没有字母的片段（如「2026」）不查，因为指纹、提交号可能碰巧含有。检查失败只报漏出几个。
+考题集是复制来的练习那一半，或几句编的话。模型也是替身。不读真的锁起来的考题集。
 """
 
 from __future__ import annotations
@@ -57,7 +44,7 @@ SEVEN_KEYS = {"at", "commit", "set_file", "extraction_prompt", "prompt", "result
 
 
 class _SameEveryTurn:
-    """A stand-in model: one tool call, then, once its result is back, a few marked words."""
+    """替身模型：先调用一次工具，工具结果回来后只说几个带记号的字。"""
 
     def __init__(self, call: ToolCall) -> None:
         self._call = call
@@ -75,7 +62,7 @@ class _SameEveryTurn:
 
 
 class _WordsOnly:
-    """A stand-in model that answers every turn in marked words."""
+    """替身模型：每一轮都只用带记号的字回答。"""
 
     def chat_with_tools(
         self, items: object, tools: object, *, parameters: object = None
@@ -96,10 +83,9 @@ def _backend(model: object) -> Backend:
 
 @dataclass(frozen=True)
 class _Place:
-    """Where one test's stand-in repository, results and hidden-run log are, under ``top``.
+    """一个测试用的替身仓库、成绩文件夹和跑分记录的位置，都在 ``top`` 下面。
 
-    ``made`` lists the stand-in set files the test itself wrote: the only
-    files the leak check passes over.
+    ``made`` 列出测试自己写的替身考题集文件。漏出检查只跳过这些文件。
     """
 
     top: Path
@@ -123,7 +109,7 @@ def _place(tmp_path: Path) -> _Place:
 
 
 def _point(module: ModuleType, place: _Place, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the measure's results folder, the top of the repository and the log into the test."""
+    """把量分程序的成绩文件夹、仓库顶层和跑分记录，都指到测试自己的文件夹里。"""
     monkeypatch.setattr(module, "REPO_ROOT", place.root)
     monkeypatch.setattr(module, "TOOL_RESULTS_DIR", place.results)
     monkeypatch.setattr(run_file, "REPO_ROOT", place.root)
@@ -138,7 +124,10 @@ def _copy(
     half: str | None = "hidden",
     change: Callable[[dict], None] | None = None,
 ) -> Path:
-    """A practice set copied under ``name``, its top's half made ``half`` (none: left out)."""
+    """把一份练习那一半复制成名为 ``name`` 的考题集，顶层的 ``half`` 改成 ``half``。
+
+    ``half`` 给 None 就去掉这一项。
+    """
     data = json.loads(practice.read_text(encoding="utf-8"))
     if half is None:
         data.pop("half", None)
@@ -152,7 +141,7 @@ def _copy(
     return path
 
 
-# --- the three measures of sentences said ---------------------------------------------
+# --- 三种说话的量分：记账、问账本、改买卖 ---------------------------------------------
 
 
 def _ask_model() -> object:
@@ -190,7 +179,7 @@ def _entries(set_file: Path) -> list[dict]:
 
 
 def _pieces(kind: str, set_file: Path) -> set[str]:
-    """What of a set's sentences must never be written or printed for a hidden half."""
+    """锁起来那一半的句子里，哪些片段绝不能被写出或打印。"""
     pieces = {MARK}
     for entry in _entries(set_file):
         pieces |= {str(entry["id"]), str(entry["text"])}
@@ -205,15 +194,12 @@ def _pieces(kind: str, set_file: Path) -> set[str]:
 def _leaks(
     pieces: Iterable[str], place: _Place, printed: str, capfd: pytest.CaptureFixture[str]
 ) -> int:
-    """How many pieces appear in anything printed, logged, or in any file under the test's folder.
+    """这个函数数有几个片段出现在打印的内容、日志里，或测试文件夹下的任何文件里。
 
-    Every file there is looked in but the stand-in set files the test wrote
-    itself (``_Place.made``), each by its own path: a sentence written
-    beside them, beside the results folder or anywhere else counts. What
-    is printed counts on the standard output and the standard error, and
-    so does every record logged (``_heard``), which pytest would otherwise
-    keep from the standard error. A file is read as UTF-8, and as GBK too,
-    so a sentence written in either is found. Never says which pieces.
+    测试自己写的替身考题集文件（``_Place.made``）按路径跳过，别的文件都查。
+    写在它们旁边、成绩文件夹旁边或别处的句子都算。
+    打印的内容包括标准输出和标准错误，记下的日志也算（见 ``_heard``）。
+    文件按 UTF-8 和 GBK 各读一遍，用哪种写的都能找到。它只返回个数，不说是哪几个。
     """
     captured = capfd.readouterr()
     texts = [printed, captured.out, captured.err, *_HEARD]
@@ -225,7 +211,7 @@ def _leaks(
     return sum(1 for piece in set(pieces) if any(piece in text for text in texts))
 
 
-# Every record logged while a test of this file runs, as its message reads.
+# 本文件的测试运行时记下的每一条日志，写成它的文字。
 _HEARD: list[str] = []
 
 
@@ -238,7 +224,7 @@ class _Hearing(logging.Handler):
 
 @pytest.fixture(autouse=True)
 def _heard() -> Iterator[None]:
-    """Hear every record logged at any level while the test runs, for the leak check."""
+    """测试运行时听取任何级别的每一条日志，供漏出检查用。"""
     _HEARD.clear()
     root = logging.getLogger()
     hearing, level = _Hearing(logging.DEBUG), root.level
@@ -253,6 +239,10 @@ def _heard() -> Iterator[None]:
 def test_the_leak_check_looks_beside_the_stand_in_sets_and_hears_what_is_logged(
     tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
+    """先测漏出检查自己靠得住：没有任何东西时查出 0 个。
+
+    替身考题集旁边多了一个用 GBK 写的文件，里面的记号查出 1 个。日志里记下的记号也查出 1 个。
+    """
     place = _place(tmp_path)
     _copy(place, SPOKEN / "spoken-r70-practice.json", "fake-spoken-r70-hidden.json")
     assert _leaks({"ZZ-STRAY-MARK"}, place, "", capfd) == 0
@@ -304,6 +294,10 @@ def test_a_hidden_half_writes_two_lines_logs_one_and_leaks_nothing(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
+    """记账、问账本、改买卖三种量分各跑一份锁起来的那一半，返回 0。
+    成绩文件只有条件行和结束行，跑分记录加一行、只有数字，没有句子片段漏出。
+    练习那一半的结束行，键和锁起来那一半的一样。
+    """
     place = _place(tmp_path)
     practice = SPOKEN / MEASURES[kind][1]
     set_file = _copy(place, practice, "fake-" + practice.name.replace("-practice", "-hidden"))
@@ -315,7 +309,7 @@ def test_a_hidden_half_writes_two_lines_logs_one_and_leaks_nothing(
     assert _only_numbers(logged["totals"])
     leaks = _leaks(_pieces(kind, set_file), place, printed, capfd)
     assert leaks == 0, f"{leaks} pieces leaked"
-    # The practice half is run after the leak check: its files hold every sentence.
+    # 练习那一半放在漏出检查之后再跑：它的文件里有每一句话。
     practice_status, practice_end = _measure_practice(kind, tmp_path, monkeypatch)
     assert practice_status == 0
     assert set(lines[1]) == set(practice_end)
@@ -324,7 +318,7 @@ def test_a_hidden_half_writes_two_lines_logs_one_and_leaks_nothing(
 def _measure_practice(
     kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[int, dict]:
-    """The same measure on the practice half, in a place of its own; its end line's keys."""
+    """同一种量分在它自己的地方跑练习那一半，返回状态和成绩文件的结束行。"""
     place = _place(tmp_path / "practice")
     practice = SPOKEN / MEASURES[kind][1]
     set_file = _copy(place, practice, practice.name, half="practice")
@@ -337,6 +331,10 @@ def _measure_practice(
 def test_a_hidden_half_naming_no_book_leaves_out_the_line_of_named_sentences(
     kind: str, line: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """考题集没写考试账本和哪一半，只靠文件名带 hidden 就被当作锁起来的那一半。
+
+    问账本和改买卖各一份：结束行的通过线里，没有开头几句必须全对（Q1 到 Q6、E1 到 E3）那一条。
+    """
     place = _place(tmp_path)
     practice = SPOKEN / MEASURES[kind][1]
     name = "fake-" + practice.name.replace("-practice", "-hidden")
@@ -352,7 +350,7 @@ def test_a_hidden_half_naming_no_book_leaves_out_the_line_of_named_sentences(
 def _raising_at_the_second(
     texts: Sequence[str], real: Callable[..., object]
 ) -> Callable[..., object]:
-    """``real``, but raising ``RuntimeError`` with the words of the second sentence it is handed."""
+    """返回 ``real`` 的替身：交给它的第二句话时抛 ``RuntimeError``，错误信息就是那句话。"""
     seen: list[str] = []
 
     def said(state: object, words: str, **options: object) -> object:
@@ -372,6 +370,10 @@ def test_a_hidden_half_that_fails_midway_keeps_the_errors_kind_alone(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
+    """锁起来的那一半跑到第二句抛 `RuntimeError`：三种量分各测一次，返回 3。
+
+    只打印一行、只有错误的种类。结束行和跑分记录里也只记这个种类，没有句子漏出。
+    """
     place = _place(tmp_path)
     practice = SPOKEN / MEASURES[kind][1]
     set_file = _copy(place, practice, "fake-" + practice.name.replace("-practice", "-hidden"))
@@ -393,6 +395,10 @@ def test_a_hidden_half_that_fails_midway_keeps_the_errors_kind_alone(
 def test_a_hidden_ask_set_that_cannot_be_read_says_only_the_errors_kind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
+    """锁起来的问账本考题集读不出来（标准答案里的工具不存在）：返回 2，只打印错误的种类。
+
+    不写成绩文件，不加跑分记录，没有句子漏出。
+    """
     place = _place(tmp_path)
 
     def broken(data: dict) -> None:
@@ -413,6 +419,10 @@ def test_a_hidden_ask_set_that_cannot_be_read_says_only_the_errors_kind(
 def test_a_hidden_half_whose_log_line_fails_keeps_its_two_lines(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """往跑分记录加那一行时磁盘写不进去（`OSError`）：返回 3，最后一行打印说没有保留任何句子。
+
+    成绩文件仍是条件行和结束行，结束行里没有出错记号，跑分记录文件没有生成。
+    """
     place = _place(tmp_path)
     practice = SPOKEN / "spoken-r70-practice.json"
     set_file = _copy(place, practice, "fake-spoken-r70-hidden.json")
@@ -444,7 +454,7 @@ def _measure_with(
     monkeypatch: pytest.MonkeyPatch,
     then: Callable[[], None],
 ) -> tuple[int, str]:
-    """``_measure``, with ``then`` patching something more once the place is pointed to."""
+    """同 ``_measure``，但在指向测试自己的文件夹之后，先执行 ``then`` 再多打一个补丁。"""
     module, _, model = MEASURES[kind]
     _point(module, place, monkeypatch)
     then()
@@ -463,6 +473,10 @@ def test_a_set_whose_own_name_says_hidden_or_locked_is_locked_whatever_its_top_s
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
+    """文件名带 hidden 或 LOCKED 的考题集，哪怕顶层写的是练习那一半，也按锁起来的那一半跑。
+
+    成绩文件两行、跑分记录一行，不打印每句的表，没有句子漏出。
+    """
     place = _place(tmp_path)
     set_file = _copy(place, SPOKEN / "spoken-r70-practice.json", name, half="practice")
 
@@ -493,6 +507,10 @@ def test_a_set_whose_own_name_says_hidden_or_locked_is_locked_whatever_its_top_s
 def test_a_half_at_the_top_other_than_practice_or_none_is_locked(
     top: dict, expected: object, tmp_path: Path
 ) -> None:
+    """顶层的 `half` 只有写 `practice`、不写、写成空值，才不算锁起来。
+
+    其余七种都算：`hidden`、拼错的 `hiden`、`HIDDEN`、`Practice`、空字符串、数字 1、列表。
+    """
     set_file = tmp_path / "fake-set.json"
     set_file.write_text(json.dumps({"tier": "r70", **top}), encoding="utf-8")
 
@@ -502,6 +520,10 @@ def test_a_half_at_the_top_other_than_practice_or_none_is_locked(
 def test_a_set_whose_half_is_misspelt_cannot_start_and_says_only_the_errors_kind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
+    """顶层 `half` 拼错成 `hiden` 的考题集读不出来：返回 2，只打印错误的种类。
+
+    不写成绩文件，不加跑分记录，没有句子漏出。
+    """
     place = _place(tmp_path)
     set_file = _copy(place, SPOKEN / "spoken-r70-practice.json", "fake-r70.json", half="hiden")
 
@@ -509,7 +531,7 @@ def test_a_set_whose_half_is_misspelt_cannot_start_and_says_only_the_errors_kind
 
     assert (status, printed) == (2, "cannot start: ValueError\n")
     assert place.written() == [] and not place.log.exists()
-    # The set cannot be read as it is, so its pieces are taken from the practice half it copies.
+    # 这个考题集本身读不出来，所以片段取自它所复制的练习那一半。
     pieces = _pieces("spoken", SPOKEN / "spoken-r70-practice.json")
     leaks = _leaks(pieces, place, printed, capfd)
     assert leaks == 0, f"{leaks} pieces leaked"
@@ -518,6 +540,10 @@ def test_a_set_whose_half_is_misspelt_cannot_start_and_says_only_the_errors_kind
 def test_a_sentence_run_handed_no_results_file_asks_the_one_rule_of_what_is_locked(
     tmp_path: Path,
 ) -> None:
+    """直接调用逐句跑的程序、只给它一个空的成绩文件，考题集的文件名带 hidden。
+
+    它自己也认得这是锁起来的那一半，一个字也不往这个文件里写。
+    """
     place = _place(tmp_path)
     set_file = _copy(
         place, SPOKEN / "spoken-r70-practice.json", "fake-spoken-r70-hidden.json", half="practice"
@@ -537,7 +563,7 @@ def test_a_sentence_run_handed_no_results_file_asks_the_one_rule_of_what_is_lock
     assert results.read_text(encoding="utf-8") == ""
 
 
-# --- the two names measures ----------------------------------------------------------------
+# --- 两种名字量分 --------------------------------------------------------------------------
 
 
 def _name(number: int, group: str, text: str, words: str, gold: str | None) -> dict:
@@ -563,7 +589,7 @@ NAMES: dict[str, ModuleType] = {"pick": name_run, "table": name_table_run}
 def _names(
     kind: str, place: _Place, monkeypatch: pytest.MonkeyPatch, sentences: list[dict] = INVENTED
 ) -> tuple[int, str]:
-    """The names measure run directly on the locked half of a set of ``sentences`` alone."""
+    """直接对只含 ``sentences`` 的考题集，跑名字量分的锁起来那一半。"""
     module = NAMES[kind]
     real = load_name_set()
     names = place.sets / "fake-stock_names.json"
@@ -593,6 +619,10 @@ def test_a_names_locked_half_writes_two_lines_logs_one_and_leaks_nothing(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
+    """两种名字量分各跑编出来的三句，返回 0。成绩文件两行，名字以 `-hidden.jsonl` 结尾。
+
+    跑分记录加一行、里面只有数字，没有句子片段漏出。
+    """
     place = _place(tmp_path)
 
     status, printed = _names(kind, place, monkeypatch)
@@ -612,6 +642,10 @@ def test_a_names_locked_half_that_fails_midway_keeps_the_errors_kind_alone(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
+    """名字量分跑到第二句抛 `RuntimeError`：两种各测一次，返回 3。
+
+    只打印一行、只有错误的种类，结束行和跑分记录里也只记这个种类，没有句子漏出。
+    """
     place = _place(tmp_path)
     module = NAMES[kind]
     real = module.direct_assets
@@ -639,6 +673,10 @@ def test_a_names_locked_half_that_fails_midway_keeps_the_errors_kind_alone(
 def test_a_names_set_that_cannot_be_read_says_only_the_errors_kind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
+    """名字考题集读不出来（一句「不在清单上」的话却写了标准答案）：返回 2，只打印错误的种类。
+
+    不写成绩文件，不加跑分记录，没有句子漏出。
+    """
     place = _place(tmp_path)
     broken = [_name(9, "off_list", "卖了一股午未公司", "午未公司", "AAPL")]
 
@@ -650,7 +688,7 @@ def test_a_names_set_that_cannot_be_read_says_only_the_errors_kind(
     assert leaks == 0, f"{leaks} pieces leaked"
 
 
-# --- the measures that never run a hidden half ------------------------------------------------
+# --- 从不跑锁起来那一半的量分 --------------------------------------------------------------
 
 REFUSING: dict[str, tuple[ModuleType, Path]] = {
     "stock": (stock_run, SETS / "stocks.json"),
@@ -663,6 +701,10 @@ REFUSING: dict[str, tuple[ModuleType, Path]] = {
 def test_a_measure_that_never_runs_a_hidden_half_refuses_one_unread(
     kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """股票、现金、现金余额三种量分从不跑锁起来的那一半。给它们一个名字带 hidden 的考题集：
+
+    返回 2，打印说这种量分不跑锁起来的那一半，没有去要模型，也没写成绩文件。
+    """
     place = _place(tmp_path)
     module, own = REFUSING[kind]
     set_file = place.sets / f"fake-{own.stem}-hidden.json"
@@ -694,6 +736,10 @@ def test_a_measure_that_never_runs_a_hidden_half_refuses_one_unread(
 def test_a_set_file_that_cannot_be_read_is_refused_saying_so_and_nothing_of_it(
     kind: str, text: str | None, said: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """考题集文件读不出来时，三种量分都返回 2，只说是哪种毛病，不写成绩文件。
+
+    三种毛病：文件不存在、内容不是 JSON、顶层不是一个考题集。
+    """
     place = _place(tmp_path)
     module, _ = REFUSING[kind]
     set_file = place.sets / "plain-set.json"
@@ -708,12 +754,16 @@ def test_a_set_file_that_cannot_be_read_is_refused_saying_so_and_nothing_of_it(
     assert place.written() == []
 
 
-# --- what a practice half does, as before ------------------------------------------------------
+# --- 练习那一半照旧怎么跑 ----------------------------------------------------------------
 
 
 def test_a_practice_set_in_a_folder_named_hidden_is_a_practice_half(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """练习那一半放在名字带 hidden 的文件夹里，仍是练习那一半：每句各写一行。
+
+    成绩文件共句数加 2 行（含条件行和结束行），打印出每一句，不加跑分记录。
+    """
     place = _place(tmp_path / "a-hidden-folder")
     set_file = _copy(
         place, SPOKEN / "spoken-r70-practice.json", "spoken-r70-practice.json", half="practice"
@@ -732,6 +782,7 @@ def test_a_practice_set_in_a_folder_named_hidden_is_a_practice_half(
 def test_a_practice_half_that_fails_midway_raises_and_keeps_what_it_wrote(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """练习那一半跑到第二句出错时，错误照常抛出来，已经写下的第一句成绩留在文件里。"""
     place = _place(tmp_path)
     set_file = _copy(
         place, SPOKEN / "spoken-r70-practice.json", "spoken-r70-practice.json", half="practice"
@@ -749,6 +800,10 @@ def test_a_practice_half_that_fails_midway_raises_and_keeps_what_it_wrote(
 def test_a_practice_set_that_cannot_be_read_is_answered_as_before(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """练习那一半读不出来时，照旧的方式回答。记账考题集的标准答案不认识：返回 2，说这个答案不认识。
+
+    问账本考题集里的工具不存在：照常抛 `ValueError`。
+    """
     place = _place(tmp_path)
 
     def unknown(data: dict) -> None:

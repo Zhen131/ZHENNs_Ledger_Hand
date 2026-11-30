@@ -1,10 +1,7 @@
-"""Small builders for the scoring tests: invented sentences, gold trades and drafts.
+"""这个文件是量分工具测试共用的小帮手。它造出编出来的句子、标准答案里的买卖和买卖草稿。
 
-Every passage here is invented. The gold trades are written the way a set
-file writes them, so the tests also go through the set file's reader.
-
-Names defined here: ``ZONE``, ``NOW``, ``sentence``, ``draft``, ``on_day``
-and ``at_minute``.
+这里的句子全是编的。标准答案的买卖按考题集文件的写法给出。
+所以用到它们的测试，也顺带走了一遍考题集文件的读取程序。
 """
 
 from __future__ import annotations
@@ -22,7 +19,7 @@ NOW = "2026-10-05T21:30:00+02:00"
 
 
 def sentence(text: str, *trades: dict[str, object], name: str = "t1") -> Sentence:
-    """A scored sentence of the debug set with these gold trades, as a set file writes them."""
+    """造出调试考题集里一条要判分的句子。标准答案是传进来的几笔买卖，写法同考题集文件。"""
     data = {
         "id": name,
         "text": text,
@@ -36,15 +33,17 @@ def sentence(text: str, *trades: dict[str, object], name: str = "t1") -> Sentenc
 
 
 def on_day(day: date) -> OccurredTime:
+    """造出只精确到日的成交时间，时区是 `ZONE`。"""
     return OccurredTime(day, TimePrecision.DAY, ZONE)
 
 
 def at_minute(moment: datetime) -> OccurredTime:
+    """造出精确到分钟的成交时间，把传进来的时刻当作 `ZONE` 时区的时刻。"""
     return OccurredTime(moment.replace(tzinfo=ZoneInfo(ZONE)), TimePrecision.MINUTE, ZONE)
 
 
 def draft(raw_text: str = "", **fields: object) -> TradeDraft:
-    """A draft from field names of the table; numbers may be given as text."""
+    """造出一笔买卖草稿，字段名用回话表格的列名；数量、成交价、成交金额、手续费可以写成文字。"""
     names = {
         "side": "side",
         "coin": "coin",

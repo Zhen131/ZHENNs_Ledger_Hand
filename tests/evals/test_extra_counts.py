@@ -1,6 +1,7 @@
-"""Tests of the three more counts, on results files written by hand (no model, no runner).
+"""这个文件测成绩文件旁边另算的「三项计数」。它用手写的成绩文件，不调用模型也不跑量分程序。
 
-Each case is worked out by hand in its comment. Every passage is invented.
+三项是：把成交金额当成交价、只抄了一半（第二种数法）、时间写成了另一种语言。
+每个例子怎么算，写在它的注释里；句子全是编的。它存在是为了防止这三项算错，或改动汇总。
 """
 
 from __future__ import annotations
@@ -79,12 +80,16 @@ def sol(price: str | None, total: str | None = "300") -> TradeDraft:
     return draft(TOTAL_PASSAGE, **fields)
 
 
-# --- a total put as the price ---------------------------------------------------------
+# --- 把成交金额当成交价 ---------------------------------------------------------------
 
 
 def test_the_total_copied_as_the_price_counts_once(tmp_path: Path) -> None:
-    # The model wrote "300 USDT" under price: the gold phrase of the total.
-    # The draft's price is 300, the gold price 150: both ways say yes, one count.
+    """模型在成交价栏抄了成交金额的原话「300 USDT」，草稿成交价 300、标准答案的成交价是 150。
+
+    记一次「把成交金额当成交价」，并写下句子、栏、抄的话、草稿里的值和标准答案。
+    """
+    # 模型在成交价栏抄了「300 USDT」，正是标准答案里成交金额的原话。
+    # 草稿的成交价是 300，标准答案的成交价是 150。两种判法都说是，只记一次。
     line = sentence_line(
         "a",
         TOTAL_PASSAGE,
@@ -110,8 +115,9 @@ def test_the_total_copied_as_the_price_counts_once(tmp_path: Path) -> None:
 
 
 def test_the_total_value_as_the_price_counts_though_the_phrase_differs(tmp_path: Path) -> None:
-    # The model wrote "300" (not the gold phrase "300 USDT"), and the draft's
-    # price is 300, the gold total, while the gold price is 150: one count.
+    """模型抄的是「300」，不是成交金额的原话，但草稿成交价 300 等于标准答案的成交金额。也记一次。"""
+    # 模型抄的是「300」，不是原话「300 USDT」。草稿的成交价是 300，
+    # 等于标准答案的成交金额，而标准答案的成交价是 150：记一次。
     line = sentence_line(
         "b", TOTAL_PASSAGE, [TOTAL_GOLD], [sol("300", None)], [{"price": "300", "coin": "SOL"}]
     )
@@ -124,9 +130,13 @@ def test_the_total_value_as_the_price_counts_though_the_phrase_differs(tmp_path:
 def test_a_right_price_or_a_price_equal_to_the_total_by_the_gold_is_not_counted(
     tmp_path: Path,
 ) -> None:
-    # "c": the price is 150, right: no count. "d": one coin, so the gold price
-    # and the gold total are both 3000; the draft's price 3000 is the gold
-    # price, and the model copied "3000", not the total's phrase "3000 USDT".
+    """成交价 150 做对了，不记。买 1 个 ETH 时标准答案的成交价和成交金额都是 3000。
+
+    草稿成交价 3000、模型抄的是「3000」，也不记。
+    """
+    # 「c」：成交价 150 是对的，不记。「d」：只买 1 个币，标准答案的成交价
+    # 和成交金额都是 3000；草稿的成交价 3000 就是标准答案的成交价，
+    # 模型抄的是「3000」，不是成交金额的原话「3000 USDT」。
     one_coin = "Bought 1 ETH at 3000, 3000 USDT in all"
     gold = {
         "side": "buy",
@@ -147,6 +157,7 @@ def test_a_right_price_or_a_price_equal_to_the_total_by_the_gold_is_not_counted(
 
 
 def test_no_total_in_the_gold_answer_means_no_count(tmp_path: Path) -> None:
+    """标准答案里没有成交金额时，不记「把成交金额当成交价」。"""
     passage = "Bought 2 SOL at 150"
     gold = {
         "side": "buy",
@@ -161,7 +172,7 @@ def test_no_total_in_the_gold_answer_means_no_count(tmp_path: Path) -> None:
     assert counts_of(tmp_path, line)["total_as_price"] == []
 
 
-# --- half copies, the second way ------------------------------------------------------
+# --- 只抄了一半，第二种数法 ----------------------------------------------------------
 
 SHIB = "刚买了 100 万 SHIB，0.00001 一个"
 SHIB_GOLD = {
@@ -184,8 +195,12 @@ SPACED_GOLD = {
 def test_a_half_copy_whose_field_came_out_right_counts_the_second_way_only(
     tmp_path: Path,
 ) -> None:
-    # The model copied "100 万" of "100 万 SHIB": the draft holds 1000000, right.
-    # The summary's way (only fields not right) counts 0; the second way 1.
+    """模型抄「100 万 SHIB」里的「100 万」，数量栏草稿是 1000000，做对了。
+
+    汇总的数法（只数没做对的）记 0，第二种数法记 1。
+    """
+    # 模型抄了「100 万 SHIB」中的「100 万」，草稿里是 1000000，是对的。
+    # 汇总的数法（只数没做对的）记 0，第二种数法记 1。
     made = draft(SHIB, side="buy", coin="SHIB", quantity="1000000", price="0.00001")
     line = sentence_line(
         "f", SHIB, [SHIB_GOLD], [made], [{"coin": "SHIB", "quantity": "100 万", "price": "0.00001"}]
@@ -206,9 +221,12 @@ def test_a_half_copy_whose_field_came_out_right_counts_the_second_way_only(
 def test_a_half_copy_left_empty_where_the_gold_is_empty_counts_the_second_way_only(
     tmp_path: Path,
 ) -> None:
-    # The model copied "900" of "94 900"; the program left the price empty
-    # (it cuts a number), and the gold price is empty too: right. Second way 1,
-    # the summary's way 0.
+    """模型抄「94 900」里的「900」，程序把成交价留空，标准答案的成交价也是空，所以做对了。
+
+    第二种数法记 1，汇总的数法记 0。
+    """
+    # 模型抄了「94 900」中的「900」，程序把成交价留空（切断了数字）。
+    # 标准答案的成交价也是空，所以是对的。第二种数法记 1，汇总的数法记 0。
     cut = Issue(kind=IssueKind.CUTS_A_NUMBER, draft=0, field=Field.PRICE, phrase="900")
     made = draft(SPACED, side="buy", coin="BTC", quantity="0.01")
     line = sentence_line(
@@ -222,9 +240,9 @@ def test_a_half_copy_left_empty_where_the_gold_is_empty_counts_the_second_way_on
 
 
 def test_a_half_copy_that_reached_the_draft_counts_both_ways(tmp_path: Path) -> None:
-    # The model copied "900" and the draft holds 900 where the gold is empty:
-    # made up, not right. Both ways count 1; the whole phrase or another
-    # field's phrase does not count.
+    """模型抄「900」、草稿成交价是 900，而标准答案是空：没做对。两种数法都记 1，只记成交价栏。"""
+    # 模型抄了「900」，草稿里是 900，而标准答案是空：编造，没做对。
+    # 两种数法都记 1。
     made = draft(SPACED, side="buy", coin="BTC", quantity="0.01", price="900")
     line = sentence_line(
         "h", SPACED, [SPACED_GOLD], [made], [{"quantity": "0.01 BTC", "price": "900"}]
@@ -237,6 +255,10 @@ def test_a_half_copy_that_reached_the_draft_counts_both_ways(tmp_path: Path) -> 
 
 
 def test_half_copy_any() -> None:
+    """「900」是「94 900」的一部分，两头有空格的「 3 」是「3 w DOGE」的一部分，都算。
+
+    整句抄下来、空的、没有、不是一部分的「1900」，都不算。
+    """
     assert counting.half_copy_any("900", "94 900")
     assert counting.half_copy_any(" 3 ", "3 w DOGE")
     assert not counting.half_copy_any("94 900", "94　900")
@@ -245,12 +267,16 @@ def test_half_copy_any() -> None:
     assert not counting.half_copy_any("1900", "94 900")
 
 
-# --- a time written in another language -------------------------------------------------
+# --- 时间写成了另一种语言 ------------------------------------------------------------
 
 
 def test_an_english_time_written_in_chinese_and_the_other_way_round_count(
     tmp_path: Path,
 ) -> None:
+    """英文原话里的时间抄成中文「昨天」，和中文原话里的时间抄成英文「yesterday」，各记一次。
+
+    两边都是英文只是抄得不对（yday）、或时间本来是对的，都不记。
+    """
     english = "Sold 3 ETH at 2,400 yesterday"
     chinese = "昨天卖了 3 ETH，2,400 一个"
 
@@ -272,7 +298,7 @@ def test_an_english_time_written_in_chinese_and_the_other_way_round_count(
 
     copied = {"coin": "ETH", "quantity": "3 ETH", "price": "2,400"}
     lines = [
-        # "i": an English time written in Chinese: counts.
+        # 「i」：英文的时间写成了中文，记一次。
         sentence_line(
             "i",
             english,
@@ -281,7 +307,7 @@ def test_an_english_time_written_in_chinese_and_the_other_way_round_count(
             [{**copied, "time": "昨天"}],
             [missed("昨天")],
         ),
-        # "j": a Chinese time written in English: counts.
+        # 「j」：中文的时间写成了英文，记一次。
         sentence_line(
             "j",
             chinese,
@@ -290,7 +316,7 @@ def test_an_english_time_written_in_chinese_and_the_other_way_round_count(
             [{**copied, "time": "yesterday"}],
             [missed("yesterday")],
         ),
-        # "k": not a piece of the passage, but English both: no count.
+        # 「k」：不是原话的一部分，但两边都是英文，不记。
         sentence_line(
             "k",
             english,
@@ -303,7 +329,7 @@ def test_an_english_time_written_in_chinese_and_the_other_way_round_count(
     right = draft(
         english, side="sell", coin="ETH", quantity="3", price="2400", time=on_day(date(2026, 10, 4))
     )
-    # "l": the time is right: no issue, no count.
+    # 「l」：时间是对的，没有问题提示，不记。
     lines.append(
         sentence_line("l", english, [gold("yesterday")], [right], [{**copied, "time": "yesterday"}])
     )
@@ -319,14 +345,16 @@ def test_an_english_time_written_in_chinese_and_the_other_way_round_count(
 
 
 def test_has_chinese() -> None:
+    """「昨天 18:20」含汉字，「yesterday at 18:20」不含。"""
     assert counting.has_chinese("昨天 18:20")
     assert not counting.has_chinese("yesterday at 18:20")
 
 
-# --- the tables -------------------------------------------------------------------------
+# --- 表格 ----------------------------------------------------------------------------
 
 
 def test_the_tables_hold_each_count_and_every_case(tmp_path: Path) -> None:
+    """表里列出三项计数（这个例子是 1、0、0），也列出每一个具体例子的句子、栏、抄的话和标准答案。"""
     line = sentence_line(
         "a",
         TOTAL_PASSAGE,
@@ -345,6 +373,7 @@ def test_the_tables_hold_each_count_and_every_case(tmp_path: Path) -> None:
 
 
 def test_the_counts_leave_the_summary_as_it_is(tmp_path: Path) -> None:
+    """算三项计数不会改动汇总。算前算后汇总一样，汇总里也没有「把成交金额当成交价」这一项。"""
     line = sentence_line("a", TOTAL_PASSAGE, [TOTAL_GOLD], [sol("300")], [{"price": "300 USDT"}])
     counts_of(tmp_path, line)
     results = read_results(tmp_path / "run.jsonl")
@@ -357,6 +386,7 @@ def test_the_counts_leave_the_summary_as_it_is(tmp_path: Path) -> None:
 
 
 def test_the_script_prints_the_tables(tmp_path: Path) -> None:
+    """命令行给一份成绩文件时，打印三项计数的表，返回 0；给的文件不存在，返回 2。"""
     line = sentence_line("a", TOTAL_PASSAGE, [TOTAL_GOLD], [sol("300")], [{"price": "300 USDT"}])
     counts_of(tmp_path, line)
     out = io.StringIO()

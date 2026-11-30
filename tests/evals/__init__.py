@@ -1,1 +1,4 @@
-"""Tests of the experiment kit in ``evals/``: the scoring, the test sentences and the runner."""
+"""这个文件是 `evals` 量分工具（出考题、判分、记成绩）的测试文件夹的入口。
+
+文件夹里的测试查这些程序算分、记成绩是不是对，免得人误信模型的成绩。
+"""

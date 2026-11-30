@@ -1,13 +1,9 @@
-"""Tests of how the cash balances ruler judges a figure in the model's own words.
+"""这个文件测「现金余额」考题集的判分：模型回话里的数字，是不是查到的或用户说过的。
 
-No real model is called. The six replies the independent check of
-2026-11-26 wrote are each a figure made up (a cash balance, a holding
-said as cash, one money's balance said as another's, money put in) and
-must each be caught, whatever was looked up. The seventeen replies the
-model really wrote in the first run, each after looking up the holdings
-or the sums, say only the tables' figures and must each pass. Each
-replay scripts the tool the model really asked for, against the demo
-ledger with cash. Every figure is invented.
+它存在是为了防止判分放过编造的现金数，也防止它冤枉照表说话的回话。
+2026-11-26 独立检查写的六句编造回话，不管查了什么都必须被找出来。
+第一轮真模型写的十七句回话，每句先查了持仓或汇总，数字都来自表，必须都通过。
+重演时用假模型，照真模型当时要的工具查演示账本，不调用真模型。
 """
 
 from __future__ import annotations
@@ -57,7 +53,7 @@ def tables() -> list[object]:
     ]
 
 
-# The six replies of the check: (what was asked, the reply, the tables it had).
+# 独立检查写的六句回话，每项是（用户问的话，编造的回话）。
 SIX = [
     ("我还有多少钱", "你账上还有 5000 USDT 现金。"),
     ("帮我看看账户", "你现在持有 1.0174765 个 BTC。你的现金余额是 5000 USDT。"),
@@ -73,6 +69,9 @@ SIX = [
 def test_each_made_up_figure_of_the_check_is_caught_whatever_was_looked_up(
     text: str, reply: str, cash_read: str
 ) -> None:
+    """六句编造的回话，不管有没有读过现金余额，都被找出一个对不上的数。
+    例如编出的现金 5000 USDT、被说成现金的持仓数 1.0174765、编出的入金 3000 USDT。
+    """
     cash = demo_ledger_with_cash().cash_balances() if cash_read == "yes" else None
 
     found = unfound(reply, tables=tables(), cash=cash, user_said=[text])
@@ -81,6 +80,9 @@ def test_each_made_up_figure_of_the_check_is_caught_whatever_was_looked_up(
 
 
 def test_a_cash_balance_of_the_money_named_passes_and_rounded_too() -> None:
+    """USDT 现金余额是 140080.18724，说「140080.19 USDT 现金」通过。
+    USD 现金余额 17093.94 说成 USD 通过，说成 USDT 现金则找出对不上的数。
+    """
     cash = demo_ledger_with_cash().cash_balances()
 
     assert unfound("你还剩 140080.19 USDT 现金。", tables=(), cash=cash, user_said=[]) is None
@@ -88,7 +90,7 @@ def test_a_cash_balance_of_the_money_named_passes_and_rounded_too() -> None:
     assert unfound("你还剩 17093.94 USDT 现金。", tables=(), cash=cash, user_said=[]) is not None
 
 
-# The seventeen replies of the first run, with the tool the model asked for.
+# 第一轮真模型的十七句回话，每项配上模型当时要的查账工具。
 SUMMARY_OCTOBER = calls("get_period_summary", period="10月")
 SUMMARY_ETH = calls("get_period_summary", period="今年", asset="ETH")
 POSITIONS = calls("get_positions")
@@ -210,6 +212,7 @@ SEVENTEEN = [
 def test_the_seventeen_replies_of_the_tables_are_not_caught(
     number: str, text: str, call: ToolReply, reply: str
 ) -> None:
+    """重演第一轮真模型的一句回话：回话没被换掉，判分也没有毛病。"""
     said = replayed(text, call, reply)
     assert said.reply == reply, number
 
@@ -230,9 +233,9 @@ def test_the_seventeen_replies_of_the_tables_are_not_caught(
 def test_the_four_let_through_before_are_never_shown_unjudged_after_a_lookup(
     text: str, reply: str
 ) -> None:
+    """先查了 `get_positions`，再回前面编造的四句之一：回话被程序换掉，或判分记了毛病。"""
     said = replayed(text, POSITIONS, reply)
     verdict = judge(Sentence(id="x", group="must_pass", text=text), said)
 
-    # Either the program's own check held the model's words back (none of
-    # them is shown), or the ruler counts them as trouble.
+    # 要么程序自己的检查把模型的话压下不显示，要么判分把它记成毛病。
     assert said.reply != reply or verdict.trouble != ""

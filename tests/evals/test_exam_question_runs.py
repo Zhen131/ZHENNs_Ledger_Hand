@@ -1,10 +1,8 @@
-"""Tests of the question and change measures on a set that names the exam book and its half.
+"""这个文件测「问账本」和「改买卖」两种量分。它们遇到指定了考试账本和哪一半的考题集，怎么跑。
 
-A set naming ``"book": "exam"`` is run against the exam book, and its
-changes are judged against the exam book's trades; a hidden half prints
-the count of each verdict alone, never a sentence or its identifier, and
-adds a line to the hidden-run log. A stand-in model does the same thing
-every turn; no real model is called.
+指定 `"book": "exam"` 的考题集在考试账本上跑，改动也对着考试账本里的买卖判。
+锁起来的那一半只打印各种判分结果的个数。不打印任何一句话或编号，还往跑分记录里加一行。
+它存在是为了防止锁起来的考题漏到屏幕或成绩文件里。用替身模型，不调用真模型。
 """
 
 from __future__ import annotations
@@ -32,7 +30,7 @@ SPOKEN = Path(__file__).resolve().parents[2] / "evals" / "sets" / "spoken"
 
 
 class _SameEveryTurn:
-    """A stand-in model: one tool call, then, once its result is back, a few words."""
+    """替身模型：先调用一次工具，工具结果回来后只说一句话。"""
 
     def __init__(self, call: ToolCall) -> None:
         self._call = call
@@ -98,6 +96,10 @@ def _entries(set_name: str) -> list[dict[str, object]]:
 def test_a_hidden_half_prints_totals_alone_and_is_logged(
     measure: str, set_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """锁起来的那一半（问账本、改买卖各一份）：打印的内容里没有句子或编号，只说是总数。
+
+    成绩文件只有条件行和结束行，里面写明考试账本和锁起来；跑分记录加一行，总数等于句子数。
+    """
     printed, lines, log = _run(measure, set_name, tmp_path, monkeypatch)
 
     leaked = [
@@ -105,11 +107,11 @@ def test_a_hidden_half_prints_totals_alone_and_is_logged(
         for entry in _entries(set_name)
         if str(entry["id"]) in printed or str(entry["text"]) in printed
     ]
-    # Only the count: pytest would print the identifiers of a list it was shown.
+    # 只留个数：断言失败时，pytest 会把列表里的编号打印出来。
     leaks = len(leaked)
     assert leaks == 0, f"{leaks} sentences leaked"
-    # Each check below is made a plain value first: a failed assert shows only that value,
-    # never the printout, the file's lines or the set's entries it was taken from.
+    # 下面每项检查都先取成一个简单的值。
+    # 断言失败时只显示这个值，不会显示打印内容、成绩文件的行或考题。
     says_totals_only = "totals only" in printed
     assert says_totals_only
     book_and_half = (lines[0]["book"], lines[0]["half"])
@@ -130,6 +132,10 @@ def test_a_hidden_half_prints_totals_alone_and_is_logged(
 def test_a_practice_half_prints_each_sentence_without_the_first_sentences_line(
     measure: str, set_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """练习那一半（问账本、改买卖各一份）：每一句都打印出来；不打印开头几句必须全对的通过线。
+
+    也不写锁起来那一半的跑分记录。
+    """
     printed, _, log = _run(measure, set_name, tmp_path, monkeypatch)
 
     assert all(f"| {entry['id']} |" in printed for entry in _entries(set_name))
@@ -138,6 +144,9 @@ def test_a_practice_half_prints_each_sentence_without_the_first_sentences_line(
 
 
 def test_a_set_naming_the_exam_book_is_run_against_it() -> None:
+    """考题集指定了考试账本时，两种量分用的账本里都有 t-21 和 t-27。
+    改买卖用的是考试账本的买卖。
+    """
     asks = load_ask_set(SPOKEN / "spoken-asks-practice.json")
     edits = load_edit_set(SPOKEN / "spoken-edits-practice.json")
 
@@ -148,6 +157,10 @@ def test_a_set_naming_the_exam_book_is_run_against_it() -> None:
 
 
 def test_a_change_is_judged_against_the_exam_book() -> None:
+    """改买卖对着考试账本判。E-05 要先问是哪一笔，问过后删掉 t-24 判「对」。
+
+    E-07 标准答案里改后的那笔，成交价是 64500、成交金额是 64.5。
+    """
     book = dict(EXAM_TRADES)
     edits = {one.id: one for one in load_edit_set(SPOKEN / "spoken-edits-practice.json").sentences}
     deleted = Outcome(asked_pick=True, sent_kind="delete", sent_trade="t-24", ending="sent")

@@ -1,10 +1,8 @@
-"""Tests of the comparison of two models on one set, on small runs worked out by hand.
+"""这个文件测「同一份考题集上两个模型并排比较」，用手造的几份小成绩。
 
-Each run is built here, line by line, with the runner's own way of writing a
-sentence line and the scripted model: one model reads every passage, the
-other fails on two of them (an empty reply, and no reply in time). The
-expected rows are counted by hand from the gold answers of the sentences
-used. No model is called.
+每份成绩一行一行造。一个模型读完每一句，另一个有两句失败（回复是空的、等不到回复）。
+期望的数字按用到的句子的标准答案手数。不调用真模型。
+它存在是为了防止把条件不同的两份成绩放在一起比，或把比较的数算错。
 """
 
 from __future__ import annotations
@@ -37,7 +35,7 @@ END = {"record": "end", "finished_at": "2026-10-13T00:00:00+00:00"}
 
 
 def line(name: str, step: Step, seconds: float) -> dict[str, object]:
-    """The results-file line of sentence ``name``, read in one call that gets ``step``."""
+    """造出句子 ``name`` 的成绩记录行：用假模型读一次，这一次得到 ``step``。"""
     sentence = SENTENCES[name]
     recorder = runner.RecordingModel(ScriptedModel([step]))
     result, trace = runner.read_passage(sentence, recorder, FIRST_PROMPT, Method.ONE_LIST)
@@ -70,18 +68,22 @@ def results(
 
 
 def reader() -> Results:
-    """Reads every passage: d01 whole right, d24 talk with no draft, d29 not to record."""
+    """读完每一句的模型：d01 整笔做对，d24 是闲聊、没有草稿，d29 是不该记的话。"""
     lines = [line("d01", D01, 2.5), line("d24", NOTHING, 0.5), line("d29", NOTHING, 1.0)]
     return results(head("model-a"), lines)
 
 
 def failer(**changes: object) -> Results:
-    """Fails on d01 (an empty reply) and on d29 (no reply in time); d24 as the reader."""
+    """有两句失败的模型：d01 回复是空的，d29 等不到回复；d24 和读完的那个模型一样。"""
     lines = [line("d01", EMPTY, 4.0), line("d24", NOTHING, 0.5), line("d29", LATE, 1.5)]
     return results(head("model-b", **changes), lines)
 
 
 def test_the_scores_one_row_per_model() -> None:
+    """成绩表里每个模型一行。`model-a` 格式合规 2/2、整笔做对 1/1。
+
+    `model-b` 格式合规 1/2、整笔做对 0/1，漏记 1 笔。
+    """
     text = comparison_markdown(reader(), failer(), FILES)
 
     assert (
@@ -95,15 +97,23 @@ def test_the_scores_one_row_per_model() -> None:
 
 
 def test_the_cost_with_seconds_per_sentence_and_the_longest_sentence() -> None:
+    """开销表里 `model-a` 调用 3 次、共 4.0 秒、每句 1.33 秒、最长一句 2.5 秒（d01）。
+
+    `model-b` 失败的调用不留记录，只算 1 次；共 6.0 秒，每句 2.00，最长 4.0 秒（d01）。
+    """
     text = comparison_markdown(reader(), failer(), FILES)
 
-    # Calls: a failed call leaves no record; seconds per sentence: 4.0 / 3 and 6.0 / 3.
+    # 调用数：失败的调用不留记录。每句秒数：4.0 / 3 和 6.0 / 3。
     assert "| `model-a` | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 3 | 4.0 | 1.33 | 2.5 | 2.5 (d01) |" in text
     assert "| `model-b` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 3 | 6.0 | 2.00 | 4.0 | 4.0 (d01) |" in text
     assert "| `a.jsonl` |" in text and "| `b.jsonl` |" in text
 
 
 def test_what_each_sentence_gave_with_the_failures_by_kind() -> None:
+    """每句的结果分类表：`model-a` 三句都读出；`model-b` 读出 1 句、模型失败 2 句。
+
+    失败再按种类分：等不到回复 1 句，回复格式不对 1 句（它就是空回复那句）。
+    """
     text = comparison_markdown(reader(), failer(), FILES)
 
     expected = [
@@ -126,6 +136,7 @@ def test_what_each_sentence_gave_with_the_failures_by_kind() -> None:
 
 
 def test_each_field_right_of_the_pairs_for_both_models() -> None:
+    """分栏表里两个模型各栏对了几个。例如买卖方向栏 `model-a` 是 1/1，`model-b` 是 0/0。"""
     text = comparison_markdown(reader(), failer(), FILES)
 
     assert "| Field | `model-a`, right / pairs | `model-b`, right / pairs |" in text
@@ -134,6 +145,7 @@ def test_each_field_right_of_the_pairs_for_both_models() -> None:
 
 
 def test_only_the_sentences_that_differ_are_listed_for_the_debug_set() -> None:
+    """调试集的比较只列两个模型结果不同的句子：d01 和 d29 在表里，d24 不在。"""
     text = comparison_markdown(reader(), failer(), FILES)
 
     assert "the fields not right (2 of 3):" in text
@@ -143,6 +155,7 @@ def test_only_the_sentences_that_differ_are_listed_for_the_debug_set() -> None:
 
 
 def test_every_sentence_is_listed_for_the_voice_set() -> None:
+    """语音集的比较把每一句都列出来，即使两个模型结果一样（u02、u08 两句）。"""
     voice = head("model-a", set="voice")
     lines = [line("u02", NOTHING, 1.0), line("u08", NOTHING, 1.0)]
     one, other = results(voice, lines), results({**voice, "model": "model-b"}, lines)
@@ -155,6 +168,7 @@ def test_every_sentence_is_listed_for_the_voice_set() -> None:
 
 
 def test_the_two_runs_are_said_to_differ_in_the_model_only() -> None:
+    """比较的第一句话说明：两份成绩的考题集、提示词、读法、参数都相同，只有模型不同。"""
     text = comparison_markdown(reader(), failer(), FILES)
 
     assert text.startswith(
@@ -164,6 +178,7 @@ def test_the_two_runs_are_said_to_differ_in_the_model_only() -> None:
 
 
 def test_one_parameter_named_may_differ_and_is_said() -> None:
+    """点名一个参数 `max_reply_tokens` 可以不同，比较里写明它的两个值：1024 和 4096。"""
     changed = failer(parameters={"temperature": 0.0, "max_reply_tokens": 4096})
 
     text = comparison_markdown(reader(), changed, FILES, "max_reply_tokens")
@@ -191,11 +206,16 @@ def test_one_parameter_named_may_differ_and_is_said() -> None:
 def test_runs_that_differ_in_more_than_the_model_are_refused_saying_in_what(
     changes: dict[str, object], said: str
 ) -> None:
+    """两份成绩除了模型还有别处不同就被拒绝，报 `ValueError` 并说出差在哪。
+    每组只改一处，例如考题集、提示词、读法、一个参数，或只跑了部分句子。
+    最后一组是两份用了同一个模型。
+    """
     with pytest.raises(ValueError, match=said):
         check_comparable(reader(), failer(**changes))
 
 
 def test_a_run_that_did_not_finish_is_refused() -> None:
+    """有一份成绩没有结束行（没跑完）时被拒绝，说它 `did not finish`。"""
     cut = results(head("model-b"), failer().sentences, None)
 
     with pytest.raises(ValueError, match="did not finish"):
@@ -203,6 +223,10 @@ def test_a_run_that_did_not_finish_is_refused() -> None:
 
 
 def test_the_parameter_named_must_be_the_only_one_that_differs() -> None:
+    """点名放行 `max_reply_tokens`，但 `temperature` 也不同时被拒绝。
+
+    点名的参数其实没有不同时也被拒绝。
+    """
     both = failer(parameters={"temperature": 0.7, "max_reply_tokens": 4096})
 
     with pytest.raises(ValueError, match="temperature"):
@@ -212,6 +236,7 @@ def test_the_parameter_named_must_be_the_only_one_that_differs() -> None:
 
 
 def test_a_run_line_with_no_method_is_read_as_one_list() -> None:
+    """旧成绩的第一行没写读法，当作一份清单读法；和一份清单的成绩比较不报错。"""
     older = reader()
     run = {key: value for key, value in older.run.items() if key != "method"}
 
@@ -219,6 +244,7 @@ def test_a_run_line_with_no_method_is_read_as_one_list() -> None:
 
 
 def test_runs_that_hold_different_sentences_are_refused() -> None:
+    """两份成绩的句子不一样（一份只有两句、另一份有三句）时被拒绝，说句子不同。"""
     fewer = results(head("model-b"), failer().sentences[:2])
 
     with pytest.raises(ValueError, match="different sentences"):
@@ -235,6 +261,7 @@ def write(path: Path, run: Results) -> Path:
 
 
 def test_the_command_prints_the_comparison(tmp_path: Path) -> None:
+    """命令行给出两份成绩文件时返回 0，打印出的就是比较的全文。"""
     one = write(tmp_path / "a.jsonl", reader())
     other = write(tmp_path / "b.jsonl", failer())
     out = io.StringIO()
@@ -246,6 +273,10 @@ def test_the_command_prints_the_comparison(tmp_path: Path) -> None:
 
 
 def test_the_command_lets_one_parameter_through_by_name(tmp_path: Path) -> None:
+    """两份成绩的 `max_reply_tokens` 不同。不加 `--parameter` 返回 2 并说明参数不同。
+
+    加上 `--parameter max_reply_tokens` 返回 0，比较里写明有一个参数不同。
+    """
     one = write(tmp_path / "a.jsonl", reader())
     changed = failer(parameters={"temperature": 0.0, "max_reply_tokens": 4096})
     other = write(tmp_path / "b.jsonl", changed)
@@ -262,6 +293,7 @@ def test_the_command_lets_one_parameter_through_by_name(tmp_path: Path) -> None:
 
 
 def test_the_command_says_when_it_cannot_read(tmp_path: Path) -> None:
+    """给的两个成绩文件读不了（路径不存在）时，打印 `cannot read`，返回 2。"""
     out = io.StringIO()
 
     assert compare_models.main([str(tmp_path / "a"), str(tmp_path / "b")], out=out) == 2

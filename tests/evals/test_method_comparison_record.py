@@ -1,18 +1,11 @@
-"""Gate: the comparison of the two ways of reading a passage in the record is what its files give.
+"""这个文件测记录 `evals/RESULTS.md` 里「两种读法并排比较」那一节，是不是成绩文件算出来的。
 
-The record shows, for the two runs of the debug set (one list, split
-first), the two tables of the comparison, the way the fixed rule picks, how
-each passage was split, the first piece missed where a split fell back, and
-the one-list run against the first experiment's run of the same prompt.
-Each is worked out again here from the results files alone and must stand
-in the record exactly. The final set is run only when the rule picks split
-first; when it picks one list, the one final-set run is still the first
-experiment's. A second model is not measured, and the record says so. No
-model is called. The final-set runs of the later comparison of two models are
-left out of that count by name: they belong to no experiment on the way of
-reading a passage. So is the final-set run of the fourth prompt experiment,
-made with the candidate its rule picked: it belongs to an experiment on the
-prompt, not on the way of reading a passage.
+记录里有调试集两份成绩（一份清单、先拆分）的两张表、规则挑中的读法、每句怎么拆。
+还有拆分退回时第一块缺的是什么。以及一份清单那份和第一轮同提示词那份的对比。
+这些都用成绩文件重新算一遍，必须原样写在记录里。
+只有规则挑了先拆分，才跑最终考题集；挑一份清单，最终集那份仍是第一轮的。
+两个模型比较、第四轮提示词实验各有一份最终集成绩，按文件名不计在内。
+它们不属于读法实验。本文件存在是为了防止记录被手改或过时。不调用真模型。
 """
 
 from __future__ import annotations
@@ -35,15 +28,15 @@ from evals.same_replies import compare_markdown, compare_runs
 RECORD = RESULTS_DIR.parent / "RESULTS.md"
 ONE_LIST = "run-20261009T055241Z-debug-first.jsonl"
 SPLIT_FIRST = "run-20261009T055442Z-debug-first-split_first.jsonl"
-# The first experiment's run of the debug set and of the final set, with ``first``.
+# 第一轮实验用 `first` 跑的调试集那份和最终集那份。
 EARLIER = "run-20261009T023225Z-debug-first.jsonl"
 EARLIER_FINAL = "run-20261009T030436Z-final-first.jsonl"
-# The final-set runs of the comparison of two models, one per model.
+# 两个模型比较时的最终集成绩，每个模型一份。
 SECOND_MODEL_FINALS = (
     "run-20261013T093036Z-final-first.jsonl",
     "run-20261013T100136Z-final-first.jsonl",
 )
-# The final-set run of the fourth prompt experiment, with the candidate its rule picked.
+# 第四轮提示词实验的最终集成绩，用的是它的规则挑中的候选版。
 PROMPT_FOUR_FINAL = "run-20261019T111751Z-final-fourth.jsonl"
 
 
@@ -59,6 +52,10 @@ def rows() -> list[MethodRow]:
 
 
 def test_the_two_runs_read_each_way_once_with_the_same_prompt_model_and_commit() -> None:
+    """两份成绩一份用一份清单读、一份用先拆分读，别的条件都相同。
+
+    相同的有考题集及其指纹、提示词版本和内容、回话表格、提交号、模型及指纹、参数；代码目录都干净。
+    """
     heads = [read_results(RESULTS_DIR / name).run for name in (ONE_LIST, SPLIT_FIRST)]
 
     assert [method_of(head) for head in heads] == [Method.ONE_LIST, Method.SPLIT_FIRST]
@@ -82,6 +79,7 @@ def test_the_two_runs_read_each_way_once_with_the_same_prompt_model_and_commit()
 
 
 def test_the_comparison_and_the_pick() -> None:
+    """两种读法的比较表和规则挑中的读法，都原样写在记录里。"""
     compared = rows()
 
     assert method_markdown(compared) in record()
@@ -89,6 +87,7 @@ def test_the_comparison_and_the_pick() -> None:
 
 
 def test_how_each_passage_was_split_and_the_pieces_missed() -> None:
+    """每句话怎么拆的那张表，和拆分退回时缺的第一块的表，都原样写在记录里。"""
     one = read_results(RESULTS_DIR / ONE_LIST)
     split = read_results(RESULTS_DIR / SPLIT_FIRST)
 
@@ -97,6 +96,7 @@ def test_how_each_passage_was_split_and_the_pieces_missed() -> None:
 
 
 def test_the_one_list_run_against_the_first_experiments_run() -> None:
+    """一份清单那份成绩和第一轮同一提示词那份的逐句对比，原样写在记录里。"""
     compared = compare_runs(
         read_results(RESULTS_DIR / EARLIER), read_results(RESULTS_DIR / ONE_LIST)
     )
@@ -105,6 +105,10 @@ def test_the_one_list_run_against_the_first_experiments_run() -> None:
 
 
 def test_the_final_set_was_run_only_if_the_rule_picked_split_first() -> None:
+    """规则挑一份清单时，最终集的成绩只有第一轮那一份（不计两个模型比较和第四轮的）。
+
+    记录里写着这一轮没跑最终集。规则挑先拆分时，另有一份最终集成绩，读法是先拆分。
+    """
     picked = choose_method(rows()).method
     finals = sorted(
         path.name
@@ -126,4 +130,5 @@ def test_the_final_set_was_run_only_if_the_rule_picked_split_first() -> None:
 
 
 def test_the_record_says_the_second_model_was_not_obtained() -> None:
+    """记录里写明没有取得第二个模型：这台机器上只有一个模型。"""
     assert "### A second model\n\nNot obtained: this machine has one model" in record()

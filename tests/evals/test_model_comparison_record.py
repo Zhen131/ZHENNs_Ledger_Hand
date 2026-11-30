@@ -1,25 +1,11 @@
-"""Gate: the comparison of two models in the record is what its results files give.
+"""这个文件测记录 `evals/RESULTS.md` 里「两个模型并排比较」那一节，是不是成绩文件算出来的。
 
-The record shows, for each of the three sets both models ran (debug, final,
-voice), the comparison of the two runs (``compare_models``); the runs of
-``qwen2.5:7b`` against its earlier runs of the same sets, sentence by
-sentence (``same_replies``); and the parameter comparisons of
-``qwen3-vl:8b`` beside the run they change one parameter of. Each is worked
-out again here from the results files named below and must stand in the
-record exactly. Only the files named here are read; the results directory
-is not scanned, so a run made later for another purpose cannot change what
-this gate checks.
-
-The first line of each run must show what the run was: the model and the
-set it was meant to run, the final-exam switch on for the final set only,
-the prompt ``first`` read in one list, a clean work tree, the model server
-on this machine, and the same set file, prompt content and reply table as
-the second experiment's runs. Every run of a model has the same parameters
-and the same fingerprint, written here; the two models have the same
-parameters. That each fingerprint is the one the model server lists is
-checked by hand: no test here asks the server. No model is called. The
-section is held to stand after the three earlier ones, not to be the last:
-the record grows at its end, and later sections follow it.
+记录里，调试、最终、语音三个考题集各有两个模型的比较表。
+还有 `qwen2.5:7b` 和它更早成绩的逐句对比，以及 `qwen3-vl:8b` 换一个参数的比较。
+这些都用下面点名的成绩文件重新算一遍，必须原样写在记录里。
+只读点名的文件，不扫整个成绩文件夹，所以以后为别的目的跑的成绩不会影响这里。
+每份成绩的第一行必须写明它是哪个模型、哪个考题集、用的什么提示词和条件。
+模型指纹是否和模型服务器列出的一致，由人手工核，这里没有测试去问服务器。不调用真模型。
 """
 
 from __future__ import annotations
@@ -40,7 +26,7 @@ FINGERPRINTS = {
     FIRST_MODEL: "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
     SECOND_MODEL: "901cae73216286ea8c5aba8b46d307ff7188f737285ec500c795a12f05225d28",
 }
-# Each set's two runs: the first model's, then the second model's.
+# 每个考题集的两份成绩：先是第一个模型的，再是第二个模型的。
 RUNS = {
     "debug": (
         "run-20261013T092724Z-debug-first.jsonl",
@@ -55,14 +41,13 @@ RUNS = {
         "run-20261013T095344Z-voice-first.jsonl",
     ),
 }
-# The second experiment's run of the debug set, and the first experiment's run of the
-# final set: the earlier runs of the first model, with the same prompt and way.
+# 第二轮实验的调试集成绩，和第一轮实验的最终集成绩。
+# 它们是第一个模型更早的成绩，提示词和读法相同。
 EARLIER = {
     "debug": "run-20261009T055241Z-debug-first.jsonl",
     "final": "run-20261009T030436Z-final-first.jsonl",
 }
-# The parameter comparisons of the second model on the debug set: each file with the
-# one parameter it changes from the run of the second model above.
+# 第二个模型在调试集上换参数的比较。每个文件配上它比上面那份多换的那个参数。
 PARAMETER_RUNS = (
     ("run-20261013T101512Z-debug-first.jsonl", "max_reply_tokens"),
     ("run-20261013T105345Z-debug-first.jsonl", "max_reply_tokens"),
@@ -78,7 +63,7 @@ def results(name: str) -> Results:
 
 
 def every_run() -> list[tuple[str, str, str]]:
-    """Each run of the comparison: its file, the set it ran and the model."""
+    """比较里的每份成绩：它的文件、它跑的考题集和模型。"""
     named = [
         (name, chosen, model)
         for chosen, pair in RUNS.items()
@@ -90,6 +75,10 @@ def every_run() -> list[tuple[str, str, str]]:
 
 @pytest.mark.parametrize(("name", "chosen", "model"), every_run(), ids=lambda x: str(x))
 def test_each_run_is_what_it_was_meant_to_be(name: str, chosen: str, model: str) -> None:
+    """八份成绩每份都是该有的样子：跑完了、没有只跑部分句子、模型和指纹对、考题集对。
+    最终集才开最终考试开关；提示词 `first`、一份清单读法；代码目录干净；服务器在本机。
+    提示词内容和回话表格同第二轮；调试集和最终集的文件内容同更早的成绩。
+    """
     run = results(name)
     head = run.run
 
@@ -108,12 +97,14 @@ def test_each_run_is_what_it_was_meant_to_be(name: str, chosen: str, model: str)
 
 
 def test_every_run_of_the_matrix_has_the_same_parameters() -> None:
+    """三个考题集、两个模型共六份成绩，参数都完全相同。"""
     heads = [results(name).run for pair in RUNS.values() for name in pair]
 
     assert all(head["parameters"] == heads[0]["parameters"] for head in heads)
 
 
 def test_each_parameter_comparison_changes_one_parameter_of_the_second_models_debug_run() -> None:
+    """第二个模型换参数的两份成绩，和它的调试集成绩相比，正好只有 `max_reply_tokens` 不同。"""
     base = results(RUNS["debug"][1]).run["parameters"]
     assert isinstance(base, dict)
 
@@ -126,6 +117,7 @@ def test_each_parameter_comparison_changes_one_parameter_of_the_second_models_de
 
 @pytest.mark.parametrize("chosen", list(RUNS))
 def test_the_record_shows_the_comparison_of_each_set(chosen: str) -> None:
+    """每个考题集（调试、最终、语音）两个模型的比较，原样写在记录里。"""
     first, second = RUNS[chosen]
     text = comparison_markdown(
         results(first),
@@ -138,12 +130,14 @@ def test_the_record_shows_the_comparison_of_each_set(chosen: str) -> None:
 
 @pytest.mark.parametrize("chosen", list(EARLIER))
 def test_the_record_shows_the_first_model_against_its_earlier_run(chosen: str) -> None:
+    """第一个模型这次的成绩和它更早的成绩（调试集、最终集）的逐句对比，原样写在记录里。"""
     compared = compare_runs(results(EARLIER[chosen]), results(RUNS[chosen][0]))
 
     assert compare_markdown(compared) in record()
 
 
 def test_the_record_shows_each_parameter_comparison_beside_the_run_it_changes() -> None:
+    """换参数的比较，每组两行的表原样写在记录里，紧挨着它所改的那份成绩。"""
     base = RUNS["debug"][1]
 
     for name, _ in PARAMETER_RUNS:
@@ -152,6 +146,7 @@ def test_the_record_shows_each_parameter_comparison_beside_the_run_it_changes() 
 
 
 def test_the_section_is_in_the_record_after_every_earlier_one() -> None:
+    """这一节的标题在记录里只出现一次，而且排在更早的三节之后。"""
     text = record()
 
     assert text.count(HEADING) == 1

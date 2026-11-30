@@ -1,12 +1,9 @@
-"""Tests of the model comparison let through for two runs of one model that differ in one parameter.
+"""这个文件测「同一个模型的两份成绩，只差一个参数」时的并排比较。
 
-Two runs of the same model are compared only with ``--parameter``, when the
-parameter named is the only one that differs and the two runs have the same
-model fingerprint and server version; the rows and columns are then named
-by the model and that parameter's value, a run that does not have the
-parameter being named as not sending it. Any other two runs of one model are
-refused with the same words as before. The runs are built here from the
-runner's own lines and the scripted model, as in the tests of two models.
+只有加了 `--parameter`、点名的参数是唯一不同的、并且模型指纹和服务器版本都相同，才允许比较。
+这时每行每列用「模型名加参数的值」命名，没有这个参数的那份写成「没发送」。
+其余的同模型两份成绩仍被拒绝。它存在是为了防止把条件不同的两份成绩当成一回事。
+成绩用假模型造，不调用真模型。
 """
 
 from __future__ import annotations
@@ -28,14 +25,14 @@ SERVER = "0.0.1"
 
 
 def reading(parameters: dict[str, object], **changes: object) -> Results:
-    """Reads every passage: d01 whole right, d24 talk with no draft, d29 not to record."""
+    """读完每一句的那份：d01 整笔做对，d24 是闲聊、没有草稿，d29 是不该记的话。"""
     lines = [line("d01", D01, 2.5), line("d24", NOTHING, 0.5), line("d29", NOTHING, 1.0)]
     run = head(MODEL, **{"parameters": parameters, "server_version": SERVER, **changes})
     return results(run, lines)
 
 
 def failing(parameters: dict[str, object], **changes: object) -> Results:
-    """Fails on d01 (an empty reply) and on d29 (no reply in time); d24 as the reader."""
+    """有两句失败的那份：d01 回复是空的，d29 等不到回复；d24 和读完的那份一样。"""
     lines = [line("d01", EMPTY, 4.0), line("d24", NOTHING, 0.5), line("d29", LATE, 1.5)]
     run = head(MODEL, **{"parameters": parameters, "server_version": SERVER, **changes})
     return results(run, lines)
@@ -50,6 +47,10 @@ def off() -> Results:
 
 
 def test_two_runs_of_one_model_differing_in_the_named_parameter_are_compared() -> None:
+    """同一个模型、只差点名的 `think` 参数时，可以比较。比较的开头写明只有这一个参数不同。
+
+    第一份没发送这个参数，第二份是 `off`。
+    """
     check_comparable(not_sent(), off(), "think")
 
     text = comparison_markdown(not_sent(), off(), FILES, "think")
@@ -62,6 +63,10 @@ def test_two_runs_of_one_model_differing_in_the_named_parameter_are_compared() -
 
 
 def test_each_row_and_column_is_named_by_the_model_and_the_parameters_value() -> None:
+    """成绩表、开销表、结果分类表等的行和列，都叫「模型名，think 没发送」「模型名，think off」。
+
+    文字里不再说「两个模型」。
+    """
     text = comparison_markdown(not_sent(), off(), FILES, "think")
 
     a, b = "`model-v`, think not sent", "`model-v`, think off"
@@ -78,6 +83,7 @@ def test_each_row_and_column_is_named_by_the_model_and_the_parameters_value() ->
 
 
 def test_the_value_of_each_side_is_the_one_in_its_first_line() -> None:
+    """每一份的参数值取自它自己成绩记录的第一行：`think` 第一份是 `off`，第二份是 `on`。"""
     on = reading({**BASE, "think": "on"})
 
     text = comparison_markdown(off(), on, FILES, "think")
@@ -88,6 +94,7 @@ def test_the_value_of_each_side_is_the_one_in_its_first_line() -> None:
 
 
 def test_another_parameter_named_by_its_value_too() -> None:
+    """换成点名 `max_reply_tokens`（1024 和 2048）时，行名里也写这个参数的值。"""
     longer = reading({**BASE, "max_reply_tokens": 2048})
 
     text = comparison_markdown(failing(dict(BASE)), longer, FILES, "max_reply_tokens")
@@ -130,6 +137,10 @@ def test_another_parameter_named_by_its_value_too() -> None:
 def test_any_other_two_runs_of_one_model_are_refused_as_before(
     first: object, second: object, parameter: str | None
 ) -> None:
+    """同一个模型的两份成绩，条件不满足就仍被拒绝，说的还是 `both runs are of the model model-v`。
+
+    六种情况：没点名；点名的没不同；两个参数不同；点名的不是不同的那个；指纹不同；版本不同。
+    """
     with pytest.raises(ValueError) as caught:
         check_comparable(first(), second(), parameter)  # type: ignore[operator]
 
@@ -137,6 +148,7 @@ def test_any_other_two_runs_of_one_model_are_refused_as_before(
 
 
 def test_a_condition_that_differs_is_still_said_for_one_model() -> None:
+    """同一个模型、点名了参数，但考题集文件内容不同，仍被拒绝，说 `set_sha256` 不同。"""
     other_set = reading({**BASE, "think": "off"}, set_sha256="t" * 64)
 
     with pytest.raises(ValueError, match="the two runs differ in set_sha256"):
@@ -146,6 +158,10 @@ def test_a_condition_that_differs_is_still_said_for_one_model() -> None:
 def test_the_command_compares_two_runs_of_one_model_with_the_parameter_named(
     tmp_path: Path,
 ) -> None:
+    """命令行加 `--parameter think` 时返回 0，打印的表里有 `think off`。
+
+    不加时返回 2，说两份成绩是同一个模型。
+    """
     one, other = tmp_path / "one.jsonl", tmp_path / "other.jsonl"
     for path, run in ((one, not_sent()), (other, off())):
         for data in (run.run, *run.sentences, END):

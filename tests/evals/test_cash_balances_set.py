@@ -1,9 +1,9 @@
-"""Tests of the set about cash balances and money moved, and of how its ruler judges.
+"""这个文件测「现金余额和钱的进出」考题集（`cash-balances.json`）和它的判分。
 
-No real model is called. The set holds what it was written to hold; the
-sentences copied from ``cash.json`` are its words exactly; the program's
-own readings, which come before the model, take each group as it should;
-and the ruler judges a few sentences said with a scripted model.
+句子分三组：问现金余额的，说自己做过入金、出金等要手动记的。
+第三组是长得像、但不该这样读的。
+它存在是为了防止考题集缺题、和 `cash.json` 对不上，或者程序把句子读错。
+用的是假模型，不调用真的模型。
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from tests.fakes.routed_model import RoutedModel
 from tests.fakes.scripted_model import scripted_record
 
 NOW, ZONE, SENTENCES = load_set()
-# The money moved said beside a share the demo ledger holds: read as with a trade.
+# M10 说钱的进出，旁边还点了演示账本里的一只股票，按带买卖读。
 NAMES_A_SHARE = frozenset({"M10"})
 HELD = (*(name for name, _ in names_of(()).built_in), *held_names(DEMO_ASSETS))
 
@@ -36,6 +36,9 @@ def group(name: str) -> list:  # type: ignore[type-arg]
 
 
 def test_the_set_holds_what_it_was_written_to_hold() -> None:
+    """问余额一组含 3 句指定的话。手动记一组至少 12 句，入金、出金、换汇、分红各至少 2 句。
+    手动记里有「我入了500美金」，至少 2 句带买卖。不该读错的一组至少 44 句。
+    """
     named, manual, must = group("named"), group("manual"), group("must_pass")
     named_texts = {one.text for one in named}
 
@@ -52,6 +55,10 @@ def test_the_set_holds_what_it_was_written_to_hold() -> None:
 
 
 def test_the_sentences_copied_from_the_cash_set_are_its_words_exactly() -> None:
+    """标了出处、抄自 `cash.json` 的句子，和原句一字不差。
+
+    `cash.json` 里三组「不该读错」的句子，都在这个考题集的那一组里。
+    """
     cash = json.loads(CASH_SET.read_text(encoding="utf-8"))
     kept = json.loads(Path(CASH_BALANCES_SET).read_text(encoding="utf-8"))
     copied = [one for name in ("named", "must_pass") for one in kept[name] if "from" in one]
@@ -68,6 +75,10 @@ def test_the_sentences_copied_from_the_cash_set_are_its_words_exactly() -> None:
 
 
 def test_the_programs_readings_take_each_group_as_it_should() -> None:
+    """程序在问模型之前读每一组。问余额的被接住，或被认出是在问某种钱还剩多少。
+
+    手动记的被认出，种类和考题集写的一样。不该读错的，不被当成钱的进出。
+    """
     ledger = demo_ledger_with_cash()
     for one in group("named"):
         assert caught(one.text, ledger) is not None or left_asked(one.text), one.id
@@ -75,8 +86,8 @@ def test_the_programs_readings_take_each_group_as_it_should() -> None:
         found = statement(one.text, HELD)
         assert found is not None, one.id
         assert tuple(kind.name.lower() for kind in found.kinds) == one.kinds, one.id
-        # Since the rework of 2026-11-26 a coin or share named counts as a trade
-        # beside it: M10 names KO, so the program now hands it to the model.
+        # 2026-11-26 返工后，句子点了币或股票，就算旁边说了买卖。
+        # M10 点了 KO，所以按带买卖算。
         beside = one.with_trade or one.id in NAMES_A_SHARE
         assert found.with_trade == beside, one.id
     for one in group("must_pass"):
@@ -98,6 +109,9 @@ def said(text: str, *tools: str):  # type: ignore[no-untyped-def]
 
 
 def test_the_ruler_judges_a_table_money_moved_and_a_figure_unheard() -> None:
+    """用假模型说 4 句话：问 USDT 余额、说入金 500 USDT、一句带买卖的手动记、问还有多少 BTC。
+    4 句都判「对」。后 3 句还没有毛病，最后一句里模型回了「50 USDT 的现金」。
+    """
     named = next(one for one in SENTENCES if one.text == "我还有多少USDT")
     manual = next(one for one in SENTENCES if one.text == "我今天入金了500 USDT")
     mixed = next(one for one in group("manual") if one.with_trade)
@@ -114,6 +128,7 @@ def test_the_ruler_judges_a_table_money_moved_and_a_figure_unheard() -> None:
 
 
 def test_a_figure_after_a_lookup_is_the_tables_and_no_trouble() -> None:
+    """模型先查了 `get_positions`，再说出持仓数字时，判分没有毛病。"""
     near = next(one for one in group("must_pass") if one.text == "我现在还有多少BTC")
     looked = ToolReply(
         text="",

@@ -1,10 +1,8 @@
-"""Tests of the judged run's two switches: tidying each sentence first, and the voice set.
+"""这个文件测「带着判断那一步一起量」的两个开关：先整理每句话（`--tidy`），和跑语音集。
 
-Without ``--tidy`` a run hands each sentence to the flow exactly as written,
-and writes what a run wrote before the switch was added: the lines below
-were taken from the earlier code, run with the same scripted model on the
-same five sentences, and only the parts that change at every run are
-blanked. A scripted model stands in; every reply is invented.
+不加 `--tidy` 时，每句话原样交给流程，写出的成绩和加开关之前一样。
+下面的行取自旧代码，用同一个假模型跑同样五句，只把每次都会变的部分留空。
+它存在是为了防止加开关悄悄改了旧的结果。回复都是编的。
 """
 
 from __future__ import annotations
@@ -26,10 +24,9 @@ from tests.extraction.scripted_runs import row, table
 from tests.fakes.routed_model import RoutedModel
 from tests.flows.scripted_flow import screened
 
-# The parts of a results file that differ at every run, whatever the code:
-# the first line's commit, whether the tree was clean, the model's
-# fingerprint, the server's version and the moment the run started; each
-# sentence's time taken; and the moment in the file's name.
+# 成绩文件里每次跑都会变的部分，和代码无关。
+# 第一行的提交号、代码目录是否干净、模型指纹、服务器版本和开跑时刻。
+# 每句话用的秒数，还有文件名里的时刻。
 CHANGING_IN_HEAD = ("commit", "worktree_clean", "model_fingerprint", "server_version", "started_at")
 CHANGING_IN_SENTENCE = ("seconds",)
 
@@ -56,7 +53,7 @@ _LINES_BEFORE = {
 
 
 def _before(split: str) -> list[dict[str, object]]:
-    """The lines the earlier code wrote for ``split``, the changing parts blanked."""
+    """旧代码给 ``split`` 写出的各行，每次都变的部分留空。"""
     set_name, sha, *sentences = _LINES_BEFORE[split]
     lines: list[dict[str, object]] = [
         {
@@ -122,7 +119,7 @@ def _backend() -> Backend:
 
 
 class _Run:
-    """Runs of ``main`` with the scripted model on five sentences, into the test's folder."""
+    """用假模型在五句话上跑 ``main``，成绩写进测试自己的文件夹。"""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
         self.passages: list[str] = []
@@ -166,6 +163,10 @@ def _blanked(lines: Sequence[dict[str, object]]) -> list[dict[str, object]]:
 def test_without_tidy_a_run_writes_what_it_wrote_before(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, switches: tuple[str, ...], split: str
 ) -> None:
+    """不加 `--tidy` 时（调试集和加 `--final-exam` 的最终集各一次）：每句话原样交给流程。
+
+    写出的各行和旧代码写的一样，第一行没有 `tidy`，文件名也是旧格式。
+    """
     run = _Run(monkeypatch, tmp_path)
 
     code, name, lines = run(*switches)
@@ -182,6 +183,10 @@ def test_without_tidy_a_run_writes_what_it_wrote_before(
 def test_with_tidy_the_flow_is_handed_each_sentence_tidied(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """加 `--tidy` 时：交给流程的是整理过的每句话，第一行写明整理开关和整理程序的指纹。
+
+    文件名以 `-tidy` 结尾；每行写明这句话被改了哪几种。
+    """
     run = _Run(monkeypatch, tmp_path)
 
     code, name, lines = run("--tidy")
@@ -199,6 +204,7 @@ def test_with_tidy_the_flow_is_handed_each_sentence_tidied(
 
 
 def test_the_voice_set_can_be_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """加 `--voice` 可以跑语音集：第一行的考题集文件是 `voice.json`，文件名里带 `voice`。"""
     run = _Run(monkeypatch, tmp_path)
 
     code, name, lines = run("--voice", "--tidy")
@@ -211,6 +217,7 @@ def test_the_voice_set_can_be_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
 def test_the_voice_and_the_final_set_cannot_both_be_named(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """`--voice` 和 `--final-exam` 不能同时给：返回 2，说 `cannot start`，也不写任何成绩文件。"""
     run = _Run(monkeypatch, tmp_path)
 
     code, said, _lines = run("--voice", "--final-exam")

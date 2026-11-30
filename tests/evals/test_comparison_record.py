@@ -1,13 +1,9 @@
-"""Gate: the comparison of the first prompt experiment in the record is what its results files give.
+"""这个文件测第一轮提示词实验的记录 `evals/RESULTS.md`：里面的比较表和成绩文件算出来的是否一致。
 
-The record shows, for the five versions on the debug set, the two tables of
-the comparison and the version the fixed rule picks; the same tables for
-the writings set, with whole trades right for each way of writing and the
-set's coverage; the two parameter comparisons beside the runs they change
-one parameter of; and the first prompt's run against the baseline, sentence
-by sentence; and the one run of the final set, with the version the rule
-picked. Each is worked out again here from the results files alone and
-must stand in the record exactly. No model is called.
+记录里有这些内容。调试集五个版本的两张表和规则挑中的版本，数字写法集的表。
+还有两组换参数的比较，第一版和基准的逐句对比，以及最终考题集的那一次成绩。
+这里只用 `evals/results/` 里的成绩文件重新算一遍，每一项都必须原样出现在记录里。
+它存在是为了防止记录被手改，或者和成绩文件对不上。不调用真模型。
 """
 
 from __future__ import annotations
@@ -22,7 +18,7 @@ from evals.same_replies import compare_markdown, compare_runs
 from evals.writings import WRITINGS_SET, coverage_markdown
 
 RECORD = RESULTS_DIR.parent / "RESULTS.md"
-# The five runs the rule compares, one per version, in the order of the table.
+# 规则比较的五份成绩，每个版本一份，次序同表。
 MAIN = (
     "run-20261009T023225Z-debug-first.jsonl",
     "run-20261009T023459Z-debug-zero_shot.jsonl",
@@ -37,13 +33,13 @@ WRITINGS = (
     "run-20261009T024858Z-writings-stepwise.jsonl",
     "run-20261009T025103Z-writings-price_total.jsonl",
 )
-# Each parameter comparison, after the main run it changes one parameter of.
+# 每组换参数的比较：一份主成绩，和只换了一个参数的那一份。
 PARAMETERS = (
     ("run-20261009T023225Z-debug-first.jsonl", "run-20261009T025243Z-debug-first.jsonl"),
     ("run-20261009T023913Z-debug-stepwise.jsonl", "run-20261009T025506Z-debug-stepwise.jsonl"),
 )
 BASELINE = "run-20261005T150537Z-debug-first.jsonl"
-# The one run of the final set, with the version the rule picked.
+# 最终考题集的那一次成绩，用的是规则挑中的版本。
 FINAL = "run-20261009T030436Z-final-first.jsonl"
 
 
@@ -56,6 +52,9 @@ def record() -> str:
 
 
 def test_the_five_versions_on_the_debug_set_and_the_pick() -> None:
+    """五份成绩依次是 `first`、`zero_shot`、`persona`、`stepwise`、`price_total`，都是调试集。
+    它们的两张比较表和规则挑中的版本，都原样写在记录里。
+    """
     main = rows(MAIN)
 
     assert [row.prompt for row in main] == [
@@ -71,6 +70,10 @@ def test_the_five_versions_on_the_debug_set_and_the_pick() -> None:
 
 
 def test_the_runs_compared_share_every_condition_but_the_prompt() -> None:
+    """调试集和数字写法集的十份成绩，模型、模型指纹、服务器版本、参数都相同。
+
+    每份跑的时候代码目录都是干净的（没有未提交的改动）。
+    """
     heads = [read_results(RESULTS_DIR / name).run for name in MAIN + WRITINGS]
     shared = ("model", "model_fingerprint", "server_version", "parameters", "worktree_clean")
 
@@ -80,6 +83,7 @@ def test_the_runs_compared_share_every_condition_but_the_prompt() -> None:
 
 
 def test_the_writings_set() -> None:
+    """数字写法集五份成绩的成绩表、各写法对几笔的表、考题覆盖表，都原样写在记录里。"""
     runs = [(name.split("-")[-1].removesuffix(".jsonl"), name) for name in WRITINGS]
     results = [(prompt, read_results(RESULTS_DIR / name)) for prompt, name in runs]
 
@@ -89,6 +93,7 @@ def test_the_writings_set() -> None:
 
 
 def test_each_parameter_comparison_beside_the_run_it_changes() -> None:
+    """两组换参数的比较，每组两份成绩的提示词版本相同，两行的表原样写在记录里。"""
     for pair in PARAMETERS:
         before, after = rows(pair)
         assert before.prompt == after.prompt
@@ -96,6 +101,7 @@ def test_each_parameter_comparison_beside_the_run_it_changes() -> None:
 
 
 def test_the_first_prompt_against_the_baseline() -> None:
+    """第一版提示词和基准成绩的逐句对比，原样写在记录里。"""
     compared = compare_runs(
         read_results(RESULTS_DIR / BASELINE), read_results(RESULTS_DIR / MAIN[0])
     )
@@ -104,6 +110,9 @@ def test_the_first_prompt_against_the_baseline() -> None:
 
 
 def test_the_final_exam_ran_the_picked_version_and_is_recorded() -> None:
+    """最终考题集那份成绩：考题集是最终集，开了最终考试开关，版本是规则挑中的。
+    它有结束行，成绩行原样写在记录里。
+    """
     final = read_results(RESULTS_DIR / FINAL)
     picked = choose(rows(MAIN)).prompt
 
@@ -114,6 +123,7 @@ def test_the_final_exam_ran_the_picked_version_and_is_recorded() -> None:
 
 
 def test_every_run_named_here_is_in_the_results_directory() -> None:
+    """这里点名的每一份成绩文件，都在成绩文件夹里。"""
     named = {*MAIN, *WRITINGS, BASELINE, FINAL, *(name for pair in PARAMETERS for name in pair)}
 
     assert all(Path(RESULTS_DIR / name).is_file() for name in named)
