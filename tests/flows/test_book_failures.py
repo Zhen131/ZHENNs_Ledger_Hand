@@ -1,9 +1,7 @@
-"""Tests of the flows when the real book fails: saving, the look-up at the start, and exporting.
-
-The book is the SQLite plug in a temporary folder, made locked, cut short,
-or put where its folder cannot be written. Each flow then raises the port's
-``StorageError`` with the right kind, never an exception of ``sqlite3``, and
-writes no export file. Every passage is invented.
+"""这个文件测真的小账（SQLite 文件）出毛病时，保存、开头的查找和导出这三条流程怎么办。
+小账在临时文件夹里，被做成上了锁、被截掉一半、或所在文件夹写不进去三种。
+每条流程都应该抛 `StorageError` 并带对种类，不能漏出 `sqlite3` 自己的错，也不能留下导出文件。
+话都是编的。
 """
 
 from __future__ import annotations
@@ -65,7 +63,7 @@ def cut_short(path: Path) -> Iterator[SqliteStore]:
 @contextmanager
 def in_a_folder_that_cannot_be_written(path: Path) -> Iterator[SqliteStore]:
     path.parent.chmod(stat.S_IRUSR | stat.S_IXUSR)
-    refuse_writing_on_windows(path.parent)  # Windows ignores the write bit on a folder
+    refuse_writing_on_windows(path.parent)  # Windows 不看文件夹上的写权限位，所以这里另外处理。
     try:
         yield SqliteStore(path, busy_timeout_seconds=0.05)
     finally:
@@ -85,6 +83,10 @@ CONDITIONS: list[tuple[Condition, StorageErrorKind]] = [
 def test_saving_looking_up_and_exporting_raise_the_books_error_with_its_kind(
     tmp_path: Path, condition: Condition, kind: StorageErrorKind
 ) -> None:
+    """三种毛病各跑一遍：上锁给 `LOCKED`，截掉一半给 `DAMAGED`，文件夹写不进去给 `INACCESSIBLE`。
+    保存、开头查找、导出都应该抛带这个种类的 `StorageError`，原因不是 `sqlite3` 的错。
+    开头查找出错时模型一次没被叫，导出的文件夹也没有建出来。
+    """
     folder = tmp_path / "data"
     folder.mkdir()
     done = finish(begin(PASSAGE, model()))

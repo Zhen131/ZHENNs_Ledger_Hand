@@ -1,10 +1,7 @@
-"""The assistant does not hand a name to the model to pick an asset: the step is off.
-
-Measured on the names set, every prompt version picked a listed asset for
-some name the ledger lacks, so the assistant keeps the step off
-(``conversation.ASSISTANT_PICKS_ASSETS``). A Chinese name of a share is then
-asked about, in the words for an asset, with the note to add it in the
-ledger first; the code answered is recorded. A scripted model stands in.
+"""这个文件测助手现在不把中文名字交给模型去挑资产。
+在名字集上量过，每个版本都会为账本没有的名字挑出清单里的资产。
+所以这一步关着。这时中文的股票名字照常被追问，并提醒先去账本里添加。
+用户答的代码会被记下。这里用的是假模型。
 """
 
 from __future__ import annotations
@@ -20,16 +17,20 @@ from tests.flows.test_conversation_asset_pick import model_for, pick, row_of, sa
 
 @pytest.fixture(autouse=True)
 def _table_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The program's table of company names would match "微软" before any question; it is
-    turned off, so that the way these tests lock is reached."""
+    """程序自带的公司名表会在追问之前就认出「微软」。
+    把它关掉，是为了让这些测试要锁住的那条路走得到。"""
     monkeypatch.setattr(conversation, "ASSISTANT_NAME_TABLE", False)
 
 
 def test_the_step_is_off_on_the_assistant() -> None:
+    """助手里「让模型挑资产」这个开关，现在应该是关的。"""
     assert conversation.ASSISTANT_PICKS_ASSETS is False
 
 
 def test_a_chinese_name_is_asked_about_and_the_code_answered_is_recorded() -> None:
+    """用户说「2股微软」，账本里没有这个名字，模型挑资产的那一步一次都没被叫。
+    应该追问是哪个资产，带上「先在账本里添加」的提醒；用户答 MSFT 后，那一笔记下的资产是 MSFT。
+    """
     words = said_as("微软")
     model = model_for(
         words, [row_of("微软")], picks=[pick("微软", "MSFT")], answers=[copied("MSFT")]

@@ -1,1 +1,3 @@
-"""Tests of the flows, all against fake models: nothing here talks to a real model."""
+"""这个文件让 `tests/flows` 成为一个包，里面是流程（用户说一句话到记账）的测试。
+这些测试用的模型都是假的，没有一处连真的模型。
+"""

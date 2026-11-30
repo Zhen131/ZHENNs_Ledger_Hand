@@ -1,12 +1,7 @@
-"""Tests of what the user says to the assistant when it records a trade.
-
-A scripted model stands in for every call (choosing tools, judging the
-passage, extraction, wording a question, reading an answer) and the fake
-ledger for the ledger. What the user said is handed to the recording flow
-word for word, once; the flow asks what is missing; once every trade is
-settled, the program sends one proposal, or says why it sent nothing; no
-figure passes through the model that chooses tools. Every sentence, reply
-and trade is invented.
+"""这个文件测用户对助手说一笔买卖时，从说话到记进账本的整条流程。
+用户的话一字不改地交给记账流程。缺什么就追问。
+每笔都定下来后，程序送一个提议，或说为什么没送。选工具的那个模型不经手任何数字。它存在是为了防记错买卖、漏问、把没定的买卖送出去。
+用的是假模型和假账本，话、回复和买卖都是编的。
 """
 
 from __future__ import annotations
@@ -97,7 +92,7 @@ def talk(
 
 
 def pending(ledger: FakeLedger) -> list[str]:
-    """The proposals the fake ledger keeps waiting, by identifier."""
+    """这个函数按编号列出假账本里还在等确认的提议。"""
     waiting = []
     number = 1
     while True:
@@ -115,10 +110,14 @@ def one_buy(**changed: str) -> tuple[list[Said], RoutedModel, FakeLedger]:
     return talk(ONE_BUY, tools=[RECORD], screen=[SPOT], extraction=[table(ONE_BUY_ROW)], **changed)
 
 
-# --- a complete trade --------------------------------------------------------
+# --- 一笔完整的买卖 --------------------------------------------------------
 
 
 def test_a_complete_trade_goes_to_the_ledger_as_one_pending_proposal() -> None:
+    """用户说今天上午 9:40 在币安买了 0.02 BTC、价格 94900、手续费 2 USDT。
+    应该送一个等确认的提议：买入 BTC，成交金额 1898，手续费 2 USDT，时间带布达佩斯的时区。
+    账本里的买卖和持仓还没变。
+    """
     ledger = usdt_only_ledger()
     before = (ledger.list_trades(TradeFilter()).trades, ledger.positions())
 
@@ -153,6 +152,7 @@ def test_a_complete_trade_goes_to_the_ledger_as_one_pending_proposal() -> None:
 
 
 def test_the_trade_keeps_the_users_words_byte_for_byte() -> None:
+    """用户的话前后有空格、换行，数量还用了全角的「０」。送出的买卖里存的原话一个字节都没变，平台是空的。"""
     words = "  今天上午9:40在币安买了０.02 BTC，价格94900，手续费2 USDT\n"
     model_row = row(
         side="buy",
@@ -178,6 +178,9 @@ def test_the_trade_keeps_the_users_words_byte_for_byte() -> None:
 
 
 def test_every_figure_of_the_proposal_is_the_flows_record_as_it_stands() -> None:
+    """送出的数量、成交价、成交金额、手续费，和记账流程里那条记录的数一样。
+    时间、资产、手续费的资产、买卖方向也一样。
+    """
     (said,), _, _ = one_buy(ledger=usdt_only_ledger())  # type: ignore[arg-type]
 
     assert said.recorded is not None
@@ -199,6 +202,9 @@ def test_every_figure_of_the_proposal_is_the_flows_record_as_it_stands() -> None
 
 
 def test_the_tool_choosing_model_is_asked_once_and_never_again_this_turn() -> None:
+    """一笔买入送出。选工具的模型这一轮只被问了一次，那一步是 `TakenCall`，结果状态是 `sent`。
+    回复以「Sent to the ledger.」开头，回复里没有 94900。
+    """
     (said,), model, _ = one_buy(ledger=usdt_only_ledger())  # type: ignore[arg-type]
 
     assert len(model.tools.calls) == 1
@@ -211,6 +217,7 @@ def test_the_tool_choosing_model_is_asked_once_and_never_again_this_turn() -> No
 
 
 def test_what_the_user_said_is_handed_to_the_flow_word_for_word() -> None:
+    """用户的话原样交给记账流程，也原样交给判断那一步的模型，之前没有见过别的话。"""
     (said,), model, _ = one_buy()
 
     assert said.recorded is not None
@@ -220,6 +227,9 @@ def test_what_the_user_said_is_handed_to_the_flow_word_for_word() -> None:
 
 
 def test_the_question_wording_is_tuned_as_the_caller_says() -> None:
+    """用户没说手续费，助手要追问。调用方给了写追问时用的模型参数（温度 0.7 等）。
+    写追问的每次调用，用的都是这一套参数。
+    """
     tuning = Tuning(
         question_parameters=ModelParameters(
             temperature=0.7, top_p=0.9, max_reply_tokens=50, context_tokens=4096, timeout_seconds=9
@@ -247,7 +257,7 @@ def test_the_question_wording_is_tuned_as_the_caller_says() -> None:
     assert set(model.question_parameters) == {tuning.question_parameters}
 
 
-# --- two trades --------------------------------------------------------------
+# --- 两笔买卖 --------------------------------------------------------------
 
 TWO = (
     "今天上午9:40在币安买了0.02 BTC，价格94900，手续费0.00002 BTC；"
@@ -267,6 +277,9 @@ TWO_ROWS = table(
 
 
 def test_two_trades_go_in_one_sending_a_proposal_each_in_the_order_said() -> None:
+    """一句话说了两笔：BTC 和 ETH。一次送出两个提议，按说的先后是 proposal-1 和 proposal-2。
+    账本里两个都在等，对账本只送了一次。
+    """
     ledger = usdt_only_ledger()
     (said,), _, _ = talk(TWO, tools=[RECORD], screen=[SPOT], extraction=[TWO_ROWS], ledger=ledger)
 
@@ -280,6 +293,9 @@ def test_two_trades_go_in_one_sending_a_proposal_each_in_the_order_said() -> Non
 
 
 def test_a_fee_taken_in_the_coin_bought_or_in_usdt_names_that_ledger_asset() -> None:
+    """BTC 那笔手续费用 BTC 付，数量 0.00002；ETH 那笔手续费用 USDT 付，数量 1.35。
+    手续费的资产写成账本里的资产代码。
+    """
     (said,), _, _ = talk(
         TWO, tools=[RECORD], screen=[SPOT], extraction=[TWO_ROWS], ledger=usdt_only_ledger()
     )
@@ -293,6 +309,9 @@ def test_a_fee_taken_in_the_coin_bought_or_in_usdt_names_that_ledger_asset() -> 
 
 
 def test_two_calls_to_record_in_one_step_hand_the_words_over_once() -> None:
+    """模型一步里叫了两次记账工具。判断和抽取各只做一次，不会把话交两遍。
+    两笔都送出，两个调用都执行了。
+    """
     ledger = usdt_only_ledger()
     (said,), model, _ = talk(
         TWO,
@@ -310,6 +329,9 @@ def test_two_calls_to_record_in_one_step_hand_the_words_over_once() -> None:
 
 
 def test_a_read_call_beside_a_call_to_record_is_not_run() -> None:
+    """模型一步里叫了查资产清单和记账两个调用。查资产清单这个调用没有执行，记账那个执行了。
+    这一步不算错。聊天里留下两个结果，分别是 `list_assets` 和 `propose_trade_add`。
+    """
     ledger = usdt_only_ledger()
     (said,), _, _ = talk(
         ONE_BUY,
@@ -331,6 +353,9 @@ def test_a_read_call_beside_a_call_to_record_is_not_run() -> None:
 
 
 def test_a_trade_whose_asset_is_not_in_the_ledger_is_left_out_and_the_other_sent() -> None:
+    """一句话里有 BTC 和 SOL 两笔，账本里没有 SOL。BTC 那笔照送，SOL 那笔不送，只送出一个提议。
+    回复说第 2 笔没送，因为账本还没有 SOL。
+    """
     words = (
         "今天上午9:40买了0.02 BTC，价格94900，手续费2 USDT；又买了10 SOL，价格150，手续费0.1 USDT"
     )
@@ -358,6 +383,9 @@ def test_a_trade_whose_asset_is_not_in_the_ledger_is_left_out_and_the_other_sent
 
 
 def test_a_trade_known_only_to_the_day_is_sent_with_its_day_alone() -> None:
+    """一笔说「昨天」买了 ETH，只知道日子，另一笔说了上午 9:40。两笔都送出，没有不送的。
+    ETH 那笔只带日子 2026-11-23，时间记成 0 点；BTC 那笔不是只有日子。
+    """
     words = (
         "昨天买了0.5 ETH，价格2700，手续费1.35 USDT；"
         "今天上午9:40买了0.02 BTC，价格94900，手续费2 USDT"
@@ -383,6 +411,9 @@ def test_a_trade_known_only_to_the_day_is_sent_with_its_day_alone() -> None:
 
 
 def test_without_usdt_in_the_ledger_nothing_is_sent() -> None:
+    """账本里没有能给买卖定价的钱。结局是没有定价用的钱，回复说账本没有能给买卖定价的货币。
+    什么都没送，账本只被问了资产清单，判断那一步的模型也没被叫。
+    """
     assets = tuple(asset for asset in INVENTED_ASSETS if asset.pricing is not Pricing.CAN_PRICE)
     ledger = FakeLedger(assets=assets, trades=())
 
@@ -397,6 +428,9 @@ def test_without_usdt_in_the_ledger_nothing_is_sent() -> None:
 
 
 def test_selling_more_than_is_held_is_turned_down_by_the_ledger() -> None:
+    """用户说卖了 5 个 BTC，比手里的多。账本拒绝，没有等着的提议，结局是账本拒绝。
+    回复说这样卖出会比当时手里的还多，这一轮算正常答完。
+    """
     words = "今天上午9:40在币安卖了5 BTC，价格94900，手续费2 USDT"
     sell = row(
         side="sell", coin="BTC", quantity="5 BTC", price="94900", fee="2 USDT", time="今天上午9:40"
@@ -416,6 +450,9 @@ def test_selling_more_than_is_held_is_turned_down_by_the_ledger() -> None:
 
 
 def test_an_open_order_sends_nothing() -> None:
+    """用户说在 OKX 挂了个 BTC 限价单，还没成交。判断结果是挂单。
+    结局是停下，不去抽取，什么都没送，回复里提到 `open_order`。
+    """
     words = "在OKX挂了个BTC限价单，59,500买100U"
     ledger = FakeLedger()
 
@@ -432,6 +469,9 @@ def test_an_open_order_sends_nothing() -> None:
 
 
 def test_a_ledger_that_cannot_be_reached_ends_it_as_a_failure() -> None:
+    """账本连不上，说明是「The ledger is not open.」。
+    结局是账本出错，回复里带这句说明，这一轮不算正常答完。
+    """
     failure = LedgerError(LedgerErrorKind.UNREACHABLE, "offline", "The ledger is not open.")
 
     (said,), _, _ = one_buy(ledger=FakeLedger(failure=failure))  # type: ignore[arg-type]
@@ -442,7 +482,7 @@ def test_a_ledger_that_cannot_be_reached_ends_it_as_a_failure() -> None:
     assert not said.well_ended
 
 
-# --- a question, and its answer ------------------------------------------------
+# --- 追问，和它的回答 ------------------------------------------------
 
 NO_FEE = "今天上午9:40在币安买了0.02 BTC，价格94900"
 NO_FEE_ROW = row(
@@ -451,6 +491,10 @@ NO_FEE_ROW = row(
 
 
 def test_a_missing_fee_is_asked_and_the_answer_sends_the_trade() -> None:
+    """用户说买了 0.02 BTC、价格 94900，没说手续费。助手追问手续费，这时什么都没送。
+    用户答「手续费 0.1 USDT」，这一句是回答，不再问选工具的模型。
+    买卖补上手续费 0.1 USDT，送出一个提议。
+    """
     ledger = usdt_only_ledger()
 
     (first, second), model, _ = talk(
@@ -481,6 +525,7 @@ def test_a_missing_fee_is_asked_and_the_answer_sends_the_trade() -> None:
 
 
 def test_nothing_waits_in_the_ledger_while_a_question_waits() -> None:
+    """追问还在等回答时，账本里没有任何等确认的提议，账本只被问了资产清单。"""
     ledger = FakeLedger()
 
     talk(NO_FEE, tools=[RECORD], screen=[SPOT], extraction=[table(NO_FEE_ROW)], ledger=ledger)
@@ -490,6 +535,9 @@ def test_nothing_waits_in_the_ledger_while_a_question_waits() -> None:
 
 
 def test_an_answer_that_cannot_be_used_gets_the_same_question_again() -> None:
+    """用户对手续费追问答「不知道」，读不出东西。助手重新问同一个问题，开头是「(Asked again:」。
+    还有「[Trade 1 of 1: fee]」的标签，追问还在等着。
+    """
     (_, second), _, _ = talk(
         NO_FEE,
         "不知道",
@@ -508,6 +556,9 @@ def test_an_answer_that_cannot_be_used_gets_the_same_question_again() -> None:
 
 
 def test_cancel_drops_the_passage_and_the_next_words_go_to_the_model_again() -> None:
+    """追问时用户说「cancel」。这段话作废，什么都没送。
+    再说「我现在手里有哪些币」，又交给选工具的模型，答「You hold four assets.」，模型共被问了两次。
+    """
     ledger = FakeLedger()
 
     (_, cancelled, after), model, _ = talk(
@@ -531,6 +582,9 @@ def test_cancel_drops_the_passage_and_the_next_words_go_to_the_model_again() -> 
 
 
 def test_skip_leaves_the_trade_out_and_sends_nothing() -> None:
+    """追问时用户说「skip」。这笔不送，结局是没有可送的。
+    回复说第 1 笔照用户说的略过了，什么都没送。
+    """
     (_, skipped), _, ledger = talk(
         NO_FEE, "skip", tools=[RECORD], screen=[SPOT], extraction=[table(NO_FEE_ROW)]
     )
@@ -542,6 +596,10 @@ def test_skip_leaves_the_trade_out_and_sends_nothing() -> None:
 
 
 def test_the_chat_holds_each_call_with_its_result_and_the_answer_in_turn() -> None:
+    """先说买卖，被追问手续费，再回答，再问「我现在手里有哪些币」。
+    第二次问选工具的模型时，聊天依次带着这几样。
+    用户的话、调用、结果、助手的追问、用户的回答、助手的回复、新的问题。
+    """
     (_, second, third), model, _ = talk(
         NO_FEE,
         "手续费 0.1 USDT",
@@ -571,6 +629,9 @@ def test_the_chat_holds_each_call_with_its_result_and_the_answer_in_turn() -> No
 
 
 def test_a_figure_the_model_gave_the_recording_tool_never_reaches_the_model_again() -> None:
+    """模型叫记账工具时自己带了数量 0.0299。下一次问模型时，对话里找不到 0.0299。
+    第一次请求的最后一条是用户的原话。
+    """
     (_, second), model, _ = talk(
         ONE_BUY,
         "我现在手里有哪些币",
@@ -586,10 +647,13 @@ def test_a_figure_the_model_gave_the_recording_tool_never_reaches_the_model_agai
     assert first_call.items[-1] == Message(Role.USER, ONE_BUY)
 
 
-# --- the program takes over after two wrong steps ---------------------------------
+# --- 连错两步后程序接手 ---------------------------------
 
 
 def test_after_two_wrong_steps_a_trade_said_is_still_recorded() -> None:
+    """模型连叫两次没有的工具 `place_order`，程序接手。用户说的买卖照样记，送出一个提议。
+    回复以「Sent to the ledger.」开头，聊天里没有「连错两步」的固定回复，这一轮算正常答完。
+    """
     ledger = usdt_only_ledger()
 
     (said,), model, _ = talk(
@@ -614,6 +678,9 @@ def test_after_two_wrong_steps_a_trade_said_is_still_recorded() -> None:
 
 
 def test_after_two_wrong_steps_small_talk_is_not_done() -> None:
+    """用户只说「你好呀」，模型又连错两步。程序接手，认定没有买卖，回复是「连错两步」的固定话。
+    什么都没送，这一轮不算正常答完。
+    """
     (said,), _, ledger = talk(
         "你好呀",
         tools=[calls("place_order"), calls("place_order")],
@@ -629,6 +696,9 @@ def test_after_two_wrong_steps_small_talk_is_not_done() -> None:
 
 
 def test_the_step_limit_is_not_taken_over() -> None:
+    """模型叫满 6 次资产清单也不回答，到了步数上限。
+    这种情况程序不接手，没有记账流程，判断那一步也没被叫。
+    """
     (said,), model, _ = talk(ONE_BUY, tools=[calls("list_assets")] * 6)
 
     assert said.turn is not None and said.turn.ending is Ending.STEP_LIMIT
@@ -638,6 +708,9 @@ def test_the_step_limit_is_not_taken_over() -> None:
 
 
 def test_a_chat_with_no_recording_is_the_models_turn_as_it_was() -> None:
+    """用户问「我现在手里有哪些币」，模型查持仓再答「Four assets.」。
+    走的是模型的路，没有记账，也没送东西。
+    """
     (said,), _, _ = talk("我现在手里有哪些币", tools=[calls("get_positions"), "Four assets."])
 
     assert said.route is Route.MODEL
@@ -649,6 +722,9 @@ def test_a_chat_with_no_recording_is_the_models_turn_as_it_was() -> None:
 
 
 def test_a_model_failure_while_judging_ends_it_as_a_failure() -> None:
+    """判断那一步的模型连续出错（备了 4 次出错）。
+    记账流程停在失败，结局是模型出错，这一轮不算正常答完。
+    """
     from ledger_hand.ports import ModelError, ModelErrorKind
 
     failure = ModelError(ModelErrorKind.UNREACHABLE, "not running")
@@ -661,6 +737,9 @@ def test_a_model_failure_while_judging_ends_it_as_a_failure() -> None:
 
 
 def test_after_a_proposal_is_sent_the_next_ask_finds_a_result_after_every_call() -> None:
+    """先送出一笔买入，再问「我现在手里有哪些币」。第二轮的对话里，
+    记账调用后面紧跟着结果（状态 `sent`），再往后是助手上一轮的回复。每个调用后面都有结果。
+    """
     (first, _), model, _ = talk(
         ONE_BUY,
         "我现在手里有哪些币",
@@ -687,6 +766,9 @@ def test_after_a_proposal_is_sent_the_next_ask_finds_a_result_after_every_call()
 
 
 def test_after_two_wrong_steps_an_open_order_is_said_with_its_reason() -> None:
+    """用户说挂了个限价单，模型连错两步，程序接手。结局是停下，回复说什么都没送，是因为说的只是挂单。
+    回复里提到 `open_order`，不是「连错两步」的固定话。
+    """
     words = "在OKX挂了个BTC限价单，59,500买100U"
     (said,), _, ledger = talk(
         words,

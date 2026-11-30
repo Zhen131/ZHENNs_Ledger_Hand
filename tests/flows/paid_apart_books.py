@@ -1,17 +1,8 @@
-"""The ledgers the tests of trades paid in another money are run against, each made here.
-
-Every asset, trade and number is invented. The ledgers follow the
-contract's table (87B, part 4, item 8), and all take cards, as the real
-ledger does now:
-
-- ``jia``: USDT, USD, EUR and CNY price trades. KO (a share, priced in
-  USD) was bought for USD in August, its market price 70 USD; AAPL (USD)
-  was last bought for EUR on 2026-11-03 at a rate of 1.0859; BTC and ETH
-  (coins, priced in USDT) were last bought for USDT; PEP (USD) has no
-  trade at all.
-- ``yi``: ``jia`` without the euro; that AAPL buy was for USD.
-- ``bing``: ``jia`` with the euro no longer pricing trades.
-- ``ding``: ``jia``, but no asset says which money it is priced in.
+"""这个文件造「用另一种钱买卖」的测试用的四本编出来的账，都能收没填完的买卖卡。
+`jia` 有 USDT、USD、EUR、CNY；KO 用 USD 买过，市场价 70 USD。
+AAPL 最近一笔是 2026-11-03 用 EUR 买的，汇率 1.0859；BTC、ETH 用 USDT 买过；PEP 没有买卖。
+`yi` 没有欧元，那笔 AAPL 改用 USD 买。
+`bing` 的欧元不能再给买卖定价。`ding` 里没有资产写明它用哪种钱定价。
 """
 
 from __future__ import annotations
@@ -30,6 +21,7 @@ _BUDAPEST = ZoneInfo(INVENTED_ZONE)
 
 
 def money(code: str) -> Asset:
+    """这个函数造一个叫 `code` 的现金资产，可以拿来给买卖定价。"""
     return Asset(
         id=f"asset-{code.lower()}",
         code=code,
@@ -40,6 +32,7 @@ def money(code: str) -> Asset:
 
 
 def held(code: str, kind: AssetKind, own: str) -> Asset:
+    """这个函数造一个自己用 `own` 这种钱定价的资产，它本身不能拿来定价。"""
     return Asset(
         id=f"asset-{code.lower()}",
         code=code,
@@ -57,7 +50,9 @@ def bought(
     price: str,
     rate: str | None = None,
 ) -> TradeFacts:
-    """A buy of one unit of ``asset`` at ``price`` in ``quote``, no fee, at ``when``."""
+    """这个函数造一笔买入：在 `when` 那一刻，用 `quote` 这种钱按 `price` 买 1 个 `asset`。
+    没有手续费。给了 `rate` 就记作买入时的汇率。
+    """
     return TradeFacts(
         occurred=datetime(*when, tzinfo=_BUDAPEST),
         side=Side.BUY,
@@ -110,10 +105,12 @@ def _ledger(assets: tuple[Asset, ...], trades: tuple[tuple[str, TradeFacts], ...
 
 
 def jia(trades: tuple[tuple[str, TradeFacts], ...] = JIA_TRADES) -> FakeLedger:
+    """这个函数造上面说的 `jia` 那本账；给了 `trades` 就用这些买卖。"""
     return _ledger(JIA_ASSETS, trades)
 
 
 def yi() -> FakeLedger:
+    """这个函数造 `yi` 那本账：没有欧元，AAPL 那笔用 217 USD 买。"""
     assets = tuple(one for one in JIA_ASSETS if one.code != "EUR")
     trades = tuple(
         ("t-aapl-usd", bought("AAPL", "USD", (2026, 11, 3, 16, 0), "217"))
@@ -125,6 +122,7 @@ def yi() -> FakeLedger:
 
 
 def bing() -> FakeLedger:
+    """这个函数造 `bing` 那本账：欧元还在，但不能再给买卖定价。"""
     assets = tuple(
         dataclasses.replace(one, pricing=Pricing.CANNOT_PRICE) if one.code == "EUR" else one
         for one in JIA_ASSETS
@@ -133,5 +131,6 @@ def bing() -> FakeLedger:
 
 
 def ding() -> FakeLedger:
+    """这个函数造 `ding` 那本账：没有资产写明用哪种钱定价。"""
     assets = tuple(dataclasses.replace(one, price_currency=None) for one in JIA_ASSETS)
     return _ledger(assets, JIA_TRADES)

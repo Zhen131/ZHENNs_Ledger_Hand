@@ -1,13 +1,7 @@
-"""Tests of the words for money a question about cash is caught by, taken from one table.
-
-The question about cash takes its words for money from the table recording
-reads (``ledger_table``): every word that names USDT or the US dollar,
-the vague ones among them. "buck" and "bucks" joined on 2026-11-28; a
-question asked with them was already caught by the reading of a money
-asked about, so only a figure the model made up beside them is new to hold
-back. The demo ledger has no tool for its cash, so a question about cash is
-answered with the program's fixed words. A scripted model stands in for
-every call; every sentence is invented.
+"""这个文件测问现金的话怎么认出钱的词。认的词和记账读的是同一张表。
+USDT 和美元的各种叫法都算在内，含糊的叫法（比如 bucks）也算。
+2026-11-28 起 buck 和 bucks 也在表里。演示账本没有查现金的工具。
+所以问现金一律用程序自己的固定话回答。用的是假模型，话都是编的。
 """
 
 from __future__ import annotations
@@ -39,6 +33,10 @@ from tests.fakes.routed_model import RoutedModel
 def test_a_question_about_cash_goes_the_program_s_way_with_its_fixed_words(
     said: str, kind: CashAsk
 ) -> None:
+    """问现金的话共 9 句，例如「我还有多少USDT」「how many bucks do I have left」。
+    都应该走问现金这条路，回复是程序固定的那段话，模型一次没被叫去查。
+    「What is my cash balance?」算直接问现金，其余 8 句算问还剩多少。
+    """
     model = RoutedModel()
 
     result = say(
@@ -61,8 +59,12 @@ def test_a_question_about_cash_goes_the_program_s_way_with_its_fixed_words(
     "reply", ["You have 50 bucks left.", "你还有50 bucks", "You have 50 dollars left."]
 )
 def test_a_figure_the_user_never_said_beside_a_word_for_money_is_held_back(reply: str) -> None:
+    """用户只问「how much do I have」，没说过任何数。
+    回复里在钱的词旁边带了 50（50 bucks、50 dollars 等），应该被拦住不显示。
+    """
     assert withheld_cash(reply, demo_ledger(), ["how much do I have"]) is not None
 
 
 def test_a_reply_that_names_no_money_is_shown() -> None:
+    """用户问「how much MSFT」，回复是「You hold 2 MSFT.」，里面没有钱的词。应该照常显示。"""
     assert withheld_cash("You hold 2 MSFT.", demo_ledger(), ["how much MSFT"]) is None

@@ -1,11 +1,7 @@
-"""Tests of the word a question calls the asset by, on the ledger's own table and the built-in one.
-
-With the asset table the ledger's list makes, the program calls a share a
-share, a coin a coin and an asset it has not recognised an asset, in the
-label, the facts handed to the model and its own sentence; it never says
-"币". A sentence of the model's that calls a share or an unknown asset a
-coin is not used. With the built-in table every word stays as it was. A
-scripted model stands in for every call; every sentence is invented.
+"""这个文件测追问怎么称呼那笔买卖的资产。分两种情况：用账本自己的资产表，和用程序内置的币表。
+用账本的表，股票叫 share，币叫 coin，认不出的叫 asset，程序自己的话里不出现「币」字。
+模型写的句子把股票或认不出的资产叫成 coin，就不用。用内置的币表，说法照旧。
+用的是假模型，话都是编的。
 """
 
 from __future__ import annotations
@@ -84,7 +80,7 @@ def talk(said: str, rows: Sequence[dict[str, str]], questions: Sequence[Step] = 
         now=INVENTED_NOW,
         zone=INVENTED_ZONE,
         max_steps=6,
-        # The program's table of company names would match "宝洁" first; turned off here.
+        # 程序自带的公司名表会先认出「宝洁」，这里把它关掉。
         name_table=False,
     )
 
@@ -94,10 +90,13 @@ def asked(said: Said) -> str:
     return said.reply
 
 
-# --- the word for each kind ---------------------------------------------------------
+# --- 每种资产用哪个词 ---------------------------------------------------------
 
 
 def test_the_ledgers_table_calls_a_stock_a_share_a_coin_a_coin_and_the_rest_an_asset() -> None:
+    """用账本的表：MSFT、msft、Microsoft 称作股票，BTC 和「比特币」称作币。
+    认不出的「微软」，和没给名字，称作资产。
+    """
     assert word_for(LEDGER_TABLE, "MSFT") is AssetWord.SHARE
     assert word_for(LEDGER_TABLE, "msft") is AssetWord.SHARE
     assert word_for(LEDGER_TABLE, "Microsoft") is AssetWord.SHARE
@@ -108,11 +107,15 @@ def test_the_ledgers_table_calls_a_stock_a_share_a_coin_a_coin_and_the_rest_an_a
 
 
 def test_the_built_in_table_has_no_word_of_its_own() -> None:
+    """用内置的币表时，BTC 和 MSFT 都没有自己的称呼。"""
     assert word_for(BUILT_IN_ASSETS, "BTC") is None
     assert word_for(BUILT_IN_ASSETS, "MSFT") is None
 
 
 def test_the_ledgers_table_knows_each_assets_kind_and_the_built_in_one_none() -> None:
+    """账本的表里 MSFT 是股票（stock），ADA 是加密币（crypto），USD 没有种类。
+    内置的币表一个种类也没有。
+    """
     assert LEDGER_TABLE.kind_of("MSFT") == "stock"
     assert LEDGER_TABLE.kind_of("ADA") == "crypto"
     assert LEDGER_TABLE.kind_of("USD") is None
@@ -123,6 +126,9 @@ def test_the_ledgers_table_knows_each_assets_kind_and_the_built_in_one_none() ->
 def test_every_reason_that_says_coin_has_the_ledgers_own_words(
     problem: Missing | Violation,
 ) -> None:
+    """对每一个缺什么、什么不合规矩的原因：用账本的表说出来，不含 coin 和「币」。
+    不用账本的表就是原来的话。原话里本来没有 coin 的，也不在账本的改写表里。
+    """
     said = problem_words(problem, ledger=True)
 
     assert "coin" not in said.casefold()
@@ -134,6 +140,9 @@ def test_every_reason_that_says_coin_has_the_ledgers_own_words(
 
 @pytest.mark.parametrize("cell", list(Cell))
 def test_every_cell_name_that_says_coin_has_the_ledgers_own_name(cell: Cell) -> None:
+    """对每一个格子：用账本的表，格名里不含 coin。不用就是原名。
+    原名里有 coin 的格子，正好是账本表里改了名的那几个。
+    """
     assert "coin" not in cell_name(cell, ledger=True)
     assert cell_name(cell, ledger=False) == cell.value
     assert ("coin" in cell.value) == (cell in LEDGER_CELL_NAMES)
@@ -144,6 +153,9 @@ def test_every_cell_name_that_says_coin_has_the_ledgers_own_name(cell: Cell) -> 
 def test_no_sentence_of_the_program_says_coin_of_a_share_or_an_unknown_asset(
     cell: Cell, word: AssetWord
 ) -> None:
+    """对每个格子和每个原因，用股票或认不出的资产这两种称呼写程序自己的追问句。
+    句子里都不含 coin 和「币」。
+    """
     problems: list[Missing | Violation] = [*Missing, *Violation]
     for because in problems:
         sentence = template_sentence(AskCell(cell, because), None, "USD", word)
@@ -153,6 +165,9 @@ def test_no_sentence_of_the_program_says_coin_of_a_share_or_an_unknown_asset(
 
 
 def test_a_coin_is_still_asked_about_as_a_coin() -> None:
+    """问币的数量时，不给称呼和给「币」这个称呼，程序的句子是同一句：
+    「How much of the coin was bought or sold?」。
+    """
     sentence = template_sentence(AskCell(Cell.QUANTITY, Missing.TWO_OF_QUANTITY_PRICE_TOTAL), None)
     ledger_s = template_sentence(
         AskCell(Cell.QUANTITY, Missing.TWO_OF_QUANTITY_PRICE_TOTAL), None, "USDT", AssetWord.COIN
@@ -161,10 +176,13 @@ def test_a_coin_is_still_asked_about_as_a_coin() -> None:
     assert sentence == ledger_s == "How much of the coin was bought or sold?"
 
 
-# --- what the user is asked, through the whole assistant -----------------------------
+# --- 整个助手走一遍，用户被问到什么 -----------------------------
 
 
 def test_a_share_whose_fee_is_missing_is_asked_about_without_coin() -> None:
+    """用户说今天 15:30 在 IBKR 买了 2 股 MSFT、410 美元一股，没说手续费。
+    应该追问手续费，开头是「[Trade 1 of 1: fee]」，句子里没有 coin 和「币」。
+    """
     reply = asked(talk(SHARE_NO_FEE, [SHARE_NO_FEE_ROW]))
 
     assert reply.startswith("[Trade 1 of 1: fee] What was the fee for this trade?")
@@ -173,12 +191,18 @@ def test_a_share_whose_fee_is_missing_is_asked_about_without_coin() -> None:
 
 
 def test_a_coin_whose_quantity_is_missing_may_still_be_called_a_coin() -> None:
+    """用户说在币安买了 BTC，价格 94900 USDT、手续费 0 USDT，没说数量。
+    应该追问数量，句子里照旧称作 coin。
+    """
     reply = asked(talk(COIN_NO_QUANTITY, [COIN_NO_QUANTITY_ROW]))
 
     assert reply.startswith("[Trade 1 of 1: quantity] How much of the coin was bought or sold?")
 
 
 def test_an_asset_not_recognised_is_asked_about_as_an_asset_with_the_ledger_named() -> None:
+    """用户说买了 2 股「宝洁」，150 美元一股，账本里没有这个名字。
+    应该问是哪个资产，并提醒先去账本添加，句子里没有 coin 和「币」。
+    """
     reply = asked(talk(UNKNOWN, [UNKNOWN_ROW]))
 
     assert reply.startswith(
@@ -190,6 +214,9 @@ def test_an_asset_not_recognised_is_asked_about_as_an_asset_with_the_ledger_name
 
 
 def test_the_facts_handed_to_the_model_name_the_asset_by_its_kind() -> None:
+    """问手续费用的资产，交给模型的提示里，交易的资产写成「a share」，没有 coin。
+    提示里要问的是「the fee asset」，问题的标签是「[Trade 1 of 1: fee asset]」。
+    """
     model = ScriptedModel([worded("What was the fee for these shares?")])
     facts = QuestionFacts(
         trade=1,
@@ -221,8 +248,11 @@ def test_the_facts_handed_to_the_model_name_the_asset_by_its_kind() -> None:
 def test_a_models_sentence_with_the_wrong_word_gives_way_to_the_programs(
     sentence: str, word: AssetWord
 ) -> None:
+    """模型的句子用错了称呼：对股票说 coins，对认不出的资产说 coin，第三句带中文的「币」字。
+    三句都不用，改用程序自己那句「Which asset was bought or sold in this trade?」。
+    """
     model = ScriptedModel([worded(sentence)])
-    # The passage's own words hold "币", so only the word for the asset is wrong.
+    # 用户那段话里本来就有「币」字，所以只有对资产的称呼是错的。
     facts = QuestionFacts(
         trade=1,
         trades=1,
@@ -239,6 +269,7 @@ def test_a_models_sentence_with_the_wrong_word_gives_way_to_the_programs(
 
 
 def test_a_models_sentence_may_call_a_coin_a_coin() -> None:
+    """问币的数量时，模型写「How much of the coin did you buy?」，可以用，不换成程序的句子。"""
     model = ScriptedModel([worded("How much of the coin did you buy?")])
     facts = QuestionFacts(
         trade=1,
@@ -255,6 +286,9 @@ def test_a_models_sentence_may_call_a_coin_a_coin() -> None:
 
 
 def test_with_the_built_in_table_a_models_coin_stands() -> None:
+    """用内置的币表时，模型写「Which coin did you buy?」可以用，标签是「[Trade 1 of 1: coin]」。
+    交给模型的提示里原因还是「the coin」。
+    """
     model = ScriptedModel([worded("Which coin did you buy?")])
     facts = QuestionFacts(trade=1, trades=1, asked=AskCell(Cell.COIN, Missing.COIN))
 
@@ -268,6 +302,9 @@ def test_with_the_built_in_table_a_models_coin_stands() -> None:
 def test_a_share_with_a_question_of_the_models_that_says_coin_is_asked_in_the_programs_words() -> (
     None
 ):
+    """用户说的是股票，模型却把追问写成「What fee did this coin cost?」。
+    回复不用这句，改用程序自己的手续费追问。
+    """
     reply = asked(
         talk(SHARE_NO_FEE, [SHARE_NO_FEE_ROW], questions=[worded("What fee did this coin cost?")])
     )
