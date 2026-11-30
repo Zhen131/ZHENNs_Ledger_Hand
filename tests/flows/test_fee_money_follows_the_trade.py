@@ -1,7 +1,8 @@
 """这个文件测手续费用哪种钱怎么填上卡片。
 用户说了就按说的，没说就跟这笔买卖自己的钱，不再另外推断。
-手续费用含糊词（「美金」「刀」）时，只有买卖自己的钱已定为 USDT 或美元，才从账本上一笔里取。
-否则卡片上手续费币种留空并标为可疑，等用户在账本里选好再跟上。
+手续费写含糊词（「美金」「刀」），买卖的钱又没定为 USDT 或美元时，看账本收不收没填完的卡。
+收，就把手续费币种留空、标为可疑，等用户在账本里选好。
+不收，就先追问成交价币种，答了以后再定手续费币种，定不下来就再追问。
 每条测试对应例表的一行。用的是带欧元的演示账本，和另一个文件里的账本。
 假模型，句子和数字都是编的。
 """
@@ -96,7 +97,7 @@ def fee_money_mark(said: Said) -> tuple[MarkKind, str | None] | None:
 def left_for_the_user(said: Said, word: str) -> None:
     """这个函数检查手续费币种是留给用户的。
     卡上手续费是 1，币种为空，币种那一格只有一个可疑标记，理由写明用户说的词。
-    回复里没有推断的说法，只说手续费币种待定。
+    回复里没有推断的说法，有一句提到手续费的钱。
     """
     card = card_of(said)
     assert card.fee == Decimal(1) and card.fee_asset is None
@@ -129,7 +130,7 @@ def test_lines_1_to_8_a_fee_s_money_said_or_the_trade_s_own_is_sent_as_before(
 ) -> None:
     """买 1 股 MSFT，参数是例表的第 1、2、3、6、7、8 行，结果和以前一样。
     手续费 USDT 配成交价 USD 标可疑，同钱不标。
-    手续费只写数字时币种留空，两处都写「美金」时标为推断。
+    手续费只写「1」时币种留空，写「0」时是 USD，两处都写「美金」时标为推断。
     """
     (said,) = talk(
         f"{SAID}一股{price}，手续费{fee}",
@@ -343,7 +344,7 @@ def test_lines_13a_to_13c_the_fee_s_money_is_left_to_the_user_whatever_the_last_
     line: str, coin: str, price: str
 ) -> None:
     """三种账本情形：这个资产没有过买卖、KO 上一笔用 EUR 而它自己用 USD、
-    上一天里用了两种钱。成交价只写数字，手续费写「1美金」。
+    最近一天里用了两种钱。成交价只写数字，手续费写「1美金」。
     三种都应该把手续费币种留给用户，成交价币种也为空。
     """
     said = own.talk(

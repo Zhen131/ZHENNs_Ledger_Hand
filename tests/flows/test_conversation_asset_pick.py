@@ -125,7 +125,7 @@ def picked_line(said: str, code: str, name: str) -> str:
 
 def test_a_chinese_name_picked_is_sent_as_the_ledgers_asset_and_said() -> None:
     """用户说「2股微软的股票」，模型挑出 MSFT。
-    应该按 MSFT、2 股、100 美元、总额 200、手续费 1 美元发给账本，
+    应该按 MSFT、2 股、成交价 100 美元、成交金额 200、手续费 1 美元发出，
     回复里只说一次这个词被换成了 MSFT。挑选只调用一次，记下了这次挑选。
     """
     words = said_as("微软的股票")
@@ -229,7 +229,9 @@ def test_one_name_said_in_two_trades_is_handed_over_once() -> None:
 
 
 def assert_asked_about_the_asset(said: Said) -> None:
-    """这个函数检查回应是在追问资产：记账停在追问，什么也没发给账本。"""
+    """这个函数检查回应是在追问第 1 笔的资产，什么也没发出。
+    回复里有先去账本添加资产的提示，不提「coin」「币」，也没有「Took」。
+    """
     assert said.recorded is not None and said.recorded.ending is RecordEnding.ASKING
     assert said.recorded.progress.trades[0].status.name == "OPEN"
     assert said.reply.startswith("[Trade 1 of 1: asset]")
@@ -398,7 +400,7 @@ def test_a_screenshots_text_is_picked_from_as_well() -> None:
 
 def test_the_record_pages_way_never_hands_a_name_over() -> None:
     """记账页那条路用内置币表，不交名字给模型。
-    应该一次也没问模型，没有挑选记录，步骤里也没有挑选这一步。
+    应该一次也没叫模型挑选，没有挑选记录，步骤里也没有挑选这一步。
     """
     words = said_as("微软")
     model = model_for(words, [row_of("微软")], picks=[pick("微软", "MSFT")])
@@ -414,7 +416,7 @@ def test_the_record_pages_way_never_hands_a_name_over() -> None:
 
 def test_with_picking_left_off_the_ledgers_table_never_hands_a_name_over() -> None:
     """用账本做的资产表，但没打开挑选开关。
-    应该一次也没问模型，没有挑选记录，步骤里也没有挑选这一步。
+    应该一次也没叫模型挑选，也没有挑选记录。
     """
     words = said_as("微软")
     model = model_for(words, [row_of("微软")], picks=[pick("微软", "MSFT")])

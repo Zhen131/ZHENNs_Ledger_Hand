@@ -169,7 +169,7 @@ def test_a_quantity_in_the_assets_own_unit_is_sent_with_nothing_more_said() -> N
 
 def test_with_no_asset_said_a_unit_that_is_money_holds_the_trade_back() -> None:
     """用户说「25U」，没说买的是什么资产。
-    单位 U 是钱，应该扣下这笔：不发、不问模型，回复说 U 不是买卖的资产。
+    单位 U 是钱，应该扣下这笔：不发、不追问，回复说 U 不是买卖的资产。
     """
     no_coin = dict(U25_ROW, coin="")
     (said,), model, _ = talk(U25, rows=[no_coin])

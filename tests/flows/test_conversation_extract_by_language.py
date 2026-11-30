@@ -51,7 +51,7 @@ ENGLISH_ROW = row(
 
 
 def _model(words: str, found: dict[str, str]) -> RoutedModel:
-    """这个函数造一个假模型，截图判断和抽取的回答由调用方给。"""
+    """这个函数造一个假模型：判断这一步认出一笔现货买卖，抽取结果由调用方给。"""
     return RoutedModel(
         tools=[RECORD], screen=[screened(("spot_trade", words[:10]))], extraction=[table(found)]
     )

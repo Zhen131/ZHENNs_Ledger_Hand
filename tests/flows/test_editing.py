@@ -89,7 +89,7 @@ def book(ledger: FakeLedger) -> list[tuple[str, TradeFacts]]:
 def test_the_only_trade_of_a_day_is_proposed_for_deletion_and_the_book_is_unchanged() -> None:
     """用户说「把9月25号那笔ADA删掉」，那天只有一笔。
     应该对这笔（t-03）发出删除提案，账本里的买卖还没变，提案在等确认。
-    回复里不重复买卖的数字，模型只被叫了一次。
+    回复里没有这笔的数量 640，模型只被叫了一次。
     """
     (said,), model, ledger = talk(
         "把9月25号那笔ADA删掉",
@@ -268,7 +268,7 @@ def test_a_trade_given_by_the_model_is_dropped_and_no_wrong_step() -> None:
 
 def test_the_trade_picked_is_looked_up_again_and_taken_as_it_stands_now() -> None:
     """追问选哪一笔之后，账本里第 2 笔的备注被改成了「checked」。
-    用户答「2」后，应该按账本现在的样子来改：改前的备注是「checked」。
+    用户答「2」后，应该按账本现在的样子取这一笔：删除前的备注是「checked」。
     """
     ledger = FakeLedger()
     (first,), _, _ = talk("把10月6号那笔删掉", steps=[delete(period="10月6号")], ledger=ledger)
@@ -409,7 +409,7 @@ def test_a_year_the_model_wrote_is_a_wrong_step_and_nothing_is_looked_up() -> No
 
 def test_the_year_written_twice_says_the_fixed_words_and_proposes_nothing() -> None:
     """模型两次都写「2023-09-25」。
-    应该由程序回话：说明日期不能用，写出模型写的和用户说的，账本没被调用。
+    应该由程序回话：说明日期不能用，写出模型写的「2023-09-25」，账本没被调用。
     2026-11-27 起，日期没照抄时回复里这样说。
     """
     (said,), _, ledger = talk(
@@ -478,8 +478,8 @@ def test_two_wrong_steps_with_nothing_to_go_on_keep_the_turns_words() -> None:
 
 def test_a_new_quantity_out_of_step_offers_two_ways_worked_out_to_the_digit() -> None:
     """10月6号 BTC 的数量从 0.0082 改成 0.0081，数量乘成交价对不上成交金额。
-    应该给出两种办法：总额变 501.714 USDT，或成交价变 62704.69135802 USDT。
-    用户答「总额」后，数量 0.0081、成交价 61940、总额 501.714。
+    应该给出两种办法：成交金额变 501.714 USDT，或成交价变 62704.69135802 USDT。
+    用户答「总额」后，数量 0.0081、成交价 61940、成交金额 501.714。
     """
     (first, second), _, ledger = talk(
         "把10月6号那笔BTC的数量改成0.0081",
@@ -510,7 +510,7 @@ def test_a_new_quantity_out_of_step_offers_two_ways_worked_out_to_the_digit() ->
 
 def test_choosing_the_price_works_it_out_by_the_ledgers_rules() -> None:
     """同样的修改，用户答「2」选成交价跟着变。
-    成交价应该是 62704.69135802，数量乘成交价和总额相差不超过 0.01。
+    成交价应该是 62704.69135802，数量乘成交价和成交金额相差不超过 0.01。
     """
     (_, second), _, _ = talk(
         "把10月6号那笔BTC的数量改成0.0081",
@@ -565,7 +565,7 @@ def test_a_pick_followed_by_a_choice_waits_for_one_thing_at_a_time() -> None:
 
 
 def test_a_change_that_keeps_the_amounts_in_step_is_sent_without_a_question() -> None:
-    """10月21号 BTC 的总额改成 396.7249，数量和成交价仍对得上。
+    """10月21号 BTC 的成交金额改成 396.7249，数量和成交价仍对得上。
     应该不追问，直接对 t-08 发出提案。
     """
     (said,), _, _ = talk(
@@ -594,7 +594,7 @@ def test_a_time_with_only_the_day_changes_nothing() -> None:
 
 def test_a_time_with_the_day_and_the_clock_is_proposed() -> None:
     """用户把时间改成「9月24号20:37」。
-    新的时间应该是 2026-09-24 20:37（演示账本的时区）。
+    新的时间应该是 2026-09-24 20:37（编的账本的时区）。
     """
     (said,), _, _ = talk(
         "把9月25号那笔ADA的时间改成9月24号20:37",
@@ -637,7 +637,7 @@ def test_the_same_value_as_now_is_not_sent() -> None:
 
 def test_a_number_that_may_hold_a_thousands_mark_is_not_taken() -> None:
     """用户把数量改成「1.500」，这个数可能带千位分隔的点。
-    应该不采用，回话说明那个点可能是千位分隔，请换个说法，没有提案。
+    应该不采用，只回一段话（不追问），没有提案。
     """
     (said,), _, ledger = talk(
         "把9月25号那笔ADA的数量改成1.500",

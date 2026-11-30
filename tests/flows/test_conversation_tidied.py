@@ -2,7 +2,7 @@
 选工具、判断、抽取这几步的模型看到整理后的话。
 发给账本的买卖带的却是用户的原话。
 它存在是为了防模型读不懂中文数字，或者账本里的原话被整理改掉。
-截图读出的文字不整理，记账页也从不整理。
+截图读出的文字不整理；记账页不整理，传进去的话就当原话发出。
 用的是假模型和假账本，句子、数字和回复都是编的。
 """
 
@@ -178,7 +178,7 @@ def test_a_screenshot_s_text_is_not_tidied() -> None:
 
 
 def test_the_record_page_s_way_sends_the_passage_as_the_words_said() -> None:
-    """记账页这条路给的是整理好的话。
+    """记账页这条路不整理，这里传进去的恰好是一句整理过的话。
     应该没有另存的原话，发出的买卖里的原话就是传进去的这句话。
     """
     model = RoutedModel(screen=[screened(("spot_trade", "x"))], extraction=[table(ROW)])

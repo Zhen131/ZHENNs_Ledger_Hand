@@ -97,7 +97,7 @@ def talk(
 
 def test_a_share_bought_with_dollars_is_one_proposal_priced_in_usd() -> None:
     """用户说「2股MSFT，410美元一股，手续费1美元」。
-    应该发出一笔买入：MSFT、2 股、成交价 410、总额 820、手续费 1，币种都是 USD，
+    应该发出一笔买入：MSFT、2 股、成交价 410、成交金额 820、手续费 1，币种都是 USD，
     平台 IBKR，时间 2026-11-24 15:30。账本依次被问清单、市场价，再收到提案。
     """
     ledger = FakeLedger()
@@ -124,8 +124,8 @@ def test_a_share_bought_with_dollars_is_one_proposal_priced_in_usd() -> None:
 
 
 def test_a_price_with_no_money_is_asked_about_and_the_answer_prices_the_trade() -> None:
-    """用户说买 0.02 BTC，价格 94900，没写用哪种钱。
-    应该先追问定价币种，选项是 USDT、USD。答「USDT」后发出，总额 1898 USDT。
+    """用户说买 0.02 BTC，成交价 94900，没写用哪种钱。
+    应该先追问定价币种，选项是 USDT、USD。答「USDT」后发出，成交金额 1898 USDT。
     """
     first, second = talk(ONE_BUY, "USDT", rows=[ONE_BUY_ROW], ledger=FakeLedger())
 
@@ -144,7 +144,7 @@ def test_a_price_with_no_money_is_asked_about_and_the_answer_prices_the_trade() 
 
 def test_with_usdt_the_one_money_a_price_with_no_money_is_sent_without_a_question() -> None:
     """账本里只有 USDT 能定价。
-    用户说买 0.02 BTC、价格 94900，没写用哪种钱。应该不追问，直接按 USDT 发出。
+    用户说买 0.02 BTC、成交价 94900，没写用哪种钱。应该不追问，直接按 USDT 发出。
     """
     (said,) = talk(ONE_BUY, rows=[ONE_BUY_ROW], ledger=usdt_only_ledger())
 
@@ -170,7 +170,7 @@ def test_dao_said_with_two_moneys_to_price_in_asks_which() -> None:
 
 
 def test_a_price_in_u_and_a_total_in_dollars_ask_which_money() -> None:
-    """用户说价格 90000U、总共 900 美元，两处用的钱不同。
+    """用户说成交价 90000U、总共 900 美元，两处用的钱不同。
     应该追问定价币种。
     """
     words = "今天上午9:40买了0.01 BTC，价格90000U，总共900美元，手续费0"
@@ -261,7 +261,7 @@ def test_a_price_in_dollars_when_only_usdt_prices_is_not_sent_and_never_taken_fo
 
 def test_a_missing_price_is_asked_in_the_money_the_trade_is_priced_in() -> None:
     """用户说买 2 股 MSFT，手续费 1 美元，没说成交价。
-    应该先追问币种，答「美元」后用 USD 问每股成交价，不提 USDT。答「410」后发出，总额 820。
+    应该先追问定价币种，答「美元」后用 USD 问成交价，不提 USDT。答「410」后发出，成交金额 820。
     """
     words = "今天15:30在IBKR买了2股MSFT，手续费1美元"
     model_row = row(
@@ -284,7 +284,7 @@ def test_a_missing_price_is_asked_in_the_money_the_trade_is_priced_in() -> None:
 
 
 def test_a_coin_known_by_name_but_not_in_the_ledger_is_named_as_said() -> None:
-    """用户说买了 100 狗狗币，价格 0.2 USDT。
+    """用户说买了 100 狗狗币，成交价 0.2 USDT。
     账本里没有这个资产，应该不发，回复里按用户的原话写「狗狗币」。
     """
     words = "今天上午9:40买了100狗狗币，价格0.2 USDT，手续费0"
@@ -335,7 +335,7 @@ def test_money_the_ledger_prices_nothing_in_bought_as_an_asset_is_an_exchange() 
 
 
 def test_usdt_bought_with_dollars_is_an_exchange_and_is_not_sent() -> None:
-    """用户说用美元买了 500 USDT，价格 1 美元。
+    """用户说用美元买了 500 USDT，成交价 1 美元。
     应该不发，记为换汇，回复说账本不记货币互换。
     """
     words = "今天上午9:40用美元买了500 USDT，价格1美元，手续费0"
@@ -352,7 +352,7 @@ def test_usdt_bought_with_dollars_is_an_exchange_and_is_not_sent() -> None:
 
 
 def test_money_written_after_a_number_that_the_reader_does_not_know_is_never_usdt_or_usd() -> None:
-    """用户说买了 0.1 BTC，价格 60000 欧元，账本里 EUR 不能定价。
+    """用户说买了 0.1 BTC，成交价 60000 欧元，账本里 EUR 不能定价。
     应该没有发给账本的买卖，这笔也没有生成记录。
     """
     words = "今天上午9:40买了0.1 BTC，价格60000欧元，手续费0"
@@ -405,7 +405,7 @@ def test_money_the_ledger_stopped_pricing_in_while_a_question_waited_is_not_sent
 
 
 def test_a_price_in_u_and_a_total_in_dollars_when_only_usdt_prices_is_not_sent() -> None:
-    """账本只能用 USDT 定价，用户说价格 90000U、总共 900 美元。
+    """账本只能用 USDT 定价，用户说成交价 90000U、总共 900 美元。
     应该不发，记为账本不能用 USD 定价。
     """
     words = "今天上午9:40买了0.01 BTC，价格90000U，总共900美元，手续费0"

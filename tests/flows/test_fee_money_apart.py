@@ -1,7 +1,7 @@
 """这个文件测一种标记：手续费用一种钱，买卖却记成用另一种钱付的。
-例如花了 128 欧元买 2 股 KO，换汇费 0.19 欧元，模型把合 139 美元抄成了总额。
+例如花了 128 欧元买 2 股 KO，换汇费 0.19 欧元，模型把合 139 美元抄成了成交金额。
 这时买卖按 USD 记，手续费却是 EUR。程序不改也不追问，只把手续费的钱标为可疑，回复里说明。
-手续费用所买的资产、手续费或买卖的钱是空的、欧元买欧元付手续费，这几种都不标。
+手续费用所买的资产、手续费的钱是空的、欧元买欧元付手续费，这几种都不标。
 2026-11-26 定。用的是假模型，句子和数字都是编的。
 """
 
@@ -38,7 +38,7 @@ def _fee_mark(card: TradeCard) -> tuple[str, str]:
 
 
 def _only_marked(said: Said) -> TradeCard:
-    """这个函数检查回应只发出一张卡：USD 买，手续费 0.19 EUR，成交价 69.5，总额 139。
+    """这个函数检查回应只发出一张卡：USD 买，手续费 0.19 EUR，成交价 69.5，成交金额 139。
     再检查手续费币种的可疑标记，理由和回复里的说明都对，最后返回这张卡。
     """
     (card,) = sent(said)
@@ -73,13 +73,13 @@ def test_the_three_ways_of_saying_both_totals_mark_the_fees_money_and_change_not
     said: str, cells: dict[str, str]
 ) -> None:
     """128 欧元和 139 美元有三种说法：欧元在前，美元在前，欧元后括号写美元。
-    三种都应该按 USD 发出，成交价 69.5、总额 139，手续费 0.19 EUR 标为可疑。
-    除了手续费币种，至多还有总额一格有标记。
+    三种都应该按 USD 发出，成交价 69.5、成交金额 139，手续费 0.19 EUR 标为可疑。
+    除了手续费币种，至多还有成交金额一格有标记。
     """
     card = _only_marked(one(said, cells, books.jia()))
 
     others = {mark.field for mark in card.marks} - {"feeAssetId"}
-    # 没抄美元的那种说法里，总额是程序算出来的，所以允许多一个总额的标记。
+    # 没抄美元的那种说法里，成交金额是程序算出来的，所以允许多一个它的标记。
     assert others <= {"totalValue"}
 
 
@@ -100,7 +100,7 @@ def test_a_fee_in_usdt_on_a_trade_paid_in_dollars_is_marked() -> None:
 
 
 def test_a_fee_taken_in_the_coin_bought_is_not_marked() -> None:
-    """买 0.01 BTC，价格 98000 USDT，手续费 0.00001 BTC。
+    """买 0.01 BTC，成交价 98000 USDT，手续费 0.00001 BTC。
     手续费用的是所买的币，应该发出，手续费币种 BTC，不标可疑。
     """
     said = one(

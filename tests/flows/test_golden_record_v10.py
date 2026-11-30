@@ -41,7 +41,7 @@ def test_the_file_is_still_the_bytes_that_were_committed() -> None:
 def test_the_current_code_reads_every_entry_of_version_ten() -> None:
     """现在的程序读样例，应该读出 3 条格式版本都是 10 的记录。
     三条的「models」依次写着 DeepSeek 云服务、手填地址的云服务、本机模型。
-    各有模型名、接入方式、服务名和地址。
+    各写着模型名、接入方式、服务名和地址，后两条的服务名为空。
     """
     entries = _read(GOLDEN).entries
 

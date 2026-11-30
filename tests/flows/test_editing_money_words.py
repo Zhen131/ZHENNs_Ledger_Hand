@@ -1,7 +1,8 @@
 """这个文件测改买卖时，新值里表示钱的词怎么读，读法和记账时一样。
 「美元」是 USD，「U」是 USDT，「欧元」是 EUR。
-「美金」「刀」「bucks」这类含糊词，当成这一项现在用的钱（USDT 或 USD），并在回复里单独说一句。
-别的钱一概不改，回复说读成了什么、这一项现在是什么。
+改手续费、成交价时，「美金」「刀」这类含糊词当成这一项现在用的钱，回复里单独说一句。
+写成另一种钱就不改，回复说读成了什么、这一项现在是什么。
+改币种那一项时，含糊词不改，请用户直接说 USDT 或 USD。
 它存在是为了防止改手续费、成交价时悄悄换了币种。
 演示账本里 8月12号的 MSFT（t-16）用 USD、手续费 1 USD，10月6号的 ETH（t-06）手续费用 USDT。
 改动直接交给程序，不问模型。
@@ -176,7 +177,7 @@ def test_a_vague_word_for_a_fee_in_usdt_is_taken_as_usdt_and_said() -> None:
 
 def test_a_price_in_us_dollars_goes_on_to_ask_which_amount_follows() -> None:
     """MSFT 的成交价改成「410美元」，币种与现在相同。
-    应该接着问数量、成交价、总额里跟着改哪一个，回复里没有含糊词那一句。
+    应该接着问数量、成交价、成交金额里跟着改哪一个，回复里没有含糊词那一句。
     """
     edited = change("price", "410美元")
 
@@ -202,7 +203,7 @@ def test_usdt_for_a_price_in_us_dollars_says_to_change_the_money_it_is_priced_in
 def test_a_vague_word_with_a_price_is_said_when_asked_and_again_when_sent() -> None:
     """MSFT 的成交价改成「410刀」。
     追问跟着改哪一个时，回复末尾已说含糊词按 USD 处理。
-    用户答「总额」后发出，成交价 410、总额 20500、币种 USD，回复末尾再说一次。
+    用户答「总额」后发出，成交价 410、成交金额 20500、币种 USD，回复末尾再说一次。
     """
     ledger = demo_ledger()
     line = '"刀" may mean USDT or the US dollar; it was taken as USD, what the price is in now.'

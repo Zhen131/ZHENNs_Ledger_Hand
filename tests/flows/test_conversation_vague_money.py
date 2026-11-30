@@ -116,7 +116,7 @@ MSFT_BUY = {"side": "buy", "coin": "MSFT", "quantity": "3股MSFT", "time": "今�
 
 
 def test_row_01_usdt_said_is_usdt() -> None:
-    """价格写「2400 USDT」，手续费 0。
+    """成交价写「2400 USDT」，手续费 0。
     应该发出，成交价币种和手续费币种都是 USDT，不是推断的，回复里没有推断的提示。
     """
     said = one(
@@ -132,7 +132,7 @@ def test_row_01_usdt_said_is_usdt() -> None:
 
 
 def test_row_02_u_said_is_usdt() -> None:
-    """价格写「2400U」。
+    """成交价写「2400U」。
     应该发出，币种是 USDT，不是推断的，回复里没有推断的提示。
     """
     said = one(
@@ -164,7 +164,7 @@ def test_row_03_dollars_said_are_usd_with_the_fee() -> None:
 
 
 def test_row_04_usd_said_is_usd() -> None:
-    """价格写「400 USD一股」，手续费 0。
+    """成交价写「400 USD一股」，手续费 0。
     应该发出，币种是 USD，不是推断的。
     """
     said = one(
@@ -180,8 +180,8 @@ def test_row_04_usd_said_is_usd() -> None:
 
 
 def test_row_05_meijin_follows_the_usdt_the_price_names() -> None:
-    """总额写「30美金」，成交价写「2400 USDT」。
-    美金跟着 USDT 走：币种 USDT，总额 30，成交价 2400，不是推断的。
+    """成交金额写「30美金」，成交价写「2400 USDT」。
+    美金跟着 USDT 走：币种 USDT，成交金额 30，成交价 2400，不是推断的。
     不用去查账本的买卖列表，也没有单位和币种不符的问题。
     """
     ledger = jia()
@@ -210,7 +210,7 @@ def test_row_05_meijin_follows_the_usdt_the_price_names() -> None:
 
 
 def test_row_06_dao_follows_the_usdt_the_fee_names() -> None:
-    """价格写「2400刀」，手续费写「0.5 USDT」。
+    """成交价写「2400刀」，手续费写「0.5 USDT」。
     刀跟着手续费的 USDT 走：成交价和手续费币种都是 USDT，不是推断的。
     """
     said = one(
@@ -226,7 +226,7 @@ def test_row_06_dao_follows_the_usdt_the_fee_names() -> None:
 
 
 def test_row_07_dao_follows_the_dollars_the_fee_names() -> None:
-    """价格写「400刀」，手续费写「1美元」。
+    """成交价写「400刀」，手续费写「1美元」。
     刀跟着手续费的美元走：成交价和手续费币种都是 USD，不是推断的。
     """
     said = one(
@@ -245,7 +245,7 @@ def test_row_07_dao_follows_the_dollars_the_fee_names() -> None:
 
 
 def test_row_08_meijin_alone_is_the_usdt_of_eth_s_last_trade_marked_a_guess() -> None:
-    """总额写「30美金」，成交价「2400」没写币种，买的是 ETH。
+    """成交金额写「30美金」，成交价「2400」没写币种，买的是 ETH。
     应该按账本里 ETH 上一笔的 USDT 发出，标为推断的，回复里说明这一点。
     账本的买卖列表只查了一次。
     """
@@ -301,7 +301,7 @@ def test_row_09_dao_for_price_and_fee_is_the_usd_of_msft_s_last_trade_both_guess
 
 
 def test_row_10_btc_takes_the_money_of_its_latest_day() -> None:
-    """买 BTC，价格「60000美金」。
+    """买 BTC，成交价「60000美金」。
     账本里 BTC 前一天用 USD、后一天用 USDT，应该取最近一天的 USDT，标为推断的。
     """
     said = one(
@@ -326,7 +326,7 @@ def test_row_10_btc_takes_the_money_of_its_latest_day() -> None:
 
 
 def test_row_11_bucks_is_the_usd_of_msft_s_last_trade() -> None:
-    """用英文说买 3 股 MSFT，价格「400 bucks」。
+    """用英文说买 3 股 MSFT，成交价「400 bucks」。
     应该按 MSFT 上一笔的 USD 发出，币种标为推断的。
     """
     said = one(
@@ -350,7 +350,7 @@ def test_row_11_bucks_is_the_usd_of_msft_s_last_trade() -> None:
 
 
 def test_row_12_dollar_sign_is_the_usdt_of_eth_s_last_trade() -> None:
-    """用英文说买 0.5 ETH，价格「$2400」。
+    """用英文说买 0.5 ETH，成交价「$2400」。
     应该按 ETH 上一笔的 USDT 发出，标为推断的。
     """
     said = one(
@@ -377,7 +377,7 @@ def test_row_12_dollar_sign_is_the_usdt_of_eth_s_last_trade() -> None:
 
 
 def test_row_13_dot_with_no_trade_is_asked_about() -> None:
-    """买 DOT，价格「5美金」，账本里 DOT 没有过买卖。
+    """买 DOT，成交价「5美金」，账本里 DOT 没有过买卖。
     应该追问定价币种，不发出，账本的买卖列表查了一次。
     """
     ledger = jia()
@@ -421,7 +421,7 @@ def test_row_14_pep_with_no_trade_is_asked_about() -> None:
 
 
 def test_row_15_a_ledger_whose_trades_cannot_be_had_is_not_guessed_from() -> None:
-    """账本查买卖列表一定失败，用户说买 ETH、价格「2400刀」。
+    """账本查买卖列表一定失败，用户说买 ETH、成交价「2400刀」。
     应该追问定价币种，不去推断。账本的买卖列表只查了一次。
     """
     ledger = ding()
@@ -436,7 +436,7 @@ def test_row_15_a_ledger_whose_trades_cannot_be_had_is_not_guessed_from() -> Non
 
 
 def test_row_16_sol_s_latest_day_used_two_moneys_so_it_is_asked_about() -> None:
-    """买 SOL，价格「150刀」，账本里 SOL 最近一天既用 USDT 又用 USD。
+    """买 SOL，成交价「150刀」，账本里 SOL 最近一天既用 USDT 又用 USD。
     应该追问定价币种。
     """
     ledger = wu()
@@ -492,7 +492,7 @@ def test_row_18_msft_s_dollars_no_longer_pricing_are_never_swapped_for_usdt() ->
 
 
 def test_row_19_with_usdt_the_one_money_dao_is_still_guessed_and_marked() -> None:
-    """账本里只剩 USDT 能定价，用户说买 ETH、价格「2400刀」。
+    """账本里只剩 USDT 能定价，用户说买 ETH、成交价「2400刀」。
     应该按 USDT 发出，币种标为推断的。
     """
     said = one(
@@ -512,7 +512,7 @@ def test_row_19_with_usdt_the_one_money_dao_is_still_guessed_and_marked() -> Non
 
 
 def test_row_20_the_second_trade_does_not_follow_the_first_trade_s_usdt() -> None:
-    """一句话两笔：ETH 价格「2400 USDT」，MSFT 每股「400刀」。
+    """一句话两笔：ETH 成交价「2400 USDT」，MSFT 每股「400刀」。
     第二笔不跟第一笔的 USDT，按 MSFT 上一笔的 USD 发出并标为推断的。
     回复只提第 2 笔，第 1 笔不是推断的。
     """
@@ -583,7 +583,7 @@ def test_row_22_usdt_left_in_the_account_does_not_belong_to_the_trade() -> None:
 def test_row_23_ada_said_with_dao_after_two_trades_named_outright_is_its_own_last_money() -> None:
     """三笔：ETH「2400 USDT」，MSFT「400美元」，ADA「0.5刀」。
     应该依次发出 USDT、USD、USDT。
-    只有第 3 笔 ADA 是按它自己上一笔的钱推断的，回复也只提第 3 笔。
+    只有第 3 笔 ADA 的币种标为推断的，回复也只提第 3 笔。
     """
     said = talk(
         "今天上午10点买了0.5个ETH，价格2400 USDT，手续费0；下午3点买了3股MSFT，每股400美元，"
@@ -644,7 +644,7 @@ def test_row_23a_pep_does_not_follow_the_first_trade_s_usdt() -> None:
 
 
 def test_row_23b_a_fee_taken_in_a_coin_names_no_money() -> None:
-    """总额「30美金」，成交价「2400」，手续费「0.0002个ETH」。
+    """成交金额「30美金」，成交价「2400」，手续费「0.0002个ETH」。
     手续费用的是币，不算写明了钱。
     应该成交价币种按账本里 ETH 上一笔的 USDT、手续费币种 ETH 发出，只有成交价币种标为推断的。
     """
@@ -672,7 +672,7 @@ def test_row_23b_a_fee_taken_in_a_coin_names_no_money() -> None:
 
 
 def test_row_24_a_price_in_usdt_and_a_fee_in_dollars_are_each_kept() -> None:
-    """价格「2400 USDT」，手续费「1美元」。
+    """成交价「2400 USDT」，手续费「1美元」。
     应该成交价币种 USDT、手续费币种 USD 各自保留，不是推断的。
     """
     said = one(
@@ -688,7 +688,7 @@ def test_row_24_a_price_in_usdt_and_a_fee_in_dollars_are_each_kept() -> None:
 
 
 def test_row_25_a_price_in_usdt_and_a_total_in_dollars_ask_which() -> None:
-    """价格「2400 USDT」，总额「1200美元」，两处钱不同。
+    """成交价「2400 USDT」，成交金额「1200美元」，两处钱不同。
     应该追问定价币种。
     """
     ledger = jia()
@@ -702,7 +702,7 @@ def test_row_25_a_price_in_usdt_and_a_total_in_dollars_ask_which() -> None:
 
 
 def test_row_26_dao_beside_both_moneys_said_is_asked_about_not_guessed() -> None:
-    """价格「2400U」，手续费「1美元」，总额「1200刀」。
+    """成交价「2400U」，手续费「1美元」，成交金额「1200刀」。
     应该追问定价币种，不查账本的买卖列表去推断。
     """
     ledger = jia()
@@ -726,7 +726,7 @@ EURO_WORDS = (
 
 
 def test_row_27_euros_the_ledger_lacks_are_not_sent_and_said_so() -> None:
-    """价格写「2200欧元」，账本里没有 EUR。
+    """成交价写「2200欧元」，账本里没有 EUR。
     应该不发，记为账本里没有 EUR 这种钱，回复里这样说，也不说它是没有的资产。
     """
     ledger = jia()
@@ -746,7 +746,7 @@ def test_row_27_euros_the_ledger_lacks_are_not_sent_and_said_so() -> None:
 
 
 def test_row_28_ou_is_euros_and_meijin_does_not_follow_them() -> None:
-    """总额「50欧」，成交价「400美金」，账本里没有 EUR。
+    """成交金额「50欧」，成交价「400美金」，账本里没有 EUR。
     应该不发，记为账本里没有 EUR，回复里这样说。
     """
     ledger = jia()
@@ -773,7 +773,7 @@ def test_row_28_ou_is_euros_and_meijin_does_not_follow_them() -> None:
 
 
 def test_row_29_euros_the_ledger_prices_in_are_taken() -> None:
-    """账本里 EUR 能定价，价格写「2200欧元」。
+    """账本里 EUR 能定价，成交价写「2200欧元」。
     应该发出，成交价币种和手续费币种都是 EUR，不是推断的。
     """
     said = one(
@@ -789,7 +789,7 @@ def test_row_29_euros_the_ledger_prices_in_are_taken() -> None:
 
 
 def test_row_30_with_no_dollar_in_the_ledger_dao_is_still_guessed_and_marked() -> None:
-    """账本里没有 USD，价格写「2400刀」，买的是 ETH。
+    """账本里没有 USD，成交价写「2400刀」，买的是 ETH。
     应该按 USDT 发出，币种标为推断的。
     """
     said = one(
@@ -806,7 +806,7 @@ def test_row_30_with_no_dollar_in_the_ledger_dao_is_still_guessed_and_marked() -
 
 
 def test_row_31_dollars_said_with_no_dollar_in_the_ledger_are_not_sent() -> None:
-    """账本里没有 USD，价格写「2400美元」。
+    """账本里没有 USD，成交价写「2400美元」。
     应该不发，记为账本里没有 USD，回复里这样说。
     """
     ledger = ji()
@@ -851,8 +851,8 @@ def test_row_32_dollars_in_english_are_usd() -> None:
 
 
 def test_row_33_bucks_follow_the_usdt_the_price_names() -> None:
-    """用英文说总额「30 bucks」，成交价「2400 USDT」。
-    bucks 跟着 USDT 走：币种 USDT，总额 30，不是推断的。
+    """用英文说成交金额「30 bucks」，成交价「2400 USDT」。
+    bucks 跟着 USDT 走：币种 USDT，成交金额 30，不是推断的。
     """
     said = one(
         "Spent 30 bucks on ETH at 2400 USDT today at 10:00, fee 0",
@@ -877,7 +877,7 @@ def test_row_33_bucks_follow_the_usdt_the_price_names() -> None:
 
 
 def test_row_34_no_word_for_money_is_asked_about_and_the_ledger_is_not_looked_at() -> None:
-    """价格只写「2400」，没有任何钱字。
+    """成交价只写「2400」，没有任何钱字。
     应该追问定价币种，不查账本的买卖列表。
     """
     ledger = jia()
@@ -892,7 +892,7 @@ def test_row_34_no_word_for_money_is_asked_about_and_the_ledger_is_not_looked_at
 
 
 def test_row_35_the_record_page_s_table_reads_dao_as_usdt_with_nothing_guessed() -> None:
-    """记账页拿到价格「2400刀」。
+    """记账页拿到成交价「2400刀」。
     应该成交价币种和手续费币种都是 USDT，没有标为推断的。
     """
     passage = "今天上午10点买了0.5个ETH，价格2400刀，手续费0"
@@ -911,8 +911,8 @@ def test_row_35_the_record_page_s_table_reads_dao_as_usdt_with_nothing_guessed()
 # --- 回答里带了钱（第 36 到 40 行）-----------------------------------------------------
 #
 # 例表把这几行写成「花了30 USDT买ETH → 问成交价」。
-# 只说了总额时，程序会先问数量。
-# 所以下面的买卖都先说好数量。模型不抄总额，只把钱抄进定价币种那一格。
+# 只说了成交金额时，程序会先问数量。
+# 所以下面的买卖都先说好数量。模型不抄成交金额，只把钱抄进定价币种那一格。
 # 这样被问的就是成交价。
 
 ETH_ASKED_PRICE = {
@@ -1047,7 +1047,7 @@ def test_row_40_dollars_chosen_make_the_trade_usd_and_take_the_mark_away() -> No
 
 def test_row_41_ouyi_is_a_platform_not_euros() -> None:
     """话里的「欧易」是平台名，不是欧元。
-    价格写「2400 USDT」，应该发出，币种 USDT，平台记为欧易，不是推断的。
+    成交价写「2400 USDT」，应该发出，币种 USDT，平台记为欧易，不是推断的。
     """
     said = one(
         "今天上午10点在欧易买了0.5个ETH，价格2400 USDT，手续费0",
