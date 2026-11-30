@@ -1,28 +1,21 @@
 """这个文件是中文版抽取提示词的第二版。
 它在第一版基础上收窄一条规矩，再多几条规矩和三个例子。
 用的技巧是 few-shot。
-
-The second version for Chinese: ``first-3``'s words, rules for the owner's way, more examples.
-
-Measured on the practice half of the exam said the owner's way, ``spoken-1``
-fixed what it was written for, but copied a time zone said at the end of
-a passage ("布达佩斯时间") as the platform, and once put a total said as
-"一共花了" into the price. On the final set it wrote a remark about the
-market as the trade's opinion, which counts as a value made up: its rule
-to copy every amount the passage says did not say "of the trade". This
-version keeps every word of ``first-3``; its rules are those of
-``spoken-1`` with that one narrowed to the trade's own amounts, and the
-words for a price and a total listed more fully, a rule that a time zone
-is never the platform, and one that a remark about the market is not the
-trade's opinion. It keeps ``spoken-1``'s three examples and adds
-three (``spoken2_examples``).
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``spoken-2``.
-
-Names defined here: ``SPOKEN_PROMPT_2``.
+它用 ``first-3`` 的字，加上照产品负责人说话方式定的规矩，例子也更多。
+在照产品负责人说话方式出的那套考题的练习那一半上测，``spoken-1`` 修好了它要修的错。
+但它把一段话末尾说的时区（"布达佩斯时间"）抄成了平台。
+还有一次，它把说成 "一共花了" 的成交金额放进了成交价。
+在最终那套题上，它把一句讲行情的话当成这笔买卖的看法写了进去。
+这算编出来的值。
+因为它那条「抄下那段话说的每个数额」的规矩，没说是「这笔买卖的」数额。
+这一版保留 ``first-3`` 的每一个字。
+它的规矩是 ``spoken-1`` 的，但把那一条收窄到只管这笔买卖自己的数额。
+它还把说成交价和成交金额的词列得更全，并加两条规矩。
+一条是时区从不当平台；另一条是讲行情的话不算这笔买卖的看法。
+它保留 ``spoken-1`` 的三个例子，再加三个（``spoken2_examples``）。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+这个版本叫 ``spoken-2``。
+这里定义的名字：``SPOKEN_PROMPT_2``。
 """
 
 from __future__ import annotations

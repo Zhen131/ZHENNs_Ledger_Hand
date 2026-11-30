@@ -1,17 +1,13 @@
 """这个文件是「成交价和成交金额」版提示词：在第一版指令后面多加一条规矩。
 那条规矩说怎么分清一个的成交价和一笔买卖的成交金额，用的技巧仍是 few-shot。
 这是实验用的版本，产品用第一版。
-
-The price-and-total version: the first prompt with one more rule, on price and total.
-
-It differs from ``first`` in one thing only: a sixth rule after the
-instructions says how the price of one coin and the total of a trade are
-told apart, and that an amount said as a total is never copied into the
-price. The instructions before it, the examples and the words for asking
-again are those of ``first``, taken from it rather than copied. It is a
-version for experiments; the product records passages with ``first``.
-
-Names defined here: ``PRICE_TOTAL_PROMPT`` and ``PRICE_TOTAL_RULE``.
+它和 ``first`` 只差一处：指令后面多了第六条规矩。
+这条规矩说怎么分清一个币的成交价和一笔买卖的成交金额。
+它还说：当成交金额说出来的数，从不抄进成交价那一栏。
+这条规矩前面的指令、例子和叫模型重答的话，都是 ``first`` 的。
+这些直接从 ``first`` 拿来，不另抄一份。
+这一版是做实验用的；产品记一段话时用的是 ``first``。
+这里定义的名字：``PRICE_TOTAL_PROMPT`` 和 ``PRICE_TOTAL_RULE``。
 """
 
 from __future__ import annotations
@@ -19,7 +15,7 @@ from __future__ import annotations
 from ledger_hand.extraction.prompting import PromptVersion
 from ledger_hand.extraction.prompts.first import FIRST_PROMPT
 
-# Said after the first prompt's instructions, which come before it unchanged.
+# 这段话接在第一版的指令后面说；第一版的指令原样放在它前面。
 PRICE_TOTAL_RULE = """\
 6. Price and total are two different fields. The price is what one coin \
 cost; the total is what the whole trade came to. An amount said as a total \

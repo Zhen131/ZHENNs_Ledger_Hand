@@ -1,16 +1,10 @@
 """这个文件放中文版抽取提示词第三版的例子：第二版的，再加一个。
-它们是 few-shot 用的例子，话和买卖都是编的。
-
-The examples the third version for Chinese adds: the second one's, and one more.
-
-Every passage and every trade here is invented, and the prices are made up.
-The passage is written as the program hands it to the model, already
-tidied. It holds both the person's own view of the trade ("感觉还能涨"),
-which is the opinion, and a remark about another coin that day, which is
-not. Every field is copied from its passage character for character, gaps
-and all, or left out.
-
-Names defined here: ``SPOKEN_EXAMPLES_3`` and ``SPOKEN_3_EXAMPLES``.
+它们是 few-shot 用的例子，话和买卖都是编的，成交价也是编的。
+那段话写成程序交给模型时的样子，已经整理过。
+它里面有这个人自己对这笔买卖的看法（"感觉还能涨"），这算看法。
+它还有一句讲当天另一个币的话，这不算。
+每一栏都一字不差地抄自那段话，空格也照抄；那段话没说的就不写。
+这里定义的名字：``SPOKEN_EXAMPLES_3`` 和 ``SPOKEN_3_EXAMPLES``。
 """
 
 from __future__ import annotations

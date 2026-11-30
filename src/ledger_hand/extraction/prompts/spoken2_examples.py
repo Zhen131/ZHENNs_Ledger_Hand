@@ -1,18 +1,13 @@
 """这个文件放中文版抽取提示词第二版的例子：第一版的三个，再加三个。
-它们是 few-shot 用的例子，话和买卖都是编的。
-
-The examples the second version for Chinese adds: the first one's, and three more.
-
-Every passage and every trade here is invented, and the prices are made up.
-Each passage is written as the program hands it to the model, already
-tidied. The three added show: a time zone said at the end of the passage
-("匈牙利时间"), which is part of the time and never the platform; a total
-said as "一共花了"; and a price said as so much "一个", with the fee in U and
-a remark about the market at the time, which is not the trade's opinion.
-Every field is copied from its passage character for character, gaps and
-all, or left out.
-
-Names defined here: ``SPOKEN_EXAMPLES_2`` and ``SPOKEN_2_EXAMPLES``.
+它们是 few-shot 用的例子，话和买卖都是编的，成交价也是编的。
+每段话都写成程序交给模型时的样子，已经整理过。
+加的三个覆盖了三种情况。
+一是那段话末尾说的时区（"匈牙利时间"），它是时间的一部分，从不当平台。
+二是说成 "一共花了" 的成交金额。
+三是说成多少钱 "一个" 的成交价，手续费用 U 付。
+这个例子里还有一句讲当时行情的话，它不算这笔买卖的看法。
+每一栏都一字不差地抄自那段话，空格也照抄；那段话没说的就不写。
+这里定义的名字：``SPOKEN_EXAMPLES_2`` 和 ``SPOKEN_2_EXAMPLES``。
 """
 
 from __future__ import annotations

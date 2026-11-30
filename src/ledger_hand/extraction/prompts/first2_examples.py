@@ -1,16 +1,11 @@
 """这个文件放第二版抽取提示词多加的例子，都是用美元买卖股票。
-它们是 few-shot 用的例子，例子里的话和买卖都是编的。
-
-The examples the second version of the first prompt adds: shares bought or sold with dollars.
-
-Every passage and every trade here is invented, and the prices are made up.
-Between them they show: a share sold in Chinese with the price written as
-"美元一股" and no gap before the money; a share bought in English, the time
-said as "this morning at" and copied in English; and a coin and a share in
-one passage, each with its own money. Every field is copied from its
-passage character for character, gaps and all, or left out.
-
-Names defined here: ``SHARE_EXAMPLES`` and ``FIRST_2_EXAMPLES``.
+它们是 few-shot 用的例子，例子里的话和买卖都是编的，成交价也是编的。
+这些例子合起来覆盖了三种情况。
+一是用中文说卖股票，成交价写成「美元一股」，钱前面没有空格。
+二是用英文说买股票，时间说成「this morning at」，照英文抄。
+三是一段话里既有币又有股票，各用各的钱。
+每一栏都一字不差地抄自那段话，空格也照抄；那段话没说的就不写。
+这里定义的名字：``SHARE_EXAMPLES`` 和 ``FIRST_2_EXAMPLES``。
 """
 
 from __future__ import annotations

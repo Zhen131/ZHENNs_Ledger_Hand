@@ -1,28 +1,19 @@
 """这个文件是中文版抽取提示词的第一版。
 它是第三版的指令，加几条规矩，再加三个照产品负责人说话方式写的例子。
 用的技巧是 few-shot。
-
-The first version for Chinese: the third version's words, and the owner's way of speaking.
-
-The assistant reads words with a Chinese character in them with a version
-of its own (``extraction.prompt_language``); English keeps ``first-3``.
-Measured on the practice half of the exam said the owner's way, ``first-3``
-asked whether a trade was a buy when the words spent money on a coin with
-no word for buying, put money spent after the quantity ("…个ETH 花了…U")
-into the price, and left out a total said as "…美金的ADA", so the program
-worked one out that was a little off. This version keeps every word of
-``first-3`` and adds a few rules for those, and three examples written the
-way the owner speaks, already tidied (``spoken1_examples``). The rules
-added also say that a quantity in number words, which tidying leaves as it
-is when it ends in "一个", is copied whole: ``first-3`` put one into the
-price.
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``spoken-1``.
-
-Names defined here: ``SPOKEN_PROMPT_1``.
+助手读带汉字的话时，用它自己的一个版本（``extraction.prompt_language``）。
+英文仍用 ``first-3``。
+在照产品负责人说话方式出的那套考题的练习那一半上测，``first-3`` 出了三种错。
+一是话里花钱买了币却没说「买」字，它去问这笔是不是买入。
+二是把数量后面说的花了多少钱（"…个ETH 花了…U"）放进了成交价。
+三是漏掉了说成 "…美金的ADA" 的成交金额，程序只好自己算一个，结果差了一点。
+这一版保留 ``first-3`` 的每一个字，为这几种错加几条规矩。
+它还加三个照产品负责人说话方式写的例子，已经整理过（``spoken1_examples``）。
+加的规矩还说：用数字词写的数量，以「一个」结尾时整理不动它，要整个照抄。
+``first-3`` 曾把这样的数量放进了成交价。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+这个版本叫 ``spoken-1``。
+这里定义的名字：``SPOKEN_PROMPT_1``。
 """
 
 from __future__ import annotations

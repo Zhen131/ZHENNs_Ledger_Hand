@@ -1,25 +1,16 @@
 """这个文件是「把截图念成文字」的提示词，版本名 read-1。
 用的技巧是 zero-shot：只给指令，不带例子。产品现在用的就是这一版。
-
-The prompt that reads a screenshot out as text. Zero-shot.
-
-The technique is zero-shot: instructions only, not one example. The model is
-shown a screenshot of an exchange's order and writes out, as plain text,
-what the screen shows about the order: each value with the label the screen
-gives it, copied as it stands, in the language it is written in, every
-number as written, with the unit or coin beside it. It never translates,
-calculates, converts or completes anything, never adds what the screen does
-not show, and leaves out what is not part of the order. The text it writes
-is then extracted as a typed passage is; the labels are kept so that the
-extraction can tell a price from a total.
-
-A version is never changed once it has been used with a real model; a
-change of wording is a new version in a new file.
-
-This version is named ``read-1``; the state of a recorded passage names it
-for the step it was used in.
-
-Names defined here: ``READ_PROMPT``.
+模型看一张交易所订单的截图，把屏幕上关于这张订单的内容写成纯文字。
+每个值连同屏幕给它的标签一起，照原样抄，用它原来写的语言。
+每个数照写的抄，连同旁边的单位或币。
+它从不翻译、计算、换算或补全任何东西，屏幕上没有的不加。
+不属于这张订单的内容不写。
+它写出的文字，接着像用户打进来的一段话一样去抽取。
+保留标签，是为了让抽取分得清成交价和成交金额。
+一个版本只要用真模型跑过一次，就不再改；措辞要变，就在新文件里写新版本。
+记下一段话时，它的状态里会按步骤写明用的是这个版本。
+这个版本叫 ``read-1``。
+这里定义的名字：``READ_PROMPT``。
 """
 
 from __future__ import annotations

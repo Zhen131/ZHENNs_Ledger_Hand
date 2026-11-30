@@ -1,23 +1,15 @@
 """这个文件是「从账本清单里挑资产」的第三版提示词。
 用的技巧和前两版一样，是 few-shot，又多了一句规矩和一个例子。
-
-The third prompt that picks an asset from the ledger's list: only the asset's own name.
-
-Measured on the practice half of the names set, the second version
-(``asset_pick2``) still took a soft drink's name for a listed company. This
-version says, before the rules of the reply, that only the asset's own name
-(its name as listed, a translation of it, or its well-known short name) is
-matched, and that a product or brand is never, not even of a company on the
-list; and it adds one more example of a listed company's product answered
-with an empty code. The examples still name no company, product or coin of
-any measure of this program.
-
-A version is never changed once it has been measured; a change of wording
-or of an example is a new version in a new file.
-
-This version is named ``asset-pick-3``.
-
-Names defined here: ``ASSET_PICK_PROMPT_3``.
+这一版要说清的是：只认资产自己的名字。
+在名字那套测试题的练习那一半上测，第二版（``asset_pick2``）仍把一种汽水的名字当成了上市公司。
+这一版在回答的规矩前面加一句话：只认资产自己的名字。
+也就是清单上写的名字、它的译名，或者大家都知道的简称。
+产品或牌子一律不认，哪怕做它的公司就在清单上。
+它还多加一个例子：一家上市公司的产品，答的是空代码。
+例子里仍然没有程序任何一次测量用过的公司、产品或币。
+一个版本只要测过一次，就不再改；措辞或例子要变，就在新文件里写新版本。
+这个版本叫 ``asset-pick-3``。
+这里定义的名字：``ASSET_PICK_PROMPT_3``。
 """
 
 from __future__ import annotations

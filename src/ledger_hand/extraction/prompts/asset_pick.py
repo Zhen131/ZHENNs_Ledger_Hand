@@ -1,30 +1,21 @@
 """这个文件是「从账本清单里挑资产」的第一版提示词。
 用的技巧是 few-shot：给指令，再带几个例子，让模型从清单里选一个。
-
-The first prompt that picks, from the ledger's list, the asset a name not found names.
-
-The technique is a closed choice with a few examples: the model is handed
-only the words the user used for the asset (as extraction copied them,
-never the rest of the passage) and the ledger's list of the assets that
-can be traded, one a line as code, name and kind. It copies the part of
-the words that names the asset and gives one code of the list, or an empty
-code when the list does not hold what is meant. The examples are shown as
-earlier turns of the conversation: each its words and list, said by the
-user, and its reply, written by the model. They name companies and coins
-that no measure of this program uses, and one of them answers with an
-empty code.
-
-The program checks every reply (``extraction.asset_picking``); a code the
-list lacks, words the user did not say, or words left over that are more
-than the asset's name are never taken.
-
-A version is never changed once it has been measured; a change of wording
-or of an example is a new version in a new file.
-
-This version is named ``asset-pick-1``.
-
-Names defined here: ``AssetPickPrompt``, ``PickExample``, ``ListedAsset``,
-``listing_text`` and ``ASSET_PICK_PROMPT``.
+用户说的资产名字程序认不出时，就用它从账本的清单里挑出说的是哪一个。
+这是一道只能从清单里选的选择题。
+模型只拿到用户说这个资产时用的原话，也就是抽取时抄下的那几个字。
+那段话的其余部分不给。
+它还拿到账本里能交易的资产清单，一行一个：代码、名字、种类。
+模型抄出原话里说资产名字的那部分，再给出清单里的一个代码。
+清单里没有用户说的那个，就给空代码。
+例子摆成对话里前几轮的问答：用户说原话和清单，模型写回答。
+例子里的公司和币，程序的任何一次测量都没用过；其中一个例子答的是空代码。
+程序会查每个回答（``extraction.asset_picking``）。
+清单里没有的代码、用户没说过的原话，一律不收。
+抄出的原话除了资产名字还剩下别的字，也不收。
+一个版本只要测过一次，就不再改；措辞或例子要变，就在新文件里写新版本。
+这个版本叫 ``asset-pick-1``。
+这里定义的名字：``AssetPickPrompt``、``PickExample``、``ListedAsset``、
+``listing_text`` 和 ``ASSET_PICK_PROMPT``。
 """
 
 from __future__ import annotations
@@ -34,7 +25,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ListedAsset:
-    """One asset of the list the model chooses from: its code, its name and its kind."""
+    """模型挑选的清单里的一项资产：它的代码、名字和种类。"""
 
     code: str
     name: str
@@ -43,7 +34,7 @@ class ListedAsset:
 
 @dataclass(frozen=True)
 class PickExample:
-    """An invented choice: the words, the list, and the reply the model should write."""
+    """一道编出来的选择题：原话、清单，和模型应该写的回答。"""
 
     words: str
     listing: tuple[ListedAsset, ...]
@@ -53,7 +44,7 @@ class PickExample:
 
 @dataclass(frozen=True)
 class AssetPickPrompt:
-    """One version of the prompt: its name, its instructions and its examples."""
+    """提示词的一个版本：它的名字、指令和例子。"""
 
     name: str
     instructions: str
@@ -61,7 +52,7 @@ class AssetPickPrompt:
 
 
 def listing_text(words: str, listing: tuple[ListedAsset, ...]) -> str:
-    """What the model is handed: the words, then the list, one asset a line."""
+    """这个函数拼出交给模型的文字：先是原话，再是清单，一行一个资产。"""
     lines = [f"Words: {words}", "List:"]
     lines.extend(f"{asset.code} | {asset.name} | {asset.kind}" for asset in listing)
     return "\n".join(lines)

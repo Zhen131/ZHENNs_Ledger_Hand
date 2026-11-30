@@ -1,23 +1,14 @@
 """这个文件是追问之后「从回答里抄一小段」的提示词，版本名 answer-1。
 用的技巧是 zero-shot：只给指令，不带例子。产品现在用的就是这一版。
-
-The prompt that copies one piece out of an answer the rules could not read. Zero-shot.
-
-The technique is zero-shot: instructions only, not one example. The model is
-told what was asked (one field of a trade, or yes or no) and given the
-user's answer, and it copies out of the answer the one piece that gives it,
-character for character, or nothing when the answer does not give it. It
-never calculates, converts, translates, corrects or completes anything: the
-program checks that the piece really is a piece of the answer, and then
-reads it with the same rules it reads a whole answer with.
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``answer-1``; the state of a recorded passage names it
-for the step it was used in.
-
-Names defined here: ``ANSWER_PROMPT``.
+程序按规则读不懂用户的回答时，就用它从回答里抄出一小段。
+模型知道问的是什么：一笔买卖的某一栏，或者一个答「是」或「不是」的问题。
+模型拿到用户的回答，从里面一字不差地抄出给出答案的那一小段。
+回答里没有给出答案，就什么都不抄。
+它从不计算、换算、翻译、纠正或补全任何东西。
+程序会查这一小段确实出自回答，再用读整段回答的那套规则去读它。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+记下一段话时，它的状态里会按步骤写明用的是 answer-1。
+这里定义的名字：``ANSWER_PROMPT``。
 """
 
 from __future__ import annotations

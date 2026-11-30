@@ -1,35 +1,24 @@
 """这个文件是「先切分」用的提示词：为每笔买卖抄出它要用的原话片段。
 用的技巧是 few-shot：给指令，再带五个编出来的例子。
 只有先切分再抽取这条实验路用它，产品只调一次抽取。
+先切分再抽取（``splitting``）是实验拿来和产品的「只调一次」作比较的。
+模型拿到指令和五个编出来的例子，例子摆成对话里前几轮的问答。
+它的回答一笔买卖一项，每项是从那段话里抄出的几截原话。
+模型服务器让回答守住 ``split_table`` 里定的格式。
 
-The prompt that splits a passage: for each trade, the pieces of the passage it needs. Few-shot.
+这一版的要点：
 
-Used only when a passage is split before extraction (``splitting``), which
-the experiments compare with the one call the product makes. The model gets
-instructions and five invented examples, shown as earlier turns of the
-conversation (a few examples, "few-shot"), and answers with one item per
-trade, each a list of pieces copied out of the passage, which the model
-server holds to the schema in ``split_table``.
+- 模型只抄：每一截都是那段话里连着的一段，从不改写或翻译。
+  程序会查每一截确实出自那段话，再用那段话自己的字拼出每笔买卖的片段。
+- 几笔买卖共用的细节只说了一次，就抄进每一笔的那几截里。
+  比如日子、交易所、共付的手续费；这样每笔的片段里仍然都有它。
+- 只报一笔买卖的话，答一项，里面一截都没有，因为没什么可切。
+  没有买卖的话，答空单子。
 
-The points of this version:
-
-- The model only copies: each piece is one unbroken run of the passage,
-  never rewritten or translated. The program checks that every piece really
-  is a piece of the passage, and builds each trade's segment from the
-  passage's own text.
-- A detail said once for several trades (the day, the exchange, a shared
-  fee) is copied into the pieces of each of them, so that every segment
-  still says it.
-- A passage that reports one trade is one item with no piece, since there
-  is nothing to cut; a passage with no trade is an empty list.
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file. Every example is invented: none is copied from
-a real trade, nor from a test sentence.
-
-This version is named ``split-1``.
-
-Names defined here: ``SPLIT_PROMPT``.
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+例子都是编的，没有一个抄自真实买卖或测试句子。
+这个版本叫 ``split-1``。
+这里定义的名字：``SPLIT_PROMPT``。
 """
 
 from __future__ import annotations

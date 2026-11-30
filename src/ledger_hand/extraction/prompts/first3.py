@@ -1,26 +1,16 @@
 """这个文件是第一版抽取提示词的第三版，数量要连数字后面的词一起抄。
 用的技巧仍是 few-shot。助手读不带汉字的话用的就是这一版，记录页仍用第一版。
-
-The third version of the first prompt: the second one's words, the quantity copied whole.
-
-Measured on the share set, the second version (``first2``) fixed the gaps
-it was written for, but the model then copied "2 shares" out of "2 MSFT
-shares", which is not a piece of the passage, and left the coin empty when
-USDT itself was bought. This version keeps the second one's words and
-changes two places: the quantity is copied with every word written right
-after the number ("2 ETH", "3股", "10 GOOG shares"), and the coin may itself
-be a money such as USDT. Its English share example says the quantity that
-way (``first3_examples``).
-
-Only the assistant extracts with this version; the record page keeps the
-first one.
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``first-3``.
-
-Names defined here: ``FIRST_PROMPT_3``.
+在股票那套测试题上测，第二版（``first2``）修好了它要修的空格问题。
+但模型接着从「2 MSFT shares」里抄出「2 shares」，这不是那段话里的一截。
+买的就是 USDT 本身时，它还把币那一栏留空了。
+这一版保留第二版的字，只改两处。
+一是数量连同数字后面紧跟着写的每个词一起抄。
+比如「2 ETH」「3股」「10 GOOG shares」。
+二是币那一栏本身可以是一种钱，比如 USDT。
+它的英文股票例子也照这样写数量（``first3_examples``）。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+这个版本叫 ``first-3``。
+这里定义的名字：``FIRST_PROMPT_3``。
 """
 
 from __future__ import annotations

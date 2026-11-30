@@ -1,26 +1,16 @@
 """这个文件是判断提示词的第二版，不再只限于加密币，股票也算。
 用的技巧和第一版一样，是 zero-shot。只有助手用这一版，记录页仍用第一版。
-
-The second prompt that judges a passage: the first one's words, not limited to crypto.
-
-The first version (``screen``) tells the model the passage is about crypto
-trading and that a spot trade is a coin bought or sold. Measured on
-sentences about a share bought with US dollars, it judged some of them to
-report no trade at all. This version keeps every word of the first one but
-those: the passage is about the person's own trading, and a spot trade is a
-coin, a share or another asset bought or sold. The technique is the same:
-zero-shot, one fixed list of kinds, evidence copied, never rewritten.
-
-Only the assistant judges with this version; the record page keeps the
-first one.
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``screen-2``; the state of a recorded passage names it
-for the step it was used in.
-
-Names defined here: ``SCREEN_PROMPT_2``.
+第一版（``screen``）告诉模型，那段话讲的是加密币交易。
+它还说，现货买卖就是买或卖一个币。
+在用美元买股票的那些句子上测，它把其中一些判成了根本没有买卖。
+这一版保留第一版的每一个字，只改这两处。
+改成：那段话讲的是这个人自己的交易。
+现货买卖是买或卖一个币、一只股票或别的资产。
+做法不变：zero-shot，一张固定的种类清单，证据照抄，从不改写。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+记下一段话时，它的状态里会按步骤写明用的是 screen-2。
+这个版本叫 ``screen-2``。
+这里定义的名字：``SCREEN_PROMPT_2``。
 """
 
 from __future__ import annotations

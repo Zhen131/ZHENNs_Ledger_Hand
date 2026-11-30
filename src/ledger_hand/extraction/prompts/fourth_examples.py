@@ -1,41 +1,31 @@
 """这个文件放第四版抽取提示词的例子：第一版的十个，再加七个新写的。
 它们是 few-shot 用的例子，新写的七个都是编的。
+``FOURTH_EXAMPLES`` 先是第一版的那些例子，对象和顺序都一样。
+后面再跟上 ``ADDED_EXAMPLES``。
+这七个例子里的每段话、每笔买卖、每句看法都是编的。
+没有一个抄自真实买卖、测试句子或别的版本的例子。
+每一个都是在 OKX 上买入，手续费用买到的币付。
+带中文的五个照产品负责人写字的方式写：中文和数字之间不空格。
+另外两个只用英文，该有的空格都有。
 
-The examples of the fourth prompt version: the first prompt's ten, then seven written anew.
+这些例子合起来覆盖了：
 
-``FOURTH_EXAMPLES`` is the first prompt's examples, the very same objects in
-the same order, followed by ``ADDED_EXAMPLES``. Every passage and every
-trade of these seven is invented, and so is every opinion in them; none is
-copied from a real trade, from a test sentence or from another version's
-examples. Every one is a buy on OKX with the fee paid in the coin bought.
-The five with Chinese in them are written the way the owner writes: no
-space between Chinese and a number. Two are in English only, written with
-their spaces.
+- 数后面紧跟 U，这个数是成交金额，没说数量
+  ("补了60U", "45U买了点LINK", "再补30U")；
+- 一段好几句的长看法，里面的百分数不是这笔买卖的成交价。
+  看法说在买卖之前或之后，整段照抄，但不抄把它和买卖隔开的那个标点；
+- 数量、成交价和手续费都紧贴着中文写
+  ("成交1.42个", "15.3一个", "手续费0.00142AVAX")；
+- 买到、买了点、补仓，还有成交了的限价单，每一样都算买入；
+- 一段话里两笔买卖，共用时间和交易所，各自那部分里各有自己的看法；
+- 用中文数字写的成交价（"五万九千八"），照写的抄，从不改成阿拉伯数字；
+- 英文的话带英文时间（"this morning"、"yesterday"），照英文抄，从不改成中文。
+  数量写成光秃秃的数（"20"）或带英文币名（"3.2 ATOM"），照写的抄。
+  不加「个」，也不加中文。
 
-Between them they show:
-
-- an amount with U right after it that is the total, with no quantity said
-  ("补了60U", "45U买了点LINK", "再补30U");
-- a long opinion of several clauses, with a percentage in it that is not
-  the trade's price, said before the trade or after it, copied whole but
-  without the mark that sets it apart from the trade;
-- a quantity, a price and a fee written right against the Chinese
-  ("成交1.42个", "15.3一个", "手续费0.00142AVAX");
-- 买到, 买了点, 补仓 and a limit order that was filled, each a buy;
-- two trades in one passage that share the time and the exchange, each with
-  an opinion of its own in its own part of the passage;
-- a price written in Chinese numbers ("五万九千八"), copied as written, never
-  turned into digits;
-- English passages with an English time ("this morning", "yesterday"),
-  copied in English, never put into Chinese; and a quantity written as a
-  bare number ("20") or with an English coin name ("3.2 ATOM"), copied as
-  written, with no 个 and no Chinese added.
-
-In every row, each field is copied from its passage character for
-character, or is left out because the passage does not say it; a currency
-written next to a number is not copied again into a field of its own.
-
-Names defined here: ``FOURTH_EXAMPLES`` and ``ADDED_EXAMPLES``.
+每一行里的每一栏，要么一字不差地抄自那段话，要么因为那段话没说而不写。
+写在数旁边的币种，不再另抄进它自己那一栏。
+这里定义的名字：``FOURTH_EXAMPLES`` 和 ``ADDED_EXAMPLES``。
 """
 
 from __future__ import annotations

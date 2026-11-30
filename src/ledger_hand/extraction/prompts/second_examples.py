@@ -1,34 +1,27 @@
 """这个文件放第二版抽取提示词的例子。
 有第一版的十个，再加六个按产品负责人说话方式写的。
 它们是 few-shot 用的例子，新写的六个都是编的。
+``SECOND_EXAMPLES`` 先是第一版的那些例子，对象和顺序都一样。
+后面再跟上 ``OWNER_EXAMPLES``。
+这六个例子里的每段话、每笔买卖、每句看法都是编的。
+没有一个抄自真实买卖或测试句子。
+它们照产品负责人写买卖的方式写：中文和数字之间不空格，只有买入。
+都在 OKX 上，手续费用买到的币付，每笔 20 到 100 USDT。
 
-The examples of the second prompt version: the first prompt's ten, then six in the owner's way.
+这些例子合起来覆盖了：
 
-``SECOND_EXAMPLES`` is the first prompt's examples, the very same objects in
-the same order, followed by ``OWNER_EXAMPLES``. Every passage and every
-trade of these six is invented, and so is every opinion in them; none is
-copied from a real trade or from a test sentence. They are written the way
-the owner writes about a trade: no space between Chinese and a number, buys
-only, on OKX, the fee paid in the coin bought, 20 to 100 USDT a trade.
+- 数后面紧跟 U，这个数是成交金额，没说数量
+  ("又补了40U", "再补50U", "35U买了点XRP")；
+- 一段好几句的长看法，里面提到的市场价或百分数不是这笔买卖的成交价。
+  看法说在买卖之前或之后，整段照抄，但不抄把它和买卖隔开的那个标点；
+- 数量、成交价和手续费都紧贴着中文写
+  ("成交60.24个", "0.83一个", "手续费0.06024ARB")；
+- 买到、买了点、补仓，还有成交了的限价单，每一样都算买入；
+- 一段话里两笔买卖，共用时间和交易所，各自那部分里各有自己的看法。
 
-Between them they show:
-
-- an amount with U right after it that is the total, with no quantity said
-  ("又补了40U", "再补50U", "35U买了点XRP");
-- a long opinion of several clauses, with a price or a percentage in it that
-  is not the trade's price, said before the trade or after it, copied whole
-  but without the mark that sets it apart from the trade;
-- a quantity, a price and a fee written right against the Chinese
-  ("成交60.24个", "0.83一个", "手续费0.06024ARB");
-- 买到, 买了点, 补仓 and a limit order that was filled, each a buy;
-- two trades in one passage that share the time and the exchange, each with
-  an opinion of its own in its own part of the passage.
-
-In every row, each field is copied from its passage character for
-character, or is left out because the passage does not say it; a currency
-written next to a number is not copied again into a field of its own.
-
-Names defined here: ``SECOND_EXAMPLES`` and ``OWNER_EXAMPLES``.
+每一行里的每一栏，要么一字不差地抄自那段话，要么因为那段话没说而不写。
+写在数旁边的币种，不再另抄进它自己那一栏。
+这里定义的名字：``SECOND_EXAMPLES`` 和 ``OWNER_EXAMPLES``。
 """
 
 from __future__ import annotations

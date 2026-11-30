@@ -1,22 +1,17 @@
 """这个文件是抽取提示词的第三版：第一版的指令，加第二版的两条规矩，不再多加例子。
 用的技巧是 few-shot，例子只有第一版的十个。
-
-The third prompt version: the first prompt with the two rules of ``second``, and no example more.
-
-It differs from ``first`` in one thing: the two rules of ``second`` come after
-the first prompt's instructions, which come before them unchanged: the
-owner's words for a buy, and that an amount with U or USDT written right
-after it, said neither as the fee nor as the price of one coin, is the total
-and never the quantity or the fee. It differs from ``second`` in one thing:
-it leaves out the six examples ``second`` adds, so its examples are the
-first prompt's ten alone. Set beside ``second``, it shows what the two rules
-do without those examples.
-
-The rules are those of ``second``, and the examples and the words for asking
-again those of ``first``, taken from them rather than copied; the reply
-table is the one every version shares.
-
-Names defined here: ``THIRD_PROMPT``.
+它和 ``first`` 只差一处：``second`` 的两条规矩接在第一版的指令后面。
+第一版的指令原样放在前面。
+两条规矩，一条讲产品负责人说「买」时用的词。
+另一条讲后面紧跟 U 或 USDT 的数。
+这个数既没说是手续费，也没说是一个币的成交价，那它就是成交金额。
+它从不当成数量或手续费。
+它和 ``second`` 也只差一处：不要 ``second`` 加的六个例子。
+所以它的例子只有第一版的十个。
+和 ``second`` 放在一起比，就能看出没有那些例子时，两条规矩起什么作用。
+规矩用 ``second`` 的，例子和叫模型重答的话用 ``first`` 的。
+这些都是直接拿来，不另抄一份；回答表用的是各版共用的那一张。
+这里定义的名字：``THIRD_PROMPT``。
 """
 
 from __future__ import annotations

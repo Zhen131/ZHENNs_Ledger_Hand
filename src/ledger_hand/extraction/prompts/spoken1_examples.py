@@ -1,20 +1,16 @@
 """这个文件放中文版抽取提示词第一版加的三个例子，照产品负责人说话的方式写。
-它们是 few-shot 用的例子，话和买卖都是编的。
-
-The examples the first version for Chinese adds: trades said the way the owner speaks.
-
-Every passage and every trade here is invented, and the prices are made up.
-Each passage is written as the program hands it to the model, already
-tidied: number words as digits, a time said in Chinese written in digits.
-Between them they show: a coin with money spent on it and no word for
-buying, the money spent after the quantity copied as the total, and a
-quantity in number words, which tidying leaves as it is, copied whole;
-money said before "的" and the coin ("300美金的DOT") copied as the total,
-with the price and the quantity also said; and the fee's coin said apart
-from its number. Every field is copied from its passage character for character,
-gaps and all, or left out.
-
-Names defined here: ``SPOKEN_EXAMPLES_1`` and ``SPOKEN_1_EXAMPLES``.
+它们是 few-shot 用的例子，话和买卖都是编的，成交价也是编的。
+每段话都写成程序交给模型时的样子，已经整理过。
+也就是数字词改成了数字，中文说的时间也改用数字写。
+这三个例子合起来覆盖了三种情况。
+一是花钱买了一个币却没说「买」字。
+这个例子里，数量后面说的花了多少钱当成交金额抄。
+用数字词写的数量整理不动它，也整个照抄。
+二是说在「的」和币前面的钱（"300美金的DOT"）当成交金额抄。
+这个例子里，成交价和数量也都说了。
+三是手续费的币和它的数分开说。
+每一栏都一字不差地抄自那段话，空格也照抄；那段话没说的就不写。
+这里定义的名字：``SPOKEN_EXAMPLES_1`` 和 ``SPOKEN_1_EXAMPLES``。
 """
 
 from __future__ import annotations

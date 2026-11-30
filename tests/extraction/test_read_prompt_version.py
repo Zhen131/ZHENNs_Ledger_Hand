@@ -29,9 +29,9 @@ def test_the_module_says_its_technique_and_that_a_version_is_never_changed() -> 
     """
     doc = " ".join((read.__doc__ or "").split())
 
-    assert "Zero-shot." in doc
-    assert "instructions only, not one example" in doc
-    assert "A version is never changed once it has been used with a real model" in doc
+    assert "zero-shot" in doc
+    assert "只给指令，不带例子" in doc
+    assert "一个版本只要用真模型跑过一次，就不再改" in doc
     assert "``read-1``" in doc
 
 

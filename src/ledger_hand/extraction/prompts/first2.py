@@ -1,27 +1,16 @@
 """这个文件是第一版抽取提示词的第二版，让它也能读股票的买卖。
 用的技巧仍是 few-shot，在第一版例子后面多加了三个股票例子。
 只有助手用这一版，记录页仍用第一版。
-
-The second version of the first prompt: its words, for shares as well as coins.
-
-The first version (``first``) tells the model the passage is about crypto
-spot trades, and every example is a coin. Measured on sentences about a
-share bought with US dollars, it put gaps into phrases ("410 美元一股" for
-"410美元一股") and wrote an English time in Chinese, so the program found
-those phrases were not pieces of the passage and asked again. This version
-keeps the first one's words, but speaks of coins, shares or other assets,
-adds one rule (copy the gaps as they are), and adds three examples with
-shares (``first2_examples``) after the first one's examples.
-
-Only the assistant extracts with this version; the record page keeps the
-first one.
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``first-2``.
-
-Names defined here: ``FIRST_PROMPT_2``.
+第一版（``first``）告诉模型那段话讲的是加密币的现货买卖，例子也全是币。
+在用美元买股票的那些句子上测，模型往原话里加了空格。
+比如把「410美元一股」抄成「410 美元一股」，还把英文写的时间写成了中文。
+程序因此发现这些原话不是那段话里的一截，只好叫模型重答。
+这一版保留第一版的字，但改成讲币、股票或别的资产。
+它加一条规矩：空格照原样抄。
+它还在第一版的例子后面加三个股票例子（``first2_examples``）。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+这个版本叫 ``first-2``。
+这里定义的名字：``FIRST_PROMPT_2``。
 """
 
 from __future__ import annotations

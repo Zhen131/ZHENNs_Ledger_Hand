@@ -1,25 +1,19 @@
 """这个文件是中文版抽取提示词的第三版：只有用户说了为什么买、怎么看时，才抄备注。
 用的技巧是 few-shot，比第二版多一个例子。
-
-The third version for Chinese: the second one, with the opinion copied only when said so.
-
-Measured, ``spoken-2`` sent no wrong figure without a mark on the practice
-half of the exam said the owner's way, and did not pass the final set for
-one reason only: it still wrote a remark about the market as the trade's
-opinion, a value made up, although its last rule said not to. This
-version keeps every word of ``first-3`` and every example of ``spoken-2``;
-its rules are those of ``spoken-2`` with the last one made firmer: the
-opinion is left out unless the person says why they made the trade or how
-they feel about it, in words such as 感觉, 觉得 or 因为. One example is
-added that holds both such a view and a remark about another coin
-(``spoken3_examples``).
-
-A version is never changed once it has been measured; a change of wording is
-a new version in a new file.
-
-This version is named ``spoken-3``.
-
-Names defined here: ``SPOKEN_PROMPT_3``.
+这里的备注，就是这笔买卖的看法那一栏。
+在照产品负责人说话方式出的那套考题的练习那一半上测，``spoken-2`` 表现不错。
+它没送出过一个不带标记的错数。
+它没过最终那套题只有一个原因：它仍把讲行情的话当成这笔买卖的看法写进去。
+这是编出来的值，虽然它最后那条规矩说了不许这样。
+这一版保留 ``first-3`` 的每一个字和 ``spoken-2`` 的每一个例子。
+它的规矩是 ``spoken-2`` 的，只把最后一条说得更硬。
+除非这个人说了为什么做这笔买卖，或者对它怎么看，否则看法留空。
+这类话里常有「感觉」「觉得」「因为」这样的词。
+它加一个例子，里面既有这样的看法，又有一句讲另一个币的话。
+这个例子在 ``spoken3_examples`` 里。
+一个版本只要测过一次，就不再改；措辞要变，就在新文件里写新版本。
+这个版本叫 ``spoken-3``。
+这里定义的名字：``SPOKEN_PROMPT_3``。
 """
 
 from __future__ import annotations

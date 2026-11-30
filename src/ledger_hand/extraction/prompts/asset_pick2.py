@@ -1,22 +1,14 @@
 """这个文件是「从账本清单里挑资产」的第二版提示词，名字是 asset-pick-2。
 用的技巧和第一版一样，是 few-shot，多了一句规矩和一个例子。
-
-The second prompt that picks an asset from the ledger's list: a product is not its maker.
-
-Measured on the practice half of the names set, the first version
-(``asset_pick``) took a soft drink's name for a listed company that makes
-another drink. This version keeps the first one's words and examples, adds
-a sentence that a product or a brand is not its maker's share, and one
-example that answers so with an empty code: a drink of a listed company.
-The examples still name no company, product or coin of any measure of
-this program.
-
-A version is never changed once it has been measured; a change of wording
-or of an example is a new version in a new file.
-
-This version is named ``asset-pick-2``.
-
-Names defined here: ``ASSET_PICK_PROMPT_2``.
+这一版要说清的是：一样产品不等于做它的公司。
+在名字那套测试题的练习那一半上测，第一版（``asset_pick``）出了错。
+它把一种汽水的名字，当成了做另一种饮料的上市公司。
+这一版保留第一版的字和例子，再加一句话：产品或牌子不是做它的公司的股票。
+还加一个例子：一家上市公司的饮料，答的是空代码。
+例子里仍然没有程序任何一次测量用过的公司、产品或币。
+一个版本只要测过一次，就不再改；措辞或例子要变，就在新文件里写新版本。
+这个版本叫 ``asset-pick-2``。
+这里定义的名字：``ASSET_PICK_PROMPT_2``。
 """
 
 from __future__ import annotations
